@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { X, Megaphone } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { notices } from "@/lib/mock-data";
 import type { NoticeRecord } from "@/lib/types";
+import { markNoticeRead, isNoticeRead } from "@/lib/notice-read-state";
+import { Button } from "@/components/ui/button";
 
 const DISMISSED_KEY = "dismissed_notice_popups";
 
@@ -37,6 +38,7 @@ function getPopupNotice(): NoticeRecord | null {
         n.allowPopup &&
         (n.priority === "important" || n.priority === "critical") &&
         !dismissed.includes(n.id) &&
+        !isNoticeRead(n.id) &&
         (n.expiresAt ? new Date(n.expiresAt) > now : true),
     ) ?? null
   );
@@ -46,15 +48,18 @@ export function NoticePopup() {
   const [notice, setNotice] = useState<NoticeRecord | null>(null);
 
   useEffect(() => {
-    setNotice(getPopupNotice());
+    const timer = window.setTimeout(() => {
+      setNotice(getPopupNotice());
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   if (!notice) return null;
 
   function handleClose() {
-    if (notice) {
-      dismissNotice(notice.id);
-    }
+    if (!notice) return;
+    dismissNotice(notice.id);
+    markNoticeRead(notice.id);
     setNotice(null);
   }
 

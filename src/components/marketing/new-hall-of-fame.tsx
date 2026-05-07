@@ -41,7 +41,7 @@ function PersonCard({ entry }: { entry: HallOfFameEntry }) {
 export function NewHallOfFame({ entries }: NewHallOfFameProps) {
   return (
     <section id="hall-of-fame" className="py-16 sm:py-20">
-      <div className="mx-auto max-w-6xl px-4 md:px-6">
+      <div className="mx-auto max-w-[1400px] px-4 md:px-6">
         <FadeInOnScroll direction="up">
           <div className="mb-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex items-start gap-4">

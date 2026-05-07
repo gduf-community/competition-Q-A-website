@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { answerQuestionAction } from "@/actions/questions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { answerQuestionAction } from "@/actions/questions";
 
 interface AnswerFormProps {
   questionId: string;
@@ -24,13 +24,19 @@ export function AnswerForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const trimmed = body.trim();
+    if (!trimmed) {
+      setError("回答不能为空");
+      return;
+    }
+
     setError("");
     startTransition(async () => {
       try {
         await answerQuestionAction({
           questionId,
           competitionId,
-          body: body.trim(),
+          body: trimmed,
         });
         setBody("");
         toast.success("回答已发布");
@@ -46,14 +52,14 @@ export function AnswerForm({
       <Textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        placeholder="写下你的回答（支持 Markdown）…"
+        placeholder="写下你的回答（支持 Markdown）"
         rows={4}
         className="resize-none"
         required
       />
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={isPending}>
-        {isPending ? "提交中…" : "发布回答"}
+        {isPending ? "提交中..." : "发布回答"}
       </Button>
     </form>
   );

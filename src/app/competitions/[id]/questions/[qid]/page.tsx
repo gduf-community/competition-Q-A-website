@@ -12,11 +12,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { QuestionDetail } from "@/components/questions/question-detail";
 import { QuestionModerationBar } from "@/components/questions/question-moderation-bar";
 import { AnswerForm } from "@/components/questions/answer-form";
-import { CommentTree } from "@/components/questions/comment-tree";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 import { getQuestionById } from "@/server/repositories/question-repository";
 import { listAnswersByQuestion } from "@/server/repositories/answer-repository";
-import { listCommentsByQuestion } from "@/server/repositories/question-comment-repository";
 import { QuestionDetailAnswers } from "./question-detail-answers";
 
 export default async function QuestionDetailPage({
@@ -36,22 +34,19 @@ export default async function QuestionDetailPage({
     notFound();
   }
 
-  const [answers, comments] = await Promise.all([
-    listAnswersByQuestion(qid),
-    listCommentsByQuestion(qid),
-  ]);
+  const answers = await listAnswersByQuestion(qid);
 
   const isLoggedIn = !!session?.user;
   const userId = session?.user?.id;
   const userRole = session?.user?.role;
   const currentUser = session?.user
-    ? { name: session.user.name ?? "未命名用户", role: userRole ?? "student_user" }
+    ? {
+        name: session.user.name ?? "未命名用户",
+        role: userRole ?? "student_user",
+      }
     : null;
   const canModerate = userRole ? isContentManagerRole(userRole) : false;
-  const canAccept =
-    userId === question.authorId || userRole === "super_admin";
-
-  const questionComments = comments.filter((c) => !c.answerId);
+  const canAccept = userId === question.authorId || userRole === "super_admin";
 
   return (
     <div className="min-h-screen bg-background">
@@ -101,40 +96,16 @@ export default async function QuestionDetailPage({
                 isPinned={question.isPinned}
                 createdAt={question.createdAt}
               />
-              {questionComments.length > 0 && (
-                <div className="mt-4 border-t pt-4">
-                  <CommentTree
-                    comments={questionComments}
-                    questionId={qid}
-                    competitionId={id}
-                    isLoggedIn={isLoggedIn}
-                  />
-                </div>
-              )}
-              {questionComments.length === 0 && isLoggedIn && (
-                <div className="mt-4 border-t pt-4">
-                  <CommentTree
-                    comments={[]}
-                    questionId={qid}
-                    competitionId={id}
-                    isLoggedIn={isLoggedIn}
-                  />
-                </div>
-              )}
             </CardContent>
           </Card>
 
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold">
-              {answers.length} 个回答
-            </h2>
+            <h2 className="text-lg font-semibold">{answers.length} 个回答</h2>
             <QuestionDetailAnswers
               answers={answers}
-              comments={comments}
               questionId={qid}
               competitionId={id}
               canAccept={canAccept}
-              isLoggedIn={isLoggedIn}
             />
           </div>
 

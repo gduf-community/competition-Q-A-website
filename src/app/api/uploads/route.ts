@@ -75,6 +75,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "No files uploaded." }, { status: 400 });
     }
 
+    if (scope === "experience_cover") {
+      const invalidFile = files.find(
+        (file) => !file.name.toLowerCase().endsWith(".png"),
+      );
+      if (invalidFile) {
+        return NextResponse.json(
+          { message: "Only PNG files are allowed for achievement images." },
+          { status: 400 },
+        );
+      }
+    }
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });

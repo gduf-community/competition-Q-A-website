@@ -15,6 +15,13 @@ import {
   type CompetitionStatus,
 } from "@/lib/mock-data";
 
+function resolveCompetitionSortTimestamp(competition: Competition) {
+  const match = competition.registrationWindow.match(/\d{4}-\d{2}-\d{2}/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  const timestamp = new Date(match[0]).getTime();
+  return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
+}
+
 export default function CompetitionsPage() {
   const [competitions, setCompetitions] = useState<Competition[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,15 +63,22 @@ export default function CompetitionsPage() {
   }, []);
 
   const filteredCompetitions = useMemo(() => {
-    return competitions.filter((competition) => {
-      const matchesKeyword =
-        !keyword ||
-        competition.title.includes(keyword) ||
-        competition.category.includes(keyword) ||
-        competition.department.includes(keyword);
-      const matchesStatus = status === "all" || competition.status === status;
-      return matchesKeyword && matchesStatus;
-    });
+    return competitions
+      .filter((competition) => {
+        const matchesKeyword =
+          !keyword ||
+          competition.title.includes(keyword) ||
+          competition.category.includes(keyword) ||
+          competition.department.includes(keyword);
+        const matchesStatus = status === "all" || competition.status === status;
+        return matchesKeyword && matchesStatus;
+      })
+      .sort((a, b) => {
+        const delta =
+          resolveCompetitionSortTimestamp(a) - resolveCompetitionSortTimestamp(b);
+        if (delta !== 0) return delta;
+        return a.title.localeCompare(b.title, "zh-CN");
+      });
   }, [competitions, keyword, status]);
 
   return (

@@ -13,6 +13,16 @@ const uploadedFileSchema = z.object({
   mimeType: z.string(),
 });
 
+const teamMemberSchema = z.object({
+  name: z.string().min(2),
+  studentId: z.string().min(6),
+  college: z.string().min(2),
+  major: z.string().min(2),
+  grade: z.string().min(1),
+  phone: z.string().min(6),
+  email: z.string().email(),
+});
+
 const submitSchema = z.object({
   competitionId: z.string().min(1),
   competitionTitle: z.string().min(1),
@@ -26,6 +36,7 @@ const submitSchema = z.object({
   statement: z.string().min(12),
   teamName: z.string().optional(),
   attachments: z.array(uploadedFileSchema).optional(),
+  teamMembers: z.array(teamMemberSchema).optional(),
   mode: z.enum(["individual", "team"]),
 });
 

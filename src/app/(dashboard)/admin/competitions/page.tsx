@@ -18,7 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Competition, CompetitionStatus, RegistrationMode } from "@/lib/types";
+import type {
+  Competition,
+  CompetitionCtaType,
+  CompetitionStatus,
+  RegistrationMode,
+} from "@/lib/types";
 
 interface CompetitionFormValues {
   title: string;
@@ -27,6 +32,10 @@ interface CompetitionFormValues {
   department: string;
   registrationMode: RegistrationMode;
   status: CompetitionStatus;
+  officialUrl: string;
+  wechatArticleUrl: string;
+  ctaType: CompetitionCtaType;
+  ctaLabelOverride: string;
 }
 
 const defaultFormValues: CompetitionFormValues = {
@@ -36,7 +45,15 @@ const defaultFormValues: CompetitionFormValues = {
   department: "",
   registrationMode: "individual",
   status: "draft",
+  officialUrl: "",
+  wechatArticleUrl: "",
+  ctaType: "internal_only",
+  ctaLabelOverride: "",
 };
+
+function normalizeText(value: string) {
+  return value.trim();
+}
 
 export default function AdminCompetitionsPage() {
   const [competitions, setCompetitions] = useState<Competition[]>([]);
@@ -69,40 +86,10 @@ export default function AdminCompetitionsPage() {
   }
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function bootstrap() {
-      try {
-        const response = await fetch("/api/admin/competitions", {
-          cache: "no-store",
-        });
-        const payload = (await response.json()) as {
-          competitions?: Competition[];
-          message?: string;
-        };
-        if (!response.ok) {
-          throw new Error(payload.message ?? "加载比赛数据失败");
-        }
-        if (!cancelled) {
-          setCompetitions(payload.competitions ?? []);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          const message =
-            error instanceof Error ? error.message : "加载比赛数据失败";
-          toast.error(message);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void bootstrap();
-    return () => {
-      cancelled = true;
-    };
+    const timer = window.setTimeout(() => {
+      void loadCompetitions();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   function startCreate() {
@@ -120,6 +107,10 @@ export default function AdminCompetitionsPage() {
       department: item.department,
       registrationMode: item.registrationMode,
       status: item.status,
+      officialUrl: item.officialUrl ?? "",
+      wechatArticleUrl: item.wechatArticleUrl ?? "",
+      ctaType: item.ctaType,
+      ctaLabelOverride: item.ctaLabelOverride ?? "",
     });
     setShowForm(true);
   }
@@ -154,12 +145,16 @@ export default function AdminCompetitionsPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          title: formValues.title.trim(),
-          category: formValues.category.trim(),
-          summary: formValues.summary.trim(),
-          department: formValues.department.trim(),
+          title: normalizeText(formValues.title),
+          category: normalizeText(formValues.category),
+          summary: normalizeText(formValues.summary),
+          department: normalizeText(formValues.department),
           registrationMode: formValues.registrationMode,
           status: formValues.status,
+          officialUrl: normalizeText(formValues.officialUrl),
+          wechatArticleUrl: normalizeText(formValues.wechatArticleUrl),
+          ctaType: formValues.ctaType,
+          ctaLabelOverride: normalizeText(formValues.ctaLabelOverride),
           statusReason: editingId ? "后台管理台更新" : undefined,
         }),
       });
@@ -224,6 +219,17 @@ export default function AdminCompetitionsPage() {
       header: "报名时间",
     },
     {
+      id: "entry",
+      header: "报名入口",
+      cell: ({ row }) => (
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <div>{row.original.ctaType}</div>
+          {row.original.officialUrl ? <div>官网链接已配置</div> : null}
+          {row.original.wechatArticleUrl ? <div>推文链接已配置</div> : null}
+        </div>
+      ),
+    },
+    {
       accessorKey: "department",
       header: "主办院系",
     },
@@ -253,7 +259,7 @@ export default function AdminCompetitionsPage() {
         <PageHeader
           eyebrow="比赛管理"
           title="竞赛管理"
-          description="使用真实 API 管理比赛记录、状态与报名模式。"
+          description="使用真实 API 管理比赛记录、状态、报名模式与报名入口链接。"
           actions={<Button onClick={startCreate}>新建比赛</Button>}
         />
 
@@ -346,6 +352,66 @@ export default function AdminCompetitionsPage() {
                     <SelectItem value="team">团队报名</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>报名入口类型</Label>
+                <Select
+                  value={formValues.ctaType}
+                  onValueChange={(value) =>
+                    setFormValues((prev) => ({
+                      ...prev,
+                      ctaType: value as CompetitionCtaType,
+                    }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="internal_only">仅校内收集</SelectItem>
+                    <SelectItem value="official_plus_profile">官网 + 校内资料</SelectItem>
+                    <SelectItem value="official_only">仅官网报名</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="competition-official-url">官网链接</Label>
+                <Input
+                  id="competition-official-url"
+                  placeholder="https://"
+                  value={formValues.officialUrl}
+                  onChange={(event) =>
+                    setFormValues((prev) => ({ ...prev, officialUrl: event.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="competition-wechat-url">微信推文链接</Label>
+                <Input
+                  id="competition-wechat-url"
+                  placeholder="https://mp.weixin.qq.com/..."
+                  value={formValues.wechatArticleUrl}
+                  onChange={(event) =>
+                    setFormValues((prev) => ({
+                      ...prev,
+                      wechatArticleUrl: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="competition-cta-override">按钮文案覆盖（可选）</Label>
+                <Input
+                  id="competition-cta-override"
+                  placeholder="如：官网报名并填写资料"
+                  value={formValues.ctaLabelOverride}
+                  onChange={(event) =>
+                    setFormValues((prev) => ({
+                      ...prev,
+                      ctaLabelOverride: event.target.value,
+                    }))
+                  }
+                />
               </div>
               <div className="md:col-span-2 flex flex-wrap gap-3">
                 <Button onClick={submitForm} disabled={submitting}>

@@ -45,6 +45,10 @@ const updateSchema = z.object({
   relatedQuestions: z.array(z.string()).optional(),
   faqs: z.array(faqSchema).optional(),
   attachments: z.array(z.string()).optional(),
+  officialUrl: z.string().max(512).optional(),
+  wechatArticleUrl: z.string().max(512).optional(),
+  ctaType: z.enum(["official_only", "official_plus_profile", "internal_only"]).optional(),
+  ctaLabelOverride: z.string().max(120).optional(),
 });
 
 function toDateOrUndefined(value: string | undefined) {
@@ -134,6 +138,10 @@ export async function PATCH(
       relatedQuestions: body.relatedQuestions,
       faqs: body.faqs,
       attachments: body.attachments,
+      officialUrl: normalizeOptionalText(body.officialUrl),
+      wechatArticleUrl: normalizeOptionalText(body.wechatArticleUrl),
+      ctaType: body.ctaType,
+      ctaLabelOverride: normalizeOptionalText(body.ctaLabelOverride),
     };
 
     const hasUpdateFields = Object.values(updatePayload).some(

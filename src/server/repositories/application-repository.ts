@@ -25,6 +25,7 @@ import {
   registrationForms,
   registrationFormVersions,
   registrations,
+  registrationTeamMembers,
   registrationRevisions,
   roleAssignments,
   users,
@@ -83,6 +84,15 @@ export interface SubmitApplicationInput {
   email: string;
   statement: string;
   teamName?: string;
+  teamMembers?: Array<{
+    name: string;
+    studentId: string;
+    college: string;
+    major: string;
+    grade: string;
+    phone: string;
+    email: string;
+  }>;
   attachments?: UploadedFileMeta[];
   mode: ApplicationRecord["mode"];
 }
@@ -535,6 +545,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
       email: input.email,
       statement: input.statement,
       teamName: input.teamName ?? null,
+      teamMembers: input.teamMembers ?? [],
       attachments: input.attachments ?? [],
     } as Record<string, unknown>;
 
@@ -550,14 +561,27 @@ export async function submitApplication(input: SubmitApplicationInput) {
       capturedAt: now.toISOString(),
     };
 
+    const leaderSnapshot = {
+      teamName: input.teamName ?? null,
+      isLeader: true,
+      name: input.applicantName,
+      studentId: input.studentId,
+      college: input.college,
+      major: input.major,
+      grade: input.grade,
+      phone: input.phone,
+      email: input.email,
+    };
+
     const teamSnapshot =
-      input.mode === "team" && input.teamName
+      input.mode === "team"
         ? [
-            {
-              teamName: input.teamName,
-              leaderName: input.applicantName,
-              leaderStudentId: input.studentId,
-            },
+            leaderSnapshot,
+            ...(input.teamMembers ?? []).map((member) => ({
+              teamName: input.teamName ?? null,
+              isLeader: false,
+              ...member,
+            })),
           ]
         : [];
 
@@ -581,6 +605,43 @@ export async function submitApplication(input: SubmitApplicationInput) {
     const registration = created[0];
     if (!registration) {
       throw new Error("创建报名记录失败。");
+    }
+
+    if (input.mode === "team") {
+      await tx.insert(registrationTeamMembers).values([
+        {
+          registrationId: registration.id,
+          sortOrder: 0,
+          isLeader: true,
+          memberRole: "leader",
+          name: input.applicantName,
+          studentNo: input.studentId,
+          college: input.college,
+          major: input.major,
+          grade: input.grade,
+          phone: input.phone,
+          email: input.email,
+          memberPayloadJson: {
+            source: "registration_submit",
+          },
+        },
+        ...(input.teamMembers ?? []).map((member, index) => ({
+          registrationId: registration.id,
+          sortOrder: index + 1,
+          isLeader: false,
+          memberRole: "member",
+          name: member.name,
+          studentNo: member.studentId,
+          college: member.college,
+          major: member.major,
+          grade: member.grade,
+          phone: member.phone,
+          email: member.email,
+          memberPayloadJson: {
+            source: "registration_submit",
+          },
+        })),
+      ]);
     }
 
     await tx.insert(registrationRevisions).values({

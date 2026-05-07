@@ -24,7 +24,7 @@ const askQuestionSchema = z.object({
 const answerQuestionSchema = z.object({
   questionId: z.string().min(1),
   competitionId: z.string().min(1),
-  body: z.string().min(10, "回答至少 10 个字符"),
+  body: z.string().min(1, "回答不能为空"),
 });
 
 const addCommentSchema = z.object({

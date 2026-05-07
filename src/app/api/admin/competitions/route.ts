@@ -42,6 +42,10 @@ const createSchema = z.object({
   relatedQuestions: z.array(z.string()).optional(),
   faqs: z.array(faqSchema).optional(),
   attachments: z.array(z.string()).optional(),
+  officialUrl: z.string().trim().max(512).optional(),
+  wechatArticleUrl: z.string().trim().max(512).optional(),
+  ctaType: z.enum(["official_only", "official_plus_profile", "internal_only"]).optional(),
+  ctaLabelOverride: z.string().trim().max(120).optional(),
 });
 
 function toDate(value?: string) {
@@ -51,6 +55,12 @@ function toDate(value?: string) {
     throw new Error(`Invalid date: ${value}`);
   }
   return next;
+}
+
+function normalizeOptionalText(value: string | undefined) {
+  if (value === undefined) return undefined;
+  const next = value.trim();
+  return next.length === 0 ? null : next;
 }
 
 export async function GET() {
@@ -101,6 +111,10 @@ export async function POST(request: Request) {
       relatedQuestions: body.relatedQuestions ?? [],
       faqs: body.faqs ?? [],
       attachments: body.attachments ?? [],
+      officialUrl: normalizeOptionalText(body.officialUrl),
+      wechatArticleUrl: normalizeOptionalText(body.wechatArticleUrl),
+      ctaType: body.ctaType,
+      ctaLabelOverride: normalizeOptionalText(body.ctaLabelOverride),
       createdBy: sessionUser.id,
     });
 

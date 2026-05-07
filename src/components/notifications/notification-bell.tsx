@@ -1,22 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Bell } from "lucide-react";
 import Link from "next/link";
 
+import { notices } from "@/lib/mock-data";
+import {
+  getReadNoticeIds,
+  markNoticeRead,
+  NOTICE_READ_EVENT,
+} from "@/lib/notice-read-state";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { notices } from "@/lib/mock-data";
 
 const publishedNotices = notices.filter((n) => n.status === "published");
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const unreadCount = publishedNotices.length;
+  const [readNoticeIds, setReadNoticeIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const refresh = () => {
+      setReadNoticeIds(getReadNoticeIds());
+    };
+    refresh();
+    window.addEventListener(NOTICE_READ_EVENT, refresh);
+    return () => window.removeEventListener(NOTICE_READ_EVENT, refresh);
+  }, []);
+
+  const readSet = useMemo(() => new Set(readNoticeIds), [readNoticeIds]);
+  const unreadCount = publishedNotices.reduce(
+    (count, notice) => (readSet.has(notice.id) ? count : count + 1),
+    0,
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -52,18 +72,36 @@ export function NotificationBell() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-sm font-medium leading-5">{notice.title}</p>
-                  {notice.priority !== "normal" && (
-                    <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                      {notice.priority === "critical" ? "紧急" : "重要"}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {!readSet.has(notice.id) ? (
+                      <span className="size-1.5 rounded-full bg-rose-500" />
+                    ) : null}
+                    {notice.priority !== "normal" && (
+                      <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        {notice.priority === "critical" ? "紧急" : "重要"}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
                   {notice.content}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground/70">
-                  {notice.publishedAt}
-                </p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground/70">
+                    {notice.publishedAt}
+                  </p>
+                  {!readSet.has(notice.id) ? (
+                    <button
+                      type="button"
+                      className="text-xs text-primary hover:underline"
+                      onClick={() => markNoticeRead(notice.id)}
+                    >
+                      标记已读
+                    </button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground/70">已读</span>
+                  )}
+                </div>
               </div>
             ))
           )}

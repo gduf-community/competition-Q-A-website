@@ -29,7 +29,7 @@ const icons = [Sparkles, BellRing, FolderOpenDot, FileText];
 export function NewStats({ items }: NewStatsProps) {
   return (
     <section className="relative py-16 sm:py-20">
-      <div className="mx-auto max-w-6xl px-4 md:px-6">
+      <div className="mx-auto max-w-[1400px] px-4 md:px-6">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {items.map((item, index) => {
             const Icon = icons[index % icons.length];

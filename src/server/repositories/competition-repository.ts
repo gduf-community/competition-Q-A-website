@@ -20,6 +20,13 @@ function buildWindow(startAt: Date | null | undefined, endAt: Date | null | unde
   return `${formatAppDate(startAt)} to ${formatAppDate(endAt)}`;
 }
 
+function resolveSortTimestampFromWindow(windowLabel: string) {
+  const match = windowLabel.match(/\d{4}-\d{2}-\d{2}/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  const timestamp = new Date(match[0]).getTime();
+  return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
+}
+
 function slugify(input: string) {
   const normalized = input.trim().toLowerCase();
   return normalized
@@ -96,6 +103,10 @@ export interface CompetitionWriteInput {
   relatedQuestions?: string[];
   faqs?: Array<{ question: string; answer: string }>;
   attachments?: string[];
+  officialUrl?: string | null;
+  wechatArticleUrl?: string | null;
+  ctaType?: "official_only" | "official_plus_profile" | "internal_only";
+  ctaLabelOverride?: string | null;
   createdBy?: string;
 }
 
@@ -132,14 +143,24 @@ async function listAttachmentRows(db: Database, competitionId: string) {
 
 export async function listCompetitions() {
   if (!isDatabaseConfigured()) {
-    return mockCompetitions;
+    return [...mockCompetitions].sort((a, b) => {
+      const delta =
+        resolveSortTimestampFromWindow(a.registrationWindow) -
+        resolveSortTimestampFromWindow(b.registrationWindow);
+      if (delta !== 0) return delta;
+      return a.title.localeCompare(b.title, "zh-CN");
+    });
   }
 
   const db = getDb();
   const competitionRows = await db
     .select()
     .from(competitionsTable)
-    .orderBy(desc(competitionsTable.createdAt));
+    .orderBy(
+      asc(competitionsTable.registrationStartAt),
+      asc(competitionsTable.eventStartAt),
+      desc(competitionsTable.createdAt),
+    );
 
   if (competitionRows.length === 0) {
     return [] as Competition[];
@@ -244,6 +265,10 @@ export async function createCompetition(input: CompetitionWriteInput) {
       highlightsJson: input.highlights ?? [],
       timelineJson: input.timeline ?? [],
       relatedQuestionsJson: input.relatedQuestions ?? [],
+      officialUrl: input.officialUrl ?? null,
+      wechatArticleUrl: input.wechatArticleUrl ?? null,
+      ctaType: input.ctaType ?? "internal_only",
+      ctaLabelOverride: input.ctaLabelOverride ?? null,
       createdBy: input.createdBy ?? null,
     })
     .returning({ id: competitionsTable.id });
@@ -316,6 +341,14 @@ export async function updateCompetition(
   if (input.timeline !== undefined) values.timelineJson = input.timeline;
   if (input.relatedQuestions !== undefined) {
     values.relatedQuestionsJson = input.relatedQuestions;
+  }
+  if (input.officialUrl !== undefined) values.officialUrl = input.officialUrl;
+  if (input.wechatArticleUrl !== undefined) {
+    values.wechatArticleUrl = input.wechatArticleUrl;
+  }
+  if (input.ctaType !== undefined) values.ctaType = input.ctaType;
+  if (input.ctaLabelOverride !== undefined) {
+    values.ctaLabelOverride = input.ctaLabelOverride;
   }
 
   const updated = await db

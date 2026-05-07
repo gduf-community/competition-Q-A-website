@@ -103,7 +103,7 @@ export function PortalNavbar({ currentUser }: PortalNavbarProps) {
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/70 bg-[rgba(250,248,243,0.88)] backdrop-blur-xl">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 md:px-6">
+      <div className="mx-auto flex h-16 w-full max-w-[1400px] items-center justify-between gap-4 px-4 md:px-6">
         <Link href="/" className="flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-2xl bg-slate-950 text-white shadow-[0_14px_35px_-18px_rgba(15,23,42,0.7)]">
             <Trophy className="size-5" />

@@ -1,10 +1,20 @@
 import Link from "next/link";
-import { ArrowUpRight, CalendarRange, ExternalLink, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarRange,
+  ExternalLink,
+  Users,
+} from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Competition } from "@/lib/mock-data";
-
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { CompetitionStatusBadge } from "./competition-status-badge";
 
 interface CompetitionCardProps {
@@ -20,7 +30,7 @@ function getCardCtaLabel(competition: Competition): string {
     case "official_plus_profile":
       return "官网报名并填写资料";
     case "internal_only":
-      return "填写校内资料";
+      return "收集校内报名信息";
   }
 }
 
@@ -29,7 +39,9 @@ export function CompetitionCard({
   compact = false,
 }: CompetitionCardProps) {
   const ctaLabel = getCardCtaLabel(competition);
-  const isOfficialOnly = competition.ctaType === "official_only" && competition.officialUrl;
+  const isExternalCta =
+    competition.ctaType === "official_only" && !!competition.officialUrl;
+  const isRegistrationOpen = competition.status === "registration_open";
 
   return (
     <Card className="group overflow-hidden border-border/60 bg-card transition-colors duration-150 hover:border-border">
@@ -84,7 +96,15 @@ export function CompetitionCard({
           )}
         </div>
         <div className="flex items-center gap-2">
-          {isOfficialOnly ? (
+          {!isRegistrationOpen ? (
+            <Button
+              size="sm"
+              disabled
+              className="cursor-not-allowed bg-slate-300 text-slate-600 hover:bg-slate-300"
+            >
+              报名未开放
+            </Button>
+          ) : isExternalCta ? (
             <Button asChild size="sm" className="bg-slate-950 text-white hover:bg-slate-800">
               <a href={competition.officialUrl!} target="_blank" rel="noopener noreferrer">
                 {ctaLabel}

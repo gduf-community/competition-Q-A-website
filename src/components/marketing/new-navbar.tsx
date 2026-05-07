@@ -6,8 +6,8 @@ import { Menu, LogOut, ScrollText, Trophy } from "lucide-react";
 import { getSession, signOut } from "next-auth/react";
 
 import type { UserRole } from "@/lib/mock-data";
-import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -18,7 +18,7 @@ import {
 const navLinks = [
   { href: "/competitions", label: "比赛列表" },
   { href: "/#featured-competitions", label: "重点赛事" },
-  { href: "/#latest-notices", label: "通知公告" },
+  { href: "/notifications", label: "通知公告" },
   { href: "/team", label: "网站团队" },
 ];
 
@@ -32,7 +32,11 @@ interface NewNavbarProps {
 }
 
 function canAccessAdmin(role: UserRole) {
-  return role === "super_admin" || role === "competition_admin" || role === "content_editor";
+  return (
+    role === "super_admin" ||
+    role === "competition_admin" ||
+    role === "content_editor"
+  );
 }
 
 function NavLink({
@@ -66,7 +70,9 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
   useEffect(() => {
     let active = true;
     if (currentUser !== undefined) {
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }
     void getSession().then((session) => {
       if (!active) return;
@@ -78,7 +84,9 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
       }
       setClientUser({ name: sessionUser.name, role });
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [currentUser]);
 
   async function handleSignOut() {
@@ -86,9 +94,8 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
   }
 
   return (
-    <header className="fixed top-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 md:w-auto">
+    <header className="fixed top-4 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-[1400px] -translate-x-1/2 md:w-[calc(100%-3rem)]">
       <nav className="flex items-center gap-2 rounded-full border border-border/50 bg-background/70 px-4 py-2 shadow-lg backdrop-blur-md dark:bg-background/80">
-        {/* Logo */}
         <Link href="/" className="flex items-center gap-2 pr-2">
           <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Trophy className="size-4" />
@@ -96,7 +103,6 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
           <span className="hidden text-sm font-semibold sm:inline">学院竞赛中心</span>
         </Link>
 
-        {/* Desktop nav */}
         <div className="hidden items-center gap-1 md:flex">
           {navLinks.map((link) => (
             <NavLink
@@ -147,7 +153,6 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
           )}
         </div>
 
-        {/* Mobile menu */}
         <Sheet>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="size-8 rounded-full md:hidden">

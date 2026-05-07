@@ -33,7 +33,7 @@ export function NewHero({ featuredCompetitions, currentUser }: NewHeroProps) {
       {/* Background glow */}
       <Glow variant="top" className="opacity-40 dark:opacity-60" />
 
-      <div className="relative mx-auto max-w-6xl px-4 md:px-6">
+      <div className="relative mx-auto max-w-[1400px] px-4 md:px-6">
         <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:gap-8">
           {/* Left: text content */}
           <div className="flex flex-col justify-center space-y-8">

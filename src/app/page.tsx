@@ -4,9 +4,7 @@ import { NewFooter } from "@/components/marketing/new-footer";
 import { NewHallOfFame } from "@/components/marketing/new-hall-of-fame";
 import { NewHero } from "@/components/marketing/new-hero";
 import { NewNavbar } from "@/components/marketing/new-navbar";
-import { NewNoticeBoard } from "@/components/marketing/new-notice-board";
 import { NewStats } from "@/components/marketing/new-stats";
-import { LayoutLines } from "@/components/ui/layout-lines";
 import { auth } from "@/lib/auth/auth";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
 
@@ -27,15 +25,15 @@ export default async function HomePage() {
       value: `${registrationOpenCount} 项`,
       numericValue: registrationOpenCount,
       suffix: "项",
-      description: "优先查看当前开放报名和近期将开始的重点比赛。",
+      description: "优先查看当前开放报名和近期将开始的重点赛事。",
     },
     {
-      href: "/#latest-notices",
-      label: "最新通知",
+      href: "/notifications",
+      label: "通知中心",
       value: `${homepageData.latestNotices.length} 条`,
       numericValue: homepageData.latestNotices.length,
       suffix: "条",
-      description: "已发布公告统一回到比赛详情页查看完整安排。",
+      description: "查看已发布公告与比赛阶段通知。",
     },
     {
       href: "/#hall-of-fame",
@@ -66,7 +64,6 @@ export default async function HomePage() {
 
   return (
     <div className="relative min-h-screen bg-background">
-      <LayoutLines />
       <NewNavbar currentUser={currentUser} />
       <main>
         <NewHero
@@ -77,7 +74,6 @@ export default async function HomePage() {
         <NewFeatured
           competitions={homepageData.featuredCompetitions.slice(0, 3)}
         />
-        <NewNoticeBoard notices={homepageData.latestNotices} />
         <NewHallOfFame entries={homepageData.hallOfFameEntries} />
         <NewCta />
       </main>
