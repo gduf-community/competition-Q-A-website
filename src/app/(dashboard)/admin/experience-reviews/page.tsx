@@ -46,24 +46,45 @@ export default function AdminExperienceReviewsPage() {
   const [statusFilter, setStatusFilter] = useState("pending_review");
   const [reviewTarget, setReviewTarget] = useState<ExperiencePost | null>(null);
 
-  async function fetchPosts(status: string) {
-    setLoading(true);
-    try {
-      const params = status !== "all" ? `?status=${status}` : "";
-      const res = await fetch(`/api/admin/experience-posts${params}`);
-      if (!res.ok) throw new Error();
-      const { data } = await res.json();
-      setPosts(data);
-    } catch {
-      toast.error("获取文章列表失败");
-    } finally {
-      setLoading(false);
-    }
+  async function fetchPostsData(status: string): Promise<ExperiencePost[]> {
+    const params = status !== "all" ? `?status=${status}` : "";
+    const res = await fetch(`/api/admin/experience-posts${params}`);
+    if (!res.ok) throw new Error("获取文章列表失败");
+    const { data } = (await res.json()) as { data?: ExperiencePost[] };
+    return data ?? [];
   }
 
   useEffect(() => {
-    fetchPosts(statusFilter);
+    let cancelled = false;
+
+    const run = async () => {
+      try {
+        const data = await fetchPostsData(statusFilter);
+        if (!cancelled) {
+          setPosts(data);
+        }
+      } catch {
+        if (!cancelled) {
+          toast.error("获取文章列表失败");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+    };
   }, [statusFilter]);
+
+  function handleStatusFilterChange(value: string) {
+    setLoading(true);
+    setStatusFilter(value);
+  }
 
   async function handleReview(
     action: "approve" | "reject" | "offline",
@@ -91,7 +112,15 @@ export default function AdminExperienceReviewsPage() {
             : "已下线",
       );
       setReviewTarget(null);
-      fetchPosts(statusFilter);
+      setLoading(true);
+      try {
+        const data = await fetchPostsData(statusFilter);
+        setPosts(data);
+      } catch {
+        toast.error("获取文章列表失败");
+      } finally {
+        setLoading(false);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
     }
@@ -101,7 +130,7 @@ export default function AdminExperienceReviewsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <PageHeader eyebrow="后台管理" title="经验文章审核" />
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={handleStatusFilterChange}>
           <SelectTrigger className="w-36">
             <SelectValue />
           </SelectTrigger>

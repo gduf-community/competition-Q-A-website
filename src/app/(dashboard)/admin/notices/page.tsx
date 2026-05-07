@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 
+import {
+  getSafeStorageItem,
+  removeSafeStorageItem,
+  setSafeStorageItem,
+} from "@/lib/safe-storage";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { RichTextEditor } from "@/components/forms/rich-text-editor";
 import { PageHeader } from "@/components/shared/page-header";
@@ -171,19 +176,23 @@ export default function AdminNoticesPage() {
 
   function saveDraftToLocal() {
     const draftKey = getDraftStorageKey(editingId);
-    window.localStorage.setItem(
+    const ok = setSafeStorageItem(
       draftKey,
       JSON.stringify({
         ...formValues,
         savedAt: Date.now(),
       }),
     );
+    if (!ok) {
+      toast.error("当前浏览器不支持本地草稿暂存");
+      return;
+    }
     toast.success("草稿已暂存到本地浏览器");
   }
 
   function restoreDraftFromLocal() {
     const draftKey = getDraftStorageKey(editingId);
-    const raw = window.localStorage.getItem(draftKey);
+    const raw = getSafeStorageItem(draftKey);
     if (!raw) {
       toast.error("没有可恢复的草稿");
       return;
@@ -241,7 +250,7 @@ export default function AdminNoticesPage() {
         throw new Error(payload.message ?? "保存通知失败");
       }
 
-      window.localStorage.removeItem(getDraftStorageKey(editingId));
+      removeSafeStorageItem(getDraftStorageKey(editingId));
       toast.success(editingId ? "通知已更新" : "通知已创建");
       closeForm();
       setLoading(true);

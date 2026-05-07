@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, LogOut, ScrollText, Trophy } from "lucide-react";
 import { getSession, signOut } from "next-auth/react";
 
@@ -14,10 +15,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 
 const navLinks = [
   { href: "/competitions", label: "比赛列表" },
   { href: "/#featured-competitions", label: "重点赛事" },
+  { href: "/clubs", label: "四大社团" },
   { href: "/notifications", label: "通知公告" },
   { href: "/team", label: "网站团队" },
 ];
@@ -63,8 +66,11 @@ function NavLink({
 }
 
 export function NewNavbar({ currentUser }: NewNavbarProps) {
+  const pathname = usePathname();
   const [clientUser, setClientUser] = useState<PortalCurrentUser | null>(null);
+  const [hasScrolled, setHasScrolled] = useState(false);
   const resolvedUser = currentUser === undefined ? clientUser : currentUser;
+  const isCompact = pathname !== "/" || hasScrolled;
   const showAdminEntry = resolvedUser ? canAccessAdmin(resolvedUser.role) : false;
 
   useEffect(() => {
@@ -89,27 +95,62 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
     };
   }, [currentUser]);
 
+  useEffect(() => {
+    if (pathname !== "/") {
+      return;
+    }
+
+    const handleScroll = () => {
+      setHasScrolled(window.scrollY > 28);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [pathname]);
+
   async function handleSignOut() {
     await signOut({ callbackUrl: "/" });
   }
 
   return (
-    <header className="fixed top-4 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-[1400px] -translate-x-1/2 md:w-[calc(100%-3rem)]">
-      <nav className="flex items-center gap-2 rounded-full border border-border/50 bg-background/70 px-4 py-2 shadow-lg backdrop-blur-md dark:bg-background/80">
-        <Link href="/" className="flex items-center gap-2 pr-2">
-          <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Trophy className="size-4" />
+    <header
+      className={cn(
+        "fixed left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-[1400px] -translate-x-1/2 transition-all duration-300 md:w-[calc(100%-3rem)]",
+        isCompact ? "top-3" : "top-5",
+      )}
+    >
+      <nav
+        className={cn(
+          "flex items-center gap-2 rounded-full border border-border/50 bg-background/70 shadow-lg backdrop-blur-md transition-all duration-300 dark:bg-background/80",
+          isCompact ? "px-3 py-1.5" : "px-4 py-2.5",
+        )}
+      >
+        <Link href="/" className={cn("flex items-center gap-2 transition-all", isCompact ? "pr-1" : "pr-2")}>
+          <div
+            className={cn(
+              "flex items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition-all",
+              isCompact ? "size-7" : "size-8",
+            )}
+          >
+            <Trophy className={cn("transition-all", isCompact ? "size-3.5" : "size-4")} />
           </div>
-          <span className="hidden text-sm font-semibold sm:inline">学院竞赛中心</span>
+          <span className={cn("hidden font-semibold sm:inline", isCompact ? "text-xs" : "text-sm")}>
+            学院竞赛中心
+          </span>
         </Link>
 
-        <div className="hidden items-center gap-1 md:flex">
+        <div className={cn("hidden items-center md:flex", isCompact ? "gap-0.5" : "gap-1")}>
           {navLinks.map((link) => (
             <NavLink
               key={link.href}
               href={link.href}
               label={link.label}
-              className="rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className={cn(
+                "rounded-full font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                isCompact ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm",
+              )}
             />
           ))}
         </div>
@@ -118,24 +159,31 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
           <NotificationBell />
           {resolvedUser ? (
             <>
-              <div className="hidden items-center gap-2 rounded-full border border-border/50 bg-card/80 px-3 py-1.5 lg:flex">
+              <div
+                className={cn(
+                  "hidden items-center gap-2 rounded-full border border-border/50 bg-card/80 lg:flex",
+                  isCompact ? "px-2.5 py-1" : "px-3 py-1.5",
+                )}
+              >
                 <div className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <ScrollText className="size-3" />
                 </div>
-                <span className="text-xs font-medium">{resolvedUser.name}</span>
+                <span className={cn("font-medium", isCompact ? "text-[11px]" : "text-xs")}>
+                  {resolvedUser.name}
+                </span>
               </div>
-              <Button variant="ghost" size="sm" asChild className="rounded-full text-xs">
+              <Button variant="ghost" size="sm" asChild className={cn("rounded-full", isCompact ? "text-[11px]" : "text-xs")}>
                 <Link href="/me">个人中心</Link>
               </Button>
               {showAdminEntry && (
-                <Button variant="ghost" size="sm" asChild className="rounded-full text-xs">
+                <Button variant="ghost" size="sm" asChild className={cn("rounded-full", isCompact ? "text-[11px]" : "text-xs")}>
                   <Link href="/admin">管理台</Link>
                 </Button>
               )}
               <Button
                 variant="ghost"
                 size="sm"
-                className="rounded-full text-xs text-muted-foreground"
+                className={cn("rounded-full text-muted-foreground", isCompact ? "text-[11px]" : "text-xs")}
                 onClick={() => void handleSignOut()}
               >
                 <LogOut className="size-3" />
@@ -143,10 +191,10 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
             </>
           ) : (
             <>
-              <Button variant="ghost" size="sm" asChild className="rounded-full text-xs">
+              <Button variant="ghost" size="sm" asChild className={cn("rounded-full", isCompact ? "text-[11px]" : "text-xs")}>
                 <Link href="/sign-in">登录</Link>
               </Button>
-              <Button size="sm" asChild className="rounded-full text-xs">
+              <Button size="sm" asChild className={cn("rounded-full", isCompact ? "text-[11px]" : "text-xs")}>
                 <Link href="/competitions">查看比赛</Link>
               </Button>
             </>

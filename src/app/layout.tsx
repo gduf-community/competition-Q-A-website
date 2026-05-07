@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 import { ThemeProvider } from "@/components/theme-provider";
@@ -10,6 +10,12 @@ import { inter, mono } from "@/lib/fonts";
 export const metadata: Metadata = {
   title: "学院竞赛管理与问答平台",
   description: "面向学院竞赛发布、报名、审核与问答沉淀的一体化平台骨架。",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

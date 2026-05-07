@@ -1,12 +1,12 @@
 "use client";
 
+import {
+  getSafeStorageItem,
+  setSafeStorageItem,
+} from "@/lib/safe-storage";
+
 export const NOTICE_READ_KEY = "read_notice_ids";
 export const NOTICE_READ_EVENT = "notice-read-updated";
-
-function getStorage() {
-  if (typeof window === "undefined") return null;
-  return window.localStorage;
-}
 
 function notifyUpdated() {
   if (typeof window === "undefined") return;
@@ -14,10 +14,8 @@ function notifyUpdated() {
 }
 
 export function getReadNoticeIds(): string[] {
-  const storage = getStorage();
-  if (!storage) return [];
   try {
-    const raw = storage.getItem(NOTICE_READ_KEY);
+    const raw = getSafeStorageItem(NOTICE_READ_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -33,19 +31,16 @@ export function isNoticeRead(id: string): boolean {
 
 export function markNoticeRead(id: string) {
   if (!id) return;
-  const storage = getStorage();
-  if (!storage) return;
   const readIds = getReadNoticeIds();
   if (readIds.includes(id)) return;
   readIds.push(id);
-  storage.setItem(NOTICE_READ_KEY, JSON.stringify(readIds));
-  notifyUpdated();
+  if (setSafeStorageItem(NOTICE_READ_KEY, JSON.stringify(readIds))) {
+    notifyUpdated();
+  }
 }
 
 export function markNoticesRead(ids: string[]) {
   if (ids.length === 0) return;
-  const storage = getStorage();
-  if (!storage) return;
   const current = new Set(getReadNoticeIds());
   let changed = false;
   for (const id of ids) {
@@ -54,6 +49,7 @@ export function markNoticesRead(ids: string[]) {
     changed = true;
   }
   if (!changed) return;
-  storage.setItem(NOTICE_READ_KEY, JSON.stringify([...current]));
-  notifyUpdated();
+  if (setSafeStorageItem(NOTICE_READ_KEY, JSON.stringify([...current]))) {
+    notifyUpdated();
+  }
 }

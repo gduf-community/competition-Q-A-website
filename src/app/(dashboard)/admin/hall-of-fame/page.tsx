@@ -45,21 +45,38 @@ export default function AdminHallOfFamePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<HallOfFameEntry | null>(null);
 
-  async function fetchEntries() {
-    try {
-      const res = await fetch("/api/admin/hall-of-fame");
-      if (!res.ok) throw new Error();
-      const { data } = await res.json();
-      setEntries(data);
-    } catch {
-      toast.error("获取名人堂列表失败");
-    } finally {
-      setLoading(false);
-    }
+  async function fetchEntriesData(): Promise<HallOfFameEntry[]> {
+    const res = await fetch("/api/admin/hall-of-fame");
+    if (!res.ok) throw new Error("获取名人堂列表失败");
+    const { data } = (await res.json()) as { data?: HallOfFameEntry[] };
+    return data ?? [];
   }
 
   useEffect(() => {
-    fetchEntries();
+    let cancelled = false;
+
+    const run = async () => {
+      try {
+        const data = await fetchEntriesData();
+        if (!cancelled) {
+          setEntries(data);
+        }
+      } catch {
+        if (!cancelled) {
+          toast.error("获取名人堂列表失败");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleSave(data: HallOfFameFormData) {
@@ -80,7 +97,15 @@ export default function AdminHallOfFamePage() {
       toast.success(editing ? "已更新" : "已创建");
       setDialogOpen(false);
       setEditing(null);
-      fetchEntries();
+      setLoading(true);
+      try {
+        const data = await fetchEntriesData();
+        setEntries(data);
+      } catch {
+        toast.error("获取名人堂列表失败");
+      } finally {
+        setLoading(false);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
     }
@@ -94,7 +119,15 @@ export default function AdminHallOfFamePage() {
       });
       if (!res.ok) throw new Error();
       toast.success("已删除");
-      fetchEntries();
+      setLoading(true);
+      try {
+        const data = await fetchEntriesData();
+        setEntries(data);
+      } catch {
+        toast.error("获取名人堂列表失败");
+      } finally {
+        setLoading(false);
+      }
     } catch {
       toast.error("删除失败");
     }
@@ -169,6 +202,7 @@ export default function AdminHallOfFamePage() {
       )}
 
       <HallOfFameEditDialog
+        key={`${editing?.id ?? "new"}-${dialogOpen ? "open" : "closed"}`}
         open={dialogOpen}
         onOpenChange={(open) => {
           setDialogOpen(open);

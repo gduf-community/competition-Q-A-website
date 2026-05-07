@@ -6,6 +6,7 @@ import { X, Megaphone } from "lucide-react";
 import { notices } from "@/lib/mock-data";
 import type { NoticeRecord } from "@/lib/types";
 import { markNoticeRead, isNoticeRead } from "@/lib/notice-read-state";
+import { getSafeStorageItem, setSafeStorageItem } from "@/lib/safe-storage";
 import { Button } from "@/components/ui/button";
 
 const DISMISSED_KEY = "dismissed_notice_popups";
@@ -13,7 +14,7 @@ const DISMISSED_KEY = "dismissed_notice_popups";
 function getDismissedIds(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    return JSON.parse(sessionStorage.getItem(DISMISSED_KEY) || "[]");
+    return JSON.parse(getSafeStorageItem(DISMISSED_KEY, "session") || "[]");
   } catch {
     return [];
   }
@@ -23,7 +24,7 @@ function dismissNotice(id: string) {
   const dismissed = getDismissedIds();
   if (!dismissed.includes(id)) {
     dismissed.push(id);
-    sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed));
+    setSafeStorageItem(DISMISSED_KEY, JSON.stringify(dismissed), "session");
   }
 }
 

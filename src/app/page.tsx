@@ -1,11 +1,15 @@
 import { NewCta } from "@/components/marketing/new-cta";
 import { NewFeatured } from "@/components/marketing/new-featured";
+import { NewFaq } from "@/components/marketing/new-faq";
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewHallOfFame } from "@/components/marketing/new-hall-of-fame";
 import { NewHero } from "@/components/marketing/new-hero";
 import { NewNavbar } from "@/components/marketing/new-navbar";
+import { NewResourceBoard } from "@/components/marketing/new-resource-board";
 import { NewStats } from "@/components/marketing/new-stats";
+import { HomeClubPreview } from "@/components/marketing/home-club-preview";
 import { auth } from "@/lib/auth/auth";
+import { clubsData } from "@/lib/data/clubs";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
 
 export default async function HomePage() {
@@ -36,12 +40,12 @@ export default async function HomePage() {
       description: "查看已发布公告与比赛阶段通知。",
     },
     {
-      href: "/#hall-of-fame",
-      label: "名人堂",
-      value: `${homepageData.hallOfFameEntries.length} 位`,
-      numericValue: homepageData.hallOfFameEntries.length,
-      suffix: "位",
-      description: "展示活跃竞赛人物和获奖经验分享。",
+      href: "/clubs",
+      label: "四大社团",
+      value: `${clubsData.length} 个`,
+      numericValue: clubsData.length,
+      suffix: "个",
+      description: "查看四大社团的训练方向与赛事支持能力。",
     },
     {
       href: session?.user ? "/me/applications" : "/sign-in",
@@ -74,6 +78,9 @@ export default async function HomePage() {
         <NewFeatured
           competitions={homepageData.featuredCompetitions.slice(0, 3)}
         />
+        <NewResourceBoard resources={homepageData.resourceLibrary} />
+        <NewFaq faqs={homepageData.featuredFaqs} />
+        <HomeClubPreview clubs={clubsData} />
         <NewHallOfFame entries={homepageData.hallOfFameEntries} />
         <NewCta />
       </main>

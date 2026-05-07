@@ -29,6 +29,9 @@ export function NewFooter() {
               <Link href="/notifications" className="transition hover:text-foreground">
                 通知公告
               </Link>
+              <Link href="/clubs" className="transition hover:text-foreground">
+                四大社团
+              </Link>
               <Link href="/hall-of-fame" className="transition hover:text-foreground">
                 名人堂
               </Link>

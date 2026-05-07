@@ -161,6 +161,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    min-height: 100vh;
+    min-height: 100dvh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -177,6 +179,8 @@
 .sidebar-none-mode [data-slot="sidebar"] {
   height: 100vh !important;
   min-height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
 }
 
 /* Fix for right-side inset variant support */

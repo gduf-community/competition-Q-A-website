@@ -12,8 +12,7 @@ import { formatAppDateTime } from "@/lib/date-time";
 const WRITE_DISABLED_MESSAGE =
   "当前未配置数据库，写操作已禁用。请先配置 DATABASE_URL。";
 
-export interface AdminNoticeRecord extends NoticeRecord {
-}
+export type AdminNoticeRecord = NoticeRecord;
 
 export interface PublishedNoticeRecord {
   id: string;

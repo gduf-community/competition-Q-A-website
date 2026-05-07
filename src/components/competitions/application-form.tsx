@@ -8,6 +8,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import type { Competition } from "@/lib/mock-data";
+import {
+  getSafeStorageItem,
+  removeSafeStorageItem,
+  setSafeStorageItem,
+} from "@/lib/safe-storage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -95,7 +100,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
   });
 
   useEffect(() => {
-    const raw = window.localStorage.getItem(draftStorageKey);
+    const raw = getSafeStorageItem(draftStorageKey);
     if (!raw) {
       return;
     }
@@ -123,24 +128,28 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
       });
       toast.success("已恢复本地草稿");
     } catch {
-      window.localStorage.removeItem(draftStorageKey);
+      removeSafeStorageItem(draftStorageKey);
     }
   }, [draftStorageKey, form, isTeamMode]);
 
   const saveDraft = () => {
     const draft = form.getValues();
-    window.localStorage.setItem(
+    const ok = setSafeStorageItem(
       draftStorageKey,
       JSON.stringify({
         ...draft,
         savedAt: Date.now(),
       }),
     );
+    if (!ok) {
+      toast.error("当前浏览器不支持本地草稿暂存");
+      return;
+    }
     toast.success("草稿已暂存");
   };
 
   const clearDraft = () => {
-    window.localStorage.removeItem(draftStorageKey);
+    removeSafeStorageItem(draftStorageKey);
     toast.success("本地草稿已清除");
   };
 
@@ -192,7 +201,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
       toast.success("报名提交成功", {
         description: `报名编号：${payload.application?.id ?? "已创建"}`,
       });
-      window.localStorage.removeItem(draftStorageKey);
+      removeSafeStorageItem(draftStorageKey);
       form.reset(defaultValues);
       if (isTeamMode) {
         teamMembersFieldArray.replace([createEmptyTeamMember()]);

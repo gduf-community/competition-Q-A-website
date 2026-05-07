@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,17 +56,6 @@ export function HallOfFameEditDialog({
     defaultValues?.displayOrder ?? 0,
   );
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setEmail(defaultValues?.email ?? "");
-      setTag(defaultValues?.tag ?? "");
-      setBio(defaultValues?.bio ?? "");
-      setAdminBio(defaultValues?.adminBio ?? "");
-      setStatus(defaultValues?.status ?? "candidate");
-      setDisplayOrder(defaultValues?.displayOrder ?? 0);
-    }
-  }, [open, defaultValues]);
 
   async function handleSubmit() {
     setSubmitting(true);
