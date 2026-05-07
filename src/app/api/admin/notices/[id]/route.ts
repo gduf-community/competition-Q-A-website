@@ -51,13 +51,15 @@ export async function PATCH(
       return NextResponse.json({ message: "通知内容不能为空" }, { status: 400 });
     }
     const nextCompetitionId = body.competitionId ?? current.competitionId;
-    assertCanEditCompetitionContent(
-      {
-        role: sessionUser.role,
-        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-      },
-      nextCompetitionId,
-    );
+    if (nextCompetitionId) {
+      assertCanEditCompetitionContent(
+        {
+          role: sessionUser.role,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+        },
+        nextCompetitionId,
+      );
+    }
 
     const notice = await updateNotice(id, {
       competitionId: body.competitionId,
@@ -103,13 +105,15 @@ export async function DELETE(
       return NextResponse.json({ message: "Notice not found." }, { status: 404 });
     }
 
-    assertCanEditCompetitionContent(
-      {
-        role: sessionUser.role,
-        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-      },
-      current.competitionId,
-    );
+    if (current.competitionId) {
+      assertCanEditCompetitionContent(
+        {
+          role: sessionUser.role,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+        },
+        current.competitionId,
+      );
+    }
 
     const deleted = await deleteNotice(id);
     if (!deleted) {

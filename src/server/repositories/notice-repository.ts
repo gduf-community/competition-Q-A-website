@@ -5,7 +5,6 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import {
   notices as mockNotices,
   type NoticeRecord,
-  competitions as mockCompetitions,
 } from "@/lib/mock-data";
 import { competitionNotices, competitions } from "@/lib/db/schema";
 import { formatAppDateTime } from "@/lib/date-time";
@@ -14,8 +13,6 @@ const WRITE_DISABLED_MESSAGE =
   "当前未配置数据库，写操作已禁用。请先配置 DATABASE_URL。";
 
 export interface AdminNoticeRecord extends NoticeRecord {
-  competitionId: string;
-  content?: string;
 }
 
 export interface PublishedNoticeRecord {
@@ -29,15 +26,7 @@ export interface PublishedNoticeRecord {
 }
 
 function mapMockNotice(notice: NoticeRecord): AdminNoticeRecord {
-  const matchedCompetition = mockCompetitions.find(
-    (item) => item.title === notice.competition,
-  );
-
-  return {
-    ...notice,
-    competitionId: matchedCompetition?.id ?? "",
-    content: "",
-  };
+  return { ...notice };
 }
 
 export async function listNotices() {
@@ -64,30 +53,62 @@ export async function listNotices() {
     id: row.id,
     competitionId: row.competitionId,
     title: row.title,
+    content: row.content,
     competition: row.competitionTitle,
     status: row.status,
+    priority: "normal",
+    deliveryScope: "competition" as const,
+    allowPopup: false,
+    publishedAt: "",
+    expiresAt: null,
     updatedAt: formatAppDateTime(row.updatedAt),
-    content: row.content,
   }));
 }
 
 export async function listPublishedNotices(limit = 4) {
-  const notices = await listNotices();
+  if (!isDatabaseConfigured()) {
+    return mockNotices
+      .map(mapMockNotice)
+      .filter((item) => item.status === "published")
+      .slice(0, limit)
+      .map<PublishedNoticeRecord>((item) => ({
+        id: item.id,
+        competitionId: item.competitionId ?? "",
+        competitionTitle: item.competition,
+        title: item.title,
+        content: item.content ?? "",
+        updatedAt: item.updatedAt,
+        href: item.competitionId
+          ? `/competitions/${item.competitionId}`
+          : "/competitions",
+      }));
+  }
 
-  return notices
-    .filter((item) => item.status === "published")
-    .slice(0, limit)
-    .map<PublishedNoticeRecord>((item) => ({
-      id: item.id,
-      competitionId: item.competitionId,
-      competitionTitle: item.competition,
-      title: item.title,
-      content: item.content ?? "",
-      updatedAt: item.updatedAt,
-      href: item.competitionId
-        ? `/competitions/${item.competitionId}`
-        : "/competitions",
-    }));
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: competitionNotices.id,
+      competitionId: competitionNotices.competitionId,
+      title: competitionNotices.title,
+      content: competitionNotices.content,
+      updatedAt: competitionNotices.updatedAt,
+      competitionTitle: competitions.title,
+    })
+    .from(competitionNotices)
+    .innerJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .where(eq(competitionNotices.status, "published"))
+    .orderBy(desc(competitionNotices.updatedAt))
+    .limit(limit);
+
+  return rows.map<PublishedNoticeRecord>((row) => ({
+    id: row.id,
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    title: row.title,
+    content: row.content,
+    updatedAt: formatAppDateTime(row.updatedAt),
+    href: `/competitions/${row.competitionId}`,
+  }));
 }
 
 export async function getNoticeById(id: string) {

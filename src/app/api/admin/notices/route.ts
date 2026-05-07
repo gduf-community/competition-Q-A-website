@@ -40,7 +40,7 @@ export async function GET() {
     const visibleNotices =
       scopedCompetitionIds === null
         ? notices
-        : notices.filter((item) => scopedCompetitionIds.has(item.competitionId));
+        : notices.filter((item) => item.competitionId && scopedCompetitionIds.has(item.competitionId));
     const visibleCompetitions =
       scopedCompetitionIds === null
         ? competitions

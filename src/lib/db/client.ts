@@ -12,10 +12,21 @@ const globalForDb = globalThis as unknown as {
   __competitionDb?: DrizzleDatabase;
 };
 
+function parseIntegerEnv(name: string, fallback: number) {
+  const value = Number(process.env[name] ?? "");
+  if (!Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+  return Math.floor(value);
+}
+
 function createDatabase() {
   const pool = new Pool({
     connectionString: assertDatabaseUrl(),
-    max: Number(process.env.PG_POOL_MAX ?? "10"),
+    max: parseIntegerEnv("PG_POOL_MAX", 10),
+    idleTimeoutMillis: parseIntegerEnv("PG_IDLE_TIMEOUT_MS", 30_000),
+    connectionTimeoutMillis: parseIntegerEnv("PG_CONNECTION_TIMEOUT_MS", 10_000),
+    keepAlive: true,
   });
 
   const database = drizzle(pool, { schema });
@@ -23,10 +34,6 @@ function createDatabase() {
 }
 
 function getDatabase() {
-  if (process.env.NODE_ENV === "production") {
-    return createDatabase().database;
-  }
-
   if (!globalForDb.__competitionDb || !globalForDb.__competitionPool) {
     const { pool, database } = createDatabase();
     globalForDb.__competitionPool = pool;

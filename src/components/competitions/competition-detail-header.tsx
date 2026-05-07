@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarRange, MapPin, MessageSquare, Users } from "lucide-react";
+import { CalendarRange, ExternalLink, MapPin, MessageSquare, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,9 +11,40 @@ interface CompetitionDetailHeaderProps {
   competition: Competition;
 }
 
+function getCtaLabel(competition: Competition): string {
+  if (competition.ctaLabelOverride) return competition.ctaLabelOverride;
+  switch (competition.ctaType) {
+    case "official_only":
+      return "官网报名";
+    case "official_plus_profile":
+      return "官网报名并填写资料";
+    case "internal_only":
+      return "填写校内资料";
+  }
+}
+
+function getCtaHref(competition: Competition): string {
+  switch (competition.ctaType) {
+    case "official_only":
+      return competition.officialUrl ?? `/competitions/${competition.id}/apply`;
+    case "official_plus_profile":
+      return `/competitions/${competition.id}/apply`;
+    case "internal_only":
+      return `/competitions/${competition.id}/apply`;
+  }
+}
+
+function isExternalCta(competition: Competition): boolean {
+  return competition.ctaType === "official_only" && !!competition.officialUrl;
+}
+
 export function CompetitionDetailHeader({
   competition,
 }: CompetitionDetailHeaderProps) {
+  const ctaLabel = getCtaLabel(competition);
+  const ctaHref = getCtaHref(competition);
+  const external = isExternalCta(competition);
+
   return (
     <div className="relative overflow-hidden rounded-[2rem] border border-border/70 bg-[linear-gradient(135deg,rgba(17,24,39,0.04),rgba(183,140,64,0.08))] p-6 sm:p-8">
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
@@ -33,17 +64,38 @@ export function CompetitionDetailHeader({
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Button asChild>
-              <Link href={`/competitions/${competition.id}/apply`}>立即报名</Link>
-            </Button>
+            {external ? (
+              <Button asChild>
+                <a href={ctaHref} target="_blank" rel="noopener noreferrer">
+                  {ctaLabel}
+                  <ExternalLink className="ml-1.5 size-4" />
+                </a>
+              </Button>
+            ) : (
+              <Button asChild>
+                <Link href={ctaHref}>{ctaLabel}</Link>
+              </Button>
+            )}
+            {competition.ctaType === "official_plus_profile" && competition.officialUrl && (
+              <Button variant="outline" asChild>
+                <a href={competition.officialUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="mr-1.5 size-4" />
+                  查看官网
+                </a>
+              </Button>
+            )}
+            {competition.wechatArticleUrl && (
+              <Button variant="outline" asChild>
+                <a href={competition.wechatArticleUrl} target="_blank" rel="noopener noreferrer">
+                  查看微信推文
+                </a>
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link href={`/competitions/${competition.id}/questions`}>
                 <MessageSquare className="mr-1.5 size-4" />
                 问答讨论
               </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/competitions">返回比赛列表</Link>
             </Button>
           </div>
         </div>

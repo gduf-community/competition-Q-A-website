@@ -114,7 +114,7 @@ export async function GET() {
   const visibleNotices =
     scopeIds === null
       ? notices
-      : notices.filter((item) => scopeIds.has(item.competitionId));
+      : notices.filter((item) => item.competitionId != null && scopeIds.has(item.competitionId));
 
   const reviewTrend = buildWeeklyTrend(
     visibleApplications.map((item) => item.submittedAt),

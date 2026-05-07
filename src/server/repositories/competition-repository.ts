@@ -1,6 +1,6 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
-import { getDb } from "@/lib/db/client";
+import { getDb, type Database } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import {
   competitions as mockCompetitions,
@@ -69,6 +69,10 @@ function buildCompetition({
     faqs,
     attachments,
     relatedQuestions: row.relatedQuestionsJson ?? [],
+    officialUrl: row.officialUrl ?? null,
+    wechatArticleUrl: row.wechatArticleUrl ?? null,
+    ctaType: row.ctaType ?? "internal_only",
+    ctaLabelOverride: row.ctaLabelOverride ?? null,
   };
 }
 
@@ -105,25 +109,25 @@ function assertDbConfigured() {
   }
 }
 
-async function listFaqRows(competitionId: string) {
-  const db = getDb();
+async function listFaqRows(db: Database, competitionId: string) {
   return db
     .select({
       question: competitionFaqs.question,
       answer: competitionFaqs.answer,
     })
     .from(competitionFaqs)
-    .where(eq(competitionFaqs.competitionId, competitionId));
+    .where(eq(competitionFaqs.competitionId, competitionId))
+    .orderBy(asc(competitionFaqs.displayOrder), asc(competitionFaqs.createdAt));
 }
 
-async function listAttachmentRows(competitionId: string) {
-  const db = getDb();
+async function listAttachmentRows(db: Database, competitionId: string) {
   return db
     .select({
       name: competitionAttachments.name,
     })
     .from(competitionAttachments)
-    .where(eq(competitionAttachments.competitionId, competitionId));
+    .where(eq(competitionAttachments.competitionId, competitionId))
+    .orderBy(desc(competitionAttachments.createdAt));
 }
 
 export async function listCompetitions() {
@@ -141,7 +145,7 @@ export async function listCompetitions() {
     return [] as Competition[];
   }
 
-  const competitionIds = new Set(competitionRows.map((item) => item.id));
+  const competitionIds = competitionRows.map((item) => item.id);
 
   const [faqRows, attachmentRows] = await Promise.all([
     db
@@ -150,18 +154,21 @@ export async function listCompetitions() {
         question: competitionFaqs.question,
         answer: competitionFaqs.answer,
       })
-      .from(competitionFaqs),
+      .from(competitionFaqs)
+      .where(inArray(competitionFaqs.competitionId, competitionIds))
+      .orderBy(asc(competitionFaqs.displayOrder), asc(competitionFaqs.createdAt)),
     db
       .select({
         competitionId: competitionAttachments.competitionId,
         name: competitionAttachments.name,
       })
-      .from(competitionAttachments),
+      .from(competitionAttachments)
+      .where(inArray(competitionAttachments.competitionId, competitionIds))
+      .orderBy(desc(competitionAttachments.createdAt)),
   ]);
 
   const faqMap = new Map<string, Array<{ question: string; answer: string }>>();
   for (const row of faqRows) {
-    if (!competitionIds.has(row.competitionId)) continue;
     const list = faqMap.get(row.competitionId) ?? [];
     list.push({ question: row.question, answer: row.answer });
     faqMap.set(row.competitionId, list);
@@ -169,7 +176,6 @@ export async function listCompetitions() {
 
   const attachmentMap = new Map<string, string[]>();
   for (const row of attachmentRows) {
-    if (!competitionIds.has(row.competitionId)) continue;
     const list = attachmentMap.get(row.competitionId) ?? [];
     list.push(row.name);
     attachmentMap.set(row.competitionId, list);
@@ -198,8 +204,8 @@ export async function getCompetitionById(id: string) {
   }
 
   const [faqRows, attachmentRows] = await Promise.all([
-    listFaqRows(id),
-    listAttachmentRows(id),
+    listFaqRows(db, id),
+    listAttachmentRows(db, id),
   ]);
 
   return buildCompetition({

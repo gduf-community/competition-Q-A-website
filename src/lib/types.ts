@@ -8,6 +8,11 @@ export type CompetitionStatus =
 
 export type RegistrationMode = "individual" | "team";
 
+export type CompetitionCtaType =
+  | "official_only"
+  | "official_plus_profile"
+  | "internal_only";
+
 export type ApplicationStatus =
   | "draft"
   | "submitted"
@@ -47,6 +52,10 @@ export interface Competition {
   }>;
   attachments: string[];
   relatedQuestions: string[];
+  officialUrl: string | null;
+  wechatArticleUrl: string | null;
+  ctaType: CompetitionCtaType;
+  ctaLabelOverride: string | null;
 }
 
 export interface ApplicationRecord {
@@ -73,10 +82,20 @@ export interface PlatformUser {
   status: "active" | "pending_verification" | "disabled";
 }
 
+export type NoticePriority = "normal" | "important" | "critical";
+export type NoticeDeliveryScope = "competition" | "global";
+
 export interface NoticeRecord {
   id: string;
   title: string;
+  content: string;
   competition: string;
+  competitionId: string | null;
   status: "published" | "draft" | "withdrawn";
+  priority: NoticePriority;
+  deliveryScope: NoticeDeliveryScope;
+  allowPopup: boolean;
+  publishedAt: string;
+  expiresAt: string | null;
   updatedAt: string;
 }

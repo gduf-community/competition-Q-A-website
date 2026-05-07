@@ -1,26 +1,20 @@
-import { PortalFeaturedCompetitions } from "@/components/marketing/portal-featured-competitions";
-import { PortalFooter } from "@/components/marketing/portal-footer";
-import { PortalHallOfFame } from "@/components/marketing/portal-hall-of-fame";
-import { PortalHero } from "@/components/marketing/portal-hero";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
-import { PortalNoticeBoard } from "@/components/marketing/portal-notice-board";
-import { PortalQuickLinks } from "@/components/marketing/portal-quick-links";
+import { NewCta } from "@/components/marketing/new-cta";
+import { NewFeatured } from "@/components/marketing/new-featured";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewHallOfFame } from "@/components/marketing/new-hall-of-fame";
+import { NewHero } from "@/components/marketing/new-hero";
+import { NewNavbar } from "@/components/marketing/new-navbar";
+import { NewNoticeBoard } from "@/components/marketing/new-notice-board";
+import { NewStats } from "@/components/marketing/new-stats";
+import { LayoutLines } from "@/components/ui/layout-lines";
 import { auth } from "@/lib/auth/auth";
-import { createTotalTimer, timed } from "@/lib/server-timing";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
 
 export default async function HomePage() {
-  const stopTotalTimer = createTotalTimer("home.total");
-  const [session, homepageData] = await (async () => {
-    try {
-      return await Promise.all([
-        timed("home.auth", () => auth()),
-        timed("home.db", () => getHomepagePortalData()),
-      ]);
-    } finally {
-      stopTotalTimer();
-    }
-  })();
+  const [session, homepageData] = await Promise.all([
+    auth(),
+    getHomepagePortalData(),
+  ]);
 
   const registrationOpenCount = homepageData.featuredCompetitions.filter(
     (competition) => competition.status === "registration_open",
@@ -71,19 +65,23 @@ export default async function HomePage() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f7f3ea_0%,#fcfbf8_38%,#f5f1e8_100%)]">
-      <PortalNavbar currentUser={currentUser} />
-      <PortalHero
-        featuredCompetitions={homepageData.featuredCompetitions}
-        currentUser={currentUser}
-      />
-      <PortalQuickLinks items={quickLinks} />
-      <PortalFeaturedCompetitions
-        competitions={homepageData.featuredCompetitions.slice(0, 3)}
-      />
-      <PortalNoticeBoard notices={homepageData.latestNotices} />
-      <PortalHallOfFame entries={homepageData.hallOfFameEntries} />
-      <PortalFooter />
+    <div className="relative min-h-screen bg-background">
+      <LayoutLines />
+      <NewNavbar currentUser={currentUser} />
+      <main>
+        <NewHero
+          featuredCompetitions={homepageData.featuredCompetitions}
+          currentUser={currentUser}
+        />
+        <NewStats items={quickLinks} />
+        <NewFeatured
+          competitions={homepageData.featuredCompetitions.slice(0, 3)}
+        />
+        <NewNoticeBoard notices={homepageData.latestNotices} />
+        <NewHallOfFame entries={homepageData.hallOfFameEntries} />
+        <NewCta />
+      </main>
+      <NewFooter />
     </div>
   );
 }

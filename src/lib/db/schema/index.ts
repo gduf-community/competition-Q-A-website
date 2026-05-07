@@ -39,6 +39,12 @@ export const competitionStatusEnum = pgEnum("competition_status", [
   "archived",
 ]);
 
+export const competitionCtaTypeEnum = pgEnum("competition_cta_type", [
+  "official_only",
+  "official_plus_profile",
+  "internal_only",
+]);
+
 export const registrationModeEnum = pgEnum("registration_mode", [
   "individual",
   "team",
@@ -88,6 +94,17 @@ export const registrationAuditActionEnum = pgEnum("registration_audit_action", [
   "withdraw",
   "cancel",
   "system_cancel",
+]);
+
+export const noticePriorityEnum = pgEnum("notice_priority", [
+  "normal",
+  "important",
+  "critical",
+]);
+
+export const noticeDeliveryScopeEnum = pgEnum("notice_delivery_scope", [
+  "competition",
+  "global",
 ]);
 
 export const noticeStatusEnum = pgEnum("notice_status", [
@@ -166,6 +183,12 @@ export const competitions = pgTable(
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
       .notNull(),
+    officialUrl: varchar("official_url", { length: 512 }),
+    wechatArticleUrl: varchar("wechat_article_url", { length: 512 }),
+    ctaType: competitionCtaTypeEnum("cta_type")
+      .default("internal_only")
+      .notNull(),
+    ctaLabelOverride: varchar("cta_label_override", { length: 120 }),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -249,7 +272,13 @@ export const competitionNotices = pgTable(
     title: varchar("title", { length: 255 }).notNull(),
     content: text("content").notNull(),
     status: noticeStatusEnum("status").default("draft").notNull(),
+    priority: noticePriorityEnum("priority").default("normal").notNull(),
+    deliveryScope: noticeDeliveryScopeEnum("delivery_scope")
+      .default("competition")
+      .notNull(),
+    allowPopup: boolean("allow_popup").default(false).notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -265,6 +294,10 @@ export const competitionNotices = pgTable(
   },
   (table) => ({
     competitionIdx: index("competition_notice_competition_idx").on(table.competitionId),
+    statusUpdatedAtIdx: index("competition_notice_status_updated_idx").on(
+      table.status,
+      table.updatedAt,
+    ),
   }),
 );
 
@@ -293,6 +326,9 @@ export const competitionAttachments = pgTable(
     competitionIdx: index("competition_attachment_competition_idx").on(
       table.competitionId,
     ),
+    competitionCreatedAtIdx: index(
+      "competition_attachment_competition_created_idx",
+    ).on(table.competitionId, table.createdAt),
   }),
 );
 
@@ -315,6 +351,9 @@ export const competitionFaqs = pgTable(
   },
   (table) => ({
     competitionIdx: index("competition_faq_competition_idx").on(table.competitionId),
+    competitionDisplayOrderIdx: index(
+      "competition_faq_competition_display_idx",
+    ).on(table.competitionId, table.displayOrder, table.createdAt),
   }),
 );
 
@@ -465,6 +504,11 @@ export const registrations = pgTable(
       table.registrationNo,
     ),
     statusIdx: index("registration_status_idx").on(table.status),
+    applicantIdx: index("registration_applicant_idx").on(table.applicantUserId),
+    applicantUpdatedIdx: index("registration_applicant_updated_idx").on(
+      table.applicantUserId,
+      table.updatedAt,
+    ),
     competitionStatusIdx: index("registration_competition_status_idx").on(
       table.competitionId,
       table.status,
@@ -609,6 +653,9 @@ export const questions = pgTable(
       table.competitionId,
       table.status,
     ),
+    competitionPinnedCreatedIdx: index(
+      "question_competition_pinned_created_idx",
+    ).on(table.competitionId, table.isPinned, table.createdAt),
     authorIdx: index("question_author_idx").on(table.authorId),
   }),
 );

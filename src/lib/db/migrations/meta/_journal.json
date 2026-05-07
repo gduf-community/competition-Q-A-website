@@ -43,6 +43,20 @@
       "when": 1746201600000,
       "tag": "0005_add_hall_of_fame",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1777651200000,
+      "tag": "0006_optimize_competition_queries",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1777737600000,
+      "tag": "0007_add_competition_cta_and_notice_meta",
+      "breakpoints": true
     }
   ]
 }

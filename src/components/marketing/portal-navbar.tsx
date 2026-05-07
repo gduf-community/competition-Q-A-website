@@ -13,9 +13,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 
 const navLinks = [
   { href: "/competitions", label: "比赛列表" },
+  { href: "/notifications", label: "通知" },
+  { href: "/team", label: "网站团队" },
 ];
 
 interface PortalCurrentUser {
@@ -125,6 +128,7 @@ export function PortalNavbar({ currentUser }: PortalNavbarProps) {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
+          <NotificationBell />
           {resolvedUser ? (
             <>
               <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-white/90 px-4 py-2 shadow-sm">

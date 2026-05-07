@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, CalendarRange, Users } from "lucide-react";
+import { ArrowUpRight, CalendarRange, ExternalLink, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,10 +12,25 @@ interface CompetitionCardProps {
   compact?: boolean;
 }
 
+function getCardCtaLabel(competition: Competition): string {
+  if (competition.ctaLabelOverride) return competition.ctaLabelOverride;
+  switch (competition.ctaType) {
+    case "official_only":
+      return "官网报名";
+    case "official_plus_profile":
+      return "官网报名并填写资料";
+    case "internal_only":
+      return "填写校内资料";
+  }
+}
+
 export function CompetitionCard({
   competition,
   compact = false,
 }: CompetitionCardProps) {
+  const ctaLabel = getCardCtaLabel(competition);
+  const isOfficialOnly = competition.ctaType === "official_only" && competition.officialUrl;
+
   return (
     <Card className="group overflow-hidden border-border/60 bg-card transition-colors duration-150 hover:border-border">
       <CardHeader className="space-y-4">
@@ -53,15 +68,43 @@ export function CompetitionCard({
         </div>
       </CardContent>
       <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60">
-        <div className="text-sm text-muted-foreground">
-          {competition.department} · {competition.location}
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">
+            {competition.department}
+          </span>
+          {competition.wechatArticleUrl && (
+            <a
+              href={competition.wechatArticleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-primary hover:underline"
+            >
+              微信推文
+            </a>
+          )}
         </div>
-        <Button asChild size="sm" variant="outline" className="border-slate-300 bg-white/85 text-slate-900 hover:bg-slate-50">
-          <Link href={`/competitions/${competition.id}`}>
-            查看详情
-            <ArrowUpRight className="size-4" />
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          {isOfficialOnly ? (
+            <Button asChild size="sm" className="bg-slate-950 text-white hover:bg-slate-800">
+              <a href={competition.officialUrl!} target="_blank" rel="noopener noreferrer">
+                {ctaLabel}
+                <ExternalLink className="ml-1 size-3.5" />
+              </a>
+            </Button>
+          ) : (
+            <Button asChild size="sm" className="bg-slate-950 text-white hover:bg-slate-800">
+              <Link href={`/competitions/${competition.id}/apply`}>
+                {ctaLabel}
+              </Link>
+            </Button>
+          )}
+          <Button asChild size="sm" variant="outline" className="border-slate-300 bg-white/85 text-slate-900 hover:bg-slate-50">
+            <Link href={`/competitions/${competition.id}`}>
+              查看详情
+              <ArrowUpRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
       </CardFooter>
     </Card>
   );
