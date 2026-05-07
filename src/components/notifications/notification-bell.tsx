@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bell } from "lucide-react";
 import Link from "next/link";
+import { getSession } from "next-auth/react";
 
 import { notices } from "@/lib/mock-data";
 import {
@@ -21,16 +22,30 @@ const publishedNotices = notices.filter((n) => n.status === "published");
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [readNoticeIds, setReadNoticeIds] = useState<string[]>([]);
 
   useEffect(() => {
+    let active = true;
+    void getSession().then((session) => {
+      if (!active) return;
+      const currentUserId =
+        (session?.user as { id?: string } | undefined)?.id ?? null;
+      setUserId(currentUserId);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const refresh = () => {
-      setReadNoticeIds(getReadNoticeIds());
+      setReadNoticeIds(getReadNoticeIds(userId));
     };
     refresh();
     window.addEventListener(NOTICE_READ_EVENT, refresh);
     return () => window.removeEventListener(NOTICE_READ_EVENT, refresh);
-  }, []);
+  }, [userId]);
 
   const readSet = useMemo(() => new Set(readNoticeIds), [readNoticeIds]);
   const unreadCount = publishedNotices.reduce(
@@ -91,13 +106,19 @@ export function NotificationBell() {
                     {notice.publishedAt}
                   </p>
                   {!readSet.has(notice.id) ? (
-                    <button
-                      type="button"
-                      className="text-xs text-primary hover:underline"
-                      onClick={() => markNoticeRead(notice.id)}
-                    >
-                      标记已读
-                    </button>
+                    userId ? (
+                      <button
+                        type="button"
+                        className="text-xs text-primary hover:underline"
+                        onClick={() => markNoticeRead(notice.id, userId)}
+                      >
+                        标记已读
+                      </button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground/70">
+                        登录后可标记
+                      </span>
+                    )
                   ) : (
                     <span className="text-xs text-muted-foreground/70">已读</span>
                   )}

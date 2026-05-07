@@ -3,6 +3,8 @@ import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { experiencePosts, users } from "@/lib/db/schema";
+import { experiencePosts as mockExperience } from "@/lib/mock-data";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export type ExperiencePostStatus =
   | "draft"
@@ -29,6 +31,19 @@ export interface ExperiencePostRow {
 export interface ExperiencePostForReviewRow extends ExperiencePostRow {
   userName: string;
   userImage: string | null;
+}
+
+export interface PublishedExperiencePostByCompetitionRow {
+  id: string;
+  userId: string;
+  userName: string;
+  competitionId: string | null;
+  competitionTitle: string | null;
+  title: string;
+  content: string;
+  awardLevel: string | null;
+  coverImage: string | null;
+  publishedAt: string;
 }
 
 export interface CreateExperiencePostInput {
@@ -251,6 +266,66 @@ export async function getPublishedPostById(
   return row ? toRow(row) : null;
 }
 
+export async function listPublishedPostsByCompetition(
+  competitionId: string,
+  limit = 6,
+): Promise<PublishedExperiencePostByCompetitionRow[]> {
+  if (!competitionId) return [];
+
+  if (!isDatabaseConfigured()) {
+    return mockExperience
+      .filter(
+        (post) => post.isPublished && post.competitionId === competitionId,
+      )
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+      .slice(0, limit)
+      .map((post) => ({
+        id: post.id,
+        userId: post.userId,
+        userName: post.userName,
+        competitionId: post.competitionId,
+        competitionTitle: post.competitionTitle || null,
+        title: post.title,
+        content: post.content,
+        awardLevel: post.awardLevel || null,
+        coverImage: post.coverImage,
+        publishedAt: post.publishedAt,
+      }));
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      post: experiencePosts,
+      userName: users.name,
+    })
+    .from(experiencePosts)
+    .innerJoin(users, eq(experiencePosts.userId, users.id))
+    .where(
+      and(
+        eq(experiencePosts.status, "published"),
+        eq(experiencePosts.competitionId, competitionId),
+      ),
+    )
+    .orderBy(desc(experiencePosts.publishedAt), desc(experiencePosts.createdAt))
+    .limit(limit);
+
+  return rows.map(({ post, userName }) => ({
+    id: post.id,
+    userId: post.userId,
+    userName,
+    competitionId: post.competitionId,
+    competitionTitle: post.competitionTitle,
+    title: post.title,
+    content: post.content,
+    awardLevel: post.awardLevel,
+    coverImage: post.coverImage,
+    publishedAt: post.publishedAt
+      ? post.publishedAt.toISOString().slice(0, 10)
+      : post.createdAt.toISOString().slice(0, 10),
+  }));
+}
+
 // --- Admin functions ---
 
 export async function listForReview(
@@ -274,7 +349,7 @@ export async function listForReview(
   return rows.map((row) => ({
     ...toRow(row.post),
     userName: row.userName,
-    userImage: row.userImage,
+    userImage: normalizeUploadPublicUrl(row.userImage),
   }));
 }
 

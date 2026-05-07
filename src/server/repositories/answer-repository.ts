@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { mockAnswers, mockQuestions } from "@/lib/mock-data";
 import { answers, questions, users } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export interface AnswerWithAuthor {
   id: string;
@@ -32,7 +33,7 @@ function formatRow(
     questionId: row.questionId,
     authorId: row.authorId,
     authorName,
-    authorImage,
+    authorImage: normalizeUploadPublicUrl(authorImage),
     body: row.body,
     isAccepted: row.isAccepted,
     createdAt: row.createdAt.toISOString(),

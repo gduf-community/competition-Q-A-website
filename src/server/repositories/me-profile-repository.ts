@@ -7,6 +7,7 @@ import {
   isMissingRelationError,
 } from "@/lib/db/errors";
 import { users, userProfiles } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export interface MeProfileData {
   user: {
@@ -58,7 +59,7 @@ export async function getMeProfile(
     id: userRow.id,
     name: userRow.name,
     email: userRow.email,
-    image: userRow.image,
+    image: normalizeUploadPublicUrl(userRow.image),
     studentNo: userRow.studentNo,
     college: userRow.college,
     major: userRow.major,

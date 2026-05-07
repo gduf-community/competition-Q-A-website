@@ -4,6 +4,7 @@ import os from "node:os";
 import { randomUUID } from "node:crypto";
 
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
+import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 
 export function sanitizeSegment(input: string) {
   return input
@@ -16,7 +17,19 @@ export function sanitizeSegment(input: string) {
 
 export function sanitizeFileName(input: string) {
   const normalized = input.replace(/[\\/:*?"<>|]/g, "-").trim();
-  return normalized.length > 0 ? normalized : "file";
+  const ext = path.extname(normalized).toLowerCase();
+  const base = ext ? normalized.slice(0, -ext.length) : normalized;
+  const asciiBase = base
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7e]/g, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[-_.]+|[-_.]+$/g, "")
+    .slice(0, 80);
+
+  const safeBase = asciiBase.length > 0 ? asciiBase : "file";
+  const safeExt = ext.replace(/[^a-z0-9.]/g, "");
+  return `${safeBase}${safeExt}`;
 }
 
 function resolveUploadRootDir() {
@@ -34,7 +47,7 @@ function resolveUploadRootDir() {
 }
 
 export function buildLocalFilePublicUrl(storageKey: string) {
-  return `/api/uploads?key=${encodeURIComponent(storageKey)}`;
+  return buildUploadPublicUrlFromKey(storageKey);
 }
 
 export function resolveLocalFilePath(storageKey: string) {

@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { mockQuestions, type QuestionStatus } from "@/lib/mock-data";
 import { questions, users } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export interface QuestionWithAuthor {
   id: string;
@@ -43,7 +44,7 @@ function formatRow(
     competitionId: row.competitionId,
     authorId: row.authorId,
     authorName,
-    authorImage,
+    authorImage: normalizeUploadPublicUrl(authorImage),
     title: row.title,
     body: row.body,
     status: row.status as QuestionStatus,

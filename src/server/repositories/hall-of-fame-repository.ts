@@ -3,6 +3,7 @@ import { eq, desc, asc } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { hallOfFameEntries, users } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export type HallOfFameStatus = "candidate" | "active" | "hidden";
 
@@ -58,7 +59,7 @@ async function enrichRow(
     userId: r.userId,
     userName: userRow?.name ?? "",
     userEmail: userRow?.email ?? "",
-    userImage: userRow?.image ?? null,
+    userImage: normalizeUploadPublicUrl(userRow?.image ?? null),
     college: userRow?.college ?? null,
     tag: r.tag,
     bio: r.bio,

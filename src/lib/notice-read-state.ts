@@ -13,35 +13,67 @@ function notifyUpdated() {
   window.dispatchEvent(new Event(NOTICE_READ_EVENT));
 }
 
-export function getReadNoticeIds(): string[] {
+function normalizeUserId(userId?: string | null) {
+  if (!userId) return null;
+  const normalized = userId.trim();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function getReadStateKey(userId?: string | null) {
+  const normalizedUserId = normalizeUserId(userId);
+  if (!normalizedUserId) return null;
+  return `${NOTICE_READ_KEY}:${normalizedUserId}`;
+}
+
+function parseReadNoticeIds(raw: string | null) {
+  if (!raw) return [] as string[];
   try {
-    const raw = getSafeStorageItem(NOTICE_READ_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
+    const decoded = decodeURIComponent(raw);
+    const parsed = JSON.parse(decoded);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is string => typeof item === "string");
   } catch {
-    return [];
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((item): item is string => typeof item === "string");
+    } catch {
+      return [];
+    }
   }
 }
 
-export function isNoticeRead(id: string): boolean {
-  return getReadNoticeIds().includes(id);
+export function getReadNoticeIds(userId?: string | null): string[] {
+  const key = getReadStateKey(userId);
+  if (!key) return [];
+  const raw = getSafeStorageItem(key);
+  if (!raw) return [];
+  return parseReadNoticeIds(raw);
 }
 
-export function markNoticeRead(id: string) {
+export function isNoticeRead(id: string, userId?: string | null): boolean {
+  return getReadNoticeIds(userId).includes(id);
+}
+
+export function markNoticeRead(id: string, userId?: string | null) {
   if (!id) return;
-  const readIds = getReadNoticeIds();
+  const key = getReadStateKey(userId);
+  if (!key) return;
+
+  const readIds = getReadNoticeIds(userId);
   if (readIds.includes(id)) return;
   readIds.push(id);
-  if (setSafeStorageItem(NOTICE_READ_KEY, JSON.stringify(readIds))) {
+  if (setSafeStorageItem(key, JSON.stringify(readIds))) {
     notifyUpdated();
   }
 }
 
-export function markNoticesRead(ids: string[]) {
+export function markNoticesRead(ids: string[], userId?: string | null) {
   if (ids.length === 0) return;
-  const current = new Set(getReadNoticeIds());
+  const key = getReadStateKey(userId);
+  if (!key) return;
+
+  const current = new Set(getReadNoticeIds(userId));
   let changed = false;
   for (const id of ids) {
     if (!id || current.has(id)) continue;
@@ -49,7 +81,7 @@ export function markNoticesRead(ids: string[]) {
     changed = true;
   }
   if (!changed) return;
-  if (setSafeStorageItem(NOTICE_READ_KEY, JSON.stringify([...current]))) {
+  if (setSafeStorageItem(key, JSON.stringify([...current]))) {
     notifyUpdated();
   }
 }

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { toast } from "sonner";
 
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import { cn } from "@/lib/utils";
 
 interface AvatarUploadProps {
@@ -11,6 +12,38 @@ interface AvatarUploadProps {
   name: string;
   editable?: boolean;
   onUploaded?: (url: string) => void;
+}
+
+function AvatarImageWithRetry({
+  src,
+  alt,
+}: {
+  src: string;
+  alt: string;
+}) {
+  const [retryToken, setRetryToken] = useState(0);
+  const [imageLoadFailed, setImageLoadFailed] = useState(false);
+  const initial = alt.trim().charAt(0) || "U";
+
+  if (imageLoadFailed) {
+    return <span className="text-2xl font-bold text-indigo-700">{initial}</span>;
+  }
+
+  const resolvedSrc = `${src}${src.includes("?") ? "&" : "?"}v=${retryToken}`;
+  return (
+    <img
+      src={resolvedSrc}
+      alt={alt}
+      className="size-full object-cover"
+      onError={() => {
+        if (retryToken === 0) {
+          setRetryToken(1);
+          return;
+        }
+        setImageLoadFailed(true);
+      }}
+    />
+  );
 }
 
 export function AvatarUpload({
@@ -23,7 +56,7 @@ export function AvatarUpload({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const displayUrl = previewUrl ?? currentImage;
+  const displayUrl = normalizeUploadPublicUrl(previewUrl ?? currentImage);
   const initial = name.charAt(0);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -70,11 +103,7 @@ export function AvatarUpload({
         onClick={() => editable && inputRef.current?.click()}
       >
         {displayUrl ? (
-          <img
-            src={displayUrl}
-            alt={name}
-            className="size-full object-cover"
-          />
+          <AvatarImageWithRetry key={displayUrl} src={displayUrl} alt={name} />
         ) : (
           <span className="text-2xl font-bold text-indigo-700">{initial}</span>
         )}

@@ -6,12 +6,17 @@ import { markNoticesRead } from "@/lib/notice-read-state";
 
 interface NotificationsReadSyncProps {
   noticeIds: string[];
+  userId?: string | null;
 }
 
-export function NotificationsReadSync({ noticeIds }: NotificationsReadSyncProps) {
+export function NotificationsReadSync({
+  noticeIds,
+  userId,
+}: NotificationsReadSyncProps) {
   useEffect(() => {
-    markNoticesRead(noticeIds);
-  }, [noticeIds]);
+    if (!userId) return;
+    markNoticesRead(noticeIds, userId);
+  }, [noticeIds, userId]);
 
   return null;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X, Megaphone } from "lucide-react";
+import { getSession } from "next-auth/react";
 
 import { notices } from "@/lib/mock-data";
 import type { NoticeRecord } from "@/lib/types";
@@ -28,31 +29,43 @@ function dismissNotice(id: string) {
   }
 }
 
-function getPopupNotice(): NoticeRecord | null {
+function getPopupNotice(userId: string | null): NoticeRecord | null {
   const dismissed = getDismissedIds();
   const now = new Date();
 
   return (
     notices.find(
-      (n) =>
-        n.status === "published" &&
-        n.allowPopup &&
-        (n.priority === "important" || n.priority === "critical") &&
-        !dismissed.includes(n.id) &&
-        !isNoticeRead(n.id) &&
-        (n.expiresAt ? new Date(n.expiresAt) > now : true),
+      (notice) =>
+        notice.status === "published" &&
+        notice.allowPopup &&
+        (notice.priority === "important" || notice.priority === "critical") &&
+        !dismissed.includes(notice.id) &&
+        !isNoticeRead(notice.id, userId) &&
+        (notice.expiresAt ? new Date(notice.expiresAt) > now : true),
     ) ?? null
   );
 }
 
 export function NoticePopup() {
   const [notice, setNotice] = useState<NoticeRecord | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      setNotice(getPopupNotice());
+      void getSession().then((session) => {
+        if (!active) return;
+        const currentUserId =
+          (session?.user as { id?: string } | undefined)?.id ?? null;
+        setUserId(currentUserId);
+        setNotice(getPopupNotice(currentUserId));
+      });
     }, 0);
-    return () => window.clearTimeout(timer);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   if (!notice) return null;
@@ -60,7 +73,7 @@ export function NoticePopup() {
   function handleClose() {
     if (!notice) return;
     dismissNotice(notice.id);
-    markNoticeRead(notice.id);
+    markNoticeRead(notice.id, userId);
     setNotice(null);
   }
 

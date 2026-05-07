@@ -14,6 +14,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { QuestionSummaryCard } from "@/components/questions/question-summary-card";
+import { CompetitionExperienceSection } from "@/components/competitions/competition-experience-section";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
 export default async function CompetitionDetailPage({
@@ -101,6 +102,7 @@ export default async function CompetitionDetailPage({
                   ))}
                 </CardContent>
               </Card>
+              <CompetitionExperienceSection competitionId={id} />
               <QuestionSummaryCard competitionId={id} />
             </div>
           </div>

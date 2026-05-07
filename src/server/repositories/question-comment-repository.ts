@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { mockComments, type QuestionCommentRecord } from "@/lib/mock-data";
 import { questionComments, users } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export interface CommentWithAuthor {
   id: string;
@@ -39,7 +40,7 @@ function formatRow(
     depth: row.depth,
     authorId: row.authorId,
     authorName,
-    authorImage,
+    authorImage: normalizeUploadPublicUrl(authorImage),
     body: row.body,
     createdAt: row.createdAt.toISOString(),
   };

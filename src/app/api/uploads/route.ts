@@ -5,6 +5,7 @@ import path from "node:path";
 import { isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
+import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
 
@@ -35,7 +36,11 @@ function resolveMimeType(storageKey: string) {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const storageKey = storageKeySchema.parse(searchParams.get("key"));
+    const rawStorageKey = storageKeySchema.parse(searchParams.get("key"));
+    const storageKey = normalizeUploadStorageKey(rawStorageKey);
+    if (!storageKey.startsWith("uploads/")) {
+      return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
+    }
     const file = await readUploadedFile(storageKey);
     const fileName = storageKey.split("/").pop() ?? "download";
 

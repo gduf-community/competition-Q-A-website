@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 import { notices } from "@/lib/mock-data";
 
-const publishedNotices = notices.filter((n) => n.status === "published");
+const publishedNotices = notices.filter((notice) => notice.status === "published");
 
 export default async function NotificationsPage() {
   const session = await auth();
@@ -19,7 +19,10 @@ export default async function NotificationsPage() {
   return (
     <div className="min-h-screen bg-background">
       <PortalNavbar currentUser={currentUser} />
-      <NotificationsReadSync noticeIds={publishedNotices.map((notice) => notice.id)} />
+      <NotificationsReadSync
+        noticeIds={publishedNotices.map((notice) => notice.id)}
+        userId={session?.user?.id ?? null}
+      />
       <Section className="pb-16">
         <div className="mx-auto max-w-3xl space-y-8">
           <div className="space-y-3">
@@ -35,33 +38,44 @@ export default async function NotificationsPage() {
           {publishedNotices.length === 0 ? (
             <Card className="border-border/70">
               <CardContent className="py-12 text-center">
-                <p className="text-sm text-muted-foreground">暂无通知，有新公告时会在此展示。</p>
+                <p className="text-sm text-muted-foreground">
+                  暂无通知，有新公告时会在此展示。
+                </p>
               </CardContent>
             </Card>
           ) : (
             <div className="space-y-4">
               {publishedNotices.map((notice) => (
-                <Card key={notice.id} className="border-border/70 transition-colors hover:border-border">
+                <Card
+                  key={notice.id}
+                  className="border-border/70 transition-colors hover:border-border"
+                >
                   <CardContent className="p-5">
                     <div className="flex items-start gap-4">
-                      <div className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
-                        notice.priority === "critical"
-                          ? "bg-rose-100 text-rose-700"
-                          : notice.priority === "important"
-                            ? "bg-amber-100 text-amber-700"
-                            : "bg-slate-100 text-slate-600"
-                      }`}>
+                      <div
+                        className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
+                          notice.priority === "critical"
+                            ? "bg-rose-100 text-rose-700"
+                            : notice.priority === "important"
+                              ? "bg-amber-100 text-amber-700"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
                         <Megaphone className="size-5" />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-semibold">{notice.title}</h3>
+                          <h3 className="text-base font-semibold">
+                            {notice.title}
+                          </h3>
                           {notice.priority !== "normal" && (
-                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              notice.priority === "critical"
-                                ? "bg-rose-100 text-rose-800"
-                                : "bg-amber-100 text-amber-800"
-                            }`}>
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                notice.priority === "critical"
+                                  ? "bg-rose-100 text-rose-800"
+                                  : "bg-amber-100 text-amber-800"
+                              }`}
+                            >
                               {notice.priority === "critical" ? "紧急" : "重要"}
                             </span>
                           )}
@@ -76,9 +90,7 @@ export default async function NotificationsPage() {
                         </p>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span>{notice.publishedAt}</span>
-                          {notice.competition && (
-                            <span>· {notice.competition}</span>
-                          )}
+                          {notice.competition && <span>· {notice.competition}</span>}
                         </div>
                       </div>
                     </div>

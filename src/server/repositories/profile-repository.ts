@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { users, userProfiles } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import {
   getPublishedPostsForUser,
   getPublishedPostById,
@@ -60,7 +61,7 @@ function mockHofToPublic(e: HallOfFameEntry): PublicHallOfFameEntry {
     id: e.id,
     userId: e.userId,
     userName: e.userName,
-    userImage: e.userImage,
+    userImage: normalizeUploadPublicUrl(e.userImage),
     college: e.college,
     tag: e.tag,
     bio: e.bio,
@@ -73,7 +74,7 @@ function dbHofToPublic(r: HallOfFameRow): PublicHallOfFameEntry {
     id: r.id,
     userId: r.userId,
     userName: r.userName,
-    userImage: r.userImage,
+    userImage: normalizeUploadPublicUrl(r.userImage),
     college: r.college,
     tag: r.tag,
     bio: r.adminBio ?? r.bio,
@@ -181,7 +182,7 @@ export async function getPublicProfile(
         id: userRow.id,
         name: userRow.name,
         college: showCollege ? userRow.college : null,
-        image: showAvatar ? userRow.image : null,
+        image: showAvatar ? normalizeUploadPublicUrl(userRow.image) : null,
         hallOfFame: hofEntry,
         experiencePosts: posts,
       };
