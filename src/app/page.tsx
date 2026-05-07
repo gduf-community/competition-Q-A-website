@@ -6,13 +6,21 @@ import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { PortalNoticeBoard } from "@/components/marketing/portal-notice-board";
 import { PortalQuickLinks } from "@/components/marketing/portal-quick-links";
 import { auth } from "@/lib/auth/auth";
+import { createTotalTimer, timed } from "@/lib/server-timing";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
 
 export default async function HomePage() {
-  const [session, homepageData] = await Promise.all([
-    auth(),
-    getHomepagePortalData(),
-  ]);
+  const stopTotalTimer = createTotalTimer("home.total");
+  const [session, homepageData] = await (async () => {
+    try {
+      return await Promise.all([
+        timed("home.auth", () => auth()),
+        timed("home.db", () => getHomepagePortalData()),
+      ]);
+    } finally {
+      stopTotalTimer();
+    }
+  })();
 
   const registrationOpenCount = homepageData.featuredCompetitions.filter(
     (competition) => competition.status === "registration_open",

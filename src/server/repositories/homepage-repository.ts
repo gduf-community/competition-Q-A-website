@@ -12,6 +12,7 @@ import {
   type Competition,
   type HallOfFameEntry,
 } from "@/lib/mock-data";
+import { timed } from "@/lib/server-timing";
 
 import { listCompetitions } from "./competition-repository";
 import {
@@ -197,11 +198,13 @@ function getHomepageHallOfFame(): HallOfFameEntry[] {
 }
 
 export async function getHomepagePortalData(): Promise<HomepagePortalData> {
-  const competitions = await listCompetitions();
+  const competitions = await timed("home.db.competitions", () =>
+    listCompetitions(),
+  );
   const featuredCompetitions = getFeaturedCompetitions(competitions);
   const [latestNotices, resourceLibrary] = await Promise.all([
-    listPublishedNotices(4),
-    listHomepageResources(6),
+    timed("home.db.notices", () => listPublishedNotices(4)),
+    timed("home.db.resources", () => listHomepageResources(6)),
   ]);
 
   return {
