@@ -1,10 +1,5 @@
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  CalendarRange,
-  ExternalLink,
-  Users,
-} from "lucide-react";
+import { ArrowUpRight, CalendarRange, ExternalLink, Users } from "lucide-react";
 
 import type { Competition } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
@@ -40,11 +35,11 @@ export function CompetitionCard({
 }: CompetitionCardProps) {
   const ctaLabel = getCardCtaLabel(competition);
   const isExternalCta =
-    competition.ctaType === "official_only" && !!competition.officialUrl;
+    competition.ctaType === "official_only" && Boolean(competition.officialUrl);
   const isRegistrationOpen = competition.status === "registration_open";
 
   return (
-    <Card className="group overflow-hidden border-border/60 bg-card transition-colors duration-150 hover:border-border">
+    <Card className="group flex h-full flex-col overflow-hidden border-border/60 bg-card transition-colors duration-150 hover:border-border">
       <CardHeader className="space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-3">
@@ -58,10 +53,9 @@ export function CompetitionCard({
           <CompetitionStatusBadge status={competition.status} />
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <p className="text-sm leading-7 text-muted-foreground">
-          {competition.summary}
-        </p>
+
+      <CardContent className="flex-1 space-y-4">
+        <p className="text-sm leading-7 text-muted-foreground">{competition.summary}</p>
         <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
           <div className="flex items-start gap-2">
             <CalendarRange className="mt-0.5 size-4 text-primary" />
@@ -79,11 +73,10 @@ export function CompetitionCard({
           </div>
         </div>
       </CardContent>
-      <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60">
+
+      <CardFooter className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border/60">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">
-            {competition.department}
-          </span>
+          <span className="text-sm text-muted-foreground">{competition.department}</span>
           {competition.wechatArticleUrl && (
             <a
               href={competition.wechatArticleUrl}
@@ -105,20 +98,23 @@ export function CompetitionCard({
               报名未开放
             </Button>
           ) : isExternalCta ? (
-            <Button asChild size="sm" className="bg-slate-950 text-white hover:bg-slate-800">
+            <Button asChild size="sm" className="bg-primary text-white hover:bg-primary-hover">
               <a href={competition.officialUrl!} target="_blank" rel="noopener noreferrer">
                 {ctaLabel}
                 <ExternalLink className="ml-1 size-3.5" />
               </a>
             </Button>
           ) : (
-            <Button asChild size="sm" className="bg-slate-950 text-white hover:bg-slate-800">
-              <Link href={`/competitions/${competition.id}/apply`}>
-                {ctaLabel}
-              </Link>
+            <Button asChild size="sm" className="bg-primary text-white hover:bg-primary-hover">
+              <Link href={`/competitions/${competition.id}/apply`}>{ctaLabel}</Link>
             </Button>
           )}
-          <Button asChild size="sm" variant="outline" className="border-slate-300 bg-white/85 text-slate-900 hover:bg-slate-50">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="border-slate-300 bg-white/85 text-slate-900 hover:bg-slate-50"
+          >
             <Link href={`/competitions/${competition.id}`}>
               查看详情
               <ArrowUpRight className="size-4" />

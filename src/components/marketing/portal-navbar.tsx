@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, LogOut, ScrollText, Trophy } from "lucide-react";
+import { LogOut, Menu, ScrollText, Trophy } from "lucide-react";
 import { getSession, signOut } from "next-auth/react";
 
-import type { UserRole } from "@/lib/mock-data";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -13,11 +13,10 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { NotificationBell } from "@/components/notifications/notification-bell";
+import type { UserRole } from "@/lib/mock-data";
 
 const navLinks = [
   { href: "/competitions", label: "比赛列表" },
-  { href: "/notifications", label: "通知" },
   { href: "/team", label: "网站团队" },
 ];
 
@@ -31,7 +30,11 @@ interface PortalNavbarProps {
 }
 
 function canAccessAdmin(role: UserRole) {
-  return role === "super_admin" || role === "competition_admin" || role === "content_editor";
+  return (
+    role === "super_admin" ||
+    role === "competition_admin" ||
+    role === "content_editor"
+  );
 }
 
 function isHashNavigation(href: string) {

@@ -10,10 +10,7 @@ import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { Section } from "@/components/marketing/section";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import {
-  type Competition,
-  type CompetitionStatus,
-} from "@/lib/mock-data";
+import { type Competition, type CompetitionStatus } from "@/lib/mock-data";
 
 function resolveCompetitionSortTimestamp(competition: Competition) {
   const match = competition.registrationWindow.match(/\d{4}-\d{2}-\d{2}/);
@@ -56,7 +53,6 @@ export default function CompetitionsPage() {
     };
 
     void run();
-
     return () => {
       active = false;
     };
@@ -89,7 +85,7 @@ export default function CompetitionsPage() {
           <PageHeader
             eyebrow="Competitions"
             title="比赛列表"
-            description="按报名状态、分类和归属学院快速浏览比赛入口，后续这里会接真实搜索、分页和状态统计。"
+            description="按报名状态、分类和归属学院快速浏览比赛入口，后续这里会接入真实搜索、分页和状态统计。"
           />
           <CompetitionFilterBar
             keyword={keyword}
@@ -99,9 +95,9 @@ export default function CompetitionsPage() {
           />
           {loading ? (
             <div className="rounded-2xl border border-dashed border-border/70 p-8 text-sm text-muted-foreground">
-              加载比赛数据中...
+              加载比赛数据中…
             </div>
-          ) : filteredCompetitions.length ? (
+          ) : filteredCompetitions.length > 0 ? (
             <div className="grid gap-4 xl:grid-cols-2">
               {filteredCompetitions.map((competition) => (
                 <CompetitionCard key={competition.id} competition={competition} />

@@ -229,9 +229,9 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
                 name="applicantName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>组长姓名</FormLabel>
+                    <FormLabel>队长姓名</FormLabel>
                     <FormControl>
-                      <Input placeholder="请输入组长姓名" {...field} />
+                      <Input placeholder="请输入队长姓名" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -242,7 +242,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
                 name="studentId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>组长学号</FormLabel>
+                    <FormLabel>队长学号</FormLabel>
                     <FormControl>
                       <Input placeholder="2023123456" {...field} />
                     </FormControl>
@@ -337,7 +337,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
                     <div>
                       <p className="text-sm font-semibold">队员信息</p>
                       <p className="text-xs text-muted-foreground">
-                        组长统一为同组成员报名，可动态增加队员。
+                        队长统一为同组成员报名，可动态增加队员。
                       </p>
                     </div>
                     <Button

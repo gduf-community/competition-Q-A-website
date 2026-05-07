@@ -10,7 +10,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
 import type { CompetitionStatus } from "@/lib/mock-data";
 
 interface CompetitionFilterBarProps {
@@ -37,7 +36,10 @@ export function CompetitionFilterBar({
           className="pl-10"
         />
       </div>
-      <Select value={status} onValueChange={(value) => onStatusChange(value as CompetitionStatus | "all")}>
+      <Select
+        value={status}
+        onValueChange={(value) => onStatusChange(value as CompetitionStatus | "all")}
+      >
         <SelectTrigger>
           <SelectValue placeholder="状态筛选" />
         </SelectTrigger>

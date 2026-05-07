@@ -41,7 +41,10 @@ export function NewFeatured({ competitions }: NewFeaturedProps) {
         <DashedLine className="mb-10" />
 
         {competitions.length > 0 ? (
-          <StaggerChildren className="grid gap-5 xl:grid-cols-3" staggerDelay={0.12}>
+          <StaggerChildren
+            className="grid items-stretch gap-5 xl:grid-cols-3"
+            staggerDelay={0.12}
+          >
             {competitions.map((competition) => (
               <CompetitionCard key={competition.id} competition={competition} />
             ))}

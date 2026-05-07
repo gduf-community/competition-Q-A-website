@@ -202,11 +202,13 @@ function SelectTrigger({
 }
 
 function SelectContent({ children }: { children?: React.ReactNode }) {
-  return <>{children}</>;
+  void children;
+  return null;
 }
 
 function SelectLabel({ children }: { children?: React.ReactNode }) {
-  return <>{children}</>;
+  void children;
+  return null;
 }
 
 function SelectItem({
@@ -216,7 +218,8 @@ function SelectItem({
   disabled?: boolean;
   children?: React.ReactNode;
 }) {
-  return <>{children}</>;
+  void children;
+  return null;
 }
 
 function SelectSeparator() {
