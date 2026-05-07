@@ -1,11 +1,17 @@
 import Link from "next/link";
-import { MessageSquare, ArrowRight } from "lucide-react";
+import { ArrowRight, MessageSquare } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getQuestionSummaryByCompetition } from "@/server/repositories/question-repository";
 
 interface QuestionSummaryCardProps {
   competitionId: string;
+}
+
+function getNameInitial(name: string) {
+  const normalized = name.trim();
+  return normalized ? normalized.charAt(0).toUpperCase() : "U";
 }
 
 export async function QuestionSummaryCard({
@@ -26,16 +32,27 @@ export async function QuestionSummaryCard({
           <p className="text-muted-foreground">暂无问答</p>
         ) : (
           <>
-            {questions.map((q) => (
+            {questions.map((question) => (
               <Link
-                key={q.id}
-                href={`/competitions/${competitionId}/questions/${q.id}`}
+                key={question.id}
+                href={`/competitions/${competitionId}/questions/${question.id}`}
                 className="block rounded-lg border border-dashed border-border/70 px-4 py-2.5 transition-colors hover:bg-muted/40"
               >
-                <p className="truncate font-medium">{q.title}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {q.authorName} · {q.answerCount} 个回答
-                </p>
+                <p className="truncate font-medium">{question.title}</p>
+                <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Avatar className="size-5 border border-border/70">
+                    <AvatarImage
+                      src={question.authorImage ?? undefined}
+                      alt={`${question.authorName} 头像`}
+                    />
+                    <AvatarFallback className="text-[9px]">
+                      {getNameInitial(question.authorName)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span>
+                    {question.authorName} · {question.answerCount} 个回答
+                  </span>
+                </div>
               </Link>
             ))}
             <Link

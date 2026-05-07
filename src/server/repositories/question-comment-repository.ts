@@ -13,6 +13,7 @@ export interface CommentWithAuthor {
   depth: number;
   authorId: string;
   authorName: string;
+  authorImage?: string | null;
   body: string;
   createdAt: string;
 }
@@ -28,6 +29,7 @@ export interface CreateCommentInput {
 function formatRow(
   row: typeof questionComments.$inferSelect,
   authorName: string,
+  authorImage: string | null,
 ): CommentWithAuthor {
   return {
     id: row.id,
@@ -37,6 +39,7 @@ function formatRow(
     depth: row.depth,
     authorId: row.authorId,
     authorName,
+    authorImage,
     body: row.body,
     createdAt: row.createdAt.toISOString(),
   };
@@ -48,12 +51,13 @@ export async function listCommentsByQuestion(
 ): Promise<CommentWithAuthor[]> {
   if (!isDatabaseConfigured()) {
     return mockComments
-      .filter((c) => {
-        if (c.questionId !== questionId) return false;
-        if (answerId !== undefined) return c.answerId === answerId;
+      .filter((comment) => {
+        if (comment.questionId !== questionId) return false;
+        if (answerId !== undefined) return comment.answerId === answerId;
         return true;
       })
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((comment) => ({ ...comment, authorImage: comment.authorImage ?? null }));
   }
 
   const db = getDb();
@@ -70,23 +74,29 @@ export async function listCommentsByQuestion(
     .select({
       comment: questionComments,
       authorName: users.name,
+      authorImage: users.image,
     })
     .from(questionComments)
     .innerJoin(users, eq(questionComments.authorId, users.id))
     .where(and(...conditions))
     .orderBy(asc(questionComments.createdAt));
 
-  return rows.map((r) => formatRow(r.comment, r.authorName));
+  return rows.map((row) =>
+    formatRow(row.comment, row.authorName, row.authorImage),
+  );
 }
 
 export async function createComment(input: CreateCommentInput) {
   if (!isDatabaseConfigured()) {
     let depth = 0;
     if (input.parentId) {
-      const parent = mockComments.find((c) => c.id === input.parentId);
-      if (!parent) throw new Error("父评论不存在。");
+      const parent = mockComments.find((item) => item.id === input.parentId);
+      if (!parent) {
+        throw new Error("父评论不存在。");
+      }
       depth = parent.depth + 1;
     }
+
     const mock: QuestionCommentRecord = {
       id: `C-${Date.now()}`,
       questionId: input.questionId,
@@ -95,6 +105,7 @@ export async function createComment(input: CreateCommentInput) {
       depth,
       authorId: input.authorId,
       authorName: "当前用户",
+      authorImage: null,
       body: input.body,
       createdAt: new Date().toISOString(),
     };
@@ -135,8 +146,10 @@ export async function createComment(input: CreateCommentInput) {
 
 export async function deleteComment(id: string) {
   if (!isDatabaseConfigured()) {
-    const idx = mockComments.findIndex((c) => c.id === id);
-    if (idx >= 0) mockComments.splice(idx, 1);
+    const index = mockComments.findIndex((item) => item.id === id);
+    if (index >= 0) {
+      mockComments.splice(index, 1);
+    }
     return { id };
   }
 

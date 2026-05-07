@@ -10,6 +10,7 @@ export interface AnswerWithAuthor {
   questionId: string;
   authorId: string;
   authorName: string;
+  authorImage?: string | null;
   body: string;
   isAccepted: boolean;
   createdAt: string;
@@ -24,12 +25,14 @@ export interface CreateAnswerInput {
 function formatRow(
   row: typeof answers.$inferSelect,
   authorName: string,
+  authorImage: string | null,
 ): AnswerWithAuthor {
   return {
     id: row.id,
     questionId: row.questionId,
     authorId: row.authorId,
     authorName,
+    authorImage,
     body: row.body,
     isAccepted: row.isAccepted,
     createdAt: row.createdAt.toISOString(),
@@ -41,11 +44,12 @@ export async function listAnswersByQuestion(
 ): Promise<AnswerWithAuthor[]> {
   if (!isDatabaseConfigured()) {
     return mockAnswers
-      .filter((a) => a.questionId === questionId)
+      .filter((item) => item.questionId === questionId)
       .sort((a, b) => {
         if (a.isAccepted !== b.isAccepted) return a.isAccepted ? -1 : 1;
         return a.createdAt.localeCompare(b.createdAt);
-      });
+      })
+      .map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
   }
 
   const db = getDb();
@@ -53,13 +57,16 @@ export async function listAnswersByQuestion(
     .select({
       answer: answers,
       authorName: users.name,
+      authorImage: users.image,
     })
     .from(answers)
     .innerJoin(users, eq(answers.authorId, users.id))
     .where(eq(answers.questionId, questionId))
     .orderBy(desc(answers.isAccepted), asc(answers.createdAt));
 
-  return rows.map((r) => formatRow(r.answer, r.authorName));
+  return rows.map((row) =>
+    formatRow(row.answer, row.authorName, row.authorImage),
+  );
 }
 
 export async function createAnswer(input: CreateAnswerInput) {
@@ -70,13 +77,16 @@ export async function createAnswer(input: CreateAnswerInput) {
       questionId: input.questionId,
       authorId: input.authorId,
       authorName: "当前用户",
+      authorImage: null,
       body: input.body,
       isAccepted: false,
       createdAt: now,
     };
     mockAnswers.push(mock);
-    const q = mockQuestions.find((q) => q.id === input.questionId);
-    if (q) q.answerCount++;
+    const question = mockQuestions.find((item) => item.id === input.questionId);
+    if (question) {
+      question.answerCount++;
+    }
     return mock;
   }
 
@@ -105,11 +115,15 @@ export async function createAnswer(input: CreateAnswerInput) {
 
 export async function acceptAnswer(answerId: string, questionId: string) {
   if (!isDatabaseConfigured()) {
-    for (const a of mockAnswers) {
-      if (a.questionId === questionId) a.isAccepted = false;
+    for (const answer of mockAnswers) {
+      if (answer.questionId === questionId) {
+        answer.isAccepted = false;
+      }
     }
-    const target = mockAnswers.find((a) => a.id === answerId);
-    if (target) target.isAccepted = true;
+    const target = mockAnswers.find((item) => item.id === answerId);
+    if (target) {
+      target.isAccepted = true;
+    }
     return target;
   }
 
@@ -118,9 +132,7 @@ export async function acceptAnswer(answerId: string, questionId: string) {
     await tx
       .update(answers)
       .set({ isAccepted: false, updatedAt: new Date() })
-      .where(
-        and(eq(answers.questionId, questionId), eq(answers.isAccepted, true)),
-      );
+      .where(and(eq(answers.questionId, questionId), eq(answers.isAccepted, true)));
 
     const [row] = await tx
       .update(answers)
@@ -134,11 +146,13 @@ export async function acceptAnswer(answerId: string, questionId: string) {
 
 export async function deleteAnswer(answerId: string, questionId: string) {
   if (!isDatabaseConfigured()) {
-    const idx = mockAnswers.findIndex((a) => a.id === answerId);
-    if (idx >= 0) {
-      mockAnswers.splice(idx, 1);
-      const q = mockQuestions.find((q) => q.id === questionId);
-      if (q && q.answerCount > 0) q.answerCount--;
+    const index = mockAnswers.findIndex((item) => item.id === answerId);
+    if (index >= 0) {
+      mockAnswers.splice(index, 1);
+      const question = mockQuestions.find((item) => item.id === questionId);
+      if (question && question.answerCount > 0) {
+        question.answerCount--;
+      }
     }
     return { id: answerId };
   }

@@ -1,11 +1,9 @@
 import { NewCta } from "@/components/marketing/new-cta";
 import { NewFeatured } from "@/components/marketing/new-featured";
-import { NewFaq } from "@/components/marketing/new-faq";
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewHallOfFame } from "@/components/marketing/new-hall-of-fame";
 import { NewHero } from "@/components/marketing/new-hero";
 import { NewNavbar } from "@/components/marketing/new-navbar";
-import { NewResourceBoard } from "@/components/marketing/new-resource-board";
 import { NewStats } from "@/components/marketing/new-stats";
 import { HomeClubPreview } from "@/components/marketing/home-club-preview";
 import { auth } from "@/lib/auth/auth";
@@ -78,11 +76,9 @@ export default async function HomePage() {
         <NewFeatured
           competitions={homepageData.featuredCompetitions.slice(0, 3)}
         />
-        <NewResourceBoard resources={homepageData.resourceLibrary} />
-        <NewFaq faqs={homepageData.featuredFaqs} />
         <HomeClubPreview clubs={clubsData} />
         <NewHallOfFame entries={homepageData.hallOfFameEntries} />
-        <NewCta />
+        <NewCta isLoggedIn={Boolean(session?.user)} />
       </main>
       <NewFooter />
     </div>

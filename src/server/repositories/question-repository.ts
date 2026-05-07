@@ -2,10 +2,7 @@ import { and, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import {
-  mockQuestions,
-  type QuestionStatus,
-} from "@/lib/mock-data";
+import { mockQuestions, type QuestionStatus } from "@/lib/mock-data";
 import { questions, users } from "@/lib/db/schema";
 
 export interface QuestionWithAuthor {
@@ -13,6 +10,7 @@ export interface QuestionWithAuthor {
   competitionId: string;
   authorId: string;
   authorName: string;
+  authorImage?: string | null;
   title: string;
   body: string;
   status: QuestionStatus;
@@ -38,12 +36,14 @@ export interface UpdateQuestionInput {
 function formatRow(
   row: typeof questions.$inferSelect,
   authorName: string,
+  authorImage: string | null,
 ): QuestionWithAuthor {
   return {
     id: row.id,
     competitionId: row.competitionId,
     authorId: row.authorId,
     authorName,
+    authorImage,
     title: row.title,
     body: row.body,
     status: row.status as QuestionStatus,
@@ -58,17 +58,15 @@ export async function listQuestionsByCompetition(
   options?: { includeHidden?: boolean },
 ): Promise<QuestionWithAuthor[]> {
   if (!isDatabaseConfigured()) {
-    let result = mockQuestions.filter(
-      (q) => q.competitionId === competitionId,
-    );
+    let result = mockQuestions.filter((item) => item.competitionId === competitionId);
     if (!options?.includeHidden) {
-      result = result.filter((q) => q.status !== "hidden");
+      result = result.filter((item) => item.status !== "hidden");
     }
     result.sort((a, b) => {
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
-    return result;
+    return result.map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
   }
 
   const db = getDb();
@@ -81,21 +79,24 @@ export async function listQuestionsByCompetition(
     .select({
       question: questions,
       authorName: users.name,
+      authorImage: users.image,
     })
     .from(questions)
     .innerJoin(users, eq(questions.authorId, users.id))
     .where(and(...conditions))
     .orderBy(desc(questions.isPinned), desc(questions.createdAt));
 
-  return rows.map((r) => formatRow(r.question, r.authorName));
+  return rows.map((row) =>
+    formatRow(row.question, row.authorName, row.authorImage),
+  );
 }
 
 export async function getQuestionById(
   id: string,
 ): Promise<QuestionWithAuthor | null> {
   if (!isDatabaseConfigured()) {
-    const q = mockQuestions.find((q) => q.id === id);
-    return q ?? null;
+    const record = mockQuestions.find((item) => item.id === id);
+    return record ? { ...record, authorImage: record.authorImage ?? null } : null;
   }
 
   const db = getDb();
@@ -103,14 +104,17 @@ export async function getQuestionById(
     .select({
       question: questions,
       authorName: users.name,
+      authorImage: users.image,
     })
     .from(questions)
     .innerJoin(users, eq(questions.authorId, users.id))
     .where(eq(questions.id, id))
     .limit(1);
 
-  if (rows.length === 0) return null;
-  return formatRow(rows[0].question, rows[0].authorName);
+  if (rows.length === 0) {
+    return null;
+  }
+  return formatRow(rows[0].question, rows[0].authorName, rows[0].authorImage);
 }
 
 export async function getQuestionSummaryByCompetition(
@@ -120,13 +124,14 @@ export async function getQuestionSummaryByCompetition(
   if (!isDatabaseConfigured()) {
     return mockQuestions
       .filter(
-        (q) => q.competitionId === competitionId && q.status !== "hidden",
+        (item) => item.competitionId === competitionId && item.status !== "hidden",
       )
       .sort((a, b) => {
         if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
         return b.createdAt.localeCompare(a.createdAt);
       })
-      .slice(0, limit);
+      .slice(0, limit)
+      .map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
   }
 
   const db = getDb();
@@ -134,6 +139,7 @@ export async function getQuestionSummaryByCompetition(
     .select({
       question: questions,
       authorName: users.name,
+      authorImage: users.image,
     })
     .from(questions)
     .innerJoin(users, eq(questions.authorId, users.id))
@@ -146,7 +152,9 @@ export async function getQuestionSummaryByCompetition(
     .orderBy(desc(questions.isPinned), desc(questions.createdAt))
     .limit(limit);
 
-  return rows.map((r) => formatRow(r.question, r.authorName));
+  return rows.map((row) =>
+    formatRow(row.question, row.authorName, row.authorImage),
+  );
 }
 
 export async function countQuestionsByCompetition(
@@ -154,7 +162,7 @@ export async function countQuestionsByCompetition(
 ): Promise<number> {
   if (!isDatabaseConfigured()) {
     return mockQuestions.filter(
-      (q) => q.competitionId === competitionId && q.status !== "hidden",
+      (item) => item.competitionId === competitionId && item.status !== "hidden",
     ).length;
   }
 
@@ -180,6 +188,7 @@ export async function createQuestion(input: CreateQuestionInput) {
       competitionId: input.competitionId,
       authorId: input.authorId,
       authorName: "当前用户",
+      authorImage: null,
       title: input.title,
       body: input.body,
       status: "open",
@@ -206,9 +215,11 @@ export async function createQuestion(input: CreateQuestionInput) {
 
 export async function updateQuestion(id: string, input: UpdateQuestionInput) {
   if (!isDatabaseConfigured()) {
-    const q = mockQuestions.find((q) => q.id === id);
-    if (q) Object.assign(q, input);
-    return q;
+    const record = mockQuestions.find((item) => item.id === id);
+    if (record) {
+      Object.assign(record, input);
+    }
+    return record;
   }
 
   const db = getDb();
@@ -225,8 +236,10 @@ export async function updateQuestion(id: string, input: UpdateQuestionInput) {
 
 export async function deleteQuestion(id: string) {
   if (!isDatabaseConfigured()) {
-    const idx = mockQuestions.findIndex((q) => q.id === id);
-    if (idx >= 0) mockQuestions.splice(idx, 1);
+    const index = mockQuestions.findIndex((item) => item.id === id);
+    if (index >= 0) {
+      mockQuestions.splice(index, 1);
+    }
     return { id };
   }
 

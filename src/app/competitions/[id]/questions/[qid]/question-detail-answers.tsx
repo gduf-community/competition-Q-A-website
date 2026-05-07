@@ -9,6 +9,7 @@ import { AnswerCard } from "@/components/questions/answer-card";
 interface Answer {
   id: string;
   authorName: string;
+  authorImage?: string | null;
   body: string;
   isAccepted: boolean;
   createdAt: string;
@@ -38,8 +39,8 @@ export function QuestionDetailAnswers({
           competitionId,
         });
         toast.success("已采纳该回答");
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "操作失败，请重试。");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "操作失败，请重试。");
       }
     });
   }

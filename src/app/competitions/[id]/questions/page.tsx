@@ -1,14 +1,14 @@
-import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight, LogIn } from "lucide-react";
+import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth/auth";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { PortalFooter } from "@/components/marketing/portal-footer";
+import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { Section } from "@/components/marketing/section";
-import { Button } from "@/components/ui/button";
-import { QuestionList } from "@/components/questions/question-list";
 import { AskQuestionForm } from "@/components/questions/ask-question-form";
+import { QuestionList } from "@/components/questions/question-list";
+import { Button } from "@/components/ui/button";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 import { listQuestionsByCompetition } from "@/server/repositories/question-repository";
 
@@ -27,9 +27,12 @@ export default async function QuestionsPage({
     notFound();
   }
 
-  const isLoggedIn = !!session?.user;
+  const isLoggedIn = Boolean(session?.user);
   const currentUser = session?.user
-    ? { name: session.user.name ?? "未命名用户", role: session.user.role }
+    ? {
+        name: session.user.name ?? "未命名用户",
+        role: session.user.role,
+      }
     : null;
   const questions = await listQuestionsByCompetition(id);
 
@@ -43,10 +46,7 @@ export default async function QuestionsPage({
               比赛列表
             </Link>
             <ChevronRight className="size-3.5" />
-            <Link
-              href={`/competitions/${id}`}
-              className="hover:text-foreground"
-            >
+            <Link href={`/competitions/${id}`} className="hover:text-foreground">
               {competition.title}
             </Link>
             <ChevronRight className="size-3.5" />

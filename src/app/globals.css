@@ -256,6 +256,86 @@ html {
   background-size: 24px 24px;
 }
 
+/* Homepage hero interaction surface */
+.hero-gradient-surface {
+  background-color: #070d23;
+  background-image:
+    radial-gradient(140% 110% at 8% -10%, rgba(91, 129, 255, 0.28), transparent 55%),
+    radial-gradient(120% 120% at 90% 105%, rgba(79, 70, 229, 0.33), transparent 58%),
+    linear-gradient(180deg, #060b1f 0%, #0a1130 48%, #0d1840 100%);
+}
+
+.hero-dot-matrix {
+  background-image: radial-gradient(circle at center, rgba(137, 172, 255, 0.38) 0.9px, transparent 1.2px);
+  background-size: 22px 22px;
+  animation: hero-grid-pan 18s linear infinite;
+}
+
+.hero-scanline {
+  background-image: repeating-linear-gradient(
+    175deg,
+    rgba(255, 255, 255, 0.11) 0px,
+    rgba(255, 255, 255, 0.11) 1px,
+    transparent 1px,
+    transparent 16px
+  );
+}
+
+.hero-band-drift {
+  background:
+    radial-gradient(60% 46% at 22% 100%, rgba(56, 189, 248, 0.24), transparent 72%),
+    radial-gradient(55% 42% at 84% 94%, rgba(129, 140, 248, 0.24), transparent 75%);
+  animation: hero-band-shift 14s ease-in-out infinite alternate;
+}
+
+.hero-pointer-glow {
+  background: radial-gradient(
+    520px circle at var(--hero-mx) var(--hero-my),
+    rgba(110, 190, 255, 0.34),
+    rgba(110, 190, 255, 0.08) 52%,
+    transparent 72%
+  );
+}
+
+.hero-orb-float {
+  animation: hero-orb-float 10s ease-in-out infinite;
+}
+
+.hero-orb-float-delayed {
+  animation: hero-orb-float 12s ease-in-out infinite reverse;
+}
+
+@keyframes hero-grid-pan {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(22px, 22px, 0);
+  }
+}
+
+@keyframes hero-band-shift {
+  0% {
+    transform: translate3d(-3%, -1%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(3%, 2%, 0) scale(1.04);
+  }
+}
+
+@keyframes hero-orb-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(18px, -12px, 0) scale(1.03);
+  }
+  66% {
+    transform: translate3d(-14px, 10px, 0) scale(0.98);
+  }
+}
+
 @layer utilities {
   .font-tabular {
     font-variant-numeric: tabular-nums;

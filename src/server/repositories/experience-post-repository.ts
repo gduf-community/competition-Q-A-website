@@ -2,7 +2,7 @@ import { eq, and, desc } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { experiencePosts } from "@/lib/db/schema";
+import { experiencePosts, users } from "@/lib/db/schema";
 
 export type ExperiencePostStatus =
   | "draft"
@@ -24,6 +24,11 @@ export interface ExperiencePostRow {
   publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface ExperiencePostForReviewRow extends ExperiencePostRow {
+  userName: string;
+  userImage: string | null;
 }
 
 export interface CreateExperiencePostInput {
@@ -250,16 +255,27 @@ export async function getPublishedPostById(
 
 export async function listForReview(
   statusFilter?: ExperiencePostStatus,
-): Promise<ExperiencePostRow[]> {
+): Promise<ExperiencePostForReviewRow[]> {
   const db = assertDb();
   const where = statusFilter
     ? eq(experiencePosts.status, statusFilter)
     : undefined;
-  const rows = await db.query.experiencePosts.findMany({
-    where,
-    orderBy: desc(experiencePosts.updatedAt),
-  });
-  return rows.map(toRow);
+  const rows = await db
+    .select({
+      post: experiencePosts,
+      userName: users.name,
+      userImage: users.image,
+    })
+    .from(experiencePosts)
+    .innerJoin(users, eq(experiencePosts.userId, users.id))
+    .where(where)
+    .orderBy(desc(experiencePosts.updatedAt));
+
+  return rows.map((row) => ({
+    ...toRow(row.post),
+    userName: row.userName,
+    userImage: row.userImage,
+  }));
 }
 
 export async function reviewPost(

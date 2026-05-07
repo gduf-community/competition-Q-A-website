@@ -1,20 +1,20 @@
-import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight, LogIn } from "lucide-react";
+import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth/auth";
 import { isContentManagerRole } from "@/lib/auth/authorization";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { PortalFooter } from "@/components/marketing/portal-footer";
+import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { Section } from "@/components/marketing/section";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { AnswerForm } from "@/components/questions/answer-form";
 import { QuestionDetail } from "@/components/questions/question-detail";
 import { QuestionModerationBar } from "@/components/questions/question-moderation-bar";
-import { AnswerForm } from "@/components/questions/answer-form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
-import { getQuestionById } from "@/server/repositories/question-repository";
 import { listAnswersByQuestion } from "@/server/repositories/answer-repository";
+import { getQuestionById } from "@/server/repositories/question-repository";
 import { QuestionDetailAnswers } from "./question-detail-answers";
 
 export default async function QuestionDetailPage({
@@ -36,7 +36,7 @@ export default async function QuestionDetailPage({
 
   const answers = await listAnswersByQuestion(qid);
 
-  const isLoggedIn = !!session?.user;
+  const isLoggedIn = Boolean(session?.user);
   const userId = session?.user?.id;
   const userRole = session?.user?.role;
   const currentUser = session?.user
@@ -58,10 +58,7 @@ export default async function QuestionDetailPage({
               比赛列表
             </Link>
             <ChevronRight className="size-3.5" />
-            <Link
-              href={`/competitions/${id}`}
-              className="hover:text-foreground"
-            >
+            <Link href={`/competitions/${id}`} className="hover:text-foreground">
               {competition.title}
             </Link>
             <ChevronRight className="size-3.5" />
@@ -92,6 +89,7 @@ export default async function QuestionDetailPage({
                 title={question.title}
                 body={question.body}
                 authorName={question.authorName}
+                authorImage={question.authorImage ?? null}
                 status={question.status}
                 isPinned={question.isPinned}
                 createdAt={question.createdAt}

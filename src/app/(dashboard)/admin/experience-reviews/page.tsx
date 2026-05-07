@@ -3,22 +3,18 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ExperienceReviewDialog } from "@/components/admin/experience-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { ExperienceReviewDialog } from "@/components/admin/experience-review-dialog";
 
 interface ExperiencePost {
   id: string;
   userId: string;
+  userName: string;
+  userImage: string | null;
   title: string;
   competitionTitle: string | null;
   awardLevel: string | null;
@@ -31,6 +27,7 @@ const statusLabels: Record<string, string> = {
   pending_review: "待审核",
   published: "已发布",
   offline: "已下线",
+  all: "全部",
 };
 
 const statusVariants: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
@@ -39,6 +36,19 @@ const statusVariants: Record<string, "default" | "secondary" | "outline" | "dest
   published: "outline",
   offline: "destructive",
 };
+
+const statusOptions: Array<{ value: string; label: string }> = [
+  { value: "pending_review", label: "待审核" },
+  { value: "published", label: "已发布" },
+  { value: "draft", label: "草稿" },
+  { value: "offline", label: "已下线" },
+  { value: "all", label: "全部" },
+];
+
+function getNameInitial(name: string) {
+  const normalized = name.trim();
+  return normalized ? normalized.charAt(0).toUpperCase() : "U";
+}
 
 export default function AdminExperienceReviewsPage() {
   const [posts, setPosts] = useState<ExperiencePost[]>([]);
@@ -49,7 +59,9 @@ export default function AdminExperienceReviewsPage() {
   async function fetchPostsData(status: string): Promise<ExperiencePost[]> {
     const params = status !== "all" ? `?status=${status}` : "";
     const res = await fetch(`/api/admin/experience-posts${params}`);
-    if (!res.ok) throw new Error("获取文章列表失败");
+    if (!res.ok) {
+      throw new Error("获取文章列表失败");
+    }
     const { data } = (await res.json()) as { data?: ExperiencePost[] };
     return data ?? [];
   }
@@ -75,13 +87,15 @@ export default function AdminExperienceReviewsPage() {
     };
 
     void run();
-
     return () => {
       cancelled = true;
     };
   }, [statusFilter]);
 
   function handleStatusFilterChange(value: string) {
+    if (value === statusFilter) {
+      return;
+    }
     setLoading(true);
     setStatusFilter(value);
   }
@@ -91,6 +105,7 @@ export default function AdminExperienceReviewsPage() {
     comment: string,
   ) {
     if (!reviewTarget) return;
+
     try {
       const res = await fetch(
         `/api/admin/experience-posts/${reviewTarget.id}/review`,
@@ -100,10 +115,12 @@ export default function AdminExperienceReviewsPage() {
           body: JSON.stringify({ action, comment: comment || undefined }),
         },
       );
+
       if (!res.ok) {
         const err = await res.json().catch(() => ({ message: "操作失败" }));
         throw new Error(err.message);
       }
+
       toast.success(
         action === "approve"
           ? "已通过"
@@ -111,6 +128,7 @@ export default function AdminExperienceReviewsPage() {
             ? "已驳回"
             : "已下线",
       );
+
       setReviewTarget(null);
       setLoading(true);
       try {
@@ -128,20 +146,20 @@ export default function AdminExperienceReviewsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <PageHeader eyebrow="后台管理" title="经验文章审核" />
-        <Select value={statusFilter} onValueChange={handleStatusFilterChange}>
-          <SelectTrigger className="w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="pending_review">待审核</SelectItem>
-            <SelectItem value="published">已发布</SelectItem>
-            <SelectItem value="draft">草稿</SelectItem>
-            <SelectItem value="offline">已下线</SelectItem>
-            <SelectItem value="all">全部</SelectItem>
-          </SelectContent>
-        </Select>
+      <PageHeader eyebrow="后台管理" title="经验文章审核" />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {statusOptions.map((option) => (
+          <Button
+            key={option.value}
+            type="button"
+            size="sm"
+            variant={statusFilter === option.value ? "default" : "outline"}
+            onClick={() => handleStatusFilterChange(option.value)}
+          >
+            {option.label}
+          </Button>
+        ))}
       </div>
 
       {loading ? (
@@ -157,7 +175,7 @@ export default function AdminExperienceReviewsPage() {
           {posts.map((post) => (
             <Card key={post.id}>
               <CardContent className="flex items-center justify-between gap-4 p-4">
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{post.title}</span>
                     <Badge variant={statusVariants[post.status] ?? "secondary"}>
@@ -165,12 +183,25 @@ export default function AdminExperienceReviewsPage() {
                     </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {post.competitionTitle ?? "无关联竞赛"}
+                    {post.competitionTitle ?? "未关联比赛"}
                     {post.awardLevel ? ` · ${post.awardLevel}` : ""}
                     {" · "}
                     {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
                   </p>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Avatar className="size-6 border border-border/70">
+                      <AvatarImage
+                        src={post.userImage ?? undefined}
+                        alt={`${post.userName} 头像`}
+                      />
+                      <AvatarFallback className="text-[10px]">
+                        {getNameInitial(post.userName)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span>申请发布人：{post.userName}</span>
+                  </div>
                 </div>
+
                 {(post.status === "pending_review" ||
                   post.status === "published") && (
                   <Button

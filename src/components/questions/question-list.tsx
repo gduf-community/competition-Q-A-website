@@ -6,6 +6,7 @@ interface QuestionListProps {
     competitionId: string;
     title: string;
     authorName: string;
+    authorImage?: string | null;
     answerCount: number;
     isPinned: boolean;
     status: string;

@@ -570,6 +570,7 @@ export interface QuestionRecord {
   competitionId: string;
   authorId: string;
   authorName: string;
+  authorImage?: string | null;
   title: string;
   body: string;
   status: QuestionStatus;
@@ -583,6 +584,7 @@ export interface AnswerRecord {
   questionId: string;
   authorId: string;
   authorName: string;
+  authorImage?: string | null;
   body: string;
   isAccepted: boolean;
   createdAt: string;
@@ -596,6 +598,7 @@ export interface QuestionCommentRecord {
   depth: number;
   authorId: string;
   authorName: string;
+  authorImage?: string | null;
   body: string;
   createdAt: string;
 }

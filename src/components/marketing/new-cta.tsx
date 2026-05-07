@@ -4,7 +4,11 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
 
-export function NewCta() {
+interface NewCtaProps {
+  isLoggedIn?: boolean;
+}
+
+export function NewCta({ isLoggedIn = false }: NewCtaProps) {
   return (
     <section className="relative overflow-hidden py-20 sm:py-28">
       <Glow variant="bottom" className="opacity-30 dark:opacity-50" />
@@ -23,7 +27,9 @@ export function NewCta() {
             </Link>
           </Button>
           <Button size="lg" variant="outline" asChild>
-            <Link href="/sign-up">立即注册</Link>
+            <Link href={isLoggedIn ? "/me/applications" : "/sign-up"}>
+              {isLoggedIn ? "查看我的报名" : "立即注册"}
+            </Link>
           </Button>
         </div>
       </div>
