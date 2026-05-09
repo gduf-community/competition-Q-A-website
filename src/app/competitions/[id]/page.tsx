@@ -61,6 +61,7 @@ export default async function CompetitionDetailPage({
                   ))}
                 </CardContent>
               </Card>
+              <QuestionSummaryCard competitionId={id} />
 
               <Card className="border-border/70">
                 <CardHeader>
@@ -105,7 +106,6 @@ export default async function CompetitionDetailPage({
               </Card>
               <CompetitionHallOfFameSection competitionId={id} />
               <CompetitionExperienceSection competitionId={id} />
-              <QuestionSummaryCard competitionId={id} />
             </div>
           </div>
         </div>
