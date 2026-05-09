@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/accordion";
 import { QuestionSummaryCard } from "@/components/questions/question-summary-card";
 import { CompetitionExperienceSection } from "@/components/competitions/competition-experience-section";
+import { CompetitionHallOfFameSection } from "@/components/competitions/competition-hall-of-fame-section";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
 export default async function CompetitionDetailPage({
@@ -102,6 +103,7 @@ export default async function CompetitionDetailPage({
                   ))}
                 </CardContent>
               </Card>
+              <CompetitionHallOfFameSection competitionId={id} />
               <CompetitionExperienceSection competitionId={id} />
               <QuestionSummaryCard competitionId={id} />
             </div>
