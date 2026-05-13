@@ -135,6 +135,7 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     studentNo: varchar("student_no", { length: 64 }),
     college: varchar("college", { length: 120 }),
+    className: varchar("class_name", { length: 120 }),
     major: varchar("major", { length: 120 }),
     grade: varchar("grade", { length: 64 }),
     phone: varchar("phone", { length: 64 }),
@@ -164,6 +165,7 @@ export const competitions = pgTable(
     registrationMode: registrationModeEnum("registration_mode")
       .default("individual")
       .notNull(),
+    maxTeamSize: integer("max_team_size").default(1).notNull(),
     registrationStartAt: timestamp("registration_start_at", { withTimezone: true }),
     registrationEndAt: timestamp("registration_end_at", { withTimezone: true }),
     eventStartAt: timestamp("event_start_at", { withTimezone: true }),

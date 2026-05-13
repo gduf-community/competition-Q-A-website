@@ -42,14 +42,15 @@ function sanitizeCallbackUrl(raw: string | null): string {
 
 const signupFormSchema = z
   .object({
-    name: z.string().min(2, "请输入姓名"),
-    studentId: z
-      .string()
-      .regex(/^\d{9}$/, "学号必须为9位数字"),
-    email: z.string().email("请输入有效的邮箱地址"),
+    name: z.string().trim().min(2, "请输入姓名"),
+    college: z.string().trim().min(2, "请输入学院"),
+    className: z.string().trim().min(2, "请输入班级"),
+    grade: z.string().trim().min(1, "请输入年级"),
+    studentId: z.string().regex(/^\d{9}$/, "学号必须为9位数字"),
+    email: z.string().trim().toLowerCase().email("请输入有效邮箱地址"),
     password: z
       .string()
-      .min(8, "密码至少需要8个字符")
+      .min(8, "密码至少需要 8 位")
       .regex(/[A-Za-z]/, "密码需包含字母")
       .regex(/\d/, "密码需包含数字"),
     confirmPassword: z.string().min(8, "请再次输入密码"),
@@ -74,6 +75,9 @@ export function SignupForm1({
     resolver: zodResolver(signupFormSchema),
     defaultValues: {
       name: "",
+      college: "",
+      className: "",
+      grade: "",
       studentId: "",
       email: "",
       password: "",
@@ -92,6 +96,9 @@ export function SignupForm1({
         },
         body: JSON.stringify({
           name: data.name,
+          college: data.college,
+          className: data.className,
+          grade: data.grade,
           studentId: data.studentId,
           email: data.email,
           password: data.password,
@@ -121,7 +128,9 @@ export function SignupForm1({
       }
 
       toast.success("注册成功，已自动登录");
-      const target = signInResult.url ? sanitizeCallbackUrl(signInResult.url) : callbackUrl;
+      const target = signInResult.url
+        ? sanitizeCallbackUrl(signInResult.url)
+        : callbackUrl;
       router.push(target);
       router.refresh();
     } catch (error) {
@@ -137,9 +146,7 @@ export function SignupForm1({
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">注册账号</CardTitle>
-          <CardDescription>
-            注册学生账号以提交和跟踪竞赛申报
-          </CardDescription>
+          <CardDescription>注册学生账号以提交和跟踪竞赛申报</CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -168,6 +175,48 @@ export function SignupForm1({
                           <FormLabel>学号</FormLabel>
                           <FormControl>
                             <Input placeholder="9位数字学号" maxLength={9} {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <FormField
+                      control={form.control}
+                      name="college"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>学院</FormLabel>
+                          <FormControl>
+                            <Input placeholder="请输入学院" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="className"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>班级</FormLabel>
+                          <FormControl>
+                            <Input placeholder="请输入班级" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="grade"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>年级</FormLabel>
+                          <FormControl>
+                            <Input placeholder="如：2024级" {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>

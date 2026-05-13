@@ -27,6 +27,7 @@ const createSchema = z.object({
   summary: z.string().trim().min(1),
   department: z.string().trim().min(1),
   registrationMode: z.enum(["individual", "team"]),
+  maxTeamSize: z.number().int().min(1).max(20),
   status: z
     .enum(["draft", "upcoming", "registration_open", "in_progress", "finished", "archived"])
     .optional(),
@@ -91,6 +92,15 @@ export async function POST(request: Request) {
     });
 
     const body = createSchema.parse(await request.json());
+    if (body.registrationMode === "team" && body.maxTeamSize < 2) {
+      return NextResponse.json(
+        { message: "团队报名比赛的每队最大人数不能小于 2" },
+        { status: 400 },
+      );
+    }
+
+    const normalizedMaxTeamSize =
+      body.registrationMode === "team" ? body.maxTeamSize : 1;
     const competition = await createCompetition({
       slug: body.slug,
       title: body.title,
@@ -98,6 +108,7 @@ export async function POST(request: Request) {
       summary: body.summary,
       department: body.department,
       registrationMode: body.registrationMode,
+      maxTeamSize: normalizedMaxTeamSize,
       status: body.status,
       registrationStartAt: toDate(body.registrationStartAt),
       registrationEndAt: toDate(body.registrationEndAt),

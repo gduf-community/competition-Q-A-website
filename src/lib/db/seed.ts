@@ -155,6 +155,7 @@ async function seedCompetitionData() {
       department: competition.department,
       registrationMode:
         competition.registrationMode === "team" ? "team" : "individual",
+      maxTeamSize: competition.registrationMode === "team" ? 5 : 1,
       registrationStartAt: registrationRange.startAt,
       registrationEndAt: registrationRange.endAt,
       eventStartAt: eventRange.startAt,

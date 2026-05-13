@@ -45,7 +45,7 @@ const applicationSchema = z.object({
   phone: z.string().min(6, "请输入有效手机号"),
   email: z.string().email("请输入有效邮箱地址"),
   teamName: z.string().optional(),
-  statement: z.string().min(12, "请至少填写 12 个字符"),
+  statement: z.string().min(12, "报名说明至少 12 个字符"),
   teamMembers: z.array(teamMemberSchema),
 });
 
@@ -72,6 +72,8 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const draftStorageKey = `application-draft:${competition.id}`;
   const isTeamMode = competition.registrationMode === "team";
+  const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
+  const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
 
   const defaultValues = useMemo<ApplicationValues>(
     () => ({
@@ -160,9 +162,17 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
       });
       return;
     }
+
     if (isTeamMode && values.teamMembers.length === 0) {
       form.setError("teamMembers", {
         message: "团队报名至少填写 1 名队员信息",
+      });
+      return;
+    }
+
+    if (isTeamMode && values.teamMembers.length > maxAdditionalMembers) {
+      form.setError("teamMembers", {
+        message: `队伍总人数不能超过 ${maxTeamSize} 人`,
       });
       return;
     }
@@ -207,8 +217,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
         teamMembersFieldArray.replace([createEmptyTeamMember()]);
       }
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "报名提交失败";
+      const message = error instanceof Error ? error.message : "报名提交失败";
       toast.error(message);
     } finally {
       setSubmitting(false);
@@ -339,12 +348,20 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
                       <p className="text-xs text-muted-foreground">
                         队长统一为同组成员报名，可动态增加队员。
                       </p>
+                      <p className="text-xs text-muted-foreground">
+                        当前比赛每队最多 {maxTeamSize} 人（含队长）。
+                      </p>
                     </div>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => teamMembersFieldArray.append(createEmptyTeamMember())}
+                      onClick={() =>
+                        teamMembersFieldArray.append(createEmptyTeamMember())
+                      }
+                      disabled={
+                        teamMembersFieldArray.fields.length >= maxAdditionalMembers
+                      }
                     >
                       <Plus className="mr-1 size-4" />
                       增加队员
@@ -352,7 +369,10 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
                   </div>
 
                   {teamMembersFieldArray.fields.map((member, index) => (
-                    <div key={member.id} className="space-y-3 rounded-lg border border-border/60 p-3">
+                    <div
+                      key={member.id}
+                      className="space-y-3 rounded-lg border border-border/60 p-3"
+                    >
                       <div className="flex items-center justify-between">
                         <p className="text-sm font-medium">队员 {index + 1}</p>
                         <Button
@@ -492,10 +512,20 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
               <Button type="submit" disabled={submitting}>
                 {submitting ? "提交中..." : "提交报名"}
               </Button>
-              <Button type="button" variant="outline" onClick={saveDraft} disabled={submitting}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={saveDraft}
+                disabled={submitting}
+              >
                 暂存草稿
               </Button>
-              <Button type="button" variant="outline" onClick={clearDraft} disabled={submitting}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={clearDraft}
+                disabled={submitting}
+              >
                 清除草稿
               </Button>
             </div>

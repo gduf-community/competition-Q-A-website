@@ -8,8 +8,11 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 
 const registerSchema = z.object({
-  name: z.string().min(2, "请输入姓名"),
+  name: z.string().trim().min(2, "请输入姓名"),
   studentId: z.string().regex(/^\d{9}$/, "学号必须为9位数字"),
+  college: z.string().trim().min(2, "请输入学院"),
+  className: z.string().trim().min(2, "请输入班级"),
+  grade: z.string().trim().min(1, "请输入年级"),
   email: z.string().trim().toLowerCase().email("请输入有效邮箱"),
   password: z
     .string()
@@ -51,6 +54,9 @@ export async function POST(request: Request) {
         name: body.name,
         email: body.email,
         studentNo: body.studentId,
+        college: body.college,
+        className: body.className,
+        grade: body.grade,
         passwordHash,
         status: "active",
       })

@@ -12,6 +12,7 @@ import {
   competitionAttachments,
   competitionFaqs,
   competitions as competitionsTable,
+  registrationForms,
 } from "@/lib/db/schema";
 import { formatAppDate } from "@/lib/date-time";
 
@@ -44,6 +45,11 @@ function sanitizeFileSegment(input: string) {
     .replace(/^-|-$/g, "");
 }
 
+function normalizeMaxTeamSize(value: number) {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(20, Math.max(1, Math.trunc(value)));
+}
+
 type CompetitionRow = typeof competitionsTable.$inferSelect;
 
 interface BuildCompetitionOptions {
@@ -66,6 +72,7 @@ function buildCompetition({
     department: row.department,
     registrationMode:
       row.registrationMode === "both" ? "team" : row.registrationMode,
+    maxTeamSize: row.maxTeamSize,
     registrationWindow: buildWindow(row.registrationStartAt, row.registrationEndAt),
     eventWindow: buildWindow(row.eventStartAt, row.eventEndAt),
     location: row.location ?? "TBD",
@@ -90,6 +97,7 @@ export interface CompetitionWriteInput {
   summary: string;
   department: string;
   registrationMode: RegistrationMode;
+  maxTeamSize: number;
   status?: CompetitionStatus;
   registrationStartAt?: Date | null;
   registrationEndAt?: Date | null;
@@ -244,6 +252,11 @@ export async function createCompetition(input: CompetitionWriteInput) {
   const effectiveSlug =
     input.slug?.trim() || `${slugify(input.title)}-${now.getTime()}`;
 
+  const normalizedMaxTeamSize =
+    input.registrationMode === "team"
+      ? Math.max(2, normalizeMaxTeamSize(input.maxTeamSize))
+      : 1;
+
   const inserted = await db
     .insert(competitionsTable)
     .values({
@@ -255,6 +268,7 @@ export async function createCompetition(input: CompetitionWriteInput) {
       department: input.department,
       registrationMode:
         input.registrationMode === "team" ? "team" : "individual",
+      maxTeamSize: normalizedMaxTeamSize,
       registrationStartAt: input.registrationStartAt ?? null,
       registrationEndAt: input.registrationEndAt ?? null,
       eventStartAt: input.eventStartAt ?? null,
@@ -299,6 +313,17 @@ export async function createCompetition(input: CompetitionWriteInput) {
     );
   }
 
+  await db
+    .insert(registrationForms)
+    .values({
+      competitionId: created.id,
+      status: "draft",
+      applyMode: input.registrationMode === "team" ? "team" : "individual",
+      maxTeamSize: normalizedMaxTeamSize,
+      createdBy: input.createdBy ?? null,
+    })
+    .onConflictDoNothing();
+
   const competition = await getCompetitionById(created.id);
   if (!competition) {
     throw new Error("Competition created, but fetch failed.");
@@ -325,6 +350,13 @@ export async function updateCompetition(
   if (input.registrationMode !== undefined) {
     values.registrationMode =
       input.registrationMode === "team" ? "team" : "individual";
+  }
+  if (input.maxTeamSize !== undefined) {
+    const normalized =
+      input.registrationMode === "individual"
+        ? 1
+        : normalizeMaxTeamSize(input.maxTeamSize);
+    values.maxTeamSize = normalized;
   }
   if (input.registrationStartAt !== undefined) {
     values.registrationStartAt = input.registrationStartAt;
@@ -359,6 +391,38 @@ export async function updateCompetition(
 
   if (updated.length === 0) {
     throw new Error("Competition not found.");
+  }
+
+  const effectiveRegistrationMode =
+    (input.registrationMode as RegistrationMode | undefined) ?? undefined;
+  const effectiveMaxTeamSize = values.maxTeamSize;
+  if (effectiveRegistrationMode !== undefined || effectiveMaxTeamSize !== undefined) {
+    const refreshedCompetition = await db.query.competitions.findFirst({
+      where: eq(competitionsTable.id, id),
+    });
+
+    if (refreshedCompetition) {
+      await db
+        .insert(registrationForms)
+        .values({
+          competitionId: id,
+          status: "draft",
+          applyMode:
+            refreshedCompetition.registrationMode === "team" ? "team" : "individual",
+          maxTeamSize: refreshedCompetition.maxTeamSize,
+        })
+        .onConflictDoNothing();
+
+      await db
+        .update(registrationForms)
+        .set({
+          applyMode:
+            refreshedCompetition.registrationMode === "team" ? "team" : "individual",
+          maxTeamSize: refreshedCompetition.maxTeamSize,
+          updatedAt: new Date(),
+        })
+        .where(eq(registrationForms.competitionId, id));
+    }
   }
 
   if (input.faqs !== undefined) {

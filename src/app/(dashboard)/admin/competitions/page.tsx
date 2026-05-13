@@ -31,6 +31,7 @@ interface CompetitionFormValues {
   summary: string;
   department: string;
   registrationMode: RegistrationMode;
+  maxTeamSize: number;
   status: CompetitionStatus;
   officialUrl: string;
   wechatArticleUrl: string;
@@ -44,6 +45,7 @@ const defaultFormValues: CompetitionFormValues = {
   summary: "",
   department: "",
   registrationMode: "individual",
+  maxTeamSize: 1,
   status: "draft",
   officialUrl: "",
   wechatArticleUrl: "",
@@ -77,8 +79,7 @@ export default function AdminCompetitionsPage() {
       }
       setCompetitions(payload.competitions ?? []);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "加载比赛数据失败";
+      const message = error instanceof Error ? error.message : "加载比赛数据失败";
       toast.error(message);
     } finally {
       setLoading(false);
@@ -106,6 +107,7 @@ export default function AdminCompetitionsPage() {
       summary: item.summary,
       department: item.department,
       registrationMode: item.registrationMode,
+      maxTeamSize: item.maxTeamSize ?? (item.registrationMode === "team" ? 5 : 1),
       status: item.status,
       officialUrl: item.officialUrl ?? "",
       wechatArticleUrl: item.wechatArticleUrl ?? "",
@@ -132,6 +134,11 @@ export default function AdminCompetitionsPage() {
       return;
     }
 
+    if (formValues.registrationMode === "team" && formValues.maxTeamSize < 2) {
+      toast.error("团队报名比赛的每队最大人数不能小于 2");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const url = editingId
@@ -150,6 +157,8 @@ export default function AdminCompetitionsPage() {
           summary: normalizeText(formValues.summary),
           department: normalizeText(formValues.department),
           registrationMode: formValues.registrationMode,
+          maxTeamSize:
+            formValues.registrationMode === "team" ? formValues.maxTeamSize : 1,
           status: formValues.status,
           officialUrl: normalizeText(formValues.officialUrl),
           wechatArticleUrl: normalizeText(formValues.wechatArticleUrl),
@@ -167,8 +176,7 @@ export default function AdminCompetitionsPage() {
       cancelForm();
       await loadCompetitions();
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "保存比赛失败";
+      const message = error instanceof Error ? error.message : "保存比赛失败";
       toast.error(message);
     } finally {
       setSubmitting(false);
@@ -192,8 +200,7 @@ export default function AdminCompetitionsPage() {
       toast.success("比赛已删除");
       await loadCompetitions();
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "删除比赛失败";
+      const message = error instanceof Error ? error.message : "删除比赛失败";
       toast.error(message);
     }
   }
@@ -219,6 +226,14 @@ export default function AdminCompetitionsPage() {
       header: "报名时间",
     },
     {
+      id: "maxTeamSize",
+      header: "队伍上限",
+      cell: ({ row }) =>
+        row.original.registrationMode === "team"
+          ? `${row.original.maxTeamSize ?? 5} 人`
+          : "-",
+    },
+    {
       id: "entry",
       header: "报名入口",
       cell: ({ row }) => (
@@ -241,11 +256,7 @@ export default function AdminCompetitionsPage() {
           <Button variant="outline" size="sm" onClick={() => startEdit(row.original)}>
             编辑
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleDelete(row.original)}
-          >
+          <Button variant="outline" size="sm" onClick={() => handleDelete(row.original)}>
             删除
           </Button>
         </div>
@@ -341,6 +352,8 @@ export default function AdminCompetitionsPage() {
                     setFormValues((prev) => ({
                       ...prev,
                       registrationMode: value as RegistrationMode,
+                      maxTeamSize:
+                        value === "team" ? Math.max(prev.maxTeamSize, 2) : 1,
                     }))
                   }
                 >
@@ -352,6 +365,28 @@ export default function AdminCompetitionsPage() {
                     <SelectItem value="team">团队报名</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="competition-max-team-size">每队最大人数</Label>
+                <Input
+                  id="competition-max-team-size"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={formValues.maxTeamSize}
+                  onChange={(event) => {
+                    const raw = Number(event.target.value);
+                    const next = Number.isFinite(raw) ? Math.trunc(raw) : 1;
+                    setFormValues((prev) => ({
+                      ...prev,
+                      maxTeamSize:
+                        prev.registrationMode === "team"
+                          ? Math.min(20, Math.max(2, next))
+                          : 1,
+                    }));
+                  }}
+                  disabled={formValues.registrationMode !== "team"}
+                />
               </div>
               <div className="space-y-2">
                 <Label>报名入口类型</Label>
@@ -368,7 +403,7 @@ export default function AdminCompetitionsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="internal_only">仅校内收集</SelectItem>
+                    <SelectItem value="internal_only">仅校内报名</SelectItem>
                     <SelectItem value="official_plus_profile">官网 + 校内资料</SelectItem>
                     <SelectItem value="official_only">仅官网报名</SelectItem>
                   </SelectContent>

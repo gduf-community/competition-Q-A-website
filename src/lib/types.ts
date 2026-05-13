@@ -35,6 +35,7 @@ export interface Competition {
   summary: string;
   department: string;
   registrationMode: RegistrationMode;
+  maxTeamSize?: number;
   registrationWindow: string;
   eventWindow: string;
   location: string;

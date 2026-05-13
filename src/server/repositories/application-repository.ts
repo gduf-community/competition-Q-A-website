@@ -211,8 +211,12 @@ async function ensureCompetitionFormVersion(
   tx: DbTx,
   competitionId: string,
   mode: SubmitApplicationInput["mode"],
+  maxTeamSize: number,
   createdBy: string,
 ) {
+  const expectedApplyMode = mode === "team" ? "team" : "individual";
+  const expectedMaxTeamSize = mode === "team" ? Math.max(2, maxTeamSize) : 1;
+
   let form = await tx.query.registrationForms.findFirst({
     where: eq(registrationForms.competitionId, competitionId),
   });
@@ -223,12 +227,26 @@ async function ensureCompetitionFormVersion(
       .values({
         competitionId,
         status: "published",
-        applyMode: mode === "team" ? "team" : "individual",
-        maxTeamSize: mode === "team" ? 5 : 1,
+        applyMode: expectedApplyMode,
+        maxTeamSize: expectedMaxTeamSize,
         createdBy,
       })
       .returning();
     form = created[0];
+  } else if (
+    form.applyMode !== expectedApplyMode ||
+    form.maxTeamSize !== expectedMaxTeamSize
+  ) {
+    const updated = await tx
+      .update(registrationForms)
+      .set({
+        applyMode: expectedApplyMode,
+        maxTeamSize: expectedMaxTeamSize,
+        updatedAt: new Date(),
+      })
+      .where(eq(registrationForms.id, form.id))
+      .returning();
+    form = updated[0] ?? form;
   }
 
   if (!form) {
@@ -513,6 +531,16 @@ export async function submitApplication(input: SubmitApplicationInput) {
       throw new Error("比赛不存在。");
     }
 
+    const competitionMaxTeamSize =
+      competition.maxTeamSize ?? (competition.registrationMode === "team" ? 5 : 1);
+
+    if (input.mode === "team") {
+      const totalTeamSize = 1 + (input.teamMembers?.length ?? 0);
+      if (totalTeamSize > competitionMaxTeamSize) {
+        throw new Error(`队伍总人数不能超过 ${competitionMaxTeamSize} 人。`);
+      }
+    }
+
     const applicant = await ensureApplicantUser(tx, input);
 
     const duplicated = await tx.query.registrations.findFirst({
@@ -530,6 +558,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
       tx,
       input.competitionId,
       input.mode,
+      competitionMaxTeamSize,
       applicant.id,
     );
     const registrationNo = await nextRegistrationNo(tx);

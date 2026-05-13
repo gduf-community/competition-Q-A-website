@@ -29,6 +29,7 @@ const updateSchema = z.object({
   summary: z.string().trim().min(1).optional(),
   department: z.string().trim().min(1).optional(),
   registrationMode: z.enum(["individual", "team"]).optional(),
+  maxTeamSize: z.number().int().min(1).max(20).optional(),
   status: z
     .enum(["draft", "upcoming", "registration_open", "in_progress", "finished", "archived"])
     .optional(),
@@ -118,6 +119,20 @@ export async function PATCH(
     );
 
     const body = updateSchema.parse(await request.json());
+    const nextRegistrationMode = body.registrationMode ?? current.registrationMode;
+    const currentMaxTeamSize =
+      current.maxTeamSize ?? (current.registrationMode === "team" ? 5 : 1);
+    const requestedMaxTeamSize = body.maxTeamSize ?? currentMaxTeamSize;
+
+    if (nextRegistrationMode === "team" && requestedMaxTeamSize < 2) {
+      return NextResponse.json(
+        { message: "团队报名比赛的每队最大人数不能小于 2" },
+        { status: 400 },
+      );
+    }
+
+    const normalizedMaxTeamSize =
+      nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
 
     const updatePayload = {
       slug: body.slug,
@@ -126,6 +141,10 @@ export async function PATCH(
       summary: body.summary,
       department: body.department,
       registrationMode: body.registrationMode,
+      maxTeamSize:
+        body.maxTeamSize !== undefined || body.registrationMode !== undefined
+          ? normalizedMaxTeamSize
+          : undefined,
       registrationStartAt: toDateOrUndefined(body.registrationStartAt),
       registrationEndAt: toDateOrUndefined(body.registrationEndAt),
       eventStartAt: toDateOrUndefined(body.eventStartAt),
