@@ -17,7 +17,6 @@ import {
   applications as mockApplications,
   type ApplicationRecord,
 } from "@/lib/mock-data";
-import type { UploadedFileMeta } from "@/lib/storage/types";
 import {
   competitions,
   registrationAuditLogs,
@@ -93,7 +92,6 @@ export interface SubmitApplicationInput {
     phone: string;
     email: string;
   }>;
-  attachments?: UploadedFileMeta[];
   mode: ApplicationRecord["mode"];
 }
 
@@ -496,6 +494,45 @@ async function queryApplications(filters: QueryFilters = {}) {
   }));
 }
 
+function extractAttachmentStorageKeys(payload: Record<string, unknown>) {
+  const attachments = payload.attachments;
+  if (!Array.isArray(attachments)) {
+    return [] as string[];
+  }
+
+  return attachments
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+
+      const storageKey = (item as { storageKey?: unknown }).storageKey;
+      return typeof storageKey === "string" ? storageKey : null;
+    })
+    .filter((item): item is string => Boolean(item));
+}
+
+export async function canUserDownloadRegistrationAttachment(
+  userId: string,
+  storageKey: string,
+) {
+  if (!isDatabaseConfigured()) {
+    return false;
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      payloadJson: registrations.payloadJson,
+    })
+    .from(registrations)
+    .where(eq(registrations.applicantUserId, userId));
+
+  return rows.some((row) =>
+    extractAttachmentStorageKeys(row.payloadJson).includes(storageKey),
+  );
+}
+
 export async function listApplications() {
   return queryApplications();
 }
@@ -575,7 +612,6 @@ export async function submitApplication(input: SubmitApplicationInput) {
       statement: input.statement,
       teamName: input.teamName ?? null,
       teamMembers: input.teamMembers ?? [],
-      attachments: input.attachments ?? [],
     } as Record<string, unknown>;
 
     const applicantSnapshot = {

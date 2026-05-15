@@ -16,15 +16,6 @@ import {
   submitApplicationService,
 } from "@/server/services/application-service";
 
-const uploadedFileSchema = z.object({
-  originalName: z.string(),
-  storedName: z.string(),
-  storageKey: z.string(),
-  publicUrl: z.string(),
-  sizeBytes: z.number().int().nonnegative(),
-  mimeType: z.string(),
-});
-
 const teamMemberSchema = z.object({
   name: z.string().min(2),
   studentId: z.string().min(6),
@@ -47,7 +38,6 @@ const submitSchema = z.object({
   email: z.string().email(),
   statement: z.string().min(12),
   teamName: z.string().optional(),
-  attachments: z.array(uploadedFileSchema).optional(),
   teamMembers: z.array(teamMemberSchema).optional(),
   mode: z.enum(["individual", "team"]),
 });

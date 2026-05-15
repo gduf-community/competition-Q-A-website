@@ -6,10 +6,11 @@ import { getSessionUser } from "@/lib/auth/session";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
+import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
 
-const scopeSchema = z.enum(["registration", "notice", "competition", "avatar", "experience_cover"]);
+const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
 const storageKeySchema = z.string().min(1);
 const storageScopeSchema = z.enum([
   "registration",
@@ -78,7 +79,13 @@ export async function GET(request: Request) {
         parsedStorageKey.scope === "registration" &&
         !isContentManagerRole(sessionUser.role)
       ) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+        const canDownload = await canUserDownloadRegistrationAttachment(
+          sessionUser.id,
+          storageKey,
+        );
+        if (!canDownload) {
+          return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+        }
       }
     }
 
@@ -107,8 +114,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
-    const scopeRaw = String(formData.get("scope") ?? "registration");
-    const scope = scopeSchema.parse(scopeRaw);
+    const scopeRaw = formData.get("scope");
+    if (typeof scopeRaw !== "string" || scopeRaw.trim().length === 0) {
+      return NextResponse.json({ message: "scope is required." }, { status: 400 });
+    }
+    const scope = scopeSchema.parse(scopeRaw.trim());
     const competitionIdRaw = formData.get("competitionId");
     const competitionId =
       typeof competitionIdRaw === "string" && competitionIdRaw.trim().length > 0
@@ -140,7 +150,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
 
-    const userScopedUploads = scope === "registration" || scope === "avatar" || scope === "experience_cover";
+    const userScopedUploads = scope === "avatar" || scope === "experience_cover";
 
     if (!userScopedUploads && !competitionId) {
       return NextResponse.json(
