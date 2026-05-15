@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { listApplicationsWithFilters } from "@/server/repositories/application-repository";
 import { bulkReviewApplicationsService } from "@/server/services/application-service";
 
@@ -65,10 +66,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
     }
 
-    if (
-      sessionUser.role !== "super_admin" &&
-      !body.competitionId
-    ) {
+    if (sessionUser.role !== "super_admin" && !body.competitionId) {
       return NextResponse.json(
         { message: "请先按比赛筛选，再执行批量审核" },
         { status: 400 },
@@ -95,7 +93,7 @@ export async function POST(request: Request) {
       ids: body.ids,
       competitionId: body.competitionId,
       action: body.action,
-      comment: body.comment,
+      comment: sanitizePlainText(body.comment),
       operator: {
         userId: operatorUserId,
         name: sessionUser.name,

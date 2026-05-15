@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import {
   reviewPost,
   adminOfflinePost,
@@ -27,10 +28,13 @@ export async function POST(request: Request, ctx: RouteContext) {
     const { id } = await ctx.params;
     const body = reviewSchema.parse(await request.json());
 
+    const sanitizedComment =
+      sanitizeOptionalText(body.comment, { emptyToNull: true }) ?? undefined;
+
     if (body.action === "offline") {
-      await adminOfflinePost(id, sessionUser.id, body.comment);
+      await adminOfflinePost(id, sessionUser.id, sanitizedComment);
     } else {
-      await reviewPost(id, body.action, sessionUser.id, body.comment);
+      await reviewPost(id, body.action, sessionUser.id, sanitizedComment);
     }
 
     return NextResponse.json({ success: true });

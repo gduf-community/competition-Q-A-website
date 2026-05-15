@@ -1,4 +1,4 @@
-import { Crown, Shield, Mail } from "lucide-react";
+import { Crown, Shield, Mail, MessageCircle } from "lucide-react";
 
 import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { PortalFooter } from "@/components/marketing/portal-footer";
@@ -7,30 +7,54 @@ import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 
 const founder = {
-  name: "平台管理员",
+  name: "李炫良",
   title: "创世主",
   role: "全站管理员 · 平台创始人",
-  bio: "负责平台整体规划、技术架构和运营方向，推动学院竞赛信息化建设。",
-  email: "super@college.example",
-  college: "信息中心",
+  bio: "负责平台整体规划、技术架构和安全分析。",
+  quote: "原天地之美，达万物之理",
+  email: "19210109091@163.com",
+  college: "量化投资工作室",
 };
 
 const admins = [
   {
-    name: "王老师",
+    name: "徐鹏程老师",
     title: "管理员",
-    role: "比赛管理员",
-    responsibility: "负责数学建模竞赛的报名审核、训练营组织和资料维护。",
-    email: "wang@college.example",
-    college: "数学学院",
+    role: "比赛总管理员",
+    responsibility: "负责学院所有比赛的统筹管理，包括报名审核、训练营组织、赛事资料维护、通知发布和进度协调。",
+    email: "topoxu@gduf.edu.cn",
+    college: "大数据与人工智能学院学院",
   },
   {
-    name: "赵老师",
+    name: "林昭漫",
     title: "管理员",
     role: "内容编辑",
-    responsibility: "负责智能制造学院相关赛事的通知发布和 FAQ 维护。",
-    email: "zhao@college.example",
-    college: "智能制造学院",
+    responsibility: "负责赛事的通知发布和 FAQ 维护。",
+    email: "15807670828@163.com",
+    college: "大数据与人工智能学院学院",
+  },
+];
+
+const joinContacts = [
+  {
+    label: "微信",
+    value: "-84025375",
+    note: "添加请备注：专业 + 姓名",
+  },
+  {
+    label: "校内邮箱",
+    value: "241615220@m.gduf.edu.cn",
+    note: "面向校内同学、老师，用于加入网站建设、资料维护、赛事信息整理等共建工作。",
+  },
+  {
+    label: "校外邮箱",
+    value: "proffitteoy@gmail.com",
+    note: "用于校内外合作与共建沟通",
+  },
+  {
+    label: "电话",
+    value: "19210109091",
+    note: "工作日 09:00 - 18:00",
   },
 ];
 
@@ -78,6 +102,9 @@ export default async function TeamPage() {
                     <p className="text-sm leading-6 text-slate-700">
                       {founder.bio}
                     </p>
+                    <p className="rounded-lg border-l-4 border-amber-300 bg-amber-50/70 px-4 py-2 text-sm leading-6 text-amber-900">
+                      “{founder.quote}”
+                    </p>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Mail className="size-3.5" />
                       {founder.email}
@@ -119,6 +146,34 @@ export default async function TeamPage() {
                 </Card>
               ))}
             </div>
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <MessageCircle className="size-5 text-emerald-600" />
+              加入我们
+            </h2>
+            <Card className="border-border/70">
+              <CardContent className="space-y-4 p-6">
+                <p className="text-sm leading-6 text-slate-700">
+                  欢迎对竞赛组织、平台运营和技术建设感兴趣的老师与同学加入我们，一起把学院竞赛服务做得更好。
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {joinContacts.map((contact) => (
+                    <div
+                      key={contact.label}
+                      className="rounded-lg border border-border/70 bg-background p-3"
+                    >
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {contact.label}
+                      </p>
+                      <p className="text-sm font-semibold">{contact.value}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{contact.note}</p>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </Section>

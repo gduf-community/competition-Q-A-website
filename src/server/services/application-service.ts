@@ -1,5 +1,9 @@
 import type { UserRole } from "@/lib/types";
 import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+} from "@/lib/security/text-sanitize";
+import {
   bulkReviewApplications,
   getApplicationById,
   type SubmitApplicationInput,
@@ -17,7 +21,38 @@ import {
 } from "@/server/services/application-status-service";
 
 export async function submitApplicationService(input: SubmitApplicationInput) {
-  return submitApplication(input);
+  const normalizedInput: SubmitApplicationInput = {
+    ...input,
+    competitionTitle: sanitizePlainText(input.competitionTitle, {
+      allowNewline: false,
+    }),
+    applicantName: sanitizePlainText(input.applicantName, {
+      allowNewline: false,
+    }),
+    studentId: sanitizePlainText(input.studentId, { allowNewline: false }),
+    college: sanitizePlainText(input.college, { allowNewline: false }),
+    major: sanitizePlainText(input.major, { allowNewline: false }),
+    grade: sanitizePlainText(input.grade, { allowNewline: false }),
+    phone: sanitizePlainText(input.phone, { allowNewline: false }),
+    email: sanitizePlainText(input.email, { allowNewline: false }),
+    statement: sanitizePlainText(input.statement),
+    teamName:
+      sanitizeOptionalText(input.teamName, {
+        allowNewline: false,
+        emptyToNull: true,
+      }) ?? undefined,
+    teamMembers: input.teamMembers?.map((member) => ({
+      name: sanitizePlainText(member.name, { allowNewline: false }),
+      studentId: sanitizePlainText(member.studentId, { allowNewline: false }),
+      college: sanitizePlainText(member.college, { allowNewline: false }),
+      major: sanitizePlainText(member.major, { allowNewline: false }),
+      grade: sanitizePlainText(member.grade, { allowNewline: false }),
+      phone: sanitizePlainText(member.phone, { allowNewline: false }),
+      email: sanitizePlainText(member.email, { allowNewline: false }),
+    })),
+  };
+
+  return submitApplication(normalizedInput);
 }
 
 interface ReviewServiceInput {
@@ -57,7 +92,7 @@ export async function reviewApplicationService(input: ReviewServiceInput) {
       role:
         input.operator.role === "super_admin" ? "super_admin" : "competition_admin",
     },
-    input.comment,
+    sanitizePlainText(input.comment),
   );
 }
 
@@ -80,6 +115,7 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
     scopedCompetitionIds: input.operator.scopedCompetitionIds,
   };
   assertCanReviewApplications(actor, input.competitionId);
+  const sanitizedComment = sanitizePlainText(input.comment);
 
   for (const id of input.ids) {
     const application = await getApplicationById(id);
@@ -111,6 +147,6 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
       role:
         input.operator.role === "super_admin" ? "super_admin" : "competition_admin",
     },
-    comment: input.comment,
+    comment: sanitizedComment,
   });
 }

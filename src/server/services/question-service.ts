@@ -1,4 +1,5 @@
 import type { PermissionActor } from "@/server/permissions/competition-permissions";
+import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   assertCanAcceptAnswer,
   assertCanAnswer,
@@ -40,8 +41,8 @@ export async function askQuestionService(input: {
   return createQuestion({
     competitionId: input.competitionId,
     authorId: input.actor.userId,
-    title: input.title,
-    body: input.body,
+    title: sanitizePlainText(input.title, { allowNewline: false }),
+    body: sanitizePlainText(input.body),
   });
 }
 
@@ -59,7 +60,7 @@ export async function answerQuestionService(input: {
   return createAnswer({
     questionId: input.questionId,
     authorId: input.actor.userId,
-    body: input.body,
+    body: sanitizePlainText(input.body),
   });
 }
 
@@ -80,7 +81,7 @@ export async function addCommentService(input: {
     answerId: input.answerId,
     parentId: input.parentId,
     authorId: input.actor.userId,
-    body: input.body,
+    body: sanitizePlainText(input.body),
   });
 }
 

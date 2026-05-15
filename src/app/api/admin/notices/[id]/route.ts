@@ -11,6 +11,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import {
   deleteNotice,
@@ -63,7 +64,10 @@ export async function PATCH(
 
     const notice = await updateNotice(id, {
       competitionId: body.competitionId,
-      title: body.title,
+      title:
+        body.title === undefined
+          ? undefined
+          : sanitizePlainText(body.title, { allowNewline: false }),
       content: sanitizedContent,
       status: body.status,
       operatorUserId: sessionUser.id,

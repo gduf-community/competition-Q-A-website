@@ -11,6 +11,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 import { createNotice, listNotices } from "@/server/repositories/notice-repository";
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
 
     const notice = await createNotice({
       competitionId: body.competitionId,
-      title: body.title,
+      title: sanitizePlainText(body.title, { allowNewline: false }),
       content: sanitizedContent,
       status: body.status,
       operatorUserId: sessionUser.id,

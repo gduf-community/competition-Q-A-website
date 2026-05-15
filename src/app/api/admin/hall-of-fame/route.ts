@@ -7,13 +7,14 @@ import { isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   listAllAdmin,
   createHallOfFameEntry,
 } from "@/server/repositories/hall-of-fame-repository";
 
 const createSchema = z.object({
-  email: z.string().email("请输入有效的邮箱地址"),
+  email: z.string().email("请输入有效邮箱地址"),
   tag: z.string().min(1).max(120),
   bio: z.string().max(2000).optional(),
   adminBio: z.string().max(2000).nullable().optional(),
@@ -25,7 +26,7 @@ export async function GET() {
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
-      return NextResponse.json({ message: "无权限。" }, { status: 403 });
+      return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const entries = await listAllAdmin();
     return NextResponse.json({ data: entries });
@@ -34,7 +35,7 @@ export async function GET() {
       return NextResponse.json({ data: [] });
     }
     console.error("[admin/hall-of-fame:GET]", error);
-    return NextResponse.json({ message: "获取名人堂列表失败。" }, { status: 500 });
+    return NextResponse.json({ message: "获取名人堂失败" }, { status: 500 });
   }
 }
 
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
-      return NextResponse.json({ message: "无权限。" }, { status: 403 });
+      return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const body = createSchema.parse(await request.json());
 
@@ -52,14 +53,25 @@ export async function POST(request: Request) {
     });
     if (!userRow) {
       return NextResponse.json(
-        { message: `未找到邮箱为 ${body.email} 的用户。` },
+        { message: `未找到邮箱为 ${body.email} 的用户` },
         { status: 404 },
       );
     }
 
-    const { email: _, ...rest } = body;
     const entry = await createHallOfFameEntry(
-      { ...rest, userId: userRow.id },
+      {
+        userId: userRow.id,
+        tag: sanitizePlainText(body.tag, { allowNewline: false }),
+        bio:
+          sanitizeOptionalText(body.bio, {
+            emptyToNull: true,
+          }) ?? undefined,
+        adminBio: sanitizeOptionalText(body.adminBio, {
+          emptyToNull: true,
+        }),
+        status: body.status,
+        displayOrder: body.displayOrder,
+      },
       sessionUser.id,
     );
     return NextResponse.json({ data: entry }, { status: 201 });
@@ -75,6 +87,6 @@ export async function POST(request: Request) {
       );
     }
     console.error("[admin/hall-of-fame:POST]", error);
-    return NextResponse.json({ message: "创建失败。" }, { status: 500 });
+    return NextResponse.json({ message: "创建失败" }, { status: 500 });
   }
 }

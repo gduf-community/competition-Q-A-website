@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { sanitizeHtml } from "@/lib/sanitize";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   listMyExperiencePosts,
   createExperiencePost,
@@ -41,7 +43,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });
     }
     const body = createSchema.parse(await request.json());
-    const post = await createExperiencePost(sessionUser.id, body);
+    const post = await createExperiencePost(sessionUser.id, {
+      competitionId: sanitizeOptionalText(body.competitionId, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      competitionTitle: sanitizeOptionalText(body.competitionTitle, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      title: sanitizePlainText(body.title, { allowNewline: false }),
+      content: sanitizeHtml(body.content ?? ""),
+      awardLevel: sanitizeOptionalText(body.awardLevel, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      coverImage: sanitizeOptionalText(body.coverImage, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+    });
     return NextResponse.json({ data: post }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {

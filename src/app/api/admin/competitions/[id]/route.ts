@@ -3,6 +3,11 @@ import { z } from "zod";
 
 import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+  sanitizeTextArray,
+} from "@/lib/security/text-sanitize";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
 import {
   deleteCompetition,
@@ -31,7 +36,14 @@ const updateSchema = z.object({
   registrationMode: z.enum(["individual", "team"]).optional(),
   maxTeamSize: z.number().int().min(1).max(20).optional(),
   status: z
-    .enum(["draft", "upcoming", "registration_open", "in_progress", "finished", "archived"])
+    .enum([
+      "draft",
+      "upcoming",
+      "registration_open",
+      "in_progress",
+      "finished",
+      "archived",
+    ])
     .optional(),
   statusReason: z.string().trim().min(1).optional(),
   registrationStartAt: z.string().optional(),
@@ -64,7 +76,7 @@ function toDateOrUndefined(value: string | undefined) {
 
 function normalizeOptionalText(value: string | undefined) {
   if (value === undefined) return undefined;
-  const next = value.trim();
+  const next = sanitizePlainText(value, { allowNewline: false });
   return next.length === 0 ? null : next;
 }
 
@@ -85,7 +97,7 @@ function normalizeOptionalExternalUrl(
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`${fieldLabel} 仅支持 http/https 链接`);
+    throw new Error(`${fieldLabel} 仅支持 http/https`);
   }
 
   return parsed.toString();
@@ -149,20 +161,45 @@ export async function PATCH(
 
     if (nextRegistrationMode === "team" && requestedMaxTeamSize < 2) {
       return NextResponse.json(
-        { message: "团队报名比赛的每队最大人数不能小于 2" },
+        { message: "团队报名比赛的每队人数不能小于 2" },
         { status: 400 },
       );
     }
 
     const normalizedMaxTeamSize =
       nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
+    const sanitizedTimeline = body.timeline?.map((item) => ({
+      label: sanitizePlainText(item.label, { allowNewline: false }),
+      date: sanitizePlainText(item.date, { allowNewline: false }),
+      description: sanitizePlainText(item.description),
+    }));
+    const sanitizedFaqs = body.faqs?.map((item) => ({
+      question: sanitizePlainText(item.question, { allowNewline: false }),
+      answer: sanitizePlainText(item.answer),
+    }));
 
     const updatePayload = {
-      slug: body.slug,
-      title: body.title,
-      category: body.category,
-      summary: body.summary,
-      department: body.department,
+      slug:
+        sanitizeOptionalText(body.slug, {
+          allowNewline: false,
+          emptyToNull: true,
+        }) ?? undefined,
+      title:
+        body.title === undefined
+          ? undefined
+          : sanitizePlainText(body.title, { allowNewline: false }),
+      category:
+        body.category === undefined
+          ? undefined
+          : sanitizePlainText(body.category, { allowNewline: false }),
+      summary:
+        body.summary === undefined
+          ? undefined
+          : sanitizePlainText(body.summary, { allowNewline: false }),
+      department:
+        body.department === undefined
+          ? undefined
+          : sanitizePlainText(body.department, { allowNewline: false }),
       registrationMode: body.registrationMode,
       maxTeamSize:
         body.maxTeamSize !== undefined || body.registrationMode !== undefined
@@ -174,19 +211,33 @@ export async function PATCH(
       eventEndAt: toDateOrUndefined(body.eventEndAt),
       location: normalizeOptionalText(body.location),
       coverLabel: normalizeOptionalText(body.coverLabel),
-      description: normalizeOptionalText(body.description),
-      highlights: body.highlights,
-      timeline: body.timeline,
-      relatedQuestions: body.relatedQuestions,
-      faqs: body.faqs,
-      attachments: body.attachments,
+      description: sanitizeOptionalText(body.description, {
+        emptyToNull: true,
+      }),
+      highlights:
+        body.highlights === undefined
+          ? undefined
+          : sanitizeTextArray(body.highlights, { allowNewline: false }),
+      timeline: sanitizedTimeline,
+      relatedQuestions:
+        body.relatedQuestions === undefined
+          ? undefined
+          : sanitizeTextArray(body.relatedQuestions, { allowNewline: false }),
+      faqs: sanitizedFaqs,
+      attachments:
+        body.attachments === undefined
+          ? undefined
+          : sanitizeTextArray(body.attachments, { allowNewline: false }),
       officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
       wechatArticleUrl: normalizeOptionalExternalUrl(
         body.wechatArticleUrl,
-        "微信推文链接",
+        "微信公众号文章链接",
       ),
       ctaType: body.ctaType,
-      ctaLabelOverride: normalizeOptionalText(body.ctaLabelOverride),
+      ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
     };
 
     const hasUpdateFields = Object.values(updatePayload).some(
@@ -201,7 +252,10 @@ export async function PATCH(
       await changeCompetitionStatusService({
         competitionId: id,
         toStatus: body.status,
-        reason: body.statusReason ?? "Status updated by admin.",
+        reason:
+          body.statusReason === undefined
+            ? "Status updated by admin."
+            : sanitizePlainText(body.statusReason),
         operator: {
           userId: sessionUser.id,
           role: sessionUser.role,

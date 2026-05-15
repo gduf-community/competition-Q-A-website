@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { sanitizeHtml } from "@/lib/sanitize";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   getMyExperiencePost,
   updateExperiencePost,
@@ -54,7 +56,29 @@ export async function PUT(request: Request, ctx: RouteContext) {
     }
     const { id } = await ctx.params;
     const body = updateSchema.parse(await request.json());
-    const post = await updateExperiencePost(sessionUser.id, id, body);
+    const post = await updateExperiencePost(sessionUser.id, id, {
+      competitionId: sanitizeOptionalText(body.competitionId, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      competitionTitle: sanitizeOptionalText(body.competitionTitle, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      title:
+        body.title === undefined
+          ? undefined
+          : sanitizePlainText(body.title, { allowNewline: false }),
+      content: body.content === undefined ? undefined : sanitizeHtml(body.content),
+      awardLevel: sanitizeOptionalText(body.awardLevel, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      coverImage: sanitizeOptionalText(body.coverImage, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+    });
     return NextResponse.json({ data: post });
   } catch (error) {
     if (error instanceof z.ZodError) {

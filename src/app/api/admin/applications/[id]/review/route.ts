@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { getApplicationById } from "@/server/repositories/application-repository";
 import { reviewApplicationService } from "@/server/services/application-service";
 
@@ -54,7 +55,7 @@ export async function POST(
         role: sessionUser.role,
         scopedCompetitionIds: sessionUser.scopedCompetitionIds,
       },
-      comment: body.comment,
+      comment: sanitizePlainText(body.comment),
       currentStatus: application.status,
     });
 

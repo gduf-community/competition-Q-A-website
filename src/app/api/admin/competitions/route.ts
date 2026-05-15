@@ -3,6 +3,11 @@ import { z } from "zod";
 
 import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+  sanitizeTextArray,
+} from "@/lib/security/text-sanitize";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
 import {
   createCompetition,
@@ -29,7 +34,14 @@ const createSchema = z.object({
   registrationMode: z.enum(["individual", "team"]),
   maxTeamSize: z.number().int().min(1).max(20),
   status: z
-    .enum(["draft", "upcoming", "registration_open", "in_progress", "finished", "archived"])
+    .enum([
+      "draft",
+      "upcoming",
+      "registration_open",
+      "in_progress",
+      "finished",
+      "archived",
+    ])
     .optional(),
   registrationStartAt: z.string().optional(),
   registrationEndAt: z.string().optional(),
@@ -60,7 +72,7 @@ function toDate(value?: string) {
 
 function normalizeOptionalText(value: string | undefined) {
   if (value === undefined) return undefined;
-  const next = value.trim();
+  const next = sanitizePlainText(value, { allowNewline: false });
   return next.length === 0 ? null : next;
 }
 
@@ -81,7 +93,7 @@ function normalizeOptionalExternalUrl(
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`${fieldLabel} 仅支持 http/https 链接`);
+    throw new Error(`${fieldLabel} 仅支持 http/https`);
   }
 
   return parsed.toString();
@@ -117,19 +129,35 @@ export async function POST(request: Request) {
     const body = createSchema.parse(await request.json());
     if (body.registrationMode === "team" && body.maxTeamSize < 2) {
       return NextResponse.json(
-        { message: "团队报名比赛的每队最大人数不能小于 2" },
+        { message: "团队报名比赛的每队人数不能小于 2" },
         { status: 400 },
       );
     }
 
     const normalizedMaxTeamSize =
       body.registrationMode === "team" ? body.maxTeamSize : 1;
+    const sanitizedTimeline =
+      body.timeline?.map((item) => ({
+        label: sanitizePlainText(item.label, { allowNewline: false }),
+        date: sanitizePlainText(item.date, { allowNewline: false }),
+        description: sanitizePlainText(item.description),
+      })) ?? [];
+    const sanitizedFaqs =
+      body.faqs?.map((item) => ({
+        question: sanitizePlainText(item.question, { allowNewline: false }),
+        answer: sanitizePlainText(item.answer),
+      })) ?? [];
+
     const competition = await createCompetition({
-      slug: body.slug,
-      title: body.title,
-      category: body.category,
-      summary: body.summary,
-      department: body.department,
+      slug:
+        sanitizeOptionalText(body.slug, {
+          allowNewline: false,
+          emptyToNull: true,
+        }) ?? undefined,
+      title: sanitizePlainText(body.title, { allowNewline: false }),
+      category: sanitizePlainText(body.category, { allowNewline: false }),
+      summary: sanitizePlainText(body.summary, { allowNewline: false }),
+      department: sanitizePlainText(body.department, { allowNewline: false }),
       registrationMode: body.registrationMode,
       maxTeamSize: normalizedMaxTeamSize,
       status: body.status,
@@ -137,21 +165,35 @@ export async function POST(request: Request) {
       registrationEndAt: toDate(body.registrationEndAt),
       eventStartAt: toDate(body.eventStartAt),
       eventEndAt: toDate(body.eventEndAt),
-      location: body.location ?? null,
-      coverLabel: body.coverLabel ?? null,
-      description: body.description ?? null,
-      highlights: body.highlights ?? [],
-      timeline: body.timeline ?? [],
-      relatedQuestions: body.relatedQuestions ?? [],
-      faqs: body.faqs ?? [],
-      attachments: body.attachments ?? [],
+      location: sanitizeOptionalText(body.location, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      coverLabel: sanitizeOptionalText(body.coverLabel, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      description: sanitizeOptionalText(body.description, {
+        emptyToNull: true,
+      }),
+      highlights:
+        sanitizeTextArray(body.highlights, { allowNewline: false }) ?? [],
+      timeline: sanitizedTimeline,
+      relatedQuestions:
+        sanitizeTextArray(body.relatedQuestions, { allowNewline: false }) ?? [],
+      faqs: sanitizedFaqs,
+      attachments:
+        sanitizeTextArray(body.attachments, { allowNewline: false }) ?? [],
       officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
       wechatArticleUrl: normalizeOptionalExternalUrl(
         body.wechatArticleUrl,
-        "微信推文链接",
+        "微信公众号文章链接",
       ),
       ctaType: body.ctaType,
-      ctaLabelOverride: normalizeOptionalText(body.ctaLabelOverride),
+      ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
       createdBy: sessionUser.id,
     });
 

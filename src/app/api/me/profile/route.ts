@@ -4,6 +4,11 @@ import { z } from "zod";
 import { getMissingRelationSetupMessage } from "@/lib/db/errors";
 import { getSessionUser } from "@/lib/auth/session";
 import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+  sanitizeTextArray,
+} from "@/lib/security/text-sanitize";
+import {
   getMeProfile,
   updateMeProfile,
 } from "@/server/repositories/me-profile-repository";
@@ -60,7 +65,56 @@ export async function PUT(request: Request) {
     }
 
     const body = updateSchema.parse(await request.json());
-    await updateMeProfile(sessionUser.id, body);
+    await updateMeProfile(sessionUser.id, {
+      ...body,
+      name:
+        body.name === undefined
+          ? undefined
+          : sanitizePlainText(body.name, { allowNewline: false }),
+      studentNo:
+        body.studentNo === undefined
+          ? undefined
+          : sanitizePlainText(body.studentNo, { allowNewline: false }),
+      college:
+        body.college === undefined
+          ? undefined
+          : sanitizePlainText(body.college, { allowNewline: false }),
+      major:
+        body.major === undefined
+          ? undefined
+          : sanitizePlainText(body.major, { allowNewline: false }),
+      grade:
+        body.grade === undefined
+          ? undefined
+          : sanitizePlainText(body.grade, { allowNewline: false }),
+      phone:
+        body.phone === undefined
+          ? undefined
+          : sanitizePlainText(body.phone, { allowNewline: false }),
+      nickname: sanitizeOptionalText(body.nickname, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      schoolName: sanitizeOptionalText(body.schoolName, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      department: sanitizeOptionalText(body.department, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      educationLevel: sanitizeOptionalText(body.educationLevel, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+      publicBio: sanitizeOptionalText(body.publicBio, {
+        emptyToNull: true,
+      }),
+      skillTags:
+        body.skillTags === undefined
+          ? undefined
+          : sanitizeTextArray(body.skillTags, { allowNewline: false }),
+    });
 
     const data = await getMeProfile(sessionUser.id);
     const titles = await resolveUserTitles(sessionUser.id);
