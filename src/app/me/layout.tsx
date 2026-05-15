@@ -5,6 +5,8 @@ import { PortalFooter } from "@/components/marketing/portal-footer";
 import { MeSidebar } from "@/components/profile/me-sidebar";
 import { getSessionUser } from "@/lib/auth/session";
 
+export const dynamic = "force-dynamic";
+
 export default async function MeLayout({
   children,
 }: {
