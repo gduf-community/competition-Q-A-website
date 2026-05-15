@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import path from "node:path";
 
 import { isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
@@ -24,27 +24,6 @@ const PUBLIC_DOWNLOAD_SCOPES = new Set<z.infer<typeof storageScopeSchema>>([
   "competition",
 ]);
 
-function resolveMimeType(storageKey: string) {
-  const ext = path.extname(storageKey).toLowerCase();
-  if (ext === ".pdf") return "application/pdf";
-  if (ext === ".png") return "image/png";
-  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
-  if (ext === ".doc") return "application/msword";
-  if (ext === ".docx") {
-    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-  }
-  if (ext === ".xls") return "application/vnd.ms-excel";
-  if (ext === ".xlsx") {
-    return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-  }
-  if (ext === ".ppt") return "application/vnd.ms-powerpoint";
-  if (ext === ".pptx") {
-    return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-  }
-  if (ext === ".zip") return "application/zip";
-  return "application/octet-stream";
-}
-
 function parseScopeFromStorageKey(storageKey: string) {
   const segments = storageKey.split("/");
   if (segments.length < 4 || segments[0] !== "uploads") {
@@ -61,12 +40,26 @@ function parseScopeFromStorageKey(storageKey: string) {
   };
 }
 
+function isSafeUploadStorageKey(storageKey: string) {
+  if (storageKey.includes("\\") || storageKey.includes("..")) {
+    return false;
+  }
+
+  const pattern = /^uploads\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+  if (!pattern.test(storageKey)) {
+    return false;
+  }
+
+  const segments = storageKey.split("/");
+  return segments.every((segment) => segment.length > 0);
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const rawStorageKey = storageKeySchema.parse(searchParams.get("key"));
     const storageKey = normalizeUploadStorageKey(rawStorageKey);
-    if (!storageKey.startsWith("uploads/")) {
+    if (!isSafeUploadStorageKey(storageKey)) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
 
@@ -91,13 +84,15 @@ export async function GET(request: Request) {
 
     const file = await readUploadedFile(storageKey);
     const fileName = storageKey.split("/").pop() ?? "download";
+    const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
 
     return new NextResponse(new Uint8Array(file), {
       status: 200,
       headers: {
-        "Content-Type": resolveMimeType(storageKey),
+        "Content-Type": mimeType,
         "Content-Disposition": `inline; filename="${encodeURIComponent(fileName)}"`,
         "Cache-Control": "private, max-age=60",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
@@ -183,8 +178,10 @@ export async function POST(request: Request) {
     const isClientError =
       message.includes("not allowed") ||
       message.includes("exceeds limit") ||
+      message.includes("Too many files") ||
       message.includes("Empty file") ||
-      message.includes("competitionId is required");
+      message.includes("competitionId is required") ||
+      message.includes("does not match extension");
     console.error("[uploads:POST] failed:", error);
     return NextResponse.json({ message }, { status: isClientError ? 400 : 500 });
   }

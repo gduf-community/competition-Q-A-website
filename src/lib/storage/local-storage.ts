@@ -102,6 +102,6 @@ export async function saveLocalFile(
     storageKey,
     publicUrl: buildLocalFilePublicUrl(storageKey),
     sizeBytes: bytes.byteLength,
-    mimeType: input.file.type || "application/octet-stream",
+    mimeType: input.mimeType || input.file.type || "application/octet-stream",
   };
 }

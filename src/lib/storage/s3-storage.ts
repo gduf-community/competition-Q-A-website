@@ -115,7 +115,7 @@ export async function saveS3File(
       Bucket: config.bucket,
       Key: storageKey,
       Body: bytes,
-      ContentType: input.file.type || "application/octet-stream",
+      ContentType: input.mimeType || input.file.type || "application/octet-stream",
       ContentLength: bytes.byteLength,
     }),
   );
@@ -126,6 +126,6 @@ export async function saveS3File(
     storageKey,
     publicUrl: buildPublicUrl(storageKey, config.publicBaseUrl, config.bucket),
     sizeBytes: bytes.byteLength,
-    mimeType: input.file.type || "application/octet-stream",
+    mimeType: input.mimeType || input.file.type || "application/octet-stream",
   };
 }

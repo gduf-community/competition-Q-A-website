@@ -9,6 +9,7 @@ import {
   getApplicationById,
   listApplicationsByApplicantUserId,
 } from "@/server/repositories/application-repository";
+import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
 import {
   bulkReviewApplicationsService,
   reviewApplicationService,
@@ -74,6 +75,28 @@ function assertCanReviewApplicationsBySession(sessionUser: SessionUser) {
   }
 }
 
+async function assertBulkReviewCompetitionScope(
+  payload: z.infer<typeof bulkReviewSchema>,
+  sessionUser: SessionUser,
+) {
+  const actor = {
+    role: sessionUser.role,
+    scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+  };
+
+  if (payload.competitionId) {
+    assertCanReviewApplications(actor, payload.competitionId);
+  }
+
+  for (const id of payload.ids) {
+    const application = await getApplicationById(id);
+    if (!application) {
+      throw new Error(`Application not found: ${id}`);
+    }
+    assertCanReviewApplications(actor, application.competitionId);
+  }
+}
+
 export async function submitApplicationAction(input: unknown) {
   const payload = submitSchema.parse(input);
   const sessionUser = await getSessionUser();
@@ -129,6 +152,7 @@ export async function bulkReviewApplicationsAction(input: unknown) {
   const payload = bulkReviewSchema.parse(input);
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
+  await assertBulkReviewCompetitionScope(payload, sessionUser);
   const result = await bulkReviewApplicationsService({
     ...payload,
     operator: {

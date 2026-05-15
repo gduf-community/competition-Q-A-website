@@ -18,6 +18,10 @@ export const MAX_SINGLE_FILE_SIZE_BYTES =
   Number(process.env.UPLOAD_MAX_FILE_MB ?? "20") * 1024 * 1024;
 export const MAX_TOTAL_SIZE_BYTES =
   Number(process.env.UPLOAD_MAX_TOTAL_MB ?? "100") * 1024 * 1024;
+export const MAX_FILES_PER_REQUEST = Math.max(
+  1,
+  Math.floor(Number(process.env.UPLOAD_MAX_FILES_PER_REQUEST ?? "10")),
+);
 
 export function getAllowedExtensions() {
   const fromEnv = process.env.UPLOAD_ALLOWED_EXTENSIONS;

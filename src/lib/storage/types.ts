@@ -13,4 +13,5 @@ export interface SaveUploadedFileInput {
   file: File;
   scope: UploadScope;
   competitionId?: string;
+  mimeType?: string;
 }
