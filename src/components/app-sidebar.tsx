@@ -146,7 +146,7 @@ const navGroups = [
       },
     ],
   },
-] as const;
+];
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [user, setUser] = React.useState<SidebarUser>(fallbackUser);
