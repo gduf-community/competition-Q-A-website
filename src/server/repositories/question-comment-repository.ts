@@ -87,6 +87,33 @@ export async function listCommentsByQuestion(
   );
 }
 
+export async function getCommentById(
+  id: string,
+): Promise<CommentWithAuthor | null> {
+  if (!isDatabaseConfigured()) {
+    const record = mockComments.find((item) => item.id === id);
+    return record ? { ...record, authorImage: record.authorImage ?? null } : null;
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      comment: questionComments,
+      authorName: users.name,
+      authorImage: users.image,
+    })
+    .from(questionComments)
+    .innerJoin(users, eq(questionComments.authorId, users.id))
+    .where(eq(questionComments.id, id))
+    .limit(1);
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return formatRow(rows[0].comment, rows[0].authorName, rows[0].authorImage);
+}
+
 export async function createComment(input: CreateCommentInput) {
   if (!isDatabaseConfigured()) {
     let depth = 0;

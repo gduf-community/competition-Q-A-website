@@ -70,6 +70,33 @@ export async function listAnswersByQuestion(
   );
 }
 
+export async function getAnswerById(
+  answerId: string,
+): Promise<AnswerWithAuthor | null> {
+  if (!isDatabaseConfigured()) {
+    const record = mockAnswers.find((item) => item.id === answerId);
+    return record ? { ...record, authorImage: record.authorImage ?? null } : null;
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      answer: answers,
+      authorName: users.name,
+      authorImage: users.image,
+    })
+    .from(answers)
+    .innerJoin(users, eq(answers.authorId, users.id))
+    .where(eq(answers.id, answerId))
+    .limit(1);
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return formatRow(rows[0].answer, rows[0].authorName, rows[0].authorImage);
+}
+
 export async function createAnswer(input: CreateAnswerInput) {
   if (!isDatabaseConfigured()) {
     const now = new Date().toISOString();

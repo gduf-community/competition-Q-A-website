@@ -18,10 +18,12 @@ import {
   createAnswer,
   acceptAnswer,
   deleteAnswer,
+  getAnswerById,
 } from "@/server/repositories/answer-repository";
 import {
   createComment,
   deleteComment,
+  getCommentById,
 } from "@/server/repositories/question-comment-repository";
 
 interface ActorWithId extends PermissionActor {
@@ -102,7 +104,13 @@ export async function moderateQuestionService(input: {
   action: ModerateAction;
   actor: ActorWithId;
 }) {
-  assertCanModerateQA(input.actor, input.competitionId);
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("问题与比赛不匹配。");
+  }
+
+  assertCanModerateQA(input.actor, question.competitionId);
 
   const updates: UpdateQuestionInput = {};
   switch (input.action) {
@@ -133,8 +141,11 @@ export async function deleteQuestionService(input: {
 }) {
   const question = await getQuestionById(input.questionId);
   if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("问题与比赛不匹配。");
+  }
 
-  assertCanDeleteOwnContent(input.actor, question.authorId, input.competitionId);
+  assertCanDeleteOwnContent(input.actor, question.authorId, question.competitionId);
   return deleteQuestion(input.questionId);
 }
 
@@ -142,19 +153,38 @@ export async function deleteAnswerService(input: {
   answerId: string;
   questionId: string;
   competitionId: string;
-  answerAuthorId: string;
   actor: ActorWithId;
 }) {
-  assertCanDeleteOwnContent(input.actor, input.answerAuthorId, input.competitionId);
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("问题与比赛不匹配。");
+  }
+
+  const answer = await getAnswerById(input.answerId);
+  if (!answer) throw new Error("回答不存在。");
+  if (answer.questionId !== input.questionId) {
+    throw new Error("回答与问题不匹配。");
+  }
+
+  assertCanDeleteOwnContent(input.actor, answer.authorId, question.competitionId);
   return deleteAnswer(input.answerId, input.questionId);
 }
 
 export async function deleteCommentService(input: {
   commentId: string;
   competitionId: string;
-  commentAuthorId: string;
   actor: ActorWithId;
 }) {
-  assertCanDeleteOwnContent(input.actor, input.commentAuthorId, input.competitionId);
+  const comment = await getCommentById(input.commentId);
+  if (!comment) throw new Error("评论不存在。");
+
+  const question = await getQuestionById(comment.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("评论与比赛不匹配。");
+  }
+
+  assertCanDeleteOwnContent(input.actor, comment.authorId, question.competitionId);
   return deleteComment(input.commentId);
 }

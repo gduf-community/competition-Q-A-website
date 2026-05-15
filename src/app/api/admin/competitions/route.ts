@@ -64,6 +64,29 @@ function normalizeOptionalText(value: string | undefined) {
   return next.length === 0 ? null : next;
 }
 
+function normalizeOptionalExternalUrl(
+  value: string | undefined,
+  fieldLabel: string,
+) {
+  const normalized = normalizeOptionalText(value);
+  if (normalized === undefined || normalized === null) {
+    return normalized;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    throw new Error(`${fieldLabel} 格式不合法`);
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`${fieldLabel} 仅支持 http/https 链接`);
+  }
+
+  return parsed.toString();
+}
+
 export async function GET() {
   const sessionUser = await getSessionUser();
   if (!isAdminRole(sessionUser.role)) {
@@ -122,8 +145,11 @@ export async function POST(request: Request) {
       relatedQuestions: body.relatedQuestions ?? [],
       faqs: body.faqs ?? [],
       attachments: body.attachments ?? [],
-      officialUrl: normalizeOptionalText(body.officialUrl),
-      wechatArticleUrl: normalizeOptionalText(body.wechatArticleUrl),
+      officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
+      wechatArticleUrl: normalizeOptionalExternalUrl(
+        body.wechatArticleUrl,
+        "微信推文链接",
+      ),
       ctaType: body.ctaType,
       ctaLabelOverride: normalizeOptionalText(body.ctaLabelOverride),
       createdBy: sessionUser.id,

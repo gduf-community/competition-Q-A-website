@@ -56,13 +56,11 @@ const deleteAnswerSchema = z.object({
   answerId: z.string().min(1),
   questionId: z.string().min(1),
   competitionId: z.string().min(1),
-  answerAuthorId: z.string().min(1),
 });
 
 const deleteCommentSchema = z.object({
   commentId: z.string().min(1),
   competitionId: z.string().min(1),
-  commentAuthorId: z.string().min(1),
 });
 
 async function getActor() {
@@ -166,7 +164,6 @@ export async function deleteAnswerAction(input: unknown) {
     answerId: payload.answerId,
     questionId: payload.questionId,
     competitionId: payload.competitionId,
-    answerAuthorId: payload.answerAuthorId,
     actor,
   });
   revalidatePath(
@@ -180,7 +177,6 @@ export async function deleteCommentAction(input: unknown) {
   await deleteCommentService({
     commentId: payload.commentId,
     competitionId: payload.competitionId,
-    commentAuthorId: payload.commentAuthorId,
     actor,
   });
   revalidatePath(`/competitions/${payload.competitionId}/questions`);

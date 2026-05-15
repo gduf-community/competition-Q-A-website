@@ -6,12 +6,22 @@ import { Section } from "@/components/marketing/section";
 import { NotificationsReadSync } from "@/components/notifications/notifications-read-sync";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
-import { notices } from "@/lib/mock-data";
+import { listPublishedNotices } from "@/server/repositories/notice-repository";
 
-const publishedNotices = notices.filter((notice) => notice.status === "published");
+function toPlainText(content: string) {
+  return content
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export default async function NotificationsPage() {
-  const session = await auth();
+  const [session, publishedNotices] = await Promise.all([
+    auth(),
+    listPublishedNotices(100),
+  ]);
   const currentUser = session?.user
     ? { name: session.user.name ?? "未命名用户", role: session.user.role }
     : null;
@@ -86,11 +96,11 @@ export default async function NotificationsPage() {
                           )}
                         </div>
                         <p className="text-sm leading-6 text-slate-600">
-                          {notice.content}
+                          {toPlainText(notice.content)}
                         </p>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                          <span>{notice.publishedAt}</span>
-                          {notice.competition && <span>· {notice.competition}</span>}
+                          <span>{notice.publishedAt || notice.updatedAt}</span>
+                          {notice.competitionTitle && <span>· {notice.competitionTitle}</span>}
                         </div>
                       </div>
                     </div>

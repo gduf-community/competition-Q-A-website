@@ -1,6 +1,7 @@
 import type { UserRole } from "@/lib/types";
 import {
   bulkReviewApplications,
+  getApplicationById,
   type SubmitApplicationInput,
   reviewApplication,
   submitApplication,
@@ -79,6 +80,19 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
     scopedCompetitionIds: input.operator.scopedCompetitionIds,
   };
   assertCanReviewApplications(actor, input.competitionId);
+
+  for (const id of input.ids) {
+    const application = await getApplicationById(id);
+    if (!application) {
+      throw new Error(`报名记录不存在：${id}`);
+    }
+
+    if (input.competitionId && application.competitionId !== input.competitionId) {
+      throw new Error(`报名 ${id} 不属于当前筛选比赛，已拒绝批量操作`);
+    }
+
+    assertCanReviewApplications(actor, application.competitionId);
+  }
 
   const nextStatusMap = {
     approve: "approved",

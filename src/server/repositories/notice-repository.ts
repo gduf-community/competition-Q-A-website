@@ -20,6 +20,11 @@ export interface PublishedNoticeRecord {
   competitionTitle: string;
   title: string;
   content: string;
+  priority: NoticeRecord["priority"];
+  deliveryScope: NoticeRecord["deliveryScope"];
+  allowPopup: boolean;
+  publishedAt: string;
+  expiresAt: string | null;
   updatedAt: string;
   href: string;
 }
@@ -41,6 +46,11 @@ export async function listNotices() {
       title: competitionNotices.title,
       content: competitionNotices.content,
       status: competitionNotices.status,
+      priority: competitionNotices.priority,
+      deliveryScope: competitionNotices.deliveryScope,
+      allowPopup: competitionNotices.allowPopup,
+      publishedAt: competitionNotices.publishedAt,
+      expiresAt: competitionNotices.expiresAt,
       updatedAt: competitionNotices.updatedAt,
       competitionTitle: competitions.title,
     })
@@ -55,11 +65,11 @@ export async function listNotices() {
     content: row.content,
     competition: row.competitionTitle,
     status: row.status,
-    priority: "normal",
-    deliveryScope: "competition" as const,
-    allowPopup: false,
-    publishedAt: "",
-    expiresAt: null,
+    priority: row.priority,
+    deliveryScope: row.deliveryScope,
+    allowPopup: row.allowPopup,
+    publishedAt: row.publishedAt ? formatAppDateTime(row.publishedAt) : "",
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     updatedAt: formatAppDateTime(row.updatedAt),
   }));
 }
@@ -76,6 +86,11 @@ export async function listPublishedNotices(limit = 4) {
         competitionTitle: item.competition,
         title: item.title,
         content: item.content ?? "",
+        priority: item.priority,
+        deliveryScope: item.deliveryScope,
+        allowPopup: item.allowPopup,
+        publishedAt: item.publishedAt,
+        expiresAt: item.expiresAt,
         updatedAt: item.updatedAt,
         href: item.competitionId
           ? `/competitions/${item.competitionId}`
@@ -90,6 +105,11 @@ export async function listPublishedNotices(limit = 4) {
       competitionId: competitionNotices.competitionId,
       title: competitionNotices.title,
       content: competitionNotices.content,
+      priority: competitionNotices.priority,
+      deliveryScope: competitionNotices.deliveryScope,
+      allowPopup: competitionNotices.allowPopup,
+      publishedAt: competitionNotices.publishedAt,
+      expiresAt: competitionNotices.expiresAt,
       updatedAt: competitionNotices.updatedAt,
       competitionTitle: competitions.title,
     })
@@ -105,6 +125,11 @@ export async function listPublishedNotices(limit = 4) {
     competitionTitle: row.competitionTitle,
     title: row.title,
     content: row.content,
+    priority: row.priority,
+    deliveryScope: row.deliveryScope,
+    allowPopup: row.allowPopup,
+    publishedAt: row.publishedAt ? formatAppDateTime(row.publishedAt) : "",
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     updatedAt: formatAppDateTime(row.updatedAt),
     href: `/competitions/${row.competitionId}`,
   }));

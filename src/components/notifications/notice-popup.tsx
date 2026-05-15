@@ -4,13 +4,21 @@ import { useEffect, useState } from "react";
 import { X, Megaphone } from "lucide-react";
 import { getSession } from "next-auth/react";
 
-import { notices } from "@/lib/mock-data";
-import type { NoticeRecord } from "@/lib/types";
 import { markNoticeRead, isNoticeRead } from "@/lib/notice-read-state";
 import { getSafeStorageItem, setSafeStorageItem } from "@/lib/safe-storage";
 import { Button } from "@/components/ui/button";
 
 const DISMISSED_KEY = "dismissed_notice_popups";
+
+interface PublishedNoticeItem {
+  id: string;
+  title: string;
+  content: string;
+  priority: "normal" | "important" | "critical";
+  allowPopup: boolean;
+  publishedAt: string;
+  expiresAt: string | null;
+}
 
 function getDismissedIds(): string[] {
   if (typeof window === "undefined") return [];
@@ -29,14 +37,25 @@ function dismissNotice(id: string) {
   }
 }
 
-function getPopupNotice(userId: string | null): NoticeRecord | null {
+function toPlainText(content: string) {
+  return content
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getPopupNotice(
+  notices: PublishedNoticeItem[],
+  userId: string | null,
+): PublishedNoticeItem | null {
   const dismissed = getDismissedIds();
   const now = new Date();
 
   return (
     notices.find(
       (notice) =>
-        notice.status === "published" &&
         notice.allowPopup &&
         (notice.priority === "important" || notice.priority === "critical") &&
         !dismissed.includes(notice.id) &&
@@ -47,19 +66,40 @@ function getPopupNotice(userId: string | null): NoticeRecord | null {
 }
 
 export function NoticePopup() {
-  const [notice, setNotice] = useState<NoticeRecord | null>(null);
+  const [notice, setNotice] = useState<PublishedNoticeItem | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
-      void getSession().then((session) => {
-        if (!active) return;
-        const currentUserId =
-          (session?.user as { id?: string } | undefined)?.id ?? null;
-        setUserId(currentUserId);
-        setNotice(getPopupNotice(currentUserId));
-      });
+      void (async () => {
+        try {
+          const [session, noticesResponse] = await Promise.all([
+            getSession(),
+            fetch("/api/notices/published?limit=20", { cache: "no-store" }).catch(
+              () => null,
+            ),
+          ]);
+          if (!active) return;
+
+          const currentUserId =
+            (session?.user as { id?: string } | undefined)?.id ?? null;
+          setUserId(currentUserId);
+
+          if (!noticesResponse?.ok) {
+            setNotice(null);
+            return;
+          }
+          const payload = (await noticesResponse.json()) as {
+            notices?: PublishedNoticeItem[];
+          };
+          const list = payload.notices ?? [];
+          setNotice(getPopupNotice(list, currentUserId));
+        } catch {
+          if (!active) return;
+          setNotice(null);
+        }
+      })();
     }, 0);
 
     return () => {
@@ -105,7 +145,7 @@ export function NoticePopup() {
         <h2 className="mb-2 text-lg font-semibold text-slate-900">
           {notice.title}
         </h2>
-        <p className="text-sm leading-6 text-slate-600">{notice.content}</p>
+        <p className="text-sm leading-6 text-slate-600">{toPlainText(notice.content)}</p>
 
         <div className="mt-5 flex justify-end">
           <Button size="sm" onClick={handleClose}>

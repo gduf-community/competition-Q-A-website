@@ -5,7 +5,6 @@ import { Bell } from "lucide-react";
 import Link from "next/link";
 import { getSession } from "next-auth/react";
 
-import { notices } from "@/lib/mock-data";
 import {
   getReadNoticeIds,
   markNoticeRead,
@@ -18,21 +17,61 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-const publishedNotices = notices.filter((n) => n.status === "published");
+interface PublishedNoticeItem {
+  id: string;
+  title: string;
+  content: string;
+  priority: "normal" | "important" | "critical";
+  publishedAt: string;
+}
+
+function toPlainText(content: string) {
+  return content
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [readNoticeIds, setReadNoticeIds] = useState<string[]>([]);
+  const [notices, setNotices] = useState<PublishedNoticeItem[]>([]);
 
   useEffect(() => {
     let active = true;
-    void getSession().then((session) => {
-      if (!active) return;
-      const currentUserId =
-        (session?.user as { id?: string } | undefined)?.id ?? null;
-      setUserId(currentUserId);
-    });
+    const bootstrap = async () => {
+      try {
+        const [session, noticesResponse] = await Promise.all([
+          getSession(),
+          fetch("/api/notices/published?limit=20", { cache: "no-store" }).catch(
+            () => null,
+          ),
+        ]);
+        if (!active) return;
+
+        const currentUserId =
+          (session?.user as { id?: string } | undefined)?.id ?? null;
+        setUserId(currentUserId);
+
+        if (!noticesResponse?.ok) {
+          setNotices([]);
+          return;
+        }
+        const payload = (await noticesResponse.json()) as {
+          notices?: PublishedNoticeItem[];
+        };
+        setNotices(payload.notices ?? []);
+      } catch {
+        setNotices([]);
+        if (active) {
+          setUserId(null);
+        }
+      }
+    };
+    void bootstrap();
     return () => {
       active = false;
     };
@@ -48,7 +87,7 @@ export function NotificationBell() {
   }, [userId]);
 
   const readSet = useMemo(() => new Set(readNoticeIds), [readNoticeIds]);
-  const unreadCount = publishedNotices.reduce(
+  const unreadCount = notices.reduce(
     (count, notice) => (readSet.has(notice.id) ? count : count + 1),
     0,
   );
@@ -75,12 +114,12 @@ export function NotificationBell() {
           <h3 className="text-sm font-semibold">通知公告</h3>
         </div>
         <div className="max-h-72 overflow-y-auto">
-          {publishedNotices.length === 0 ? (
+          {notices.length === 0 ? (
             <div className="px-4 py-6 text-center text-sm text-muted-foreground">
               暂无新通知
             </div>
           ) : (
-            publishedNotices.map((notice) => (
+            notices.map((notice) => (
               <div
                 key={notice.id}
                 className="border-b border-border/50 px-4 py-3 last:border-b-0 hover:bg-slate-50"
@@ -99,7 +138,7 @@ export function NotificationBell() {
                   </div>
                 </div>
                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                  {notice.content}
+                  {toPlainText(notice.content)}
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground/70">
