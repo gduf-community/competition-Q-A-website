@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
+import type { UserRole } from "@/lib/types";
+import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import {
   askQuestionService,
   answerQuestionService,
@@ -62,6 +64,19 @@ const deleteCommentSchema = z.object({
   commentId: z.string().min(1),
   competitionId: z.string().min(1),
 });
+
+function assertCanManageQaContent(
+  actor: { role: UserRole; scopedCompetitionIds?: string[] },
+  competitionId: string,
+) {
+  assertCanModerateQA(
+    {
+      role: actor.role,
+      scopedCompetitionIds: actor.scopedCompetitionIds,
+    },
+    competitionId,
+  );
+}
 
 async function getActor() {
   const session = await getSessionUser();
@@ -132,6 +147,7 @@ export async function acceptAnswerAction(input: unknown) {
 export async function moderateQuestionAction(input: unknown) {
   const payload = moderateSchema.parse(input);
   const actor = await getActor();
+  assertCanManageQaContent(actor, payload.competitionId);
   const question = await moderateQuestionService({
     questionId: payload.questionId,
     competitionId: payload.competitionId,
@@ -148,6 +164,7 @@ export async function moderateQuestionAction(input: unknown) {
 export async function deleteQuestionAction(input: unknown) {
   const payload = deleteQuestionSchema.parse(input);
   const actor = await getActor();
+  assertCanManageQaContent(actor, payload.competitionId);
   await deleteQuestionService({
     questionId: payload.questionId,
     competitionId: payload.competitionId,
@@ -160,6 +177,7 @@ export async function deleteQuestionAction(input: unknown) {
 export async function deleteAnswerAction(input: unknown) {
   const payload = deleteAnswerSchema.parse(input);
   const actor = await getActor();
+  assertCanManageQaContent(actor, payload.competitionId);
   await deleteAnswerService({
     answerId: payload.answerId,
     questionId: payload.questionId,
@@ -174,6 +192,7 @@ export async function deleteAnswerAction(input: unknown) {
 export async function deleteCommentAction(input: unknown) {
   const payload = deleteCommentSchema.parse(input);
   const actor = await getActor();
+  assertCanManageQaContent(actor, payload.competitionId);
   await deleteCommentService({
     commentId: payload.commentId,
     competitionId: payload.competitionId,

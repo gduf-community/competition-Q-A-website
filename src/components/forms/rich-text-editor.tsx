@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Link2, List, ListOrdered, Bold, Italic, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 
 interface RichTextEditorProps {
   value: string;
@@ -14,7 +15,7 @@ interface RichTextEditorProps {
 function normalizeHtml(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return "";
-  return trimmed;
+  return sanitizeRichTextHtml(trimmed);
 }
 
 export function RichTextEditor({
@@ -39,7 +40,11 @@ export function RichTextEditor({
     if (!editor) return;
     editor.focus();
     document.execCommand(command, false, commandValue);
-    onChange(editor.innerHTML);
+    const sanitized = normalizeHtml(editor.innerHTML);
+    if (sanitized !== editor.innerHTML) {
+      editor.innerHTML = sanitized;
+    }
+    onChange(sanitized);
   };
 
   return (
@@ -93,7 +98,12 @@ export function RichTextEditor({
         contentEditable
         suppressContentEditableWarning
         onInput={(event) => {
-          onChange((event.currentTarget as HTMLDivElement).innerHTML);
+          const editor = event.currentTarget as HTMLDivElement;
+          const sanitized = normalizeHtml(editor.innerHTML);
+          if (sanitized !== editor.innerHTML) {
+            editor.innerHTML = sanitized;
+          }
+          onChange(sanitized);
         }}
         data-placeholder={placeholder}
         className="min-h-44 p-3 text-sm leading-7 outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"

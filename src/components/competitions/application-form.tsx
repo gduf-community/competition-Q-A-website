@@ -56,6 +56,12 @@ interface ApplicationFormProps {
   competition: Competition;
 }
 
+interface SafeApplicationDraft {
+  statement?: string;
+  teamName?: string;
+  savedAt?: number;
+}
+
 function createEmptyTeamMember(): TeamMemberValues {
   return {
     name: "",
@@ -108,46 +114,37 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
     }
 
     try {
-      const draft = JSON.parse(raw) as Partial<ApplicationValues> & {
-        savedAt?: number;
-      };
-      form.reset({
-        applicantName: draft.applicantName ?? "",
-        studentId: draft.studentId ?? "",
-        college: draft.college ?? "",
-        major: draft.major ?? "",
-        grade: draft.grade ?? "",
-        phone: draft.phone ?? "",
-        email: draft.email ?? "",
-        teamName: draft.teamName ?? "",
-        statement: draft.statement ?? "",
-        teamMembers:
-          draft.teamMembers && draft.teamMembers.length > 0
-            ? draft.teamMembers
-            : isTeamMode
-              ? [createEmptyTeamMember()]
-              : [],
+      const draft = JSON.parse(raw) as SafeApplicationDraft;
+      form.setValue("statement", draft.statement ?? "", {
+        shouldDirty: true,
       });
-      toast.success("已恢复本地草稿");
+      if (isTeamMode) {
+        form.setValue("teamName", draft.teamName ?? "", {
+          shouldDirty: true,
+        });
+      }
+      toast.success("已恢复本地草稿（仅非敏感字段）");
     } catch {
       removeSafeStorageItem(draftStorageKey);
     }
   }, [draftStorageKey, form, isTeamMode]);
 
   const saveDraft = () => {
-    const draft = form.getValues();
+    const current = form.getValues();
+    const draft: SafeApplicationDraft = {
+      statement: current.statement,
+      teamName: isTeamMode ? current.teamName ?? "" : "",
+      savedAt: Date.now(),
+    };
     const ok = setSafeStorageItem(
       draftStorageKey,
-      JSON.stringify({
-        ...draft,
-        savedAt: Date.now(),
-      }),
+      JSON.stringify(draft),
     );
     if (!ok) {
       toast.error("当前浏览器不支持本地草稿暂存");
       return;
     }
-    toast.success("草稿已暂存");
+    toast.success("草稿已暂存（不含个人敏感信息）");
   };
 
   const clearDraft = () => {

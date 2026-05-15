@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { getSessionUser } from "@/lib/auth/session";
+import { isAdminRole } from "@/lib/auth/authorization";
+import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import {
   getApplicationById,
   listApplicationsByApplicantUserId,
@@ -63,6 +64,16 @@ const bulkReviewSchema = z.object({
   competitionId: z.string().optional(),
 });
 
+function assertCanReviewApplicationsBySession(sessionUser: SessionUser) {
+  if (!sessionUser.id) {
+    throw new Error("Please sign in before reviewing applications.");
+  }
+
+  if (!isAdminRole(sessionUser.role)) {
+    throw new Error("Only administrators can review applications.");
+  }
+}
+
 export async function submitApplicationAction(input: unknown) {
   const payload = submitSchema.parse(input);
   const sessionUser = await getSessionUser();
@@ -89,6 +100,7 @@ export async function listMyApplicationsAction() {
 export async function reviewApplicationAction(input: unknown) {
   const payload = reviewSchema.parse(input);
   const sessionUser = await getSessionUser();
+  assertCanReviewApplicationsBySession(sessionUser);
   const application = await getApplicationById(payload.id);
   if (!application) {
     throw new Error("Application not found.");
@@ -116,6 +128,7 @@ export async function reviewApplicationAction(input: unknown) {
 export async function bulkReviewApplicationsAction(input: unknown) {
   const payload = bulkReviewSchema.parse(input);
   const sessionUser = await getSessionUser();
+  assertCanReviewApplicationsBySession(sessionUser);
   const result = await bulkReviewApplicationsService({
     ...payload,
     operator: {

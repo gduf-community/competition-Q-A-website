@@ -11,6 +11,18 @@ import { uploadFilesService } from "@/server/services/upload-service";
 
 const scopeSchema = z.enum(["registration", "notice", "competition", "avatar", "experience_cover"]);
 const storageKeySchema = z.string().min(1);
+const storageScopeSchema = z.enum([
+  "registration",
+  "notice",
+  "competition",
+  "avatar",
+  "experience_cover",
+]);
+
+const PUBLIC_DOWNLOAD_SCOPES = new Set<z.infer<typeof storageScopeSchema>>([
+  "notice",
+  "competition",
+]);
 
 function resolveMimeType(storageKey: string) {
   const ext = path.extname(storageKey).toLowerCase();
@@ -33,6 +45,22 @@ function resolveMimeType(storageKey: string) {
   return "application/octet-stream";
 }
 
+function parseScopeFromStorageKey(storageKey: string) {
+  const segments = storageKey.split("/");
+  if (segments.length < 4 || segments[0] !== "uploads") {
+    return null;
+  }
+
+  const parsed = storageScopeSchema.safeParse(segments[1]);
+  if (!parsed.success) {
+    return null;
+  }
+
+  return {
+    scope: parsed.data,
+  };
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -41,6 +69,26 @@ export async function GET(request: Request) {
     if (!storageKey.startsWith("uploads/")) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
+
+    const parsedStorageKey = parseScopeFromStorageKey(storageKey);
+    if (!parsedStorageKey) {
+      return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
+    }
+
+    if (!PUBLIC_DOWNLOAD_SCOPES.has(parsedStorageKey.scope)) {
+      const sessionUser = await getSessionUser();
+      if (!sessionUser.id) {
+        return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+      }
+
+      if (
+        parsedStorageKey.scope === "registration" &&
+        !isContentManagerRole(sessionUser.role)
+      ) {
+        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+      }
+    }
+
     const file = await readUploadedFile(storageKey);
     const fileName = storageKey.split("/").pop() ?? "download";
 
