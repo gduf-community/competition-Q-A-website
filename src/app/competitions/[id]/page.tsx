@@ -3,8 +3,8 @@ import { FileText, HelpCircle } from "lucide-react";
 
 import { auth } from "@/lib/auth/auth";
 import { CompetitionDetailHeader } from "@/components/competitions/competition-detail-header";
-import { PortalFooter } from "@/components/marketing/portal-footer";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -38,10 +38,10 @@ export default async function CompetitionDetailPage({
     : null;
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar currentUser={currentUser} />
-      <Section className="pb-10">
-        <div className="mx-auto max-w-7xl space-y-8">
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar currentUser={currentUser} />
+      <Section className="pt-28 pb-10 sm:pt-32">
+        <div className="mx-auto max-w-[1400px] space-y-8">
           <CompetitionDetailHeader competition={competition} />
           <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
             <div className="space-y-6">
@@ -110,7 +110,7 @@ export default async function CompetitionDetailPage({
           </div>
         </div>
       </Section>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

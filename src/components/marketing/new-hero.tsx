@@ -100,14 +100,12 @@ export function NewHero({ featuredCompetitions, currentUser }: NewHeroProps) {
               </div>
 
               <h1 className="animate-appear text-4xl font-bold leading-[1.08] tracking-tight text-white delay-100 sm:text-5xl lg:text-6xl">
-                把学院竞赛的
-                <span className="text-blue-300">报名入口</span>
-                与通知入口整合到
-                <span className="text-blue-300">同一张首页</span>
+                学院竞赛，
+                <span className="text-blue-300">一页直达</span>
               </h1>
 
               <p className="max-w-xl animate-appear text-base leading-relaxed text-white/75 delay-200 sm:text-lg">
-                首页聚焦真实任务：找比赛、看公告、查报名、看社团，不再堆叠无关信息模块。
+                集中查看比赛、公告、报名进度与社团信息，减少跳转，快速完成参赛相关操作。
               </p>
             </div>
 

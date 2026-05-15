@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { MeSidebar } from "@/components/profile/me-sidebar";
 import { getSessionUser } from "@/lib/auth/session";
 
@@ -17,11 +17,11 @@ export default async function MeLayout({
   }
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f7f3ea_0%,#fcfbf8_38%,#f5f1e8_100%)]">
-      <PortalNavbar
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar
         currentUser={{ name: sessionUser.name, role: sessionUser.role }}
       />
-      <div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
+      <div className="mx-auto max-w-7xl px-4 pt-28 pb-8 md:px-6 sm:pt-32">
         <div className="flex flex-col gap-6 md:flex-row">
           <aside className="hidden w-60 shrink-0 md:block">
             <MeSidebar />
@@ -32,7 +32,7 @@ export default async function MeLayout({
           <main className="min-w-0 flex-1">{children}</main>
         </div>
       </div>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

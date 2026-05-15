@@ -3,8 +3,8 @@ import { ChevronRight, LogIn } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth/auth";
-import { PortalFooter } from "@/components/marketing/portal-footer";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { AskQuestionForm } from "@/components/questions/ask-question-form";
 import { QuestionList } from "@/components/questions/question-list";
@@ -37,9 +37,9 @@ export default async function QuestionsPage({
   const questions = await listQuestionsByCompetition(id);
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar currentUser={currentUser} />
-      <Section className="pb-10">
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar currentUser={currentUser} />
+      <Section className="pt-28 pb-10 sm:pt-32">
         <div className="mx-auto max-w-3xl space-y-6">
           <nav className="flex items-center gap-1 text-sm text-muted-foreground">
             <Link href="/competitions" className="hover:text-foreground">
@@ -77,7 +77,7 @@ export default async function QuestionsPage({
           )}
         </div>
       </Section>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

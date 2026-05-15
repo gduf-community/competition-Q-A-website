@@ -3,8 +3,8 @@ import { Award } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { auth } from "@/lib/auth/auth";
 import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
 
@@ -22,9 +22,9 @@ export default async function HallOfFamePage() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f7f3ea_0%,#fcfbf8_38%,#f5f1e8_100%)]">
-      <PortalNavbar currentUser={currentUser} />
-      <main className="mx-auto max-w-5xl px-4 py-12 md:px-6">
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar currentUser={currentUser} />
+      <main className="mx-auto max-w-5xl px-4 pt-28 pb-12 md:px-6 sm:pt-32">
         <div className="space-y-8">
           <div className="space-y-2">
             <h1 className="text-2xl font-bold text-slate-950">名人堂</h1>
@@ -86,7 +86,7 @@ export default async function HallOfFamePage() {
           )}
         </div>
       </main>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

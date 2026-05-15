@@ -1,36 +1,36 @@
 import { Crown, Shield, Mail } from "lucide-react";
 
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 
 const founder = {
-  name: "平台管理员",
+  name: "李炫良",
   title: "创世主",
-  role: "全站管理员 · 平台创始人",
+  role: "平台创始人 · 平台负责人",
   bio: "负责平台整体规划、技术架构和运营方向，推动学院竞赛信息化建设。",
-  email: "super@college.example",
-  college: "信息中心",
+  email: "19210109091@163.com",
+  college: "量化投资工作室",
 };
 
 const admins = [
   {
-    name: "王老师",
+    name: "徐鹏程老师",
     title: "管理员",
-    role: "比赛管理员",
-    responsibility: "负责数学建模竞赛的报名审核、训练营组织和资料维护。",
-    email: "wang@college.example",
-    college: "数学学院",
+    role: "学院竞赛总负责人",
+    responsibility: "负责学院竞赛相关事务的统筹管理，包括赛事发布、报名审核、通知公告、赛程安排、结果公示及平台日常维护。",
+    email: "topoxu@gduf.edu.cn",
+    college: "大数据与人工智能学院",
   },
   {
-    name: "赵老师",
+    name: "林昭漫",
     title: "管理员",
     role: "内容编辑",
-    responsibility: "负责智能制造学院相关赛事的通知发布和 FAQ 维护。",
-    email: "zhao@college.example",
-    college: "智能制造学院",
+    responsibility: "负责学院相关赛事的通知发布和 FAQ 维护。",
+    email: "15807670828@163.com",
+    college: "大数据与人工智能学院",
   },
 ];
 
@@ -41,9 +41,9 @@ export default async function TeamPage() {
     : null;
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar currentUser={currentUser} />
-      <Section className="pb-16">
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar currentUser={currentUser} />
+      <Section className="pt-28 pb-16 sm:pt-32">
         <div className="mx-auto max-w-4xl space-y-10">
           <div className="space-y-3 text-center">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -122,7 +122,7 @@ export default async function TeamPage() {
           </div>
         </div>
       </Section>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

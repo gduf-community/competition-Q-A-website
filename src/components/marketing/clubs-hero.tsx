@@ -21,11 +21,11 @@ export function ClubsHero({ totalClubs }: ClubsHeroProps) {
             </div>
             <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
               学院四大社团
-              <span className="text-primary">协同支持</span>
-              竞赛成长路径
+              <span className="text-primary">协同赋能</span>
+              竞赛成长
             </h1>
             <p className="max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              先看每个社团的训练重点、活动节奏和竞赛支持方向，再决定你的第一条参赛路线。
+              观察每个社团的训练重点、活动节奏和竞赛支持方向，再决定你的第一条参赛路线。
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Button asChild>
@@ -49,8 +49,8 @@ export function ClubsHero({ totalClubs }: ClubsHeroProps) {
             </p>
             <p className="mt-1 text-sm text-muted-foreground">核心学生社团</p>
             <div className="mt-5 space-y-2 text-sm text-muted-foreground">
-              <p>覆盖算法、硬件、设计与策略四条主线。</p>
-              <p>每学期以训练营与赛事项目为主节奏。</p>
+              <p>覆盖算法、应用、硬件与AI四条主线。</p>
+              <p>每学期围绕项目实践与赛事推进展开。</p>
             </div>
           </div>
         </div>

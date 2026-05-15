@@ -1,7 +1,7 @@
 import { Bell, Megaphone } from "lucide-react";
 
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { NotificationsReadSync } from "@/components/notifications/notifications-read-sync";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,13 +17,13 @@ export default async function NotificationsPage() {
     : null;
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar currentUser={currentUser} />
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar currentUser={currentUser} />
       <NotificationsReadSync
         noticeIds={publishedNotices.map((notice) => notice.id)}
         userId={session?.user?.id ?? null}
       />
-      <Section className="pb-16">
+      <Section className="pt-28 pb-16 sm:pt-32">
         <div className="mx-auto max-w-3xl space-y-8">
           <div className="space-y-3">
             <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
@@ -101,7 +101,7 @@ export default async function NotificationsPage() {
           )}
         </div>
       </Section>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

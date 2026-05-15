@@ -20,7 +20,7 @@ export function PortalFooter() {
             学院竞赛管理与问答平台
           </h3>
           <p className="max-w-xl text-sm leading-7 text-slate-600">
-            首页聚焦比赛发现、通知获取、资料查看与报名进度查询，审核、导出与配置能力继续保留在管理台。
+            集中查看比赛、公告、报名进度与社团信息，减少跳转，快速完成参赛相关操作。
           </p>
         </div>
         <div className="space-y-3">
@@ -36,7 +36,7 @@ export function PortalFooter() {
           <h4 className="text-sm font-semibold text-slate-950">联系与说明</h4>
           <div className="flex flex-col gap-2 text-sm text-slate-600">
             <span>学院竞赛办公室</span>
-            <span>邮箱：contest@college.example</span>
+            <span>邮箱：topoxu@gduf.edu.cn</span>
             <span>工作日：09:00 - 17:30</span>
           </div>
         </div>

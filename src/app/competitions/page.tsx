@@ -5,8 +5,8 @@ import { toast } from "sonner";
 
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { CompetitionFilterBar } from "@/components/competitions/competition-filter-bar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -78,14 +78,14 @@ export default function CompetitionsPage() {
   }, [competitions, keyword, status]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar />
-      <Section className="pb-10">
-        <div className="mx-auto max-w-7xl space-y-8">
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar />
+      <Section className="pt-28 pb-10 sm:pt-32">
+        <div className="mx-auto max-w-[1400px] space-y-8">
           <PageHeader
             eyebrow="Competitions"
             title="比赛列表"
-            description="按报名状态、分类和归属学院快速浏览比赛入口，后续这里会接入真实搜索、分页和状态统计。"
+            description="按报名状态、竞赛类别和归属学院快速筛选，直接进入比赛详情与报名入口。"
           />
           <CompetitionFilterBar
             keyword={keyword}
@@ -106,12 +106,12 @@ export default function CompetitionsPage() {
           ) : (
             <EmptyState
               title="没有匹配的比赛"
-              description="可以尝试切换状态筛选或更换关键词，后续这里会接入更细的分页与空状态引导。"
+              description="可以尝试切换状态筛选或更换关键词。"
             />
           )}
         </div>
       </Section>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }

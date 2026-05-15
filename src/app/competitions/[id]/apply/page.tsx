@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ApplicationForm } from "@/components/competitions/application-form";
-import { PortalFooter } from "@/components/marketing/portal-footer";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -33,10 +33,10 @@ export default async function CompetitionApplyPage({
   const canApply = competition.status === "registration_open";
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar currentUser={currentUser} />
-      <Section>
-        <div className="mx-auto max-w-7xl space-y-8">
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar currentUser={currentUser} />
+      <Section className="pt-28 sm:pt-32">
+        <div className="mx-auto max-w-[1400px] space-y-8">
           <PageHeader
             eyebrow="比赛报名"
             title={`报名：${competition.title}`}
@@ -67,7 +67,7 @@ export default async function CompetitionApplyPage({
           )}
         </div>
       </Section>
-      <PortalFooter />
+      <NewFooter />
     </div>
   );
 }
