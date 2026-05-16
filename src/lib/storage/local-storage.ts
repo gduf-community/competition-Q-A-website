@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
+import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 
 export function sanitizeSegment(input: string) {
   return input
@@ -51,14 +52,18 @@ export function buildLocalFilePublicUrl(storageKey: string) {
 }
 
 export function resolveLocalFilePath(storageKey: string) {
-  const normalized = storageKey.replace(/\\/g, "/");
-  if (!normalized.startsWith("uploads/")) {
+  const parsedStorageKey = parseUploadStorageKey(storageKey);
+  if (!parsedStorageKey) {
     throw new Error("Invalid local storage key.");
   }
 
   const rootDir = path.resolve(resolveUploadRootDir());
-  const relativePath = normalized.slice("uploads/".length);
-  const absolutePath = path.resolve(rootDir, relativePath);
+  const absolutePath = path.resolve(
+    rootDir,
+    parsedStorageKey.scope,
+    parsedStorageKey.bucket,
+    parsedStorageKey.fileName,
+  );
 
   if (absolutePath !== rootDir && !absolutePath.startsWith(`${rootDir}${path.sep}`)) {
     throw new Error("Invalid local storage path.");

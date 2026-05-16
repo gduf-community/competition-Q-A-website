@@ -9,10 +9,7 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const sessionUser = await getSessionUser();
-  const hasExplicitFallback =
-    Boolean(process.env.MVP_SESSION_ROLE) || Boolean(process.env.MVP_SESSION_USER);
-
-  if (sessionUser.source === "env_fallback" && !hasExplicitFallback) {
+  if (!sessionUser.id || sessionUser.source === "anonymous") {
     redirect("/sign-in?callbackUrl=/admin");
   }
 

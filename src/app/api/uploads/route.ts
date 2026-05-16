@@ -6,65 +6,24 @@ import { getSessionUser } from "@/lib/auth/session";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
+import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
 const storageKeySchema = z.string().min(1);
-const storageScopeSchema = z.enum([
-  "registration",
-  "notice",
-  "competition",
-  "avatar",
-  "experience_cover",
-]);
-
-const PUBLIC_DOWNLOAD_SCOPES = new Set<z.infer<typeof storageScopeSchema>>([
+const PUBLIC_DOWNLOAD_SCOPES = new Set([
   "notice",
   "competition",
 ]);
-
-function parseScopeFromStorageKey(storageKey: string) {
-  const segments = storageKey.split("/");
-  if (segments.length < 4 || segments[0] !== "uploads") {
-    return null;
-  }
-
-  const parsed = storageScopeSchema.safeParse(segments[1]);
-  if (!parsed.success) {
-    return null;
-  }
-
-  return {
-    scope: parsed.data,
-  };
-}
-
-function isSafeUploadStorageKey(storageKey: string) {
-  if (storageKey.includes("\\") || storageKey.includes("..")) {
-    return false;
-  }
-
-  const pattern = /^uploads\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
-  if (!pattern.test(storageKey)) {
-    return false;
-  }
-
-  const segments = storageKey.split("/");
-  return segments.every((segment) => segment.length > 0);
-}
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const rawStorageKey = storageKeySchema.parse(searchParams.get("key"));
     const storageKey = normalizeUploadStorageKey(rawStorageKey);
-    if (!isSafeUploadStorageKey(storageKey)) {
-      return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
-    }
-
-    const parsedStorageKey = parseScopeFromStorageKey(storageKey);
+    const parsedStorageKey = parseUploadStorageKey(storageKey);
     if (!parsedStorageKey) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
@@ -89,8 +48,8 @@ export async function GET(request: Request) {
       }
     }
 
-    const file = await readUploadedFile(storageKey);
-    const fileName = storageKey.split("/").pop() ?? "download";
+    const file = await readUploadedFile(parsedStorageKey.storageKey);
+    const fileName = parsedStorageKey.fileName;
     const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
 
     return new NextResponse(new Uint8Array(file), {

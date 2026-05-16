@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
+import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
 
@@ -78,12 +79,17 @@ function buildPublicUrl(storageKey: string, publicBaseUrl: string, bucket: strin
 }
 
 export async function readS3File(storageKey: string): Promise<Buffer> {
+  const parsedStorageKey = parseUploadStorageKey(storageKey);
+  if (!parsedStorageKey) {
+    throw new Error("Invalid S3 storage key.");
+  }
+
   const config = getS3Config();
   const client = getS3Client();
   const response = await client.send(
     new GetObjectCommand({
       Bucket: config.bucket,
-      Key: storageKey,
+      Key: parsedStorageKey.storageKey,
     }),
   );
   if (!response.Body) {

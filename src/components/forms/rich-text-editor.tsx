@@ -2,9 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { Link2, List, ListOrdered, Bold, Italic, Underline } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
+import {
+  sanitizeRichTextHref,
+  sanitizeRichTextHtml,
+} from "@/lib/security/html-sanitize";
 
 interface RichTextEditorProps {
   value: string;
@@ -87,7 +91,12 @@ export function RichTextEditor({
           onClick={() => {
             const href = window.prompt("请输入链接地址（https://...）");
             if (!href) return;
-            runCommand("createLink", href);
+            const sanitizedHref = sanitizeRichTextHref(href);
+            if (!sanitizedHref) {
+              toast.error("仅支持 http、https 或 mailto 链接");
+              return;
+            }
+            runCommand("createLink", sanitizedHref);
           }}
         >
           <Link2 className="size-4" />

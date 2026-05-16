@@ -15,7 +15,24 @@ export function sanitizeHtml(dirty: string): string {
     allowedAttributes: {
       a: ["href", "title", "target", "rel"],
       img: ["src", "alt", "title"],
-      "*": ["class"],
+    },
+    allowedSchemes: ["http", "https", "mailto"],
+    allowedSchemesByTag: {
+      img: ["http", "https"],
+    },
+    allowedSchemesAppliedToAttributes: ["href", "src"],
+    allowProtocolRelative: false,
+    disallowedTagsMode: "discard",
+    nonTextTags: ["script", "style", "textarea", "option", "noscript", "iframe"],
+    transformTags: {
+      a: sanitize.simpleTransform(
+        "a",
+        {
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+        true,
+      ),
     },
   });
 }

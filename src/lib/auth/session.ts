@@ -6,7 +6,7 @@ export interface SessionUser {
   email?: string;
   role: UserRole;
   scopedCompetitionIds: string[];
-  source: "authjs" | "env_fallback";
+  source: "authjs" | "env_fallback" | "anonymous";
 }
 
 const validRoles: UserRole[] = [
@@ -38,8 +38,17 @@ function shouldAllowEnvFallback() {
   }
   return parseBooleanEnv(
     process.env.MVP_ALLOW_ENV_SESSION_FALLBACK,
-    true,
+    false,
   );
+}
+
+function getAnonymousSessionUser(): SessionUser {
+  return {
+    name: "未登录用户",
+    role: "student_user",
+    scopedCompetitionIds: [],
+    source: "anonymous",
+  };
 }
 
 /**
@@ -66,24 +75,26 @@ export async function getSessionUser(): Promise<SessionUser> {
 
   const fallbackName = process.env.MVP_SESSION_USER?.trim();
   const fallbackRole = process.env.MVP_SESSION_ROLE?.trim();
-  const hasExplicitFallback = Boolean(fallbackName) || Boolean(fallbackRole);
+  const hasExplicitFallback = Boolean(fallbackName) && Boolean(fallbackRole);
 
   if (!hasExplicitFallback || !shouldAllowEnvFallback()) {
-    return {
-      name: "未登录用户",
-      role: "student_user",
-      scopedCompetitionIds: [],
-      source: "env_fallback",
-    };
+    return getAnonymousSessionUser();
   }
 
-  const fallbackId = process.env.MVP_SESSION_USER_ID?.trim() || "USR-003";
+  const fallbackId =
+    process.env.MVP_SESSION_USER_ID?.trim() ||
+    "00000000-0000-0000-0000-000000000001";
   const fallbackScopes = process.env.MVP_SESSION_SCOPED_COMPETITIONS?.trim();
+  const fallbackResolvedRole = resolveFallbackRole();
+
+  if (fallbackResolvedRole !== "student_user") {
+    return getAnonymousSessionUser();
+  }
 
   return {
     id: fallbackId,
     name: fallbackName || "平台访客",
-    role: resolveFallbackRole(),
+    role: fallbackResolvedRole,
     scopedCompetitionIds: fallbackScopes
       ? fallbackScopes.split(",").map((s) => s.trim())
       : [],
