@@ -20,6 +20,15 @@ const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
 const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
 function getPublicDownloadScopes() {
+  const candidateConflict = [...PUBLIC_DOWNLOAD_SCOPE_CANDIDATES].filter((item) =>
+    ALWAYS_PRIVATE_SCOPES.has(item),
+  );
+  if (candidateConflict.length > 0) {
+    throw new Error(
+      `[uploads] Invalid public download candidate scopes: ${candidateConflict.join(", ")}`,
+    );
+  }
+
   const raw = process.env.UPLOAD_PUBLIC_DOWNLOAD_SCOPES;
   if (!raw) {
     return new Set<string>();
@@ -37,6 +46,11 @@ function getPublicDownloadScopes() {
   );
 
   if (ignored.length > 0) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        `[uploads] Unsupported UPLOAD_PUBLIC_DOWNLOAD_SCOPES values: ${ignored.join(", ")}`,
+      );
+    }
     console.warn(
       `[uploads] Ignored unsupported UPLOAD_PUBLIC_DOWNLOAD_SCOPES values: ${ignored.join(", ")}`,
     );

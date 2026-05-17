@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { listApplications } from "@/server/repositories/application-repository";
 import { listCompetitions } from "@/server/repositories/competition-repository";
@@ -88,7 +88,7 @@ export async function GET() {
   if (!sessionUser.id) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
   }
-  if (!isContentManagerRole(sessionUser.role)) {
+  if (!isAdminRole(sessionUser.role)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }
 

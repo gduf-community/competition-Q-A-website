@@ -118,6 +118,11 @@ export async function reviewApplicationAction(input: unknown) {
   if (!application) {
     throw new Error("Application not found.");
   }
+  const reviewActor = {
+    role: sessionUser.role,
+    scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+  };
+  assertCanReviewApplications(reviewActor, application.competitionId);
 
   const next = await reviewApplicationService({
     id: payload.id,
