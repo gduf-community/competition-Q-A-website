@@ -15,6 +15,7 @@ import { uploadFilesService } from "@/server/services/upload-service";
 const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
 const storageKeySchema = z.string().min(1);
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
+const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
 function getPublicDownloadScopes() {
   const raw = process.env.UPLOAD_PUBLIC_DOWNLOAD_SCOPES;
@@ -22,12 +23,24 @@ function getPublicDownloadScopes() {
     return new Set<string>();
   }
 
-  return new Set(
-    raw
-      .split(",")
-      .map((item) => item.trim())
-      .filter((item) => PUBLIC_DOWNLOAD_SCOPE_CANDIDATES.has(item)),
+  const configured = raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const allowed = configured.filter((item) =>
+    PUBLIC_DOWNLOAD_SCOPE_CANDIDATES.has(item),
   );
+  const ignored = configured.filter(
+    (item) => !PUBLIC_DOWNLOAD_SCOPE_CANDIDATES.has(item),
+  );
+
+  if (ignored.length > 0) {
+    console.warn(
+      `[uploads] Ignored unsupported UPLOAD_PUBLIC_DOWNLOAD_SCOPES values: ${ignored.join(", ")}`,
+    );
+  }
+
+  return new Set(allowed);
 }
 
 const PUBLIC_DOWNLOAD_SCOPES = getPublicDownloadScopes();
@@ -42,16 +55,16 @@ export async function GET(request: Request) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
 
-    if (!PUBLIC_DOWNLOAD_SCOPES.has(parsedStorageKey.scope)) {
+    const scope = parsedStorageKey.scope;
+    const isPublicScope =
+      !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope);
+    if (!isPublicScope) {
       const sessionUser = await getSessionUser();
       if (!sessionUser.id) {
         return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
       }
 
-      if (
-        parsedStorageKey.scope === "registration" &&
-        !isContentManagerRole(sessionUser.role)
-      ) {
+      if (scope === "registration" && !isContentManagerRole(sessionUser.role)) {
         const canDownload = await canUserDownloadRegistrationAttachment(
           sessionUser.id,
           storageKey,

@@ -20,6 +20,8 @@ const ALLOWED_RICH_TEXT_TAGS = [
 ];
 
 const ALLOWED_RICH_TEXT_SCHEMES = ["http", "https", "mailto"];
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function sanitizeRichTextHtml(raw: string) {
   const normalized = raw.trim();
@@ -28,13 +30,17 @@ export function sanitizeRichTextHtml(raw: string) {
   return sanitize(normalized, {
     allowedTags: ALLOWED_RICH_TEXT_TAGS,
     allowedAttributes: {
-      a: ["href", "title", "target", "rel"],
+      a: ["href", "title"],
     },
     allowedSchemes: ALLOWED_RICH_TEXT_SCHEMES,
     allowedSchemesAppliedToAttributes: ["href"],
     allowProtocolRelative: false,
+    enforceHtmlBoundary: true,
     disallowedTagsMode: "discard",
     nonTextTags: ["script", "style", "textarea", "option", "noscript", "iframe"],
+    exclusiveFilter(frame) {
+      return frame.tag === "a" && !frame.attribs.href;
+    },
     transformTags: {
       a: sanitize.simpleTransform(
         "a",
@@ -50,19 +56,28 @@ export function sanitizeRichTextHtml(raw: string) {
 
 export function sanitizeRichTextHref(raw: string) {
   const trimmed = raw.trim();
-  if (!trimmed) {
+  if (!trimmed || CONTROL_CHAR_PATTERN.test(trimmed)) {
     return null;
-  }
-
-  if (trimmed.toLowerCase().startsWith("mailto:")) {
-    return trimmed;
   }
 
   try {
     const parsed = new URL(trimmed);
-    if (!ALLOWED_RICH_TEXT_SCHEMES.includes(parsed.protocol.replace(":", ""))) {
+    const protocol = parsed.protocol.replace(":", "").toLowerCase();
+    if (!ALLOWED_RICH_TEXT_SCHEMES.includes(protocol)) {
       return null;
     }
+
+    if (parsed.username || parsed.password) {
+      return null;
+    }
+
+    if (protocol === "mailto") {
+      const address = decodeURIComponent(parsed.pathname).trim().toLowerCase();
+      if (!address || !SIMPLE_EMAIL_PATTERN.test(address)) {
+        return null;
+      }
+    }
+
     return parsed.toString();
   } catch {
     return null;
