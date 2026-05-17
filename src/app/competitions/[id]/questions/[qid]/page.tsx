@@ -33,12 +33,16 @@ export default async function QuestionDetailPage({
   if (!competition || !question) {
     notFound();
   }
+  const userRole = session?.user?.role;
+  const canViewDraft = userRole ? isContentManagerRole(userRole) : false;
+  if (competition.status === "draft" && !canViewDraft) {
+    notFound();
+  }
 
   const answers = await listAnswersByQuestion(qid);
 
   const isLoggedIn = Boolean(session?.user);
   const userId = session?.user?.id;
-  const userRole = session?.user?.role;
   const currentUser = session?.user
     ? {
         name: session.user.name ?? "未命名用户",

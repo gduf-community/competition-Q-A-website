@@ -8,7 +8,7 @@ export async function GET(
 ) {
   const { id } = await params;
   const competition = await getCompetitionById(id);
-  if (!competition) {
+  if (!competition || competition.status === "draft") {
     return NextResponse.json({ message: "比赛不存在" }, { status: 404 });
   }
   return NextResponse.json({ competition });

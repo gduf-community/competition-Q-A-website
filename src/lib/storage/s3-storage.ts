@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
+import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
@@ -25,10 +26,6 @@ function getS3Config() {
   const objectPrefix = sanitizeSegment(
     process.env.S3_OBJECT_PREFIX?.trim() || "uploads",
   );
-  const publicBaseUrl =
-    process.env.S3_PUBLIC_BASE_URL?.trim() ||
-    process.env.UPLOAD_PUBLIC_BASE_URL?.trim() ||
-    "";
 
   if (!bucket || !region || !accessKeyId || !secretAccessKey) {
     throw new Error(
@@ -44,7 +41,6 @@ function getS3Config() {
     endpoint,
     forcePathStyle,
     objectPrefix,
-    publicBaseUrl,
   };
 }
 
@@ -65,17 +61,6 @@ function getS3Client() {
   });
 
   return cachedClient;
-}
-
-function buildPublicUrl(storageKey: string, publicBaseUrl: string, bucket: string) {
-  if (publicBaseUrl) {
-    const normalizedBase = publicBaseUrl.endsWith("/")
-      ? publicBaseUrl.slice(0, -1)
-      : publicBaseUrl;
-    return `${normalizedBase}/${storageKey}`;
-  }
-
-  return `s3://${bucket}/${storageKey}`;
 }
 
 export async function readS3File(storageKey: string): Promise<Buffer> {
@@ -130,7 +115,7 @@ export async function saveS3File(
     originalName,
     storedName,
     storageKey,
-    publicUrl: buildPublicUrl(storageKey, config.publicBaseUrl, config.bucket),
+    publicUrl: buildUploadPublicUrlFromKey(storageKey),
     sizeBytes: bytes.byteLength,
     mimeType: input.mimeType || input.file.type || "application/octet-stream",
   };

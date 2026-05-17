@@ -13,7 +13,9 @@ import { assertCanEditCompetitionContent } from "@/server/permissions/competitio
 import { uploadFilesService } from "@/server/services/upload-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
-const storageKeySchema = z.string().min(1);
+const storageKeySchema = z.string().trim().min(1).max(512);
+const STORAGE_KEY_PATTERN =
+  /^uploads\/(registration|notice|competition|avatar|experience_cover)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
 const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
@@ -50,8 +52,14 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const rawStorageKey = storageKeySchema.parse(searchParams.get("key"));
     const storageKey = normalizeUploadStorageKey(rawStorageKey);
+    if (!STORAGE_KEY_PATTERN.test(storageKey)) {
+      return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
+    }
     const parsedStorageKey = parseUploadStorageKey(storageKey);
     if (!parsedStorageKey) {
+      return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
+    }
+    if (parsedStorageKey.storageKey !== storageKey) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
 
@@ -78,12 +86,13 @@ export async function GET(request: Request) {
     const file = await readUploadedFile(parsedStorageKey.storageKey);
     const fileName = parsedStorageKey.fileName;
     const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
+    const dispositionType = mimeType.startsWith("image/") ? "inline" : "attachment";
 
     return new NextResponse(new Uint8Array(file), {
       status: 200,
       headers: {
         "Content-Type": mimeType,
-        "Content-Disposition": `inline; filename="${encodeURIComponent(fileName)}"`,
+        "Content-Disposition": `${dispositionType}; filename="${encodeURIComponent(fileName)}"`,
         "Cache-Control": "private, max-age=60",
         "X-Content-Type-Options": "nosniff",
       },

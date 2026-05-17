@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { FileText, HelpCircle } from "lucide-react";
 
 import { auth } from "@/lib/auth/auth";
+import { isContentManagerRole } from "@/lib/auth/authorization";
 import { CompetitionDetailHeader } from "@/components/competitions/competition-detail-header";
 import { PortalFooter } from "@/components/marketing/portal-footer";
 import { PortalNavbar } from "@/components/marketing/portal-navbar";
@@ -30,6 +31,12 @@ export default async function CompetitionDetailPage({
   ]);
 
   if (!competition) {
+    notFound();
+  }
+  const canViewDraft = session?.user?.role
+    ? isContentManagerRole(session.user.role)
+    : false;
+  if (competition.status === "draft" && !canViewDraft) {
     notFound();
   }
 
