@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
 import type { UserRole } from "@/lib/types";
 import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import {
@@ -91,6 +92,13 @@ async function getActor() {
 export async function askQuestionAction(input: unknown) {
   const payload = askQuestionSchema.parse(input);
   const actor = await getActor();
+  enforceRateLimit({
+    namespace: "action:questions:ask",
+    key: `user:${actor.userId}`,
+    limit: 10,
+    windowMs: 60_000,
+    message: "提问过于频繁，请稍后再试。",
+  });
   const question = await askQuestionService({
     ...payload,
     actor,
@@ -103,6 +111,13 @@ export async function askQuestionAction(input: unknown) {
 export async function answerQuestionAction(input: unknown) {
   const payload = answerQuestionSchema.parse(input);
   const actor = await getActor();
+  enforceRateLimit({
+    namespace: "action:questions:answer",
+    key: `user:${actor.userId}`,
+    limit: 20,
+    windowMs: 60_000,
+    message: "回答提交过于频繁，请稍后再试。",
+  });
   const answer = await answerQuestionService({
     questionId: payload.questionId,
     body: payload.body,
@@ -117,6 +132,13 @@ export async function answerQuestionAction(input: unknown) {
 export async function addCommentAction(input: unknown) {
   const payload = addCommentSchema.parse(input);
   const actor = await getActor();
+  enforceRateLimit({
+    namespace: "action:questions:comment",
+    key: `user:${actor.userId}`,
+    limit: 30,
+    windowMs: 60_000,
+    message: "评论提交过于频繁，请稍后再试。",
+  });
   const comment = await addCommentService({
     questionId: payload.questionId,
     answerId: payload.answerId,

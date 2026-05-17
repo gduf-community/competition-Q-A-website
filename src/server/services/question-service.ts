@@ -15,6 +15,7 @@ import {
   deleteQuestion,
   type UpdateQuestionInput,
 } from "@/server/repositories/question-repository";
+import { getCompetitionById } from "@/server/repositories/competition-repository";
 import {
   createAnswer,
   acceptAnswer,
@@ -38,6 +39,10 @@ export async function askQuestionService(input: {
   actor: ActorWithId;
 }) {
   assertCanAskQuestion(input.actor);
+  const competition = await getCompetitionById(input.competitionId);
+  if (!competition || competition.status === "draft") {
+    throw new Error("比赛不存在或暂不可提问。");
+  }
   return createQuestion({
     competitionId: input.competitionId,
     authorId: input.actor.userId,

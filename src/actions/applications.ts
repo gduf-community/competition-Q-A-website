@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
 import {
   getApplicationById,
   listApplicationsByApplicantUserId,
@@ -28,7 +29,6 @@ const teamMemberSchema = z.object({
 
 const submitSchema = z.object({
   competitionId: z.string().min(1),
-  competitionTitle: z.string().min(1),
   applicantName: z.string().min(2),
   studentId: z.string().min(6),
   college: z.string().min(2),
@@ -93,6 +93,13 @@ export async function submitApplicationAction(input: unknown) {
   if (!sessionUser.id) {
     throw new Error("请先登录后再提交报名。");
   }
+  enforceRateLimit({
+    namespace: "action:applications:submit",
+    key: `user:${sessionUser.id}`,
+    limit: 6,
+    windowMs: 60_000,
+    message: "报名提交过于频繁，请稍后再试。",
+  });
   const application = await submitApplicationService({
     ...payload,
     applicantUserId: sessionUser.id,
@@ -114,6 +121,13 @@ export async function reviewApplicationAction(input: unknown) {
   const payload = reviewSchema.parse(input);
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
+  enforceRateLimit({
+    namespace: "action:applications:review",
+    key: `user:${sessionUser.id}`,
+    limit: 30,
+    windowMs: 60_000,
+    message: "审核操作过于频繁，请稍后再试。",
+  });
   const application = await getApplicationById(payload.id);
   if (!application) {
     throw new Error("Application not found.");
@@ -147,6 +161,13 @@ export async function bulkReviewApplicationsAction(input: unknown) {
   const payload = bulkReviewSchema.parse(input);
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
+  enforceRateLimit({
+    namespace: "action:applications:bulk-review",
+    key: `user:${sessionUser.id}`,
+    limit: 10,
+    windowMs: 60_000,
+    message: "批量审核操作过于频繁，请稍后再试。",
+  });
   await assertBulkReviewCompetitionScope(payload, sessionUser);
   const result = await bulkReviewApplicationsService({
     ...payload,

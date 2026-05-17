@@ -23,9 +23,6 @@ import {
 export async function submitApplicationService(input: SubmitApplicationInput) {
   const normalizedInput: SubmitApplicationInput = {
     ...input,
-    competitionTitle: sanitizePlainText(input.competitionTitle, {
-      allowNewline: false,
-    }),
     applicantName: sanitizePlainText(input.applicantName, {
       allowNewline: false,
     }),

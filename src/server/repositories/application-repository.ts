@@ -72,7 +72,6 @@ async function nextRegistrationNo(tx: DbTx) {
 
 export interface SubmitApplicationInput {
   competitionId: string;
-  competitionTitle: string;
   applicantUserId?: string;
   applicantName: string;
   studentId: string;
@@ -566,6 +565,14 @@ export async function submitApplication(input: SubmitApplicationInput) {
     });
     if (!competition) {
       throw new Error("比赛不存在。");
+    }
+    if (competition.status !== "registration_open") {
+      throw new Error("当前比赛不在报名阶段。");
+    }
+
+    const expectedMode = competition.registrationMode === "team" ? "team" : "individual";
+    if (input.mode !== expectedMode) {
+      throw new Error("报名模式与比赛配置不一致。");
     }
 
     const competitionMaxTeamSize =

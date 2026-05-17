@@ -3,6 +3,11 @@ import { z } from "zod";
 
 import { isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import {
+  enforceRateLimit,
+  RateLimitExceededError,
+  resolveRateLimitClientKey,
+} from "@/lib/security/rate-limit";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
@@ -115,7 +120,11 @@ export async function GET(request: Request) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
-    console.error("[uploads:GET] failed:", error);
+    if (process.env.NODE_ENV === "production") {
+      console.error("[uploads:GET] failed.");
+    } else {
+      console.error("[uploads:GET] failed:", error);
+    }
     return NextResponse.json({ message: "File not found." }, { status: 404 });
   }
 }
@@ -150,6 +159,14 @@ export async function POST(request: Request) {
     if (!sessionUser.id) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
+    const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
+    enforceRateLimit({
+      namespace: "api:uploads:post",
+      key: rateLimitKey,
+      limit: 12,
+      windowMs: 60_000,
+      message: "上传操作过于频繁，请稍后再试。",
+    });
 
     const userScopedUploads = scope === "avatar" || scope === "experience_cover";
 
@@ -182,18 +199,35 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ files: uploaded }, { status: 201 });
   } catch (error) {
+    if (error instanceof RateLimitExceededError) {
+      return NextResponse.json(
+        { message: error.message },
+        {
+          status: 429,
+          headers: { "Retry-After": String(error.retryAfterSeconds) },
+        },
+      );
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json({ message: "Invalid upload parameters." }, { status: 400 });
     }
-    const message = error instanceof Error ? error.message : "Upload failed.";
+    const rawMessage = error instanceof Error ? error.message : "Upload failed.";
     const isClientError =
-      message.includes("not allowed") ||
-      message.includes("exceeds limit") ||
-      message.includes("Too many files") ||
-      message.includes("Empty file") ||
-      message.includes("competitionId is required") ||
-      message.includes("does not match extension");
-    console.error("[uploads:POST] failed:", error);
-    return NextResponse.json({ message }, { status: isClientError ? 400 : 500 });
+      rawMessage.includes("not allowed") ||
+      rawMessage.includes("exceeds limit") ||
+      rawMessage.includes("Too many files") ||
+      rawMessage.includes("Empty file") ||
+      rawMessage.includes("competitionId is required") ||
+      rawMessage.includes("does not match extension");
+    if (process.env.NODE_ENV === "production") {
+      console.error("[uploads:POST] failed.");
+    } else {
+      console.error("[uploads:POST] failed:", error);
+    }
+    const responseMessage = isClientError ? rawMessage : "Upload failed.";
+    return NextResponse.json(
+      { message: responseMessage },
+      { status: isClientError ? 400 : 500 },
+    );
   }
 }

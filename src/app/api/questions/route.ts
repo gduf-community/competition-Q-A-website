@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { auth } from "@/lib/auth/auth";
+import {
+  enforceRateLimit,
+  RateLimitExceededError,
+  resolveRateLimitClientKey,
+} from "@/lib/security/rate-limit";
 import { askQuestionService } from "@/server/services/question-service";
 
 const askQuestionSchema = z.object({
@@ -20,6 +25,14 @@ export async function POST(request: Request) {
         { status: 401 },
       );
     }
+    const rateLimitKey = resolveRateLimitClientKey(request, session.user.id);
+    enforceRateLimit({
+      namespace: "api:questions:ask",
+      key: rateLimitKey,
+      limit: 10,
+      windowMs: 60_000,
+      message: "提问过于频繁，请稍后再试。",
+    });
 
     const body = askQuestionSchema.parse(await request.json());
     const question = await askQuestionService({
@@ -36,6 +49,15 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ question }, { status: 201 });
   } catch (error) {
+    if (error instanceof RateLimitExceededError) {
+      return NextResponse.json(
+        { message: error.message },
+        {
+          status: 429,
+          headers: { "Retry-After": String(error.retryAfterSeconds) },
+        },
+      );
+    }
     const message = error instanceof Error ? error.message : "发布问题失败。";
     return NextResponse.json({ message }, { status: 400 });
   }
