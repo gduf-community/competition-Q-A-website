@@ -4,6 +4,11 @@ import { z } from "zod";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import {
+  enforceRateLimit,
+  RateLimitExceededError,
+  resolveRateLimitClientKey,
+} from "@/lib/security/rate-limit";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { getApplicationById } from "@/server/repositories/application-repository";
 import { reviewApplicationService } from "@/server/services/application-service";
@@ -31,6 +36,14 @@ export async function POST(
     if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权执行该操作。" }, { status: 403 });
     }
+    const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
+    enforceRateLimit({
+      namespace: "api:admin:applications:review",
+      key: rateLimitKey,
+      limit: 30,
+      windowMs: 60_000,
+      message: "审核操作过于频繁，请稍后再试。",
+    });
 
     const application = await getApplicationById(id);
     if (!application) {
@@ -68,6 +81,15 @@ export async function POST(
 
     return NextResponse.json({ application: nextApplication });
   } catch (error) {
+    if (error instanceof RateLimitExceededError) {
+      return NextResponse.json(
+        { message: error.message },
+        {
+          status: 429,
+          headers: { "Retry-After": String(error.retryAfterSeconds) },
+        },
+      );
+    }
     const message = error instanceof Error ? error.message : "审核失败";
     return NextResponse.json({ message }, { status: 400 });
   }

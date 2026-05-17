@@ -24,6 +24,29 @@ const STORAGE_KEY_PATTERN =
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
 const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
+function logUploadError(operation: "GET" | "POST", error: unknown) {
+  if (error instanceof z.ZodError) {
+    console.error(`[uploads:${operation}] failed: invalid-request`);
+    return;
+  }
+
+  if (error instanceof RateLimitExceededError) {
+    console.error(`[uploads:${operation}] failed: rate-limited`);
+    return;
+  }
+
+  if (error instanceof Error) {
+    if (process.env.NODE_ENV === "production") {
+      console.error(`[uploads:${operation}] failed: ${error.name}`);
+      return;
+    }
+    console.error(`[uploads:${operation}] failed: ${error.name} ${error.message}`);
+    return;
+  }
+
+  console.error(`[uploads:${operation}] failed: unknown-error`);
+}
+
 function getPublicDownloadScopes() {
   const candidateConflict = [...PUBLIC_DOWNLOAD_SCOPE_CANDIDATES].filter((item) =>
     ALWAYS_PRIVATE_SCOPES.has(item),
@@ -68,6 +91,15 @@ const PUBLIC_DOWNLOAD_SCOPES = getPublicDownloadScopes();
 
 export async function GET(request: Request) {
   try {
+    const downloadRateLimitKey = resolveRateLimitClientKey(request);
+    enforceRateLimit({
+      namespace: "api:uploads:get",
+      key: downloadRateLimitKey,
+      limit: 120,
+      windowMs: 60_000,
+      message: "下载请求过于频繁，请稍后再试。",
+    });
+
     const { searchParams } = new URL(request.url);
     const rawStorageKey = storageKeySchema.parse(searchParams.get("key"));
     const storageKey = normalizeUploadStorageKey(rawStorageKey);
@@ -117,14 +149,19 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    if (error instanceof RateLimitExceededError) {
+      return NextResponse.json(
+        { message: error.message },
+        {
+          status: 429,
+          headers: { "Retry-After": String(error.retryAfterSeconds) },
+        },
+      );
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
-    if (process.env.NODE_ENV === "production") {
-      console.error("[uploads:GET] failed.");
-    } else {
-      console.error("[uploads:GET] failed:", error);
-    }
+    logUploadError("GET", error);
     return NextResponse.json({ message: "File not found." }, { status: 404 });
   }
 }
@@ -219,11 +256,7 @@ export async function POST(request: Request) {
       rawMessage.includes("Empty file") ||
       rawMessage.includes("competitionId is required") ||
       rawMessage.includes("does not match extension");
-    if (process.env.NODE_ENV === "production") {
-      console.error("[uploads:POST] failed.");
-    } else {
-      console.error("[uploads:POST] failed:", error);
-    }
+    logUploadError("POST", error);
     const responseMessage = isClientError ? rawMessage : "Upload failed.";
     return NextResponse.json(
       { message: responseMessage },

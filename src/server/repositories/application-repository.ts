@@ -579,7 +579,12 @@ export async function submitApplication(input: SubmitApplicationInput) {
       competition.maxTeamSize ?? (competition.registrationMode === "team" ? 5 : 1);
 
     if (input.mode === "team") {
-      const totalTeamSize = 1 + (input.teamMembers?.length ?? 0);
+      const additionalTeamMemberCount = input.teamMembers?.length ?? 0;
+      if (additionalTeamMemberCount < 1) {
+        throw new Error("团队报名至少需要 2 人（含队长）。");
+      }
+
+      const totalTeamSize = 1 + additionalTeamMemberCount;
       if (totalTeamSize > competitionMaxTeamSize) {
         throw new Error(`队伍总人数不能超过 ${competitionMaxTeamSize} 人。`);
       }

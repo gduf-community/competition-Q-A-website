@@ -4,6 +4,11 @@ import { z } from "zod";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import {
+  enforceRateLimit,
+  RateLimitExceededError,
+  resolveRateLimitClientKey,
+} from "@/lib/security/rate-limit";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { listApplicationsWithFilters } from "@/server/repositories/application-repository";
 import { bulkReviewApplicationsService } from "@/server/services/application-service";
@@ -65,6 +70,14 @@ export async function POST(request: Request) {
     if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
     }
+    const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
+    enforceRateLimit({
+      namespace: "api:admin:applications:bulk-review",
+      key: rateLimitKey,
+      limit: 10,
+      windowMs: 60_000,
+      message: "批量审核操作过于频繁，请稍后再试。",
+    });
 
     if (sessionUser.role !== "super_admin" && !body.competitionId) {
       return NextResponse.json(
@@ -104,6 +117,15 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof RateLimitExceededError) {
+      return NextResponse.json(
+        { message: error.message },
+        {
+          status: 429,
+          headers: { "Retry-After": String(error.retryAfterSeconds) },
+        },
+      );
+    }
     const message = error instanceof Error ? error.message : "批量处理失败";
     return NextResponse.json({ message }, { status: 400 });
   }
