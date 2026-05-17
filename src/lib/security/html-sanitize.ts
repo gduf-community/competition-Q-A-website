@@ -20,8 +20,37 @@ const ALLOWED_RICH_TEXT_TAGS = [
 ];
 
 const ALLOWED_RICH_TEXT_SCHEMES = ["http", "https", "mailto"];
-const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
 const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_RICH_TEXT_HREF_LENGTH = 2048;
+const MAX_RICH_TEXT_TITLE_LENGTH = 200;
+
+function safeDecodeURIComponent(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function normalizeRichTextHrefInput(value: string) {
+  let current = value.trim();
+  for (let i = 0; i < 2; i += 1) {
+    const decoded = safeDecodeURIComponent(current);
+    if (decoded === current) break;
+    current = decoded;
+  }
+  return current;
+}
+
+function sanitizeRichTextTitle(raw: string | undefined) {
+  if (!raw) return undefined;
+  const normalized = raw
+    .trim()
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "");
+  if (!normalized) return undefined;
+  return normalized.slice(0, MAX_RICH_TEXT_TITLE_LENGTH);
+}
 
 export function sanitizeRichTextHtml(raw: string) {
   const normalized = raw.trim();
@@ -42,26 +71,35 @@ export function sanitizeRichTextHtml(raw: string) {
       return frame.tag === "a" && !frame.attribs.href;
     },
     transformTags: {
-      a: sanitize.simpleTransform(
-        "a",
-        {
-          target: "_blank",
-          rel: "noopener noreferrer",
-        },
-        true,
-      ),
+      a(tagName, attribs) {
+        const href = sanitizeRichTextHref(attribs.href ?? "");
+        const title = sanitizeRichTextTitle(attribs.title);
+        return {
+          tagName,
+          attribs: {
+            ...(href ? { href } : {}),
+            ...(title ? { title } : {}),
+            target: "_blank",
+            rel: "noopener noreferrer nofollow",
+          },
+        };
+      },
     },
   });
 }
 
 export function sanitizeRichTextHref(raw: string) {
-  const trimmed = raw.trim();
-  if (!trimmed || CONTROL_CHAR_PATTERN.test(trimmed)) {
+  const normalizedInput = normalizeRichTextHrefInput(raw);
+  if (
+    !normalizedInput ||
+    normalizedInput.length > MAX_RICH_TEXT_HREF_LENGTH ||
+    CONTROL_CHAR_PATTERN.test(normalizedInput)
+  ) {
     return null;
   }
 
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(normalizedInput);
     const protocol = parsed.protocol.replace(":", "").toLowerCase();
     if (!ALLOWED_RICH_TEXT_SCHEMES.includes(protocol)) {
       return null;
@@ -74,6 +112,9 @@ export function sanitizeRichTextHref(raw: string) {
     if (protocol === "mailto") {
       const address = decodeURIComponent(parsed.pathname).trim().toLowerCase();
       if (!address || !SIMPLE_EMAIL_PATTERN.test(address)) {
+        return null;
+      }
+      if (parsed.search || parsed.hash) {
         return null;
       }
     }
