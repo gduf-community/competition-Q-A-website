@@ -1,5 +1,5 @@
 import {
-  assertUploadAllowed,
+  assertUploadAllowedForScope,
   MAX_FILES_PER_REQUEST,
   MAX_TOTAL_SIZE_BYTES,
 } from "@/lib/storage/upload-policy";
@@ -35,7 +35,7 @@ export async function uploadFilesService(
   }
 
   for (const file of input.files) {
-    assertUploadAllowed(file.name, file.size);
+    assertUploadAllowedForScope(input.scope, file.name, file.size);
   }
 
   const results: UploadedFileMeta[] = [];

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
+import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
@@ -92,16 +93,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "No files uploaded." }, { status: 400 });
     }
 
-    if (scope === "experience_cover") {
-      const invalidFile = files.find(
-        (file) => !file.name.toLowerCase().endsWith(".png"),
-      );
-      if (invalidFile) {
-        return NextResponse.json(
-          { message: "Only PNG files are allowed for achievement images." },
-          { status: 400 },
-        );
-      }
+    for (const file of files) {
+      assertUploadAllowedForScope(scope, file.name, file.size);
     }
 
     const sessionUser = await getSessionUser();

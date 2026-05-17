@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
-import { sanitizeHtml } from "@/lib/sanitize";
+import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   getMyExperiencePost,
@@ -69,7 +69,10 @@ export async function PUT(request: Request, ctx: RouteContext) {
         body.title === undefined
           ? undefined
           : sanitizePlainText(body.title, { allowNewline: false }),
-      content: body.content === undefined ? undefined : sanitizeHtml(body.content),
+      content:
+        body.content === undefined
+          ? undefined
+          : sanitizeRichTextHtml(body.content),
       awardLevel: sanitizeOptionalText(body.awardLevel, {
         allowNewline: false,
         emptyToNull: true,

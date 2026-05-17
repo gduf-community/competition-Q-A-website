@@ -1,3 +1,5 @@
+import type { UploadScope } from "@/lib/storage/types";
+
 const DEFAULT_ALLOWED_EXTENSIONS = [
   ".pdf",
   ".doc",
@@ -14,6 +16,43 @@ const DEFAULT_ALLOWED_EXTENSIONS = [
   ".jpeg",
 ];
 
+const DEFAULT_ALLOWED_EXTENSION_SET = new Set(DEFAULT_ALLOWED_EXTENSIONS);
+
+const ALLOWED_EXTENSIONS_BY_SCOPE: Record<UploadScope, string[]> = {
+  notice: [
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".zip",
+    ".rar",
+    ".7z",
+    ".png",
+    ".jpg",
+    ".jpeg",
+  ],
+  competition: [
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".zip",
+    ".rar",
+    ".7z",
+    ".png",
+    ".jpg",
+    ".jpeg",
+  ],
+  avatar: [".png", ".jpg", ".jpeg"],
+  experience_cover: [".png"],
+};
+
 export const MAX_SINGLE_FILE_SIZE_BYTES =
   Number(process.env.UPLOAD_MAX_FILE_MB ?? "20") * 1024 * 1024;
 export const MAX_TOTAL_SIZE_BYTES =
@@ -29,10 +68,18 @@ export function getAllowedExtensions() {
     return DEFAULT_ALLOWED_EXTENSIONS;
   }
 
-  return fromEnv
+  const configured = fromEnv
     .split(",")
     .map((item) => item.trim().toLowerCase())
+    .map((item) => (item.startsWith(".") ? item : `.${item}`))
     .filter(Boolean);
+
+  // Safety rail: env can only narrow to the built-in safe extension set.
+  const normalized = configured.filter((ext) =>
+    DEFAULT_ALLOWED_EXTENSION_SET.has(ext),
+  );
+
+  return normalized.length > 0 ? normalized : DEFAULT_ALLOWED_EXTENSIONS;
 }
 
 export function getFileExtension(name: string) {
@@ -58,5 +105,26 @@ export function assertUploadAllowed(name: string, sizeBytes: number) {
   const allowed = getAllowedExtensions();
   if (!allowed.includes(ext)) {
     throw new Error(`File type "${ext || "unknown"}" is not allowed.`);
+  }
+}
+
+export function getAllowedExtensionsForScope(scope: UploadScope) {
+  const allowedByScope = ALLOWED_EXTENSIONS_BY_SCOPE[scope] ?? [];
+  const allowedByEnv = getAllowedExtensions();
+  const envSet = new Set(allowedByEnv);
+  return allowedByScope.filter((ext) => envSet.has(ext));
+}
+
+export function assertUploadAllowedForScope(
+  scope: UploadScope,
+  name: string,
+  sizeBytes: number,
+) {
+  assertUploadAllowed(name, sizeBytes);
+
+  const ext = getFileExtension(name);
+  const allowedByScope = getAllowedExtensionsForScope(scope);
+  if (!allowedByScope.includes(ext)) {
+    throw new Error(`File type "${ext || "unknown"}" is not allowed for ${scope}.`);
   }
 }

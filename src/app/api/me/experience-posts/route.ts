@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
-import { sanitizeHtml } from "@/lib/sanitize";
+import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   listMyExperiencePosts,
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
         emptyToNull: true,
       }),
       title: sanitizePlainText(body.title, { allowNewline: false }),
-      content: sanitizeHtml(body.content ?? ""),
+      content: sanitizeRichTextHtml(body.content ?? ""),
       awardLevel: sanitizeOptionalText(body.awardLevel, {
         allowNewline: false,
         emptyToNull: true,

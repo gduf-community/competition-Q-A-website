@@ -29,6 +29,32 @@ export function RichTextEditor({
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
 
+  const sanitizeAndCommitEditor = (editor: HTMLDivElement) => {
+    const sanitized = normalizeHtml(editor.innerHTML);
+    if (sanitized !== editor.innerHTML) {
+      editor.innerHTML = sanitized;
+    }
+    onChange(sanitized);
+  };
+
+  const insertSanitizedHtml = (rawHtml: string, rawText: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const source = rawHtml.trim()
+      ? rawHtml
+      : rawText
+          .split(/\r?\n/)
+          .map((line) => `<p>${line || "<br>"}</p>`)
+          .join("");
+    const sanitized = normalizeHtml(source);
+    if (!sanitized) return;
+
+    editor.focus();
+    document.execCommand("insertHTML", false, sanitized);
+    sanitizeAndCommitEditor(editor);
+  };
+
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -44,11 +70,7 @@ export function RichTextEditor({
     if (!editor) return;
     editor.focus();
     document.execCommand(command, false, commandValue);
-    const sanitized = normalizeHtml(editor.innerHTML);
-    if (sanitized !== editor.innerHTML) {
-      editor.innerHTML = sanitized;
-    }
-    onChange(sanitized);
+    sanitizeAndCommitEditor(editor);
   };
 
   return (
@@ -106,13 +128,23 @@ export function RichTextEditor({
         ref={editorRef}
         contentEditable
         suppressContentEditableWarning
+        onPaste={(event) => {
+          event.preventDefault();
+          const html = event.clipboardData.getData("text/html");
+          const text = event.clipboardData.getData("text/plain");
+          insertSanitizedHtml(html, text);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          const html = event.dataTransfer.getData("text/html");
+          const text = event.dataTransfer.getData("text/plain");
+          insertSanitizedHtml(html, text);
+        }}
         onInput={(event) => {
-          const editor = event.currentTarget as HTMLDivElement;
-          const sanitized = normalizeHtml(editor.innerHTML);
-          if (sanitized !== editor.innerHTML) {
-            editor.innerHTML = sanitized;
-          }
-          onChange(sanitized);
+          sanitizeAndCommitEditor(event.currentTarget as HTMLDivElement);
+        }}
+        onBlur={(event) => {
+          sanitizeAndCommitEditor(event.currentTarget as HTMLDivElement);
         }}
         data-placeholder={placeholder}
         className="min-h-44 p-3 text-sm leading-7 outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
