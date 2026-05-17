@@ -85,6 +85,9 @@ function buildStatusDistribution(
 
 export async function GET() {
   const sessionUser = await getSessionUser();
+  if (!sessionUser.id) {
+    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+  }
   if (!isContentManagerRole(sessionUser.role)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }

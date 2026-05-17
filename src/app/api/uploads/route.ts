@@ -14,10 +14,23 @@ import { uploadFilesService } from "@/server/services/upload-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
 const storageKeySchema = z.string().min(1);
-const PUBLIC_DOWNLOAD_SCOPES = new Set([
-  "notice",
-  "competition",
-]);
+const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
+
+function getPublicDownloadScopes() {
+  const raw = process.env.UPLOAD_PUBLIC_DOWNLOAD_SCOPES;
+  if (!raw) {
+    return new Set<string>();
+  }
+
+  return new Set(
+    raw
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => PUBLIC_DOWNLOAD_SCOPE_CANDIDATES.has(item)),
+  );
+}
+
+const PUBLIC_DOWNLOAD_SCOPES = getPublicDownloadScopes();
 
 export async function GET(request: Request) {
   try {

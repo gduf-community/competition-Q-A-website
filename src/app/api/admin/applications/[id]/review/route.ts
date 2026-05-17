@@ -20,21 +20,28 @@ export async function POST(
   try {
     const { id } = await params;
     const body = reviewSchema.parse(await request.json());
-    const application = await getApplicationById(id);
-    if (!application) {
-      return NextResponse.json({ message: "报名记录不存在" }, { status: 404 });
-    }
 
     const sessionUser = await getSessionUser();
+    if (!sessionUser.id) {
+      return NextResponse.json(
+        { message: "登录会话已失效，请重新登录后重试。" },
+        { status: 401 },
+      );
+    }
     if (!isAdminRole(sessionUser.role)) {
-      return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
+      return NextResponse.json({ message: "无权执行该操作。" }, { status: 403 });
+    }
+
+    const application = await getApplicationById(id);
+    if (!application) {
+      return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
     }
 
     if (
       sessionUser.role !== "super_admin" &&
       !sessionUser.scopedCompetitionIds.includes(application.competitionId)
     ) {
-      return NextResponse.json({ message: "无权审核该比赛报名" }, { status: 403 });
+      return NextResponse.json({ message: "无权审核该比赛报名。" }, { status: 403 });
     }
 
     const operatorUserId = await resolveValidOperatorUserId(sessionUser);
