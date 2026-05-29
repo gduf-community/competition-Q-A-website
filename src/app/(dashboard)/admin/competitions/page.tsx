@@ -1,0 +1,857 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { type ColumnDef } from "@tanstack/react-table";
+import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { AdminDataTable } from "@/components/admin/admin-data-table";
+import { CompetitionStatusBadge } from "@/components/competitions/competition-status-badge";
+import { PageHeader } from "@/components/shared/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import type {
+  Competition,
+  CompetitionCtaType,
+  CompetitionStatus,
+  RegistrationMode,
+} from "@/lib/types";
+
+/* ---------- helpers ---------- */
+
+function normalizeText(value: string) {
+  return value.trim();
+}
+
+function parseWindowDates(window: string | undefined) {
+  if (!window) return { start: "", end: "" };
+  const parts = window.split(" to ");
+  return {
+    start: parts[0] ?? "",
+    end: parts[1] ?? "",
+  };
+}
+
+/* ---------- types ---------- */
+
+interface TimelineItem {
+  label: string;
+  date: string;
+  description: string;
+}
+
+interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+interface CompetitionFormValues {
+  title: string;
+  category: string;
+  summary: string;
+  department: string;
+  registrationMode: RegistrationMode;
+  maxTeamSize: number;
+  status: CompetitionStatus;
+  officialUrl: string;
+  wechatArticleUrl: string;
+  ctaType: CompetitionCtaType;
+  ctaLabelOverride: string;
+
+  // new fields
+  registrationStartAt: string;
+  registrationEndAt: string;
+  eventStartAt: string;
+  eventEndAt: string;
+  location: string;
+  coverLabel: string;
+  description: string;
+  highlights: string[];
+  timeline: TimelineItem[];
+  relatedQuestions: string[];
+  faqs: FaqItem[];
+  attachments: string[];
+}
+
+const defaultFormValues: CompetitionFormValues = {
+  title: "",
+  category: "",
+  summary: "",
+  department: "",
+  registrationMode: "individual",
+  maxTeamSize: 1,
+  status: "draft",
+  officialUrl: "",
+  wechatArticleUrl: "",
+  ctaType: "internal_only",
+  ctaLabelOverride: "",
+
+  registrationStartAt: "",
+  registrationEndAt: "",
+  eventStartAt: "",
+  eventEndAt: "",
+  location: "",
+  coverLabel: "",
+  description: "",
+  highlights: [],
+  timeline: [],
+  relatedQuestions: [],
+  faqs: [],
+  attachments: [],
+};
+
+/* ---------- dynamic list helpers ---------- */
+
+function addStringItem(list: string[], setter: (items: string[]) => void) {
+  setter([...list, ""]);
+}
+
+function updateStringItem(
+  list: string[],
+  index: number,
+  value: string,
+  setter: (items: string[]) => void,
+) {
+  const next = [...list];
+  next[index] = value;
+  setter(next);
+}
+
+function removeStringItem(
+  list: string[],
+  index: number,
+  setter: (items: string[]) => void,
+) {
+  setter(list.filter((_, i) => i !== index));
+}
+
+/* ---------- page ---------- */
+
+export default function AdminCompetitionsPage() {
+  const [competitions, setCompetitions] = useState<Competition[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [formValues, setFormValues] = useState<CompetitionFormValues>(defaultFormValues);
+
+  async function loadCompetitions() {
+    try {
+      const response = await fetch("/api/admin/competitions", {
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as {
+        competitions?: Competition[];
+        message?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.message ?? "加载比赛数据失败");
+      }
+      setCompetitions(payload.competitions ?? []);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "加载比赛数据失败";
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadCompetitions();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function startCreate() {
+    setEditingId(null);
+    setFormValues(defaultFormValues);
+    setShowForm(true);
+  }
+
+  function startEdit(item: Competition) {
+    setEditingId(item.id);
+    const regWin = parseWindowDates(item.registrationWindow);
+    const evtWin = parseWindowDates(item.eventWindow);
+    setFormValues({
+      title: item.title,
+      category: item.category,
+      summary: item.summary,
+      department: item.department,
+      registrationMode: item.registrationMode,
+      maxTeamSize: item.maxTeamSize ?? (item.registrationMode === "team" ? 5 : 1),
+      status: item.status,
+      officialUrl: item.officialUrl ?? "",
+      wechatArticleUrl: item.wechatArticleUrl ?? "",
+      ctaType: item.ctaType,
+      ctaLabelOverride: item.ctaLabelOverride ?? "",
+
+      registrationStartAt: regWin.start,
+      registrationEndAt: regWin.end,
+      eventStartAt: evtWin.start,
+      eventEndAt: evtWin.end,
+      location: item.location ?? "",
+      coverLabel: item.coverLabel ?? "",
+      description: item.description ?? "",
+      highlights: item.highlights ?? [],
+      timeline: item.timeline ?? [],
+      relatedQuestions: item.relatedQuestions ?? [],
+      faqs: item.faqs ?? [],
+      attachments: item.attachments ?? [],
+    });
+    setShowForm(true);
+  }
+
+  function cancelForm() {
+    setShowForm(false);
+    setEditingId(null);
+    setFormValues(defaultFormValues);
+  }
+
+  function buildSubmitBody() {
+    return {
+      title: normalizeText(formValues.title),
+      category: normalizeText(formValues.category),
+      summary: normalizeText(formValues.summary),
+      department: normalizeText(formValues.department),
+      registrationMode: formValues.registrationMode,
+      maxTeamSize: formValues.registrationMode === "team" ? formValues.maxTeamSize : 1,
+      status: formValues.status,
+      officialUrl: normalizeText(formValues.officialUrl),
+      wechatArticleUrl: normalizeText(formValues.wechatArticleUrl),
+      ctaType: formValues.ctaType,
+      ctaLabelOverride: normalizeText(formValues.ctaLabelOverride),
+      statusReason: editingId ? "后台管理台更新" : undefined,
+
+      registrationStartAt: formValues.registrationStartAt.trim() || undefined,
+      registrationEndAt: formValues.registrationEndAt.trim() || undefined,
+      eventStartAt: formValues.eventStartAt.trim() || undefined,
+      eventEndAt: formValues.eventEndAt.trim() || undefined,
+      location: normalizeText(formValues.location) || undefined,
+      coverLabel: normalizeText(formValues.coverLabel) || undefined,
+      description: normalizeText(formValues.description) || undefined,
+      highlights: formValues.highlights.filter(Boolean),
+      timeline: formValues.timeline.filter(
+        (t) => t.label.trim() && t.date.trim() && t.description.trim(),
+      ),
+      relatedQuestions: formValues.relatedQuestions.filter(Boolean),
+      faqs: formValues.faqs.filter((f) => f.question.trim() && f.answer.trim()),
+      attachments: formValues.attachments.filter(Boolean),
+    };
+  }
+
+  async function submitForm() {
+    if (
+      !formValues.title.trim() ||
+      !formValues.category.trim() ||
+      !formValues.summary.trim() ||
+      !formValues.department.trim()
+    ) {
+      toast.error("请填写所有必填字段");
+      return;
+    }
+
+    if (formValues.registrationMode === "team" && formValues.maxTeamSize < 2) {
+      toast.error("团队报名比赛的每队最大人数不能小于 2");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const url = editingId
+        ? `/api/admin/competitions/${editingId}`
+        : "/api/admin/competitions";
+      const method = editingId ? "PATCH" : "POST";
+
+      const response = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildSubmitBody()),
+      });
+      const payload = (await response.json()) as { message?: string };
+      if (!response.ok) {
+        throw new Error(payload.message ?? "保存比赛失败");
+      }
+
+      toast.success(editingId ? "比赛已更新" : "比赛已创建");
+      cancelForm();
+      await loadCompetitions();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "保存比赛失败";
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(item: Competition) {
+    if (!window.confirm(`确认删除比赛「${item.title}」吗？`)) return;
+    try {
+      const response = await fetch(`/api/admin/competitions/${item.id}`, {
+        method: "DELETE",
+      });
+      const payload = (await response.json()) as { message?: string };
+      if (!response.ok) throw new Error(payload.message ?? "删除比赛失败");
+      toast.success("比赛已删除");
+      await loadCompetitions();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "删除比赛失败";
+      toast.error(message);
+    }
+  }
+
+  const columns: ColumnDef<Competition>[] = [
+    {
+      accessorKey: "title",
+      header: "比赛标题",
+      cell: ({ row }) => (
+        <div className="space-y-1">
+          <div className="font-medium">{row.original.title}</div>
+          <div className="text-xs text-muted-foreground">{row.original.category}</div>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "status",
+      header: "状态",
+      cell: ({ row }) => <CompetitionStatusBadge status={row.original.status} />,
+    },
+    {
+      accessorKey: "registrationWindow",
+      header: "报名时间",
+    },
+    {
+      id: "maxTeamSize",
+      header: "队伍上限",
+      cell: ({ row }) =>
+        row.original.registrationMode === "team"
+          ? `${row.original.maxTeamSize ?? 5} 人`
+          : "-",
+    },
+    {
+      id: "entry",
+      header: "报名入口",
+      cell: ({ row }) => (
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <div>{row.original.ctaType}</div>
+          {row.original.officialUrl ? <div>官网链接已配置</div> : null}
+          {row.original.wechatArticleUrl ? <div>推文链接已配置</div> : null}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "department",
+      header: "主办院系",
+    },
+    {
+      id: "actions",
+      header: "操作",
+      cell: ({ row }) => (
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => startEdit(row.original)}>
+            编辑
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => handleDelete(row.original)}>
+            删除
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  function SectionLabel({ children }: { children: string }) {
+    return (
+      <div className="md:col-span-2 mt-2 mb-1 border-b border-border/60 pb-1.5 text-sm font-semibold text-muted-foreground">
+        {children}
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 lg:px-6">
+      <div className="space-y-8">
+        <PageHeader
+          eyebrow="比赛管理"
+          title="竞赛管理"
+          description="创建与编辑比赛：标题、时间、赛程、FAQ、附件等全字段管理。"
+          actions={<Button onClick={startCreate}>新建比赛</Button>}
+        />
+
+        {showForm ? (
+          <Card className="border-border/70">
+            <CardHeader>
+              <CardTitle>{editingId ? "编辑比赛" : "新建比赛"}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              {/* ---- 基本信息 ---- */}
+              <SectionLabel>基本信息</SectionLabel>
+              <div className="space-y-2">
+                <Label htmlFor="c-title">比赛标题 *</Label>
+                <Input
+                  id="c-title"
+                  value={formValues.title}
+                  onChange={(e) => setFormValues((p) => ({ ...p, title: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-category">比赛分类 *</Label>
+                <Input
+                  id="c-category"
+                  value={formValues.category}
+                  onChange={(e) => setFormValues((p) => ({ ...p, category: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-department">主办院系 *</Label>
+                <Input
+                  id="c-department"
+                  value={formValues.department}
+                  onChange={(e) => setFormValues((p) => ({ ...p, department: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-location">比赛地点</Label>
+                <Input
+                  id="c-location"
+                  value={formValues.location}
+                  placeholder="如：学院楼B201"
+                  onChange={(e) => setFormValues((p) => ({ ...p, location: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="c-summary">比赛简介 *</Label>
+                <Input
+                  id="c-summary"
+                  value={formValues.summary}
+                  onChange={(e) => setFormValues((p) => ({ ...p, summary: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="c-description">比赛详情（长文本）</Label>
+                <Textarea
+                  id="c-description"
+                  rows={5}
+                  value={formValues.description}
+                  onChange={(e) => setFormValues((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="详细描述比赛要求、评审标准、奖项设置等..."
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>比赛状态</Label>
+                <Select
+                  value={formValues.status}
+                  onValueChange={(v) => setFormValues((p) => ({ ...p, status: v as CompetitionStatus }))}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="draft">草稿</SelectItem>
+                    <SelectItem value="upcoming">即将开始</SelectItem>
+                    <SelectItem value="registration_open">报名中</SelectItem>
+                    <SelectItem value="in_progress">进行中</SelectItem>
+                    <SelectItem value="finished">已结束</SelectItem>
+                    <SelectItem value="archived">已归档</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-cover-label">封面标签</Label>
+                <Input
+                  id="c-cover-label"
+                  value={formValues.coverLabel}
+                  placeholder="如：国家级 · A类"
+                  onChange={(e) => setFormValues((p) => ({ ...p, coverLabel: e.target.value }))}
+                />
+              </div>
+
+              {/* ---- 时间安排 ---- */}
+              <SectionLabel>时间安排</SectionLabel>
+              <div className="space-y-2">
+                <Label htmlFor="c-reg-start">报名开始</Label>
+                <Input
+                  id="c-reg-start"
+                  type="datetime-local"
+                  value={formValues.registrationStartAt}
+                  onChange={(e) => setFormValues((p) => ({ ...p, registrationStartAt: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-reg-end">报名截止</Label>
+                <Input
+                  id="c-reg-end"
+                  type="datetime-local"
+                  value={formValues.registrationEndAt}
+                  onChange={(e) => setFormValues((p) => ({ ...p, registrationEndAt: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-event-start">比赛开始</Label>
+                <Input
+                  id="c-event-start"
+                  type="datetime-local"
+                  value={formValues.eventStartAt}
+                  onChange={(e) => setFormValues((p) => ({ ...p, eventStartAt: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-event-end">比赛结束</Label>
+                <Input
+                  id="c-event-end"
+                  type="datetime-local"
+                  value={formValues.eventEndAt}
+                  onChange={(e) => setFormValues((p) => ({ ...p, eventEndAt: e.target.value }))}
+                />
+              </div>
+
+              {/* ---- 报名配置 ---- */}
+              <SectionLabel>报名配置</SectionLabel>
+              <div className="space-y-2">
+                <Label>报名模式</Label>
+                <Select
+                  value={formValues.registrationMode}
+                  onValueChange={(v) =>
+                    setFormValues((p) => ({
+                      ...p,
+                      registrationMode: v as RegistrationMode,
+                      maxTeamSize: v === "team" ? Math.max(p.maxTeamSize, 2) : 1,
+                    }))
+                  }
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="individual">个人报名</SelectItem>
+                    <SelectItem value="team">团队报名</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-max-team">每队最大人数</Label>
+                <Input
+                  id="c-max-team"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={formValues.maxTeamSize}
+                  onChange={(e) => {
+                    const raw = Number(e.target.value);
+                    const next = Number.isFinite(raw) ? Math.trunc(raw) : 1;
+                    setFormValues((p) => ({
+                      ...p,
+                      maxTeamSize: p.registrationMode === "team" ? Math.min(20, Math.max(2, next)) : 1,
+                    }));
+                  }}
+                  disabled={formValues.registrationMode !== "team"}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>报名入口类型</Label>
+                <Select
+                  value={formValues.ctaType}
+                  onValueChange={(v) => setFormValues((p) => ({ ...p, ctaType: v as CompetitionCtaType }))}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="internal_only">仅校内报名</SelectItem>
+                    <SelectItem value="official_plus_profile">官网 + 校内资料</SelectItem>
+                    <SelectItem value="official_only">仅官网报名</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-official-url">官网链接</Label>
+                <Input
+                  id="c-official-url"
+                  placeholder="https://"
+                  value={formValues.officialUrl}
+                  onChange={(e) => setFormValues((p) => ({ ...p, officialUrl: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-wechat-url">微信推文链接</Label>
+                <Input
+                  id="c-wechat-url"
+                  placeholder="https://mp.weixin.qq.com/..."
+                  value={formValues.wechatArticleUrl}
+                  onChange={(e) => setFormValues((p) => ({ ...p, wechatArticleUrl: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="c-cta-override">按钮文案覆盖（可选）</Label>
+                <Input
+                  id="c-cta-override"
+                  placeholder="如：官网报名并填写资料"
+                  value={formValues.ctaLabelOverride}
+                  onChange={(e) => setFormValues((p) => ({ ...p, ctaLabelOverride: e.target.value }))}
+                />
+              </div>
+
+              {/* ---- 赛事亮点 ---- */}
+              <SectionLabel>赛事亮点</SectionLabel>
+              <div className="space-y-2 md:col-span-2">
+                {formValues.highlights.map((h, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      value={h}
+                      placeholder={`亮点 #${i + 1}`}
+                      onChange={(e) =>
+                        updateStringItem(formValues.highlights, i, e.target.value, (v) =>
+                          setFormValues((p) => ({ ...p, highlights: v })),
+                        )
+                      }
+                    />
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={() =>
+                        removeStringItem(formValues.highlights, i, (v) =>
+                          setFormValues((p) => ({ ...p, highlights: v })),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    addStringItem(formValues.highlights, (v) =>
+                      setFormValues((p) => ({ ...p, highlights: v })),
+                    )
+                  }
+                >
+                  <Plus className="size-3.5 mr-1" /> 添加亮点
+                </Button>
+              </div>
+
+              {/* ---- 时间轴 / 赛程 ---- */}
+              <SectionLabel>时间轴 / 赛程安排</SectionLabel>
+              <div className="space-y-3 md:col-span-2">
+                {formValues.timeline.map((item, i) => (
+                  <div key={i} className="grid gap-2 rounded border border-border p-3 md:grid-cols-3">
+                    <Input
+                      placeholder="阶段名（如：初赛）"
+                      value={item.label}
+                      onChange={(e) => {
+                        const next = [...formValues.timeline];
+                        next[i] = { ...next[i], label: e.target.value };
+                        setFormValues((p) => ({ ...p, timeline: next }));
+                      }}
+                    />
+                    <Input
+                      placeholder="日期（如：2025-03-15）"
+                      value={item.date}
+                      onChange={(e) => {
+                        const next = [...formValues.timeline];
+                        next[i] = { ...next[i], date: e.target.value };
+                        setFormValues((p) => ({ ...p, timeline: next }));
+                      }}
+                    />
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="说明"
+                        value={item.description}
+                        onChange={(e) => {
+                          const next = [...formValues.timeline];
+                          next[i] = { ...next[i], description: e.target.value };
+                          setFormValues((p) => ({ ...p, timeline: next }));
+                        }}
+                      />
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        onClick={() =>
+                          setFormValues((p) => ({
+                            ...p,
+                            timeline: p.timeline.filter((_, idx) => idx !== i),
+                          }))
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setFormValues((p) => ({
+                      ...p,
+                      timeline: [...p.timeline, { label: "", date: "", description: "" }],
+                    }))
+                  }
+                >
+                  <Plus className="size-3.5 mr-1" /> 添加赛程节点
+                </Button>
+              </div>
+
+              {/* ---- 常见问题 FAQ ---- */}
+              <SectionLabel>常见问题 FAQ</SectionLabel>
+              <div className="space-y-3 md:col-span-2">
+                {formValues.faqs.map((faq, i) => (
+                  <div key={i} className="grid gap-2 rounded border border-border p-3 md:grid-cols-2">
+                    <Input
+                      placeholder="问题"
+                      value={faq.question}
+                      onChange={(e) => {
+                        const next = [...formValues.faqs];
+                        next[i] = { ...next[i], question: e.target.value };
+                        setFormValues((p) => ({ ...p, faqs: next }));
+                      }}
+                    />
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="答案"
+                        value={faq.answer}
+                        onChange={(e) => {
+                          const next = [...formValues.faqs];
+                          next[i] = { ...next[i], answer: e.target.value };
+                          setFormValues((p) => ({ ...p, faqs: next }));
+                        }}
+                      />
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        onClick={() =>
+                          setFormValues((p) => ({
+                            ...p,
+                            faqs: p.faqs.filter((_, idx) => idx !== i),
+                          }))
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setFormValues((p) => ({
+                      ...p,
+                      faqs: [...p.faqs, { question: "", answer: "" }],
+                    }))
+                  }
+                >
+                  <Plus className="size-3.5 mr-1" /> 添加 FAQ
+                </Button>
+              </div>
+
+              {/* ---- 相关问题链接 ---- */}
+              <SectionLabel>相关比赛提示（关联问题）</SectionLabel>
+              <div className="space-y-2 md:col-span-2">
+                {formValues.relatedQuestions.map((q, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      value={q}
+                      placeholder={`问题 #${i + 1}`}
+                      onChange={(e) =>
+                        updateStringItem(formValues.relatedQuestions, i, e.target.value, (v) =>
+                          setFormValues((p) => ({ ...p, relatedQuestions: v })),
+                        )
+                      }
+                    />
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={() =>
+                        removeStringItem(formValues.relatedQuestions, i, (v) =>
+                          setFormValues((p) => ({ ...p, relatedQuestions: v })),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    addStringItem(formValues.relatedQuestions, (v) =>
+                      setFormValues((p) => ({ ...p, relatedQuestions: v })),
+                    )
+                  }
+                >
+                  <Plus className="size-3.5 mr-1" /> 添加问题
+                </Button>
+              </div>
+
+              {/* ---- 附件下载 ---- */}
+              <SectionLabel>附件下载</SectionLabel>
+              <div className="space-y-2 md:col-span-2">
+                {formValues.attachments.map((name, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      value={name}
+                      placeholder={`附件名称（如：报名表模板）`}
+                      onChange={(e) =>
+                        updateStringItem(formValues.attachments, i, e.target.value, (v) =>
+                          setFormValues((p) => ({ ...p, attachments: v })),
+                        )
+                      }
+                    />
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={() =>
+                        removeStringItem(formValues.attachments, i, (v) =>
+                          setFormValues((p) => ({ ...p, attachments: v })),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    addStringItem(formValues.attachments, (v) =>
+                      setFormValues((p) => ({ ...p, attachments: v })),
+                    )
+                  }
+                >
+                  <Plus className="size-3.5 mr-1" /> 添加附件名称
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  附件目前以名称列表形式存储。如需上传文件，请在附件管理中单独操作。
+                </p>
+              </div>
+
+              {/* ---- 按钮区 ---- */}
+              <div className="md:col-span-2 flex flex-wrap gap-3 pt-2">
+                <Button onClick={submitForm} disabled={submitting}>
+                  {submitting ? "保存中..." : editingId ? "保存修改" : "创建比赛"}
+                </Button>
+                <Button variant="outline" onClick={cancelForm} disabled={submitting}>
+                  取消
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <AdminDataTable
+          data={competitions}
+          columns={columns}
+          searchPlaceholder="按比赛标题、分类或院系搜索"
+          emptyLabel={loading ? "比赛数据加载中..." : "暂无比赛记录"}
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,306 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+import { isAdminRole } from "@/lib/auth/authorization";
+import { getSessionUser } from "@/lib/auth/session";
+import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+  sanitizeTextArray,
+} from "@/lib/security/text-sanitize";
+import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
+import {
+  deleteCompetition,
+  getCompetitionById,
+  updateCompetition,
+} from "@/server/repositories/competition-repository";
+import { changeCompetitionStatusService } from "@/server/services/competition-status-service";
+
+const faqSchema = z.object({
+  question: z.string().trim().min(1),
+  answer: z.string().trim().min(1),
+});
+
+const timelineSchema = z.object({
+  label: z.string().trim().min(1),
+  date: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+});
+
+const updateSchema = z.object({
+  slug: z.string().trim().min(1).optional(),
+  title: z.string().trim().min(2).optional(),
+  category: z.string().trim().min(1).optional(),
+  summary: z.string().trim().min(1).optional(),
+  department: z.string().trim().min(1).optional(),
+  registrationMode: z.enum(["individual", "team"]).optional(),
+  maxTeamSize: z.number().int().min(1).max(20).optional(),
+  status: z
+    .enum([
+      "draft",
+      "upcoming",
+      "registration_open",
+      "in_progress",
+      "finished",
+      "archived",
+    ])
+    .optional(),
+  statusReason: z.string().trim().min(1).optional(),
+  registrationStartAt: z.string().optional(),
+  registrationEndAt: z.string().optional(),
+  eventStartAt: z.string().optional(),
+  eventEndAt: z.string().optional(),
+  location: z.string().optional(),
+  coverLabel: z.string().optional(),
+  description: z.string().optional(),
+  highlights: z.array(z.string()).optional(),
+  timeline: z.array(timelineSchema).optional(),
+  relatedQuestions: z.array(z.string()).optional(),
+  faqs: z.array(faqSchema).optional(),
+  attachments: z.array(z.string()).optional(),
+  officialUrl: z.string().max(512).optional(),
+  wechatArticleUrl: z.string().max(512).optional(),
+  ctaType: z.enum(["official_only", "official_plus_profile", "internal_only"]).optional(),
+  ctaLabelOverride: z.string().max(120).optional(),
+});
+
+function toDateOrUndefined(value: string | undefined) {
+  if (value === undefined) return undefined;
+  if (value.trim().length === 0) return null;
+  const next = new Date(value);
+  if (Number.isNaN(next.getTime())) {
+    throw new Error(`Invalid date: ${value}`);
+  }
+  return next;
+}
+
+function normalizeOptionalText(value: string | undefined) {
+  if (value === undefined) return undefined;
+  const next = sanitizePlainText(value, { allowNewline: false });
+  return next.length === 0 ? null : next;
+}
+
+function normalizeOptionalExternalUrl(
+  value: string | undefined,
+  fieldLabel: string,
+) {
+  const normalized = normalizeOptionalText(value);
+  if (normalized === undefined || normalized === null) {
+    return normalized;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    throw new Error(`${fieldLabel} 格式不合法`);
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`${fieldLabel} 仅支持 http/https`);
+  }
+
+  return parsed.toString();
+}
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const sessionUser = await getSessionUser();
+  if (!isAdminRole(sessionUser.role)) {
+    return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+  }
+
+  const { id } = await params;
+  const competition = await getCompetitionById(id);
+  if (!competition) {
+    return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+  }
+
+  assertCanManageCompetitions(
+    {
+      role: sessionUser.role,
+      scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+    },
+    id,
+  );
+
+  return NextResponse.json({ competition });
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const sessionUser = await getSessionUser();
+    if (!isAdminRole(sessionUser.role)) {
+      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const current = await getCompetitionById(id);
+    if (!current) {
+      return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+    }
+
+    assertCanManageCompetitions(
+      {
+        role: sessionUser.role,
+        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+      },
+      id,
+    );
+
+    const body = updateSchema.parse(await request.json());
+    const nextRegistrationMode = body.registrationMode ?? current.registrationMode;
+    const currentMaxTeamSize =
+      current.maxTeamSize ?? (current.registrationMode === "team" ? 5 : 1);
+    const requestedMaxTeamSize = body.maxTeamSize ?? currentMaxTeamSize;
+
+    if (nextRegistrationMode === "team" && requestedMaxTeamSize < 2) {
+      return NextResponse.json(
+        { message: "团队报名比赛的每队人数不能小于 2" },
+        { status: 400 },
+      );
+    }
+
+    const normalizedMaxTeamSize =
+      nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
+    const sanitizedTimeline = body.timeline?.map((item) => ({
+      label: sanitizePlainText(item.label, { allowNewline: false }),
+      date: sanitizePlainText(item.date, { allowNewline: false }),
+      description: sanitizePlainText(item.description),
+    }));
+    const sanitizedFaqs = body.faqs?.map((item) => ({
+      question: sanitizePlainText(item.question, { allowNewline: false }),
+      answer: sanitizePlainText(item.answer),
+    }));
+
+    const updatePayload = {
+      slug:
+        sanitizeOptionalText(body.slug, {
+          allowNewline: false,
+          emptyToNull: true,
+        }) ?? undefined,
+      title:
+        body.title === undefined
+          ? undefined
+          : sanitizePlainText(body.title, { allowNewline: false }),
+      category:
+        body.category === undefined
+          ? undefined
+          : sanitizePlainText(body.category, { allowNewline: false }),
+      summary:
+        body.summary === undefined
+          ? undefined
+          : sanitizePlainText(body.summary, { allowNewline: false }),
+      department:
+        body.department === undefined
+          ? undefined
+          : sanitizePlainText(body.department, { allowNewline: false }),
+      registrationMode: body.registrationMode,
+      maxTeamSize:
+        body.maxTeamSize !== undefined || body.registrationMode !== undefined
+          ? normalizedMaxTeamSize
+          : undefined,
+      registrationStartAt: toDateOrUndefined(body.registrationStartAt),
+      registrationEndAt: toDateOrUndefined(body.registrationEndAt),
+      eventStartAt: toDateOrUndefined(body.eventStartAt),
+      eventEndAt: toDateOrUndefined(body.eventEndAt),
+      location: normalizeOptionalText(body.location),
+      coverLabel: normalizeOptionalText(body.coverLabel),
+      description: sanitizeOptionalText(body.description, {
+        emptyToNull: true,
+      }),
+      highlights:
+        body.highlights === undefined
+          ? undefined
+          : sanitizeTextArray(body.highlights, { allowNewline: false }),
+      timeline: sanitizedTimeline,
+      relatedQuestions:
+        body.relatedQuestions === undefined
+          ? undefined
+          : sanitizeTextArray(body.relatedQuestions, { allowNewline: false }),
+      faqs: sanitizedFaqs,
+      attachments:
+        body.attachments === undefined
+          ? undefined
+          : sanitizeTextArray(body.attachments, { allowNewline: false }),
+      officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
+      wechatArticleUrl: normalizeOptionalExternalUrl(
+        body.wechatArticleUrl,
+        "微信公众号文章链接",
+      ),
+      ctaType: body.ctaType,
+      ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
+        allowNewline: false,
+        emptyToNull: true,
+      }),
+    };
+
+    const hasUpdateFields = Object.values(updatePayload).some(
+      (value) => value !== undefined,
+    );
+
+    if (hasUpdateFields) {
+      await updateCompetition(id, updatePayload);
+    }
+
+    if (body.status && body.status !== current.status) {
+      await changeCompetitionStatusService({
+        competitionId: id,
+        toStatus: body.status,
+        reason:
+          body.statusReason === undefined
+            ? "Status updated by admin."
+            : sanitizePlainText(body.statusReason),
+        operator: {
+          userId: sessionUser.id,
+          role: sessionUser.role,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+        },
+      });
+    }
+
+    const refreshed = await getCompetitionById(id);
+    return NextResponse.json({ competition: refreshed });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to update competition.";
+    return NextResponse.json({ message }, { status: 400 });
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const sessionUser = await getSessionUser();
+    if (!isAdminRole(sessionUser.role)) {
+      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+    }
+
+    const { id } = await params;
+    assertCanManageCompetitions(
+      {
+        role: sessionUser.role,
+        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+      },
+      id,
+    );
+
+    const deleted = await deleteCompetition(id);
+    if (!deleted) {
+      return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to delete competition.";
+    return NextResponse.json({ message }, { status: 400 });
+  }
+}

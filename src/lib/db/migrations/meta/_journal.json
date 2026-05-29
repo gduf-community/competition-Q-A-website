@@ -1,0 +1,69 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1777488000000,
+      "tag": "0000_init",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1746115200000,
+      "tag": "0001_add_qa",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1746144000000,
+      "tag": "0002_add_user_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1746172800000,
+      "tag": "0003_add_experience_post",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1777564800000,
+      "tag": "0004_repair_profile_and_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1746201600000,
+      "tag": "0005_add_hall_of_fame",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1777651200000,
+      "tag": "0006_optimize_competition_queries",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1777737600000,
+      "tag": "0007_add_competition_cta_and_notice_meta",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1777824000000,
+      "tag": "0008_add_user_class_and_competition_team_size",
+      "breakpoints": true
+    }
+  ]
+}

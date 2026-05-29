@@ -1,0 +1,196 @@
+import type { PermissionActor } from "@/server/permissions/competition-permissions";
+import { sanitizePlainText } from "@/lib/security/text-sanitize";
+import {
+  assertCanAcceptAnswer,
+  assertCanAnswer,
+  assertCanAskQuestion,
+  assertCanComment,
+  assertCanDeleteOwnContent,
+  assertCanModerateQA,
+} from "@/server/permissions/qa-permissions";
+import {
+  createQuestion,
+  getQuestionById,
+  updateQuestion,
+  deleteQuestion,
+  type UpdateQuestionInput,
+} from "@/server/repositories/question-repository";
+import { getCompetitionById } from "@/server/repositories/competition-repository";
+import {
+  createAnswer,
+  acceptAnswer,
+  deleteAnswer,
+  getAnswerById,
+} from "@/server/repositories/answer-repository";
+import {
+  createComment,
+  deleteComment,
+  getCommentById,
+} from "@/server/repositories/question-comment-repository";
+
+interface ActorWithId extends PermissionActor {
+  userId: string;
+}
+
+export async function askQuestionService(input: {
+  competitionId: string;
+  title: string;
+  body: string;
+  actor: ActorWithId;
+}) {
+  assertCanAskQuestion(input.actor);
+  const competition = await getCompetitionById(input.competitionId);
+  if (!competition || competition.status === "draft") {
+    throw new Error("比赛不存在或暂不可提问。");
+  }
+  return createQuestion({
+    competitionId: input.competitionId,
+    authorId: input.actor.userId,
+    title: sanitizePlainText(input.title, { allowNewline: false }),
+    body: sanitizePlainText(input.body),
+  });
+}
+
+export async function answerQuestionService(input: {
+  questionId: string;
+  body: string;
+  actor: ActorWithId;
+}) {
+  assertCanAnswer(input.actor);
+
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.status !== "open") throw new Error("该问题已关闭，无法回答。");
+
+  return createAnswer({
+    questionId: input.questionId,
+    authorId: input.actor.userId,
+    body: sanitizePlainText(input.body),
+  });
+}
+
+export async function addCommentService(input: {
+  questionId: string;
+  answerId?: string | null;
+  parentId?: string | null;
+  body: string;
+  actor: ActorWithId;
+}) {
+  assertCanComment(input.actor);
+
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+
+  return createComment({
+    questionId: input.questionId,
+    answerId: input.answerId,
+    parentId: input.parentId,
+    authorId: input.actor.userId,
+    body: sanitizePlainText(input.body),
+  });
+}
+
+export async function acceptAnswerService(input: {
+  answerId: string;
+  questionId: string;
+  actor: ActorWithId;
+}) {
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+
+  assertCanAcceptAnswer(input.actor, question.authorId);
+  return acceptAnswer(input.answerId, input.questionId);
+}
+
+type ModerateAction = "close" | "reopen" | "hide" | "pin" | "unpin";
+
+export async function moderateQuestionService(input: {
+  questionId: string;
+  competitionId: string;
+  action: ModerateAction;
+  actor: ActorWithId;
+}) {
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("问题与比赛不匹配。");
+  }
+
+  assertCanModerateQA(input.actor, question.competitionId);
+
+  const updates: UpdateQuestionInput = {};
+  switch (input.action) {
+    case "close":
+      updates.status = "closed";
+      break;
+    case "reopen":
+      updates.status = "open";
+      break;
+    case "hide":
+      updates.status = "hidden";
+      break;
+    case "pin":
+      updates.isPinned = true;
+      break;
+    case "unpin":
+      updates.isPinned = false;
+      break;
+  }
+
+  return updateQuestion(input.questionId, updates);
+}
+
+export async function deleteQuestionService(input: {
+  questionId: string;
+  competitionId: string;
+  actor: ActorWithId;
+}) {
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("问题与比赛不匹配。");
+  }
+
+  assertCanDeleteOwnContent(input.actor, question.authorId, question.competitionId);
+  return deleteQuestion(input.questionId);
+}
+
+export async function deleteAnswerService(input: {
+  answerId: string;
+  questionId: string;
+  competitionId: string;
+  actor: ActorWithId;
+}) {
+  const question = await getQuestionById(input.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("问题与比赛不匹配。");
+  }
+
+  const answer = await getAnswerById(input.answerId);
+  if (!answer) throw new Error("回答不存在。");
+  if (answer.questionId !== input.questionId) {
+    throw new Error("回答与问题不匹配。");
+  }
+
+  assertCanDeleteOwnContent(input.actor, answer.authorId, question.competitionId);
+  return deleteAnswer(input.answerId, input.questionId);
+}
+
+export async function deleteCommentService(input: {
+  commentId: string;
+  competitionId: string;
+  actor: ActorWithId;
+}) {
+  const comment = await getCommentById(input.commentId);
+  if (!comment) throw new Error("评论不存在。");
+
+  const question = await getQuestionById(comment.questionId);
+  if (!question) throw new Error("问题不存在。");
+  if (question.competitionId !== input.competitionId) {
+    throw new Error("评论与比赛不匹配。");
+  }
+
+  assertCanDeleteOwnContent(input.actor, comment.authorId, question.competitionId);
+  return deleteComment(input.commentId);
+}

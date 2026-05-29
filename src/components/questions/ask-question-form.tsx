@@ -1,0 +1,90 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+interface AskQuestionFormProps {
+  competitionId: string;
+  onSuccess?: () => void;
+}
+
+export function AskQuestionForm({
+  competitionId,
+  onSuccess,
+}: AskQuestionFormProps) {
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    startTransition(async () => {
+      try {
+        const response = await fetch("/api/questions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            competitionId,
+            title: title.trim(),
+            body: body.trim(),
+          }),
+        });
+        const payload = (await response.json()) as { message?: string };
+        if (!response.ok) {
+          throw new Error(payload.message ?? "提交失败，请重试。");
+        }
+
+        setTitle("");
+        setBody("");
+        toast.success("问题已发布");
+        router.refresh();
+        onSuccess?.();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "提交失败，请重试。");
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="question-title">标题</Label>
+        <Input
+          id="question-title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="简明扼要地描述你的问题"
+          maxLength={255}
+          required
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="question-body">详细描述（支持 Markdown）</Label>
+        <Textarea
+          id="question-body"
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="提供更多背景信息，帮助他人理解你的问题…"
+          rows={6}
+          className="resize-none"
+          required
+        />
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button type="submit" disabled={isPending}>
+        {isPending ? "提交中…" : "发布问题"}
+      </Button>
+    </form>
+  );
+}

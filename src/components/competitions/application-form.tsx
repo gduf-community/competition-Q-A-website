@@ -1,0 +1,534 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus, Trash2 } from "lucide-react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+
+import type { Competition } from "@/lib/mock-data";
+import {
+  getSafeStorageItem,
+  removeSafeStorageItem,
+  setSafeStorageItem,
+} from "@/lib/safe-storage";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+
+const teamMemberSchema = z.object({
+  name: z.string().min(2, "请输入队员姓名"),
+  studentId: z.string().min(6, "请输入有效学号"),
+  college: z.string().min(2, "请输入学院"),
+  major: z.string().min(2, "请输入专业"),
+  grade: z.string().min(1, "请输入年级"),
+  phone: z.string().min(6, "请输入有效手机号"),
+  email: z.string().email("请输入有效邮箱地址"),
+});
+
+const applicationSchema = z.object({
+  applicantName: z.string().min(2, "请输入姓名"),
+  studentId: z.string().min(6, "请输入有效学号"),
+  college: z.string().min(2, "请输入学院"),
+  major: z.string().min(2, "请输入专业"),
+  grade: z.string().min(1, "请输入年级"),
+  phone: z.string().min(6, "请输入有效手机号"),
+  email: z.string().email("请输入有效邮箱地址"),
+  teamName: z.string().optional(),
+  statement: z.string().min(12, "报名说明至少 12 个字符"),
+  teamMembers: z.array(teamMemberSchema),
+});
+
+type TeamMemberValues = z.infer<typeof teamMemberSchema>;
+type ApplicationValues = z.infer<typeof applicationSchema>;
+
+interface ApplicationFormProps {
+  competition: Competition;
+}
+
+interface SafeApplicationDraft {
+  statement?: string;
+  teamName?: string;
+  savedAt?: number;
+}
+
+function createEmptyTeamMember(): TeamMemberValues {
+  return {
+    name: "",
+    studentId: "",
+    college: "",
+    major: "",
+    grade: "",
+    phone: "",
+    email: "",
+  };
+}
+
+export function ApplicationForm({ competition }: ApplicationFormProps) {
+  const [submitting, setSubmitting] = useState(false);
+  const draftStorageKey = `application-draft:${competition.id}`;
+  const isTeamMode = competition.registrationMode === "team";
+  const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
+  const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
+
+  const defaultValues = useMemo<ApplicationValues>(
+    () => ({
+      applicantName: "",
+      studentId: "",
+      college: "",
+      major: "",
+      grade: "",
+      phone: "",
+      email: "",
+      teamName: "",
+      statement: "",
+      teamMembers: isTeamMode ? [createEmptyTeamMember()] : [],
+    }),
+    [isTeamMode],
+  );
+
+  const form = useForm<ApplicationValues>({
+    resolver: zodResolver(applicationSchema),
+    defaultValues,
+  });
+
+  const teamMembersFieldArray = useFieldArray({
+    control: form.control,
+    name: "teamMembers",
+  });
+
+  useEffect(() => {
+    const raw = getSafeStorageItem(draftStorageKey);
+    if (!raw) {
+      return;
+    }
+
+    try {
+      const draft = JSON.parse(raw) as SafeApplicationDraft;
+      form.setValue("statement", draft.statement ?? "", {
+        shouldDirty: true,
+      });
+      if (isTeamMode) {
+        form.setValue("teamName", draft.teamName ?? "", {
+          shouldDirty: true,
+        });
+      }
+      toast.success("已恢复本地草稿（仅非敏感字段）");
+    } catch {
+      removeSafeStorageItem(draftStorageKey);
+    }
+  }, [draftStorageKey, form, isTeamMode]);
+
+  const saveDraft = () => {
+    const current = form.getValues();
+    const draft: SafeApplicationDraft = {
+      statement: current.statement,
+      teamName: isTeamMode ? current.teamName ?? "" : "",
+      savedAt: Date.now(),
+    };
+    const ok = setSafeStorageItem(
+      draftStorageKey,
+      JSON.stringify(draft),
+    );
+    if (!ok) {
+      toast.error("当前浏览器不支持本地草稿暂存");
+      return;
+    }
+    toast.success("草稿已暂存（不含个人敏感信息）");
+  };
+
+  const clearDraft = () => {
+    removeSafeStorageItem(draftStorageKey);
+    toast.success("本地草稿已清除");
+  };
+
+  const onSubmit = async (values: ApplicationValues) => {
+    if (isTeamMode && !values.teamName?.trim()) {
+      form.setError("teamName", {
+        message: "团队报名必须填写团队名称",
+      });
+      return;
+    }
+
+    if (isTeamMode && values.teamMembers.length === 0) {
+      form.setError("teamMembers", {
+        message: "团队报名至少填写 1 名队员信息",
+      });
+      return;
+    }
+
+    if (isTeamMode && values.teamMembers.length > maxAdditionalMembers) {
+      form.setError("teamMembers", {
+        message: `队伍总人数不能超过 ${maxTeamSize} 人`,
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/applications", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          competitionId: competition.id,
+          competitionTitle: competition.title,
+          applicantName: values.applicantName,
+          studentId: values.studentId,
+          college: values.college,
+          major: values.major,
+          grade: values.grade,
+          phone: values.phone,
+          email: values.email,
+          statement: values.statement,
+          teamName: isTeamMode ? values.teamName?.trim() ?? "" : undefined,
+          teamMembers: isTeamMode ? values.teamMembers : [],
+          mode: competition.registrationMode,
+        }),
+      });
+      const payload = (await response.json()) as {
+        message?: string;
+        application?: { id: string };
+      };
+      if (!response.ok) {
+        throw new Error(payload.message ?? "报名提交失败");
+      }
+
+      toast.success("报名提交成功", {
+        description: `报名编号：${payload.application?.id ?? "已创建"}`,
+      });
+      removeSafeStorageItem(draftStorageKey);
+      form.reset(defaultValues);
+      if (isTeamMode) {
+        teamMembersFieldArray.replace([createEmptyTeamMember()]);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "报名提交失败";
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Card className="border-border/70">
+      <CardHeader>
+        <CardTitle>收集校内报名信息</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Form {...form}>
+          <form className="space-y-6" onSubmit={form.handleSubmit(onSubmit)}>
+            <div className="grid gap-4 md:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="applicantName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>队长姓名</FormLabel>
+                    <FormControl>
+                      <Input placeholder="请输入队长姓名" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="studentId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>队长学号</FormLabel>
+                    <FormControl>
+                      <Input placeholder="2023123456" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="college"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>学院</FormLabel>
+                    <FormControl>
+                      <Input placeholder="请输入学院名称" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="major"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>专业</FormLabel>
+                    <FormControl>
+                      <Input placeholder="请输入专业名称" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="grade"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>年级</FormLabel>
+                    <FormControl>
+                      <Input placeholder="如：2023 级" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>手机号</FormLabel>
+                    <FormControl>
+                      <Input placeholder="13800000000" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem className="md:col-span-2">
+                    <FormLabel>邮箱</FormLabel>
+                    <FormControl>
+                      <Input placeholder="name@stu.example.edu" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            {isTeamMode ? (
+              <>
+                <FormField
+                  control={form.control}
+                  name="teamName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>团队名称</FormLabel>
+                      <FormControl>
+                        <Input placeholder="请输入团队名称" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <div className="space-y-4 rounded-xl border border-border/70 p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-semibold">队员信息</p>
+                      <p className="text-xs text-muted-foreground">
+                        队长统一为同组成员报名，可动态增加队员。
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        当前比赛每队最多 {maxTeamSize} 人（含队长）。
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        teamMembersFieldArray.append(createEmptyTeamMember())
+                      }
+                      disabled={
+                        teamMembersFieldArray.fields.length >= maxAdditionalMembers
+                      }
+                    >
+                      <Plus className="mr-1 size-4" />
+                      增加队员
+                    </Button>
+                  </div>
+
+                  {teamMembersFieldArray.fields.map((member, index) => (
+                    <div
+                      key={member.id}
+                      className="space-y-3 rounded-lg border border-border/60 p-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-medium">队员 {index + 1}</p>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => teamMembersFieldArray.remove(index)}
+                          disabled={teamMembersFieldArray.fields.length <= 1}
+                        >
+                          <Trash2 className="mr-1 size-4" />
+                          删除
+                        </Button>
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.name` as const}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>姓名</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员姓名" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.studentId` as const}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>学号</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员学号" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.college` as const}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>学院</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员学院" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.major` as const}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>专业</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员专业" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.grade` as const}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>年级</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员年级" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.phone` as const}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>手机号</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员手机号" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`teamMembers.${index}.email` as const}
+                          render={({ field }) => (
+                            <FormItem className="md:col-span-2">
+                              <FormLabel>邮箱</FormLabel>
+                              <FormControl>
+                                <Input placeholder="队员邮箱" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  {form.formState.errors.teamMembers?.message ? (
+                    <p className="text-sm text-destructive">
+                      {form.formState.errors.teamMembers.message as string}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+
+            <FormField
+              control={form.control}
+              name="statement"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>报名说明</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={6}
+                      placeholder="请说明参赛动机、基础能力与项目方向。"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "提交中..." : "提交报名"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={saveDraft}
+                disabled={submitting}
+              >
+                暂存草稿
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={clearDraft}
+                disabled={submitting}
+              >
+                清除草稿
+              </Button>
+            </div>
+          </form>
+        </Form>
+      </CardContent>
+    </Card>
+  );
+}
