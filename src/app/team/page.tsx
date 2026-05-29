@@ -8,9 +8,9 @@ import { auth } from "@/lib/auth/auth";
 
 const founder = {
   name: "李炫良",
-  title: "创世主",
-  role: "全站管理员 · 平台创始人",
-  bio: "负责平台整体规划、技术架构和安全分析。",
+  title: "创始人",
+  role: "全站管理员 · 平台架构师",
+  bio: "完成平台全栈开发，主导系统架构设计、前后端实现、数据库建模、安全防护与性能优化，推动平台技术方向与持续迭代。",
   quote: "原天地之美，达万物之理",
   email: "19210109091@163.com",
   college: "量化投资工作室",
@@ -29,7 +29,7 @@ const admins = [
     name: "林昭漫",
     title: "管理员",
     role: "内容编辑",
-    responsibility: "负责赛事的通知发布和 FAQ 维护。",
+    responsibility: "负责赛事数据管理与 FAQ 维护、平台功能测试与优化，以及全站内容质量把控。",
     email: "15807670828@163.com",
     college: "大数据与人工智能学院学院",
   },
