@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { Loader2, Paperclip, Plus, Trash2, Upload } from "lucide-react";
+import { Paperclip, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminDataTable } from "@/components/admin/admin-data-table";
@@ -144,7 +144,6 @@ export default function AdminCompetitionsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formValues, setFormValues] = useState<CompetitionFormValues>(defaultFormValues);
-  const [uploadingFiles, setUploadingFiles] = useState<Set<string>>(new Set());
 
   async function loadCompetitions() {
     try {
@@ -249,53 +248,6 @@ export default function AdminCompetitionsPage() {
       faqs: formValues.faqs.filter((f) => f.question.trim() && f.answer.trim()),
       attachments: formValues.attachments.filter(Boolean),
     };
-  }
-
-  async function handleFileUpload(files: FileList | null) {
-    if (!files || files.length === 0 || !editingId) return;
-    const fileArray = Array.from(files);
-
-    for (const file of fileArray) {
-      const uploadKey = file.name;
-      setUploadingFiles((prev) => new Set(prev).add(uploadKey));
-      try {
-        const formData = new FormData();
-        formData.append("scope", "competition");
-        formData.append("competitionId", editingId);
-        formData.append("files", file);
-
-        const res = await fetch("/api/uploads", { method: "POST", body: formData });
-        const payload = (await res.json()) as {
-          files?: { originalName: string; publicUrl: string }[];
-          message?: string;
-        };
-        if (!res.ok) throw new Error(payload.message ?? "上传失败");
-
-        const uploadedName = payload.files?.[0]?.originalName ?? file.name;
-        const publicUrl = payload.files?.[0]?.publicUrl ?? "";
-        const attachmentEntry = publicUrl
-          ? `${uploadedName}|||${publicUrl}`
-          : uploadedName;
-        setFormValues((p) => ({
-          ...p,
-          attachments: [...p.attachments, attachmentEntry],
-        }));
-        toast.success(`"${uploadedName}" 上传成功`);
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : "上传失败";
-        toast.error(msg);
-      } finally {
-        setUploadingFiles((prev) => {
-          const next = new Set(prev);
-          next.delete(uploadKey);
-          return next;
-        });
-      }
-    }
-
-    // Reset file input
-    const input = document.getElementById("file-upload") as HTMLInputElement;
-    if (input) input.value = "";
   }
 
   async function submitForm() {
@@ -840,38 +792,9 @@ export default function AdminCompetitionsPage() {
               {/* ---- 附件下载 ---- */}
               <SectionLabel>附件下载</SectionLabel>
               <div className="space-y-3 md:col-span-2">
-                {/* file upload — only in edit mode (needs competitionId) */}
-                {editingId ? (
-                  <div className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-muted/30 p-4">
-                    <label
-                      htmlFor="file-upload"
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow hover:bg-primary-hover"
-                    >
-                      <Upload className="size-4" />
-                      选择文件并上传
-                    </label>
-                    <input
-                      id="file-upload"
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => handleFileUpload(e.target.files)}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      上传后自动添加到附件列表（支持 PDF、Word、Excel、PPT、压缩包等格式）
-                    </p>
-                    {uploadingFiles.size > 0 && (
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Loader2 className="size-4 animate-spin" />
-                        上传中...
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    保存比赛后可上传附件文件。
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground">
+                  手动输入附件名称或下载链接（格式：名称|||下载链接）。
+                </p>
 
                 {formValues.attachments.map((name, i) => (
                   <div key={i} className="flex gap-2">
