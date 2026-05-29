@@ -29,6 +29,7 @@ export function PortalFooter() {
             <Link href="/competitions">比赛列表</Link>
             <Link href="/notifications">通知公告</Link>
             <Link href="/#hall-of-fame">名人堂</Link>
+            <Link href="/team">网站团队</Link>
             <Link href="/me">个人中心</Link>
           </div>
         </div>

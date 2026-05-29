@@ -35,6 +35,9 @@ export function NewFooter() {
               <Link href="/hall-of-fame" className="transition hover:text-foreground">
                 名人堂
               </Link>
+              <Link href="/team" className="transition hover:text-foreground">
+                网站团队
+              </Link>
               <Link href="/me" className="transition hover:text-foreground">
                 个人中心
               </Link>
