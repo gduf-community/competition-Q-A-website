@@ -54,6 +54,7 @@ const roleLabel: Record<UserRole, string> = {
   super_admin: "超级管理员",
   competition_admin: "比赛管理员",
   content_editor: "内容编辑",
+  supervisor: "督导",
   student_user: "学生用户",
 };
 
@@ -301,6 +302,7 @@ export default function AdminUsersPage() {
                     <SelectItem value="super_admin">超级管理员</SelectItem>
                     <SelectItem value="competition_admin">比赛管理员</SelectItem>
                     <SelectItem value="content_editor">内容编辑</SelectItem>
+                    <SelectItem value="supervisor">督导</SelectItem>
                     <SelectItem value="student_user">学生用户</SelectItem>
                   </SelectContent>
                 </Select>

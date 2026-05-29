@@ -313,6 +313,12 @@ export function SignupForm1({
                     立即登录
                   </a>
                 </div>
+
+                <div className="text-center text-sm">
+                  <a href="/sign-up/teacher" className="text-muted-foreground underline underline-offset-4">
+                    教师注册通道
+                  </a>
+                </div>
               </div>
             </form>
           </Form>

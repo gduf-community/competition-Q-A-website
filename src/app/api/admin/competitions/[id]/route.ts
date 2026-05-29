@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   sanitizeOptionalText,
@@ -108,7 +108,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const sessionUser = await getSessionUser();
-  if (!isAdminRole(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser.role)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }
 

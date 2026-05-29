@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   listApplicationsWithFilters,
@@ -15,7 +15,7 @@ function csvEscape(value: string) {
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!isAdminRole(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser.role)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 

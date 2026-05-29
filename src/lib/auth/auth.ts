@@ -36,6 +36,7 @@ function pickPrimaryRole(roles: { role: AuthUserRole }[]): AuthUserRole {
   if (roles.some((item) => item.role === "super_admin")) return "super_admin";
   if (roles.some((item) => item.role === "competition_admin")) return "competition_admin";
   if (roles.some((item) => item.role === "content_editor")) return "content_editor";
+  if (roles.some((item) => item.role === "supervisor")) return "supervisor";
   return "student_user";
 }
 

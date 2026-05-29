@@ -17,6 +17,7 @@ const updateUserSchema = z
         "super_admin",
         "competition_admin",
         "content_editor",
+        "supervisor",
         "student_user",
       ])
       .optional(),

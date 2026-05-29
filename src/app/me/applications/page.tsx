@@ -8,6 +8,7 @@ const roleLabelMap = {
   super_admin: "超级管理员",
   competition_admin: "比赛管理员",
   content_editor: "内容编辑",
+  supervisor: "督导",
   student_user: "学生用户",
 } as const;
 

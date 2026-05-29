@@ -27,7 +27,8 @@ function canAccessAdmin(role: UserRole) {
   return (
     role === "super_admin" ||
     role === "competition_admin" ||
-    role === "content_editor"
+    role === "content_editor" ||
+    role === "supervisor"
   );
 }
 
@@ -101,8 +102,8 @@ export function NewHero({ featuredCompetitions, currentUser }: NewHeroProps) {
 
               <h1 className="animate-appear text-4xl font-bold leading-[1.08] tracking-tight text-white delay-100 sm:text-5xl lg:text-6xl">
                 广东金融学院
-                <span className="text-blue-300">|竞赛综合服务</span>
-                中心
+                <br />
+                <span className="text-blue-300">|竞赛综合服务</span>中心
               </h1>
 
               <p className="max-w-xl animate-appear text-base leading-relaxed text-white/75 delay-200 sm:text-lg">

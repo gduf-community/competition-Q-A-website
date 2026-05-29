@@ -25,6 +25,7 @@ export type UserRole =
   | "super_admin"
   | "competition_admin"
   | "content_editor"
+  | "supervisor"
   | "student_user";
 
 export interface Competition {

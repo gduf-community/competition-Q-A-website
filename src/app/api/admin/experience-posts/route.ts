@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth/session";
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { listForReview } from "@/server/repositories/experience-post-repository";
 import type { ExperiencePostStatus } from "@/server/repositories/experience-post-repository";
@@ -9,7 +9,7 @@ import type { ExperiencePostStatus } from "@/server/repositories/experience-post
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser.role)) {
       return NextResponse.json({ message: "无权限。" }, { status: 403 });
     }
 

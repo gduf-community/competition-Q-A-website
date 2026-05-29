@@ -37,7 +37,8 @@ function canAccessAdmin(role: UserRole) {
   return (
     role === "super_admin" ||
     role === "competition_admin" ||
-    role === "content_editor"
+    role === "content_editor" ||
+    role === "supervisor"
   );
 }
 

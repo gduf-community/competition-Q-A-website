@@ -3,7 +3,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 
 import { getSessionUser } from "@/lib/auth/session";
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
@@ -25,7 +25,7 @@ const createSchema = z.object({
 export async function GET() {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser.role)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const entries = await listAllAdmin();

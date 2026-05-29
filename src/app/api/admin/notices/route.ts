@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   getMissingRelationSetupMessage,
@@ -26,7 +26,7 @@ const createNoticeSchema = z.object({
 export async function GET() {
   try {
     const sessionUser = await getSessionUser();
-    if (!isContentManagerRole(sessionUser.role)) {
+    if (!canAccessDashboard(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 

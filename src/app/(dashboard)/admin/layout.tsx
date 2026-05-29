@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 
 export default async function AdminLayout({
@@ -13,7 +13,7 @@ export default async function AdminLayout({
     redirect("/sign-in?callbackUrl=/admin");
   }
 
-  if (!isAdminRole(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser.role)) {
     redirect("/errors/forbidden");
   }
 

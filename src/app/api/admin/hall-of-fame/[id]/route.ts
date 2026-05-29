@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
@@ -26,7 +26,7 @@ interface RouteContext {
 export async function GET(_request: Request, ctx: RouteContext) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser.role)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const { id } = await ctx.params;

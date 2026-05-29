@@ -266,15 +266,19 @@ export default function AdminCompetitionsPage() {
 
         const res = await fetch("/api/uploads", { method: "POST", body: formData });
         const payload = (await res.json()) as {
-          files?: { originalName: string }[];
+          files?: { originalName: string; publicUrl: string }[];
           message?: string;
         };
         if (!res.ok) throw new Error(payload.message ?? "上传失败");
 
         const uploadedName = payload.files?.[0]?.originalName ?? file.name;
+        const publicUrl = payload.files?.[0]?.publicUrl ?? "";
+        const attachmentEntry = publicUrl
+          ? `${uploadedName}|||${publicUrl}`
+          : uploadedName;
         setFormValues((p) => ({
           ...p,
-          attachments: [...p.attachments, uploadedName],
+          attachments: [...p.attachments, attachmentEntry],
         }));
         toast.success(`"${uploadedName}" 上传成功`);
       } catch (error) {

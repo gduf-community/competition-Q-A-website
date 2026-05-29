@@ -38,6 +38,9 @@ function pickPrimaryRole(assignments: Array<{ role: UserRole }>) {
   if (assignments.some((item) => item.role === "content_editor")) {
     return "content_editor";
   }
+  if (assignments.some((item) => item.role === "supervisor")) {
+    return "supervisor";
+  }
   return "student_user";
 }
 
@@ -186,7 +189,9 @@ export async function setUserPrimaryRole(input: SetUserPrimaryRoleInput) {
   }
 
   const scopeType =
-    input.role === "super_admin" || input.role === "student_user"
+    input.role === "super_admin" ||
+    input.role === "student_user" ||
+    input.role === "supervisor"
       ? "global"
       : "competition";
 

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { FileText, HelpCircle } from "lucide-react";
+import { Download, FileText, HelpCircle } from "lucide-react";
 
 import { auth } from "@/lib/auth/auth";
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 import { CompetitionDetailHeader } from "@/components/competitions/competition-detail-header";
 import { PortalFooter } from "@/components/marketing/portal-footer";
 import { PortalNavbar } from "@/components/marketing/portal-navbar";
@@ -34,7 +34,7 @@ export default async function CompetitionDetailPage({
     notFound();
   }
   const canViewDraft = session?.user?.role
-    ? isContentManagerRole(session.user.role)
+    ? canAccessDashboard(session.user.role)
     : false;
   if (competition.status === "draft" && !canViewDraft) {
     notFound();
@@ -101,14 +101,34 @@ export default async function CompetitionDetailPage({
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
-                  {competition.attachments.map((attachment) => (
-                    <div
-                      key={attachment}
-                      className="rounded-2xl border border-dashed border-border/70 px-4 py-3"
-                    >
-                      {attachment}
-                    </div>
-                  ))}
+                  {competition.attachments.length === 0 ? (
+                    <p className="text-muted-foreground">暂无附件</p>
+                  ) : (
+                    competition.attachments.map((attachment) => {
+                      const parts = attachment.split("|||");
+                      const displayName = parts[0] ?? attachment;
+                      const downloadUrl = parts[1] ?? "";
+                      return downloadUrl ? (
+                        <a
+                          key={attachment}
+                          href={downloadUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-3 rounded-2xl border border-dashed border-border/70 px-4 py-3 transition hover:border-primary/40 hover:bg-primary/5"
+                        >
+                          <Download className="size-4 text-primary shrink-0" />
+                          <span>{displayName}</span>
+                        </a>
+                      ) : (
+                        <div
+                          key={attachment}
+                          className="rounded-2xl border border-dashed border-border/70 px-4 py-3"
+                        >
+                          {displayName}
+                        </div>
+                      );
+                    })
+                  )}
                 </CardContent>
               </Card>
               <CompetitionHallOfFameSection competitionId={id} />

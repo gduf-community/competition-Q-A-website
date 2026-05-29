@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
 export default async function CompetitionApplyPage({
@@ -24,7 +24,7 @@ export default async function CompetitionApplyPage({
     notFound();
   }
   const canViewDraft = session?.user?.role
-    ? isContentManagerRole(session.user.role)
+    ? canAccessDashboard(session.user.role)
     : false;
   if (competition.status === "draft" && !canViewDraft) {
     notFound();

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   enforceRateLimit,
@@ -123,7 +123,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
       }
 
-      if (scope === "registration" && !isContentManagerRole(sessionUser.role)) {
+      if (scope === "registration" && !canAccessDashboard(sessionUser.role)) {
         const canDownload = await canUserDownloadRegistrationAttachment(
           sessionUser.id,
           storageKey,

@@ -3,7 +3,7 @@ import { ChevronRight, LogIn } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth/auth";
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, isContentManagerRole } from "@/lib/auth/authorization";
 import { PortalFooter } from "@/components/marketing/portal-footer";
 import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { Section } from "@/components/marketing/section";
@@ -34,7 +34,7 @@ export default async function QuestionDetailPage({
     notFound();
   }
   const userRole = session?.user?.role;
-  const canViewDraft = userRole ? isContentManagerRole(userRole) : false;
+  const canViewDraft = userRole ? canAccessDashboard(userRole) : false;
   if (competition.status === "draft" && !canViewDraft) {
     notFound();
   }
