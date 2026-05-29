@@ -23,7 +23,7 @@ const admins = [
     role: "比赛总管理员",
     responsibility: "负责学院所有比赛的统筹管理，包括报名审核、训练营组织、赛事资料维护、通知发布和进度协调。",
     email: "topoxu@gduf.edu.cn",
-    college: "大数据与人工智能学院学院",
+    college: "大数据与人工智能学院",
   },
   {
     name: "林昭漫",
@@ -31,7 +31,7 @@ const admins = [
     role: "内容编辑",
     responsibility: "负责赛事数据管理与 FAQ 维护、平台功能测试与优化，以及全站内容质量把控。",
     email: "15807670828@163.com",
-    college: "大数据与人工智能学院学院",
+    college: "大数据与人工智能学院",
   },
 ];
 
