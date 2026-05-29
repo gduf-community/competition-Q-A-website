@@ -53,7 +53,25 @@ export function NewFooter() {
 
         <DashedLine className="my-8" />
 
-        <div className="flex flex-col items-center gap-4">
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-xs text-muted-foreground">
+            <a
+              href="http://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground transition"
+            >
+              粤ICP备05008840号
+            </a>
+            <a
+              href="http://www.beian.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground transition"
+            >
+              粤公网安备44010602001127号
+            </a>
+          </div>
           <p className="text-6xl font-bold tracking-tighter text-foreground/5 sm:text-8xl">
             竞赛中心
           </p>

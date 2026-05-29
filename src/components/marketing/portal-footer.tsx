@@ -41,6 +41,24 @@ export function PortalFooter() {
           </div>
         </div>
       </FadeInOnScroll>
+      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 pb-6 text-xs text-slate-500">
+        <a
+          href="http://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-slate-900 transition"
+        >
+          粤ICP备05008840号
+        </a>
+        <a
+          href="http://www.beian.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-slate-900 transition"
+        >
+          粤公网安备44010602001127号
+        </a>
+      </div>
     </footer>
   );
 }
