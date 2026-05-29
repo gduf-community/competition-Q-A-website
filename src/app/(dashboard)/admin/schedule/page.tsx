@@ -2,6 +2,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminSchedulePage() {
   let competitions: Awaited<ReturnType<typeof listCompetitions>> = [];
   let error: string | null = null;

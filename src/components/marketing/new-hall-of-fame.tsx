@@ -6,17 +6,31 @@ import { Marquee } from "@/components/motion/marquee";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashedLine } from "@/components/ui/dashed-line";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { HallOfFameRow } from "@/server/repositories/hall-of-fame-repository";
 
 interface NewHallOfFameProps {
   entries: HallOfFameRow[];
 }
 
-function AvatarPlaceholder({ name }: { name: string }) {
+function AvatarPlaceholder({
+  name,
+  image,
+}: {
+  name: string;
+  image?: string | null;
+}) {
   return (
-    <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">
-      {name.charAt(0)}
-    </div>
+    <Avatar className="size-16 border border-border/60">
+      <AvatarImage
+        src={image ?? undefined}
+        alt={`${name} 头像`}
+        className="object-cover"
+      />
+      <AvatarFallback className="bg-primary/10 text-xl font-bold text-primary">
+        {name.charAt(0)}
+      </AvatarFallback>
+    </Avatar>
   );
 }
 
@@ -24,7 +38,7 @@ function PersonCard({ entry }: { entry: HallOfFameRow }) {
   return (
     <Link href={`/profile/${entry.userId}`} className="block">
       <div className="glass-3 flex h-full w-[200px] flex-col items-center gap-3 rounded-xl p-5 text-center transition hover:scale-[1.02]">
-        <AvatarPlaceholder name={entry.userName} />
+        <AvatarPlaceholder name={entry.userName} image={entry.userImage} />
         <div className="space-y-1">
           <h4 className="text-sm font-semibold text-foreground">{entry.userName}</h4>
           <Badge variant="secondary" className="rounded-full text-xs">

@@ -4,6 +4,7 @@ import { ArrowLeft, Award, BookOpen } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getPublicProfile } from "@/server/repositories/profile-repository";
 
 interface ProfilePageProps {
@@ -32,9 +33,16 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
 
       <Card className="border-slate-200/70 bg-white/92 shadow-sm">
         <CardContent className="flex flex-col items-center gap-5 p-8 text-center sm:flex-row sm:text-left">
-          <div className="flex size-24 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-200 text-3xl font-bold text-indigo-700">
-            {initial}
-          </div>
+          <Avatar className="size-24 shrink-0 border border-slate-200/70">
+            <AvatarImage
+              src={profile.image ?? undefined}
+              alt={`${profile.name} 头像`}
+              className="object-cover"
+            />
+            <AvatarFallback className="bg-gradient-to-br from-blue-100 to-indigo-200 text-3xl font-bold text-indigo-700">
+              {initial}
+            </AvatarFallback>
+          </Avatar>
           <div className="space-y-2">
             <h1 className="text-2xl font-bold text-slate-950">
               {profile.name}
