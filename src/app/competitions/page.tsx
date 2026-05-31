@@ -5,8 +5,8 @@ import { toast } from "sonner";
 
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { CompetitionFilterBar } from "@/components/competitions/competition-filter-bar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -78,40 +78,42 @@ export default function CompetitionsPage() {
   }, [competitions, keyword, status]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalNavbar />
-      <Section className="pb-10">
-        <div className="mx-auto max-w-7xl space-y-8">
-          <PageHeader
-            eyebrow="Competitions"
-            title="比赛列表"
-            description="按报名状态、分类和归属学院快速浏览比赛入口。"
-          />
-          <CompetitionFilterBar
-            keyword={keyword}
-            status={status}
-            onKeywordChange={setKeyword}
-            onStatusChange={setStatus}
-          />
-          {loading ? (
-            <div className="rounded-2xl border border-dashed border-border/70 p-8 text-sm text-muted-foreground">
-              加载比赛数据中…
-            </div>
-          ) : filteredCompetitions.length > 0 ? (
-            <div className="grid gap-4 xl:grid-cols-2">
-              {filteredCompetitions.map((competition) => (
-                <CompetitionCard key={competition.id} competition={competition} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="没有匹配的比赛"
-              description="可以尝试切换状态筛选或更换关键词，后续这里会接入更细的分页与空状态引导。"
+    <div className="relative min-h-screen bg-background">
+      <NewNavbar />
+      <main className="pt-24">
+        <Section className="pb-10 pt-6 sm:pt-10">
+          <div className="mx-auto max-w-7xl space-y-8">
+            <PageHeader
+              eyebrow="Competitions"
+              title="比赛列表"
+              description="按报名状态、分类和归属学院快速浏览比赛入口。"
             />
-          )}
-        </div>
-      </Section>
-      <PortalFooter />
+            <CompetitionFilterBar
+              keyword={keyword}
+              status={status}
+              onKeywordChange={setKeyword}
+              onStatusChange={setStatus}
+            />
+            {loading ? (
+              <div className="rounded-2xl border border-dashed border-border/70 p-8 text-sm text-muted-foreground">
+                加载比赛数据中…
+              </div>
+            ) : filteredCompetitions.length > 0 ? (
+              <div className="grid gap-4 xl:grid-cols-2">
+                {filteredCompetitions.map((competition) => (
+                  <CompetitionCard key={competition.id} competition={competition} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="没有匹配的比赛"
+                description="可以尝试切换状态筛选或更换关键词，后续这里会接入更细的分页与空状态引导。"
+              />
+            )}
+          </div>
+        </Section>
+      </main>
+      <NewFooter />
     </div>
   );
 }
