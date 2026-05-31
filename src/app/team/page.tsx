@@ -5,6 +5,7 @@ import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
+import { cn } from "@/lib/utils";
 
 const founder = {
   name: "李炫良",
@@ -62,14 +63,23 @@ const platformHighlights = [
   {
     label: "平台定位",
     value: "学院竞赛管理与问答平台",
+    className:
+      "border-sky-200/80 bg-[linear-gradient(135deg,rgba(240,249,255,0.98),rgba(224,242,254,0.9))]",
+    labelClassName: "text-sky-700",
   },
   {
     label: "核心链路",
     value: "发布通知、组织报名、审核流转与资料沉淀",
+    className:
+      "border-cyan-200/80 bg-[linear-gradient(135deg,rgba(236,254,255,0.98),rgba(207,250,254,0.88))]",
+    labelClassName: "text-cyan-700",
   },
   {
     label: "团队职责",
     value: "产品规划、技术实现、内容维护与日常运营",
+    className:
+      "border-indigo-200/80 bg-[linear-gradient(135deg,rgba(238,242,255,0.98),rgba(224,231,255,0.9))]",
+    labelClassName: "text-indigo-700",
   },
 ];
 
@@ -80,7 +90,7 @@ export default async function TeamPage() {
     : null;
 
   return (
-    <div className="relative min-h-screen bg-background">
+    <div className="relative min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#f3f8fd_42%,#edf4fb_100%)]">
       <NewNavbar currentUser={currentUser} />
       <main className="pt-24">
         <Section className="pb-16 pt-6 sm:pt-10">
@@ -94,8 +104,8 @@ export default async function TeamPage() {
               </p>
             </div>
 
-            <Card className="border-border/70 bg-card/50">
-              <CardContent className="grid gap-6 p-6 lg:grid-cols-[1.3fr_0.7fr] lg:items-start">
+            <Card className="overflow-hidden border-slate-200/80 bg-[linear-gradient(145deg,rgba(248,250,252,0.94),rgba(239,246,255,0.9),rgba(236,254,255,0.84))] shadow-[0_24px_60px_-48px_rgba(51,65,85,0.4)]">
+              <CardContent className="space-y-6 p-6 sm:p-8">
                 <div className="space-y-3">
                   <p className="text-sm leading-7 text-slate-700">
                     学院竞赛管理与问答平台围绕比赛信息发布、通知触达、报名审核和经验沉淀搭建统一入口，面向学生、指导老师与赛事管理员提供清晰稳定的竞赛服务。
@@ -104,16 +114,24 @@ export default async function TeamPage() {
                     网站团队负责平台规划、系统开发、内容维护与日常运营，持续优化竞赛服务链路，减少信息分散和流程割裂。
                   </p>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+                <div className="grid gap-4 md:grid-cols-3">
                   {platformHighlights.map((item) => (
                     <div
                       key={item.label}
-                      className="rounded-xl border border-border/70 bg-background px-4 py-3"
+                      className={cn(
+                        "rounded-2xl border px-5 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]",
+                        item.className,
+                      )}
                     >
-                      <p className="text-xs font-medium text-muted-foreground">
+                      <p
+                        className={cn(
+                          "text-xs font-semibold tracking-[0.18em] uppercase",
+                          item.labelClassName,
+                        )}
+                      >
                         {item.label}
                       </p>
-                      <p className="mt-1 text-sm font-semibold leading-6 text-foreground">
+                      <p className="mt-2 text-base font-semibold leading-7 text-slate-900">
                         {item.value}
                       </p>
                     </div>

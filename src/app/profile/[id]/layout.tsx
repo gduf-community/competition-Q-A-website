@@ -1,5 +1,5 @@
-import { PortalNavbar } from "@/components/marketing/portal-navbar";
-import { PortalFooter } from "@/components/marketing/portal-footer";
+import { NewFooter } from "@/components/marketing/new-footer";
+import { NewNavbar } from "@/components/marketing/new-navbar";
 import { auth } from "@/lib/auth/auth";
 
 export default async function ProfileLayout({
@@ -17,10 +17,12 @@ export default async function ProfileLayout({
     : null;
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f7f3ea_0%,#fcfbf8_38%,#f5f1e8_100%)]">
-      <PortalNavbar currentUser={currentUser} />
-      <main className="mx-auto max-w-5xl px-4 py-12 md:px-6">{children}</main>
-      <PortalFooter />
+    <div className="relative min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#f3f8fd_40%,#eef4fb_100%)]">
+      <NewNavbar currentUser={currentUser} />
+      <main className="mx-auto max-w-5xl px-4 pb-12 pt-28 md:px-6 md:pt-32">
+        {children}
+      </main>
+      <NewFooter />
     </div>
   );
 }
