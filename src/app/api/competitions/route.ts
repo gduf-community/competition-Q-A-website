@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { reportApiError, reportEvent } from "@/lib/server/observability";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 
 function toPublicCompetitionPayload(
@@ -31,14 +32,37 @@ function toPublicCompetitionPayload(
   };
 }
 
-export async function GET() {
-  const competitions = await listCompetitions();
-  // Public endpoint: do not expose draft competitions.
-  const visibleCompetitions = competitions.filter(
-    (competition) => competition.status !== "draft",
-  );
-  return NextResponse.json({
-    competitions: visibleCompetitions.map(toPublicCompetitionPayload),
-  });
+export async function GET(request: Request) {
+  try {
+    const competitions = await listCompetitions();
+    // Public endpoint: do not expose draft competitions.
+    const visibleCompetitions = competitions.filter(
+      (competition) => competition.status !== "draft",
+    );
+
+    await reportEvent({
+      eventType: "view_competition_list",
+      targetType: "competition_list",
+      sourcePage: "/api/competitions",
+      referrer: request.headers.get("referer"),
+      metadata: {
+        count: visibleCompetitions.length,
+      },
+    });
+
+    return NextResponse.json({
+      competitions: visibleCompetitions.map(toPublicCompetitionPayload),
+    });
+  } catch (error) {
+    await reportApiError(error, {
+      scope: "api:competitions:list",
+      request,
+      statusCode: 500,
+    });
+    return NextResponse.json(
+      { message: "加载比赛列表失败，请稍后重试。" },
+      { status: 500 },
+    );
+  }
 }
 

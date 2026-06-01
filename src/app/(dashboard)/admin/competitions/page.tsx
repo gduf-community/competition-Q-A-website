@@ -135,6 +135,14 @@ function removeStringItem(
   setter(list.filter((_, i) => i !== index));
 }
 
+function SectionLabel({ children }: { children: string }) {
+  return (
+    <div className="md:col-span-2 mt-2 mb-1 border-b border-border/60 pb-1.5 text-sm font-semibold text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
 /* ---------- page ---------- */
 
 export default function AdminCompetitionsPage() {
@@ -368,14 +376,6 @@ export default function AdminCompetitionsPage() {
       ),
     },
   ];
-
-  function SectionLabel({ children }: { children: string }) {
-    return (
-      <div className="md:col-span-2 mt-2 mb-1 border-b border-border/60 pb-1.5 text-sm font-semibold text-muted-foreground">
-        {children}
-      </div>
-    );
-  }
 
   return (
     <div className="px-4 lg:px-6">

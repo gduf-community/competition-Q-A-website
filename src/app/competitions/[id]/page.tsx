@@ -17,6 +17,7 @@ import {
 import { QuestionSummaryCard } from "@/components/questions/question-summary-card";
 import { CompetitionExperienceSection } from "@/components/competitions/competition-experience-section";
 import { CompetitionHallOfFameSection } from "@/components/competitions/competition-hall-of-fame-section";
+import { reportEvent } from "@/lib/server/observability";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
 export default async function CompetitionDetailPage({
@@ -43,6 +44,18 @@ export default async function CompetitionDetailPage({
   const currentUser = session?.user
     ? { name: session.user.name ?? "未命名用户", role: session.user.role }
     : null;
+
+  await reportEvent({
+    userId: session?.user?.id,
+    eventType: "view_competition_detail",
+    targetType: "competition",
+    targetId: competition.id,
+    sourcePage: `/competitions/${competition.id}`,
+    metadata: {
+      status: competition.status,
+      category: competition.category,
+    },
+  });
 
   return (
     <div className="min-h-screen bg-background">

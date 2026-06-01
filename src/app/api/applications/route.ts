@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
+import { reportApiError, reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
   RateLimitExceededError,
@@ -101,30 +102,8 @@ function mapApplicationError(error: unknown) {
   return { status: 500, message: "报名提交失败，请稍后再试。" };
 }
 
-function logApplicationApiError(error: unknown) {
-  if (error instanceof z.ZodError) {
-    console.error("[applications:submit] failed: invalid-request");
-    return;
-  }
-
-  if (error instanceof SyntaxError) {
-    console.error("[applications:submit] failed: invalid-json");
-    return;
-  }
-
-  if (error instanceof Error) {
-    if (process.env.NODE_ENV === "production") {
-      console.error(`[applications:submit] failed: ${error.name}`);
-      return;
-    }
-    console.error(`[applications:submit] failed: ${error.name} ${error.message}`);
-    return;
-  }
-
-  console.error("[applications:submit] failed: unknown-error");
-}
-
 export async function POST(request: Request) {
+  let sessionUserId: string | null = null;
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
@@ -133,6 +112,7 @@ export async function POST(request: Request) {
         { status: 401 },
       );
     }
+    sessionUserId = sessionUser.id;
     const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
     enforceRateLimit({
       namespace: "api:applications:submit",
@@ -147,9 +127,27 @@ export async function POST(request: Request) {
       ...body,
       applicantUserId: sessionUser.id,
     });
+
+    await reportEvent({
+      userId: sessionUser.id,
+      eventType: "submit_registration",
+      targetType: "competition",
+      targetId: body.competitionId,
+      sourcePage: "/api/applications",
+      metadata: {
+        mode: body.mode,
+      },
+    });
+
     return NextResponse.json({ application }, { status: 201 });
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
+      await reportApiError(error, {
+        scope: "api:applications:submit",
+        request,
+        userId: sessionUserId,
+        statusCode: 429,
+      });
       return NextResponse.json(
         { message: error.message },
         {
@@ -159,7 +157,12 @@ export async function POST(request: Request) {
       );
     }
     const mapped = mapApplicationError(error);
-    logApplicationApiError(error);
+    await reportApiError(error, {
+      scope: "api:applications:submit",
+      request,
+      userId: sessionUserId,
+      statusCode: mapped.status,
+    });
     return NextResponse.json({ message: mapped.message }, { status: mapped.status });
   }
 }

@@ -10,6 +10,7 @@
 - `0006_optimize_competition_queries.sql`：比赛查询优化索引
 - `0007_add_competition_cta_and_notice_meta.sql`：比赛 CTA 与通知元数据字段
 - `0008_add_user_class_and_competition_team_size.sql`：新增用户班级字段与比赛队伍人数上限字段
+- `0009_add_observability_logs.sql`：新增事件埋点与 API 报错日志表
 
 说明：
 - 当前仓库以手写 SQL 迁移为主，并保持与 `src/lib/db/schema/index.ts` 对齐。

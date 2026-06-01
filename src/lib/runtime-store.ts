@@ -85,4 +85,3 @@ export async function updateStore(
   await writeStore(nextStore);
   return nextStore;
 }
-

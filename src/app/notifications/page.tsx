@@ -6,6 +6,7 @@ import { Section } from "@/components/marketing/section";
 import { NotificationsReadSync } from "@/components/notifications/notifications-read-sync";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
+import { reportEvent } from "@/lib/server/observability";
 import { listPublishedNotices } from "@/server/repositories/notice-repository";
 
 function toPlainText(content: string) {
@@ -25,6 +26,17 @@ export default async function NotificationsPage() {
   const currentUser = session?.user
     ? { name: session.user.name ?? "未命名用户", role: session.user.role }
     : null;
+
+  await reportEvent({
+    userId: session?.user?.id,
+    eventType: "view_notification",
+    targetType: "notice_center",
+    targetId: "published",
+    sourcePage: "/notifications",
+    metadata: {
+      noticeCount: publishedNotices.length,
+    },
+  });
 
   return (
     <div className="min-h-screen bg-background">
@@ -101,6 +113,14 @@ export default async function NotificationsPage() {
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span>{notice.publishedAt || notice.updatedAt}</span>
                           {notice.competitionTitle && <span>· {notice.competitionTitle}</span>}
+                          {notice.competitionId ? (
+                            <a
+                              href={`/api/notices/${notice.id}/open`}
+                              className="text-primary hover:underline"
+                            >
+                              查看关联比赛
+                            </a>
+                          ) : null}
                         </div>
                       </div>
                     </div>

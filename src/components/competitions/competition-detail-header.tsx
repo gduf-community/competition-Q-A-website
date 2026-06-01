@@ -31,7 +31,9 @@ function getCtaLabel(competition: Competition): string {
 function getCtaHref(competition: Competition): string {
   switch (competition.ctaType) {
     case "official_only":
-      return competition.officialUrl ?? `/competitions/${competition.id}/apply`;
+      return competition.officialUrl
+        ? `/api/competitions/${competition.id}/official-link`
+        : `/competitions/${competition.id}/apply`;
     case "official_plus_profile":
       return `/competitions/${competition.id}/apply`;
     case "internal_only":
@@ -93,7 +95,7 @@ export function CompetitionDetailHeader({
               competition.officialUrl && (
                 <Button variant="outline" asChild>
                   <a
-                    href={competition.officialUrl}
+                    href={`/api/competitions/${competition.id}/official-link`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

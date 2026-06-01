@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 import { canAccessDashboard } from "@/lib/auth/authorization";
+import { reportEvent } from "@/lib/server/observability";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
 export default async function CompetitionApplyPage({
@@ -38,6 +39,19 @@ export default async function CompetitionApplyPage({
     : null;
 
   const canApply = competition.status === "registration_open";
+
+  await reportEvent({
+    userId: session?.user?.id,
+    eventType: "click_register_button",
+    targetType: "competition",
+    targetId: competition.id,
+    sourcePage: `/competitions/${competition.id}/apply`,
+    metadata: {
+      canApply,
+      status: competition.status,
+      ctaType: competition.ctaType,
+    },
+  });
 
   return (
     <div className="min-h-screen bg-background">

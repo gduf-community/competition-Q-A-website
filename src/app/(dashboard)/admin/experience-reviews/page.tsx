@@ -145,88 +145,94 @@ export default function AdminExperienceReviewsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow="后台管理" title="经验文章审核" />
+    <div className="px-4 lg:px-6">
+      <div className="space-y-8">
+        <PageHeader
+          eyebrow="经验文章审核"
+          title="经验文章审核"
+          description="处理经验文章发布申请，维护内容质量和上线节奏。"
+        />
 
-      <div className="flex flex-wrap items-center gap-2">
-        {statusOptions.map((option) => (
-          <Button
-            key={option.value}
-            type="button"
-            size="sm"
-            variant={statusFilter === option.value ? "default" : "outline"}
-            onClick={() => handleStatusFilterChange(option.value)}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
-
-      {loading ? (
-        <p className="text-sm text-muted-foreground">加载中…</p>
-      ) : posts.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            暂无文章
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {posts.map((post) => (
-            <Card key={post.id}>
-              <CardContent className="flex items-center justify-between gap-4 p-4">
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{post.title}</span>
-                    <Badge variant={statusVariants[post.status] ?? "secondary"}>
-                      {statusLabels[post.status] ?? post.status}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {post.competitionTitle ?? "未关联比赛"}
-                    {post.awardLevel ? ` · ${post.awardLevel}` : ""}
-                    {" · "}
-                    {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
-                  </p>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Avatar className="size-6 border border-border/70">
-                      <AvatarImage
-                        src={post.userImage ?? undefined}
-                        alt={`${post.userName} 头像`}
-                      />
-                      <AvatarFallback className="text-[10px]">
-                        {getNameInitial(post.userName)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span>申请发布人：{post.userName}</span>
-                  </div>
-                </div>
-
-                {(post.status === "pending_review" ||
-                  post.status === "published") && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setReviewTarget(post)}
-                  >
-                    {post.status === "pending_review" ? "审核" : "管理"}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+        <div className="flex flex-wrap items-center gap-2">
+          {statusOptions.map((option) => (
+            <Button
+              key={option.value}
+              type="button"
+              size="sm"
+              variant={statusFilter === option.value ? "default" : "outline"}
+              onClick={() => handleStatusFilterChange(option.value)}
+            >
+              {option.label}
+            </Button>
           ))}
         </div>
-      )}
 
-      <ExperienceReviewDialog
-        open={!!reviewTarget}
-        onOpenChange={(open) => {
-          if (!open) setReviewTarget(null);
-        }}
-        postTitle={reviewTarget?.title ?? ""}
-        postStatus={reviewTarget?.status ?? ""}
-        onAction={handleReview}
-      />
+        {loading ? (
+          <p className="text-sm text-muted-foreground">加载中…</p>
+        ) : posts.length === 0 ? (
+          <Card>
+            <CardContent className="p-8 text-center text-sm text-muted-foreground">
+              暂无文章
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {posts.map((post) => (
+              <Card key={post.id}>
+                <CardContent className="flex items-center justify-between gap-4 p-4">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-medium">{post.title}</span>
+                      <Badge variant={statusVariants[post.status] ?? "secondary"}>
+                        {statusLabels[post.status] ?? post.status}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {post.competitionTitle ?? "未关联比赛"}
+                      {post.awardLevel ? ` · ${post.awardLevel}` : ""}
+                      {" · "}
+                      {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
+                    </p>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Avatar className="size-6 border border-border/70">
+                        <AvatarImage
+                          src={post.userImage ?? undefined}
+                          alt={`${post.userName} 头像`}
+                        />
+                        <AvatarFallback className="text-[10px]">
+                          {getNameInitial(post.userName)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span>申请发布人：{post.userName}</span>
+                    </div>
+                  </div>
+
+                  {(post.status === "pending_review" ||
+                    post.status === "published") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setReviewTarget(post)}
+                    >
+                      {post.status === "pending_review" ? "审核" : "管理"}
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        <ExperienceReviewDialog
+          open={!!reviewTarget}
+          onOpenChange={(open) => {
+            if (!open) setReviewTarget(null);
+          }}
+          postTitle={reviewTarget?.title ?? ""}
+          postStatus={reviewTarget?.status ?? ""}
+          onAction={handleReview}
+        />
+      </div>
     </div>
   );
 }

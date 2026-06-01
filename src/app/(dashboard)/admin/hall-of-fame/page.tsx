@@ -134,95 +134,101 @@ export default function AdminHallOfFamePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <PageHeader eyebrow="后台管理" title="名人堂管理" />
-        <Button
-          size="sm"
-          onClick={() => {
-            setEditing(null);
-            setDialogOpen(true);
-          }}
-        >
-          <Plus className="mr-1 size-4" />
-          添加成员
-        </Button>
-      </div>
+    <div className="px-4 lg:px-6">
+      <div className="space-y-8">
+        <PageHeader
+          eyebrow="名人堂管理"
+          title="名人堂管理"
+          description="维护名人堂成员展示状态、标签与排序，保障前台展示内容准确。"
+          actions={
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(null);
+                setDialogOpen(true);
+              }}
+            >
+              <Plus className="mr-1 size-4" />
+              添加成员
+            </Button>
+          }
+        />
 
-      {loading ? (
-        <p className="text-sm text-muted-foreground">加载中…</p>
-      ) : entries.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            暂无名人堂成员
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {entries.map((entry) => (
-            <Card key={entry.id}>
-              <CardContent className="flex items-center justify-between gap-4 p-4">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{entry.userName}</span>
-                    <Badge variant={statusVariants[entry.status] ?? "secondary"}>
-                      {statusLabels[entry.status] ?? entry.status}
-                    </Badge>
-                    <Badge variant="outline">{entry.tag}</Badge>
+        {loading ? (
+          <p className="text-sm text-muted-foreground">加载中…</p>
+        ) : entries.length === 0 ? (
+          <Card>
+            <CardContent className="p-8 text-center text-sm text-muted-foreground">
+              暂无名人堂成员
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {entries.map((entry) => (
+              <Card key={entry.id}>
+                <CardContent className="flex items-center justify-between gap-4 p-4">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{entry.userName}</span>
+                      <Badge variant={statusVariants[entry.status] ?? "secondary"}>
+                        {statusLabels[entry.status] ?? entry.status}
+                      </Badge>
+                      <Badge variant="outline">{entry.tag}</Badge>
+                    </div>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {entry.college ?? "未填写学院"} · 排序: {entry.displayOrder}
+                    </p>
                   </div>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {entry.college ?? "未填写学院"} · 排序: {entry.displayOrder}
-                  </p>
-                </div>
-                <div className="flex gap-1.5">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setEditing(entry);
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <Pencil className="mr-1 size-3.5" />
-                    编辑
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => handleDelete(entry.id)}
-                  >
-                    <Trash2 className="mr-1 size-3.5" />
-                    删除
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                  <div className="flex gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditing(entry);
+                        setDialogOpen(true);
+                      }}
+                    >
+                      <Pencil className="mr-1 size-3.5" />
+                      编辑
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => handleDelete(entry.id)}
+                    >
+                      <Trash2 className="mr-1 size-3.5" />
+                      删除
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
 
-      <HallOfFameEditDialog
-        key={`${editing?.id ?? "new"}-${dialogOpen ? "open" : "closed"}`}
-        open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) setEditing(null);
-        }}
-        defaultValues={
-          editing
-            ? {
-                email: editing.userEmail,
-                tag: editing.tag,
-                bio: editing.bio,
-                adminBio: editing.adminBio ?? "",
-                status: editing.status as "candidate" | "active" | "hidden",
-                displayOrder: editing.displayOrder,
-              }
-            : undefined
-        }
-        onSave={handleSave}
-        isEdit={!!editing}
-      />
+        <HallOfFameEditDialog
+          key={`${editing?.id ?? "new"}-${dialogOpen ? "open" : "closed"}`}
+          open={dialogOpen}
+          onOpenChange={(open) => {
+            setDialogOpen(open);
+            if (!open) setEditing(null);
+          }}
+          defaultValues={
+            editing
+              ? {
+                  email: editing.userEmail,
+                  tag: editing.tag,
+                  bio: editing.bio,
+                  adminBio: editing.adminBio ?? "",
+                  status: editing.status as "candidate" | "active" | "hidden",
+                  displayOrder: editing.displayOrder,
+                }
+              : undefined
+          }
+          onSave={handleSave}
+          isEdit={!!editing}
+        />
+      </div>
     </div>
   );
 }

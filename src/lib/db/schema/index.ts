@@ -629,6 +629,74 @@ export const registrationAuditLogs = pgTable(
   }),
 );
 
+export const eventLogs = pgTable(
+  "event_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    sessionId: varchar("session_id", { length: 128 }),
+    eventType: varchar("event_type", { length: 120 }).notNull(),
+    targetType: varchar("target_type", { length: 120 }),
+    targetId: varchar("target_id", { length: 120 }),
+    sourcePage: varchar("source_page", { length: 255 }),
+    referrer: varchar("referrer", { length: 255 }),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    eventTypeCreatedIdx: index("event_log_event_type_created_idx").on(
+      table.eventType,
+      table.createdAt,
+    ),
+    targetIdx: index("event_log_target_idx").on(table.targetType, table.targetId),
+    userCreatedIdx: index("event_log_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+  }),
+);
+
+export const apiErrorLogs = pgTable(
+  "api_error_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    requestId: varchar("request_id", { length: 80 }),
+    scope: varchar("scope", { length: 160 }).notNull(),
+    method: varchar("method", { length: 12 }),
+    path: varchar("path", { length: 255 }),
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    statusCode: integer("status_code"),
+    errorName: varchar("error_name", { length: 120 }).notNull(),
+    errorMessage: text("error_message").notNull(),
+    detailJson: jsonb("detail_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    scopeCreatedIdx: index("api_error_log_scope_created_idx").on(
+      table.scope,
+      table.createdAt,
+    ),
+    statusCreatedIdx: index("api_error_log_status_created_idx").on(
+      table.statusCode,
+      table.createdAt,
+    ),
+  }),
+);
+
 export const questions = pgTable(
   "question",
   {

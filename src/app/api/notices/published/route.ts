@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { reportApiError } from "@/lib/server/observability";
 import { listPublishedNotices } from "@/server/repositories/notice-repository";
 
 const DEFAULT_LIMIT = 20;
@@ -21,7 +22,11 @@ export async function GET(request: Request) {
     const notices = await listPublishedNotices(limit);
     return NextResponse.json({ notices });
   } catch (error) {
-    console.error("[notices/published] list failed:", error);
+    await reportApiError(error, {
+      scope: "api:notices:published",
+      request,
+      statusCode: 500,
+    });
     return NextResponse.json(
       { message: "加载通知失败，请稍后重试。" },
       { status: 500 },

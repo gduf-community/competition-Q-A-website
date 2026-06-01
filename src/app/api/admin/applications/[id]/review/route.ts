@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import { reportApiError, reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
   RateLimitExceededError,
@@ -22,6 +23,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  let sessionUserId: string | null = null;
   try {
     const { id } = await params;
     const body = reviewSchema.parse(await request.json());
@@ -33,6 +35,7 @@ export async function POST(
         { status: 401 },
       );
     }
+    sessionUserId = sessionUser.id;
     if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权执行该操作。" }, { status: 403 });
     }
@@ -79,9 +82,42 @@ export async function POST(
       currentStatus: application.status,
     });
 
+    await reportEvent({
+      userId: operatorUserId,
+      eventType: "review_registration",
+      targetType: "competition",
+      targetId: application.competitionId,
+      sourcePage: "/api/admin/applications/[id]/review",
+      metadata: {
+        applicationId: id,
+        action: body.action,
+        fromStatus: application.status,
+        toStatus: nextApplication.status,
+      },
+    });
+
+    if (body.action === "approve") {
+      await reportEvent({
+        userId: operatorUserId,
+        eventType: "registration_approved",
+        targetType: "competition",
+        targetId: application.competitionId,
+        sourcePage: "/api/admin/applications/[id]/review",
+        metadata: {
+          applicationId: id,
+        },
+      });
+    }
+
     return NextResponse.json({ application: nextApplication });
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
+      await reportApiError(error, {
+        scope: "api:admin:applications:review",
+        request,
+        userId: sessionUserId,
+        statusCode: 429,
+      });
       return NextResponse.json(
         { message: error.message },
         {
@@ -91,6 +127,15 @@ export async function POST(
       );
     }
     const message = error instanceof Error ? error.message : "审核失败";
+    await reportApiError(error, {
+      scope: "api:admin:applications:review",
+      request,
+      userId: sessionUserId,
+      statusCode: 400,
+      detail: {
+        message,
+      },
+    });
     return NextResponse.json({ message }, { status: 400 });
   }
 }

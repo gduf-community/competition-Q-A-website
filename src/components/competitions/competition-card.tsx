@@ -99,7 +99,11 @@ export function CompetitionCard({
             </Button>
           ) : isExternalCta ? (
             <Button asChild size="sm" className="bg-primary text-white hover:bg-primary-hover">
-              <a href={competition.officialUrl!} target="_blank" rel="noopener noreferrer">
+              <a
+                href={`/api/competitions/${competition.id}/official-link`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {ctaLabel}
                 <ExternalLink className="ml-1 size-3.5" />
               </a>

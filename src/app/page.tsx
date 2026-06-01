@@ -7,6 +7,7 @@ import { NewNavbar } from "@/components/marketing/new-navbar";
 import { NewStats } from "@/components/marketing/new-stats";
 import { HomeClubPreview } from "@/components/marketing/home-club-preview";
 import { auth } from "@/lib/auth/auth";
+import { reportEvent } from "@/lib/server/observability";
 import { clubsData } from "@/lib/data/clubs";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
 
@@ -63,6 +64,17 @@ export default async function HomePage() {
         role: session.user.role,
       }
     : null;
+
+  await reportEvent({
+    userId: session?.user?.id,
+    eventType: "view_home",
+    targetType: "portal",
+    sourcePage: "/",
+    metadata: {
+      featuredCompetitionCount: homepageData.featuredCompetitions.length,
+      latestNoticeCount: homepageData.latestNotices.length,
+    },
+  });
 
   return (
     <div className="relative min-h-screen bg-background">

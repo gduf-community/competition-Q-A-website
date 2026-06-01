@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  Activity,
   Award,
   BookOpenCheck,
   Calendar,
@@ -12,6 +13,7 @@ import {
   ListFilter,
   Megaphone,
   Settings2,
+  ShieldCheck,
   Trophy,
   Users,
 } from "lucide-react";
@@ -55,6 +57,41 @@ const navGroups = [
         title: "门户首页",
         url: "/",
         icon: Home,
+      },
+    ],
+  },
+  {
+    label: "数据看板",
+    items: [
+      {
+        title: "看板总览",
+        url: "/admin/analytics",
+        icon: Activity,
+      },
+      {
+        title: "赛事分析",
+        url: "/admin/analytics/competitions",
+        icon: Trophy,
+      },
+      {
+        title: "转化漏斗",
+        url: "/admin/analytics/funnel",
+        icon: ListFilter,
+      },
+      {
+        title: "用户分析",
+        url: "/admin/analytics/users",
+        icon: Users,
+      },
+      {
+        title: "通知分析",
+        url: "/admin/analytics/notifications",
+        icon: Megaphone,
+      },
+      {
+        title: "风险预警",
+        url: "/admin/analytics/risk",
+        icon: ShieldCheck,
       },
     ],
   },
