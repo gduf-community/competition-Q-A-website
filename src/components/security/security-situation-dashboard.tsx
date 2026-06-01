@@ -33,6 +33,7 @@ import type {
   SituationOverviewView,
   SituationWhitelistEntryView,
 } from "@/lib/security/types";
+import { SecurityAttackMap } from "@/components/security/security-attack-map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -78,22 +79,6 @@ const riskLabelMap: Record<SituationAccessLogView["riskLevel"], string> = {
   critical: "严重风险",
 };
 
-const mapProjection = {
-  minLng: 73,
-  maxLng: 136,
-  minLat: 18,
-  maxLat: 54,
-  width: 960,
-  height: 480,
-  padding: 28,
-};
-
-const serverLocation = {
-  lng: 113.2644,
-  lat: 23.1291,
-  label: "服务器（广州）",
-};
-
 function formatDateTime(value: string) {
   return new Date(value).toLocaleString("zh-CN", { hour12: false });
 }
@@ -111,28 +96,6 @@ function riskVariant(level: string): "default" | "secondary" | "destructive" | "
 
 function statusBadgeVariant(isBlocked: boolean) {
   return isBlocked ? "destructive" : "secondary";
-}
-
-function riskStrokeColor(level: SituationAccessLogView["riskLevel"]) {
-  if (level === "critical") return "#ef4444";
-  if (level === "high") return "#f97316";
-  if (level === "medium") return "#3b82f6";
-  return "#22c55e";
-}
-
-function projectPoint(lng: number, lat: number) {
-  const { minLng, maxLng, minLat, maxLat, width, height, padding } = mapProjection;
-  const x = padding + ((lng - minLng) / (maxLng - minLng)) * (width - padding * 2);
-  const y = padding + ((maxLat - lat) / (maxLat - minLat)) * (height - padding * 2);
-  return { x, y };
-}
-
-function buildArcPath(from: { x: number; y: number }, to: { x: number; y: number }) {
-  const midX = (from.x + to.x) / 2;
-  const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const curveHeight = Math.max(20, distance * 0.18);
-  const controlY = Math.min(from.y, to.y) - curveHeight;
-  return `M ${from.x} ${from.y} Q ${midX} ${controlY} ${to.x} ${to.y}`;
 }
 
 export function SecuritySituationDashboard() {
@@ -295,23 +258,6 @@ export function SecuritySituationDashboard() {
       .slice(0, 8);
   }, [events]);
 
-  const projectedServer = useMemo(
-    () => projectPoint(serverLocation.lng, serverLocation.lat),
-    [],
-  );
-
-  const arcConnections = useMemo(() => {
-    return (mapData?.points ?? []).slice(0, 70).map((point) => {
-      const source = projectPoint(point.lng, point.lat);
-      return {
-        ...point,
-        source,
-        target: projectedServer,
-        path: buildArcPath(source, projectedServer),
-      };
-    });
-  }, [mapData, projectedServer]);
-
   const filteredEvents = useMemo(() => {
     const keyword = eventKeyword.trim().toLowerCase();
     return events.filter((item) => {
@@ -383,10 +329,11 @@ export function SecuritySituationDashboard() {
         message?: string;
         item?: SituationWhitelistEntryView;
       };
-      if (!response.ok || !data.item) {
+      const createdItem = data.item;
+      if (!response.ok || !createdItem) {
         throw new Error(data.message ?? "新增白名单失败");
       }
-      setWhitelist((prev) => [data.item, ...prev]);
+      setWhitelist((prev) => [createdItem, ...prev]);
       setForm({ ipCidr: "", remark: "", expiresAt: "" });
       toast.success("已添加白名单");
     } catch (error) {
@@ -582,78 +529,7 @@ export function SecuritySituationDashboard() {
             <CardDescription>来源 IP 地点指向服务器节点的弧线链路</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="overflow-hidden rounded-xl border border-border/60 bg-slate-950/[0.08]">
-              <svg viewBox={`0 0 ${mapProjection.width} ${mapProjection.height}`} className="h-[280px] w-full">
-                <defs>
-                  <linearGradient id="map-bg-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#0f172a" stopOpacity="0.9" />
-                    <stop offset="100%" stopColor="#082f49" stopOpacity="0.85" />
-                  </linearGradient>
-                  <radialGradient id="server-glow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.7" />
-                    <stop offset="100%" stopColor="#22d3ee" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-                <style>{`@keyframes flowDash { to { stroke-dashoffset: -120; } }`}</style>
-                <rect width={mapProjection.width} height={mapProjection.height} fill="url(#map-bg-gradient)" />
-                {Array.from({ length: 8 }).map((_, index) => (
-                  <line
-                    key={`grid-h-${index}`}
-                    x1={mapProjection.padding}
-                    x2={mapProjection.width - mapProjection.padding}
-                    y1={mapProjection.padding + (index * (mapProjection.height - mapProjection.padding * 2)) / 7}
-                    y2={mapProjection.padding + (index * (mapProjection.height - mapProjection.padding * 2)) / 7}
-                    stroke="rgba(148,163,184,0.14)"
-                    strokeWidth="1"
-                  />
-                ))}
-                {Array.from({ length: 12 }).map((_, index) => (
-                  <line
-                    key={`grid-v-${index}`}
-                    y1={mapProjection.padding}
-                    y2={mapProjection.height - mapProjection.padding}
-                    x1={mapProjection.padding + (index * (mapProjection.width - mapProjection.padding * 2)) / 11}
-                    x2={mapProjection.padding + (index * (mapProjection.width - mapProjection.padding * 2)) / 11}
-                    stroke="rgba(148,163,184,0.1)"
-                    strokeWidth="1"
-                  />
-                ))}
-                {arcConnections.map((item) => (
-                  <g key={`${item.ip}-${item.lng}-${item.lat}`}>
-                    <path
-                      d={item.path}
-                      fill="none"
-                      stroke={riskStrokeColor(item.riskLevel)}
-                      strokeOpacity={0.5}
-                      strokeWidth={Math.min(4, 1 + item.count * 0.18)}
-                      strokeDasharray="10 10"
-                      strokeLinecap="round"
-                      style={{
-                        animation: `flowDash ${Math.max(1.8, 4.4 - item.count * 0.04)}s linear infinite`,
-                      }}
-                    />
-                    <circle
-                      cx={item.source.x}
-                      cy={item.source.y}
-                      r={Math.min(7, 2 + item.count * 0.14)}
-                      fill={riskStrokeColor(item.riskLevel)}
-                      fillOpacity={0.85}
-                    />
-                  </g>
-                ))}
-                <circle cx={projectedServer.x} cy={projectedServer.y} r="34" fill="url(#server-glow)" />
-                <circle cx={projectedServer.x} cy={projectedServer.y} r="7" fill="#22d3ee" />
-                <text
-                  x={projectedServer.x + 12}
-                  y={projectedServer.y - 10}
-                  fill="#e2e8f0"
-                  fontSize="14"
-                  fontWeight="600"
-                >
-                  {serverLocation.label}
-                </text>
-              </svg>
-            </div>
+            <SecurityAttackMap points={mapData?.points ?? []} />
             <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <span className="size-2 rounded-full bg-red-500" />
