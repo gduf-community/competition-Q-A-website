@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import {
   reviewPost,
@@ -21,6 +22,8 @@ interface RouteContext {
 
 export async function POST(request: Request, ctx: RouteContext) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权限。" }, { status: 403 });

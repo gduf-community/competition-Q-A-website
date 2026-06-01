@@ -92,7 +92,7 @@ async function getActor() {
 export async function askQuestionAction(input: unknown) {
   const payload = askQuestionSchema.parse(input);
   const actor = await getActor();
-  enforceRateLimit({
+  await enforceRateLimit({
     namespace: "action:questions:ask",
     key: `user:${actor.userId}`,
     limit: 10,
@@ -111,7 +111,7 @@ export async function askQuestionAction(input: unknown) {
 export async function answerQuestionAction(input: unknown) {
   const payload = answerQuestionSchema.parse(input);
   const actor = await getActor();
-  enforceRateLimit({
+  await enforceRateLimit({
     namespace: "action:questions:answer",
     key: `user:${actor.userId}`,
     limit: 20,
@@ -132,7 +132,7 @@ export async function answerQuestionAction(input: unknown) {
 export async function addCommentAction(input: unknown) {
   const payload = addCommentSchema.parse(input);
   const actor = await getActor();
-  enforceRateLimit({
+  await enforceRateLimit({
     namespace: "action:questions:comment",
     key: `user:${actor.userId}`,
     limit: 30,

@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { users } from "@/lib/db/schema";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { uploadFilesService } from "@/server/services/upload-service";
 
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg"];
@@ -12,6 +13,8 @@ const MAX_SIZE = 2 * 1024 * 1024;
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });
@@ -41,6 +44,7 @@ export async function POST(request: Request) {
     const uploaded = await uploadFilesService({
       files: [file],
       scope: "avatar",
+      competitionId: `user-${sessionUser.id}`,
     });
 
     const publicUrl = uploaded[0]?.publicUrl;

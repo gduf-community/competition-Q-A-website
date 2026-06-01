@@ -1,11 +1,15 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import os from "node:os";
 import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
-import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
-import { parseUploadStorageKey } from "@/lib/storage/storage-key";
+import {
+  parseUploadStorageKey,
+  resolveUploadVisibilityByScope,
+  type UploadStorageScope,
+} from "@/lib/storage/storage-key";
+import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 
 export function sanitizeSegment(input: string) {
   return input
@@ -38,17 +42,18 @@ function resolveUploadRootDir() {
   if (fromEnv) {
     return path.resolve(fromEnv);
   }
-  if (process.env.NODE_ENV === "production") {
-    console.warn(
-      "[storage] UPLOAD_LOCAL_DIR is not set — using OS tmpdir. Uploaded files may be lost on restart.",
-    );
-    return path.join(os.tmpdir(), "competition-qa-platform", "uploads");
-  }
-  return path.join(process.cwd(), ".uploads");
+  return path.join(os.tmpdir(), "competition-qa-platform", "uploads");
 }
 
 export function buildLocalFilePublicUrl(storageKey: string) {
   return buildUploadPublicUrlFromKey(storageKey);
+}
+
+function assertPathWithinRoot(rootDir: string, absolutePath: string) {
+  if (absolutePath === rootDir || absolutePath.startsWith(`${rootDir}${path.sep}`)) {
+    return;
+  }
+  throw new Error("Invalid local storage path.");
 }
 
 export function resolveLocalFilePath(storageKey: string) {
@@ -58,18 +63,27 @@ export function resolveLocalFilePath(storageKey: string) {
   }
 
   const rootDir = path.resolve(resolveUploadRootDir());
-  const absolutePath = path.resolve(
+  const modernPath = path.resolve(
+    rootDir,
+    parsedStorageKey.visibility,
+    parsedStorageKey.scope,
+    parsedStorageKey.bucket,
+    parsedStorageKey.fileName,
+  );
+  assertPathWithinRoot(rootDir, modernPath);
+
+  if (!parsedStorageKey.isLegacy) {
+    return modernPath;
+  }
+
+  const legacyPath = path.resolve(
     rootDir,
     parsedStorageKey.scope,
     parsedStorageKey.bucket,
     parsedStorageKey.fileName,
   );
-
-  if (absolutePath !== rootDir && !absolutePath.startsWith(`${rootDir}${path.sep}`)) {
-    throw new Error("Invalid local storage path.");
-  }
-
-  return absolutePath;
+  assertPathWithinRoot(rootDir, legacyPath);
+  return legacyPath;
 }
 
 export async function readLocalFileByStorageKey(storageKey: string) {
@@ -80,11 +94,14 @@ export async function saveLocalFile(
   input: SaveUploadedFileInput,
 ): Promise<UploadedFileMeta> {
   const rootDir = resolveUploadRootDir();
+  const visibility = resolveUploadVisibilityByScope(
+    input.scope as UploadStorageScope,
+  );
   const scopeDir = sanitizeSegment(input.scope);
-  const competitionDir = input.competitionId
+  const bucketDir = input.competitionId
     ? sanitizeSegment(input.competitionId)
     : "common";
-  const subDir = path.join(scopeDir, competitionDir);
+  const subDir = path.join(visibility, scopeDir, bucketDir);
   const targetDir = path.join(rootDir, subDir);
   await mkdir(targetDir, { recursive: true });
 
@@ -92,12 +109,13 @@ export async function saveLocalFile(
   const storedName = `${Date.now()}-${randomUUID()}-${originalName}`;
   const absolutePath = path.join(targetDir, storedName);
   const bytes = Buffer.from(await input.file.arrayBuffer());
-  await writeFile(absolutePath, bytes);
+  await writeFile(absolutePath, bytes, { mode: 0o600 });
 
   const storageKey = path.posix.join(
     "uploads",
+    visibility,
     scopeDir,
-    competitionDir,
+    bucketDir,
     storedName,
   );
 

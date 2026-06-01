@@ -11,6 +11,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { listCompetitions } from "@/server/repositories/competition-repository";
@@ -73,6 +74,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isContentManagerRole(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });

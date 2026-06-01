@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { hash } from "bcryptjs";
 import { eq } from "drizzle-orm";
+import { hash } from "bcryptjs";
+import { z } from "zod";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
+import { reportEvent } from "@/lib/server/observability";
+import { withApiGuard } from "@/lib/security/api-guard";
+import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security-event";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "请输入姓名"),
-  studentId: z.string().regex(/^\d{9}$/, "学号必须为9位数字"),
+  studentId: z.string().regex(/^\d{9}$/, "学号必须为 9 位数字"),
   college: z.string().trim().min(2, "请输入学院"),
   className: z.string().trim().min(2, "请输入班级"),
   grade: z.string().trim().min(1, "请输入年级"),
@@ -21,74 +24,146 @@ const registerSchema = z.object({
     .regex(/\d/, "密码需包含数字"),
 });
 
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+
+async function logRegisterEvent(input: {
+  request: Request;
+  eventType: "auth.register.success" | "auth.register.rejected";
+  userId?: string | null;
+  email?: string;
+  reason?: string;
+}) {
+  const path = new URL(input.request.url).pathname;
+  const emailHash = input.email ? hashSecurityIdentifier(input.email) : undefined;
+
+  await reportEvent({
+    userId: input.userId ?? null,
+    eventType: input.eventType,
+    targetType: "auth",
+    targetId: input.userId ?? (emailHash ?? null),
+    sourcePage: path,
+    referrer: input.request.headers.get("referer"),
+    metadata: {
+      method: input.request.method,
+      path,
+      ip: resolveClientIp(input.request),
+      userAgent: input.request.headers.get("user-agent"),
+      reason: input.reason,
+      emailHash,
+    },
+  });
+}
+
 export async function POST(request: Request) {
-  try {
-    if (!isDatabaseConfigured()) {
-      return NextResponse.json(
-        { message: "当前环境未配置数据库，暂不可注册账号" },
-        { status: 503 },
-      );
-    }
-
-    const db = getDb();
-    const body = registerSchema.parse(await request.json());
-
-    const emailExists = await db.query.users.findFirst({
-      where: eq(users.email, body.email),
-    });
-    if (emailExists) {
-      return NextResponse.json({ message: "该邮箱或学号已注册" }, { status: 409 });
-    }
-
-    const studentExists = await db.query.users.findFirst({
-      where: eq(users.studentNo, body.studentId),
-    });
-    if (studentExists) {
-      return NextResponse.json({ message: "该邮箱或学号已注册" }, { status: 409 });
-    }
-
-    const passwordHash = await hash(body.password, 12);
-    const created = await db
-      .insert(users)
-      .values({
-        name: body.name,
-        email: body.email,
-        studentNo: body.studentId,
-        college: body.college,
-        className: body.className,
-        grade: body.grade,
-        passwordHash,
-        status: "active",
-      })
-      .returning({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-      });
-
-    const createdUser = created[0];
-    if (!createdUser) {
-      throw new Error("创建账号失败");
-    }
-
-    await db.insert(roleAssignments).values({
-      userId: createdUser.id,
-      role: "student_user",
-      scopeType: "global",
-    });
-
-    return NextResponse.json(
-      {
-        user: createdUser,
+  return withApiGuard(
+    request,
+    {
+      scope: "api:auth:register",
+      rateLimit: {
+        namespace: "auth:register:ip",
+        limit: 5,
+        windowMs: REGISTER_WINDOW_MS,
+        message: "注册请求过于频繁，请稍后再试。",
       },
-      { status: 201 },
-    );
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const message = error.issues.map((e) => e.message).join("；");
-      return NextResponse.json({ message }, { status: 400 });
-    }
-    console.error("[register] failed:", error);
-    return NextResponse.json({ message: "注册失败，请稍后重试" }, { status: 500 });
-  }
+    },
+    async ({ request: guardedRequest }) => {
+      try {
+        if (!isDatabaseConfigured()) {
+          return NextResponse.json(
+            { message: "当前环境未配置数据库，暂不可注册账号" },
+            { status: 503 },
+          );
+        }
+
+        const db = getDb();
+        const body = registerSchema.parse(await guardedRequest.json());
+
+        const emailExists = await db.query.users.findFirst({
+          where: eq(users.email, body.email),
+        });
+        if (emailExists) {
+          await logRegisterEvent({
+            request: guardedRequest,
+            eventType: "auth.register.rejected",
+            email: body.email,
+            reason: "email_exists",
+          });
+          return NextResponse.json({ message: "该邮箱或学号已注册" }, { status: 409 });
+        }
+
+        const studentExists = await db.query.users.findFirst({
+          where: eq(users.studentNo, body.studentId),
+        });
+        if (studentExists) {
+          await logRegisterEvent({
+            request: guardedRequest,
+            eventType: "auth.register.rejected",
+            email: body.email,
+            reason: "student_exists",
+          });
+          return NextResponse.json({ message: "该邮箱或学号已注册" }, { status: 409 });
+        }
+
+        const passwordHash = await hash(body.password, 12);
+        const created = await db
+          .insert(users)
+          .values({
+            name: body.name,
+            email: body.email,
+            studentNo: body.studentId,
+            college: body.college,
+            className: body.className,
+            grade: body.grade,
+            passwordHash,
+            status: "active",
+          })
+          .returning({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+          });
+
+        const createdUser = created[0];
+        if (!createdUser) {
+          throw new Error("创建账号失败");
+        }
+
+        await db.insert(roleAssignments).values({
+          userId: createdUser.id,
+          role: "student_user",
+          scopeType: "global",
+        });
+
+        await logRegisterEvent({
+          request: guardedRequest,
+          eventType: "auth.register.success",
+          userId: createdUser.id,
+          email: createdUser.email,
+        });
+
+        return NextResponse.json({ user: createdUser }, { status: 201 });
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          await logRegisterEvent({
+            request: guardedRequest,
+            eventType: "auth.register.rejected",
+            reason: "invalid_payload",
+          });
+          const message = error.issues.map((issue) => issue.message).join("；");
+          return NextResponse.json({ message }, { status: 400 });
+        }
+
+        console.error("[register] failed:", error);
+        await logRegisterEvent({
+          request: guardedRequest,
+          eventType: "auth.register.rejected",
+          reason: "internal_error",
+        });
+        return NextResponse.json(
+          { message: "注册失败，请稍后重试" },
+          { status: 500 },
+        );
+      }
+    },
+  );
 }

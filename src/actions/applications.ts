@@ -124,7 +124,7 @@ export async function submitApplicationAction(input: unknown) {
   if (!sessionUser.id) {
     throw new Error("请先登录后再提交报名。");
   }
-  enforceRateLimit({
+  await enforceRateLimit({
     namespace: "action:applications:submit",
     key: `user:${sessionUser.id}`,
     limit: 6,
@@ -152,7 +152,7 @@ export async function reviewApplicationAction(input: unknown) {
   const payload = reviewSchema.parse(input);
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
-  enforceRateLimit({
+  await enforceRateLimit({
     namespace: "action:applications:review",
     key: `user:${sessionUser.id}`,
     limit: 30,
@@ -192,7 +192,7 @@ export async function bulkReviewApplicationsAction(input: unknown) {
   const payload = bulkReviewSchema.parse(input);
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
-  enforceRateLimit({
+  await enforceRateLimit({
     namespace: "action:applications:bulk-review",
     key: `user:${sessionUser.id}`,
     limit: 10,

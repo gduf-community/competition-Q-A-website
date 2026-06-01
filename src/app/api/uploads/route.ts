@@ -3,11 +3,14 @@ import { z } from "zod";
 
 import { canAccessDashboard, isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
   RateLimitExceededError,
   resolveRateLimitClientKey,
 } from "@/lib/security/rate-limit";
+import { withApiGuard } from "@/lib/security/api-guard";
+import { resolveClientIp } from "@/lib/security/security-event";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
@@ -20,7 +23,7 @@ import { uploadFilesService } from "@/server/services/upload-service";
 const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
 const STORAGE_KEY_PATTERN =
-  /^uploads\/(registration|notice|competition|avatar|experience_cover)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
 const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
@@ -87,12 +90,48 @@ function getPublicDownloadScopes() {
   return new Set(allowed);
 }
 
+function isClientUploadErrorMessage(message: string) {
+  return (
+    message.includes("not allowed") ||
+    message.includes("exceeds limit") ||
+    message.includes("Too many files") ||
+    message.includes("Empty file") ||
+    message.includes("competitionId is required") ||
+    message.includes("does not match extension")
+  );
+}
+
+async function logUploadRejected(input: {
+  request: Request;
+  userId?: string | null;
+  reason: string;
+  detail?: string;
+}) {
+  const path = new URL(input.request.url).pathname;
+  await reportEvent({
+    userId: input.userId ?? null,
+    eventType: "security.upload_rejected",
+    targetType: "api",
+    targetId: path,
+    sourcePage: path,
+    referrer: input.request.headers.get("referer"),
+    metadata: {
+      method: input.request.method,
+      path,
+      ip: resolveClientIp(input.request),
+      userAgent: input.request.headers.get("user-agent"),
+      reason: input.reason,
+      detail: input.detail,
+    },
+  });
+}
+
 const PUBLIC_DOWNLOAD_SCOPES = getPublicDownloadScopes();
 
 export async function GET(request: Request) {
   try {
     const downloadRateLimitKey = resolveRateLimitClientKey(request);
-    enforceRateLimit({
+    await enforceRateLimit({
       namespace: "api:uploads:get",
       key: downloadRateLimitKey,
       limit: 120,
@@ -121,6 +160,24 @@ export async function GET(request: Request) {
       const sessionUser = await getSessionUser();
       if (!sessionUser.id) {
         return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+      }
+
+      if (
+        scope === "avatar" &&
+        parsedStorageKey.bucket.startsWith("user-") &&
+        parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
+        !canAccessDashboard(sessionUser.role)
+      ) {
+        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+      }
+
+      if (
+        scope === "experience_cover" &&
+        parsedStorageKey.bucket.startsWith("user-") &&
+        parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
+        !canAccessDashboard(sessionUser.role)
+      ) {
+        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
       }
 
       if (scope === "registration" && !canAccessDashboard(sessionUser.role)) {
@@ -167,100 +224,132 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  try {
-    const formData = await request.formData();
-    const scopeRaw = formData.get("scope");
-    if (typeof scopeRaw !== "string" || scopeRaw.trim().length === 0) {
-      return NextResponse.json({ message: "scope is required." }, { status: 400 });
-    }
-    const scope = scopeSchema.parse(scopeRaw.trim());
-    const competitionIdRaw = formData.get("competitionId");
-    const competitionId =
-      typeof competitionIdRaw === "string" && competitionIdRaw.trim().length > 0
-        ? competitionIdRaw.trim()
-        : undefined;
+  return withApiGuard(
+    request,
+    {
+      scope: "api:uploads:post",
+      auth: true,
+      rateLimit: {
+        namespace: "api:uploads:post",
+        limit: 12,
+        windowMs: 60_000,
+        message: "上传操作过于频繁，请稍后再试。",
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      try {
+        const formData = await guardedRequest.formData();
+        const scopeRaw = formData.get("scope");
+        if (typeof scopeRaw !== "string" || scopeRaw.trim().length === 0) {
+          await logUploadRejected({
+            request: guardedRequest,
+            userId: sessionUser.id,
+            reason: "missing_scope",
+          });
+          return NextResponse.json({ message: "scope is required." }, { status: 400 });
+        }
 
-    const files = formData
-      .getAll("files")
-      .filter((item): item is File => item instanceof File);
+        const scope = scopeSchema.parse(scopeRaw.trim());
+        const competitionIdRaw = formData.get("competitionId");
+        const competitionId =
+          typeof competitionIdRaw === "string" && competitionIdRaw.trim().length > 0
+            ? competitionIdRaw.trim()
+            : undefined;
 
-    if (files.length === 0) {
-      return NextResponse.json({ message: "No files uploaded." }, { status: 400 });
-    }
+        const files = formData
+          .getAll("files")
+          .filter((item): item is File => item instanceof File);
 
-    for (const file of files) {
-      assertUploadAllowedForScope(scope, file.name, file.size);
-    }
+        if (files.length === 0) {
+          await logUploadRejected({
+            request: guardedRequest,
+            userId: sessionUser.id,
+            reason: "empty_files",
+          });
+          return NextResponse.json({ message: "No files uploaded." }, { status: 400 });
+        }
 
-    const sessionUser = await getSessionUser();
-    if (!sessionUser.id) {
-      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
-    }
-    const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
-    enforceRateLimit({
-      namespace: "api:uploads:post",
-      key: rateLimitKey,
-      limit: 12,
-      windowMs: 60_000,
-      message: "上传操作过于频繁，请稍后再试。",
-    });
+        for (const file of files) {
+          assertUploadAllowedForScope(scope, file.name, file.size);
+        }
 
-    const userScopedUploads = scope === "avatar" || scope === "experience_cover";
+        const userScopedUploads = scope === "avatar" || scope === "experience_cover";
+        const storageBucket = userScopedUploads
+          ? `user-${sessionUser.id}`
+          : competitionId;
 
-    if (!userScopedUploads && !competitionId) {
-      return NextResponse.json(
-        { message: "competitionId is required for uploads." },
-        { status: 400 },
-      );
-    }
+        if (!userScopedUploads && !competitionId) {
+          await logUploadRejected({
+            request: guardedRequest,
+            userId: sessionUser.id,
+            reason: "missing_competition_id",
+          });
+          return NextResponse.json(
+            { message: "competitionId is required for uploads." },
+            { status: 400 },
+          );
+        }
 
-    if (!userScopedUploads) {
-      if (!isContentManagerRole(sessionUser.role)) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+        if (!userScopedUploads) {
+          if (!isContentManagerRole(sessionUser.role)) {
+            await logUploadRejected({
+              request: guardedRequest,
+              userId: sessionUser.id,
+              reason: "role_forbidden",
+            });
+            return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+          }
+
+          try {
+            assertCanEditCompetitionContent(
+              {
+                role: sessionUser.role,
+                scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+              },
+              competitionId!,
+            );
+          } catch (error) {
+            await logUploadRejected({
+              request: guardedRequest,
+              userId: sessionUser.id,
+              reason: "competition_scope_forbidden",
+              detail: error instanceof Error ? error.message : "forbidden",
+            });
+            return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+          }
+        }
+
+        const uploaded = await uploadFilesService({
+          files,
+          scope,
+          competitionId: storageBucket,
+        });
+
+        return NextResponse.json({ files: uploaded }, { status: 201 });
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          await logUploadRejected({
+            request: guardedRequest,
+            userId: sessionUser.id,
+            reason: "invalid_payload",
+          });
+          return NextResponse.json({ message: "Invalid upload parameters." }, { status: 400 });
+        }
+
+        const rawMessage = error instanceof Error ? error.message : "Upload failed.";
+        if (isClientUploadErrorMessage(rawMessage)) {
+          await logUploadRejected({
+            request: guardedRequest,
+            userId: sessionUser.id,
+            reason: "policy_rejected",
+            detail: rawMessage,
+          });
+          return NextResponse.json({ message: rawMessage }, { status: 400 });
+        }
+
+        logUploadError("POST", error);
+        throw error;
       }
-
-      assertCanEditCompetitionContent(
-        {
-          role: sessionUser.role,
-          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-        },
-        competitionId!,
-      );
-    }
-
-    const uploaded = await uploadFilesService({
-      files,
-      scope,
-      competitionId,
-    });
-
-    return NextResponse.json({ files: uploaded }, { status: 201 });
-  } catch (error) {
-    if (error instanceof RateLimitExceededError) {
-      return NextResponse.json(
-        { message: error.message },
-        {
-          status: 429,
-          headers: { "Retry-After": String(error.retryAfterSeconds) },
-        },
-      );
-    }
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ message: "Invalid upload parameters." }, { status: 400 });
-    }
-    const rawMessage = error instanceof Error ? error.message : "Upload failed.";
-    const isClientError =
-      rawMessage.includes("not allowed") ||
-      rawMessage.includes("exceeds limit") ||
-      rawMessage.includes("Too many files") ||
-      rawMessage.includes("Empty file") ||
-      rawMessage.includes("competitionId is required") ||
-      rawMessage.includes("does not match extension");
-    logUploadError("POST", error);
-    const responseMessage = isClientError ? rawMessage : "Upload failed.";
-    return NextResponse.json(
-      { message: responseMessage },
-      { status: isClientError ? 400 : 500 },
-    );
-  }
+    },
+  );
 }

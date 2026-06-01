@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { withdrawExperiencePost } from "@/server/repositories/experience-post-repository";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function POST(_request: Request, ctx: RouteContext) {
+export async function POST(request: Request, ctx: RouteContext) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });

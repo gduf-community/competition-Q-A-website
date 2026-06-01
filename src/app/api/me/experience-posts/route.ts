@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   listMyExperiencePosts,
@@ -38,6 +39,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });

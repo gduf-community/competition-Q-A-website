@@ -1,12 +1,19 @@
 import { and, eq, isNull } from "drizzle-orm";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { z } from "zod";
 import { compare } from "bcryptjs";
+import { z } from "zod";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
+import { reportEvent } from "@/lib/server/observability";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
+import {
+  hashSecurityIdentifier,
+  resolveClientIp,
+  safeEmitSecurityEvent,
+} from "@/lib/security/security-event";
 import type { UserRole } from "@/lib/types";
 
 const loginSchema = z.object({
@@ -15,10 +22,14 @@ const loginSchema = z.object({
 });
 
 type AuthUserRole = UserRole;
+
 const hasDb = isDatabaseConfigured();
 const db = hasDb ? getDb() : null;
 const isProduction = process.env.NODE_ENV === "production";
 const authSecret = process.env.AUTH_SECRET?.trim();
+const SESSION_COOKIE_NAME = isProduction
+  ? "__Secure-authjs.session-token"
+  : "authjs.session-token";
 
 function parseSessionMaxAgeSeconds() {
   const raw = Number(process.env.AUTH_SESSION_MAX_AGE_SECONDS ?? "43200");
@@ -26,6 +37,106 @@ function parseSessionMaxAgeSeconds() {
     return 43200;
   }
   return Math.floor(raw);
+}
+
+function safePathFromRequest(request: Request) {
+  try {
+    return new URL(request.url).pathname;
+  } catch {
+    return "/api/auth/callback/credentials";
+  }
+}
+
+function normalizeEmailFromCredentials(rawCredentials: unknown) {
+  if (!rawCredentials || typeof rawCredentials !== "object") {
+    return "";
+  }
+
+  const record = rawCredentials as Record<string, unknown>;
+  if (typeof record.email !== "string") {
+    return "";
+  }
+  return record.email.trim().toLowerCase();
+}
+
+async function logLoginEvent(input: {
+  request: Request;
+  eventType: "auth.login.failed" | "auth.login.success";
+  userId?: string | null;
+  email?: string;
+  reason?: string;
+}) {
+  const path = safePathFromRequest(input.request);
+  const ip = resolveClientIp(input.request);
+  const userAgent = input.request.headers.get("user-agent");
+  const emailHash = input.email
+    ? hashSecurityIdentifier(input.email)
+    : undefined;
+
+  await reportEvent({
+    userId: input.userId ?? null,
+    eventType: input.eventType,
+    targetType: "auth",
+    targetId: input.userId ?? (emailHash ?? null),
+    sourcePage: path,
+    referrer: input.request.headers.get("referer"),
+    metadata: {
+      method: input.request.method,
+      path,
+      ip,
+      userAgent,
+      reason: input.reason,
+      emailHash,
+    },
+  });
+
+  await safeEmitSecurityEvent({
+    source: "auth",
+    eventType: input.eventType,
+    severity: input.eventType === "auth.login.success" ? "info" : "medium",
+    userId: input.userId ?? null,
+    ip,
+    method: input.request.method,
+    path,
+    status: input.eventType === "auth.login.success" ? 200 : 401,
+    userAgent,
+    requestId: input.request.headers.get("x-request-id"),
+    origin: input.request.headers.get("origin"),
+    referer: input.request.headers.get("referer"),
+    metadata: {
+      reason: input.reason ?? null,
+      email_hash: emailHash ?? null,
+    },
+  });
+}
+
+async function enforceLoginRateLimit(request: Request, email: string) {
+  const ip = resolveClientIp(request) ?? "unknown";
+  const normalizedEmail = email || "unknown";
+
+  await enforceRateLimit({
+    namespace: "auth:login:ip-email",
+    key: `${ip}:${normalizedEmail}`,
+    limit: 5,
+    windowMs: 10 * 60 * 1000,
+    message: "登录失败次数过多，请稍后再试。",
+  });
+
+  await enforceRateLimit({
+    namespace: "auth:login:ip",
+    key: ip,
+    limit: 30,
+    windowMs: 10 * 60 * 1000,
+    message: "当前 IP 登录请求过于频繁，请稍后再试。",
+  });
+
+  await enforceRateLimit({
+    namespace: "auth:login:email",
+    key: normalizedEmail,
+    limit: 10,
+    windowMs: 10 * 60 * 1000,
+    message: "当前账号登录请求过于频繁，请稍后再试。",
+  });
 }
 
 if (isProduction && (!authSecret || authSecret.length < 32)) {
@@ -73,6 +184,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   jwt: {
     maxAge: parseSessionMaxAgeSeconds(),
   },
+  cookies: {
+    sessionToken: {
+      name: SESSION_COOKIE_NAME,
+      options: {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: "lax",
+        path: "/",
+      },
+    },
+  },
   pages: {
     signIn: "/sign-in",
   },
@@ -91,13 +213,33 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "邮箱", type: "email" },
         password: { label: "密码", type: "password" },
       },
-      async authorize(rawCredentials) {
+      async authorize(rawCredentials, request) {
         if (!db) {
+          return null;
+        }
+
+        const inputEmail = normalizeEmailFromCredentials(rawCredentials);
+
+        try {
+          await enforceLoginRateLimit(request, inputEmail);
+        } catch {
+          await logLoginEvent({
+            request,
+            eventType: "auth.login.failed",
+            email: inputEmail,
+            reason: "rate_limited",
+          });
           return null;
         }
 
         const parsed = loginSchema.safeParse(rawCredentials);
         if (!parsed.success) {
+          await logLoginEvent({
+            request,
+            eventType: "auth.login.failed",
+            email: inputEmail,
+            reason: "invalid_payload",
+          });
           return null;
         }
 
@@ -106,16 +248,44 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           where: eq(users.email, email),
         });
         if (!user || !user.passwordHash) {
+          await logLoginEvent({
+            request,
+            eventType: "auth.login.failed",
+            email,
+            reason: "user_not_found",
+          });
           return null;
         }
+
         if (user.status !== "active") {
+          await logLoginEvent({
+            request,
+            eventType: "auth.login.failed",
+            userId: user.id,
+            email,
+            reason: "user_inactive",
+          });
           return null;
         }
 
         const ok = await compare(password, user.passwordHash);
         if (!ok) {
+          await logLoginEvent({
+            request,
+            eventType: "auth.login.failed",
+            userId: user.id,
+            email,
+            reason: "password_mismatch",
+          });
           return null;
         }
+
+        await logLoginEvent({
+          request,
+          eventType: "auth.login.success",
+          userId: user.id,
+          email,
+        });
 
         const { role, scopedCompetitionIds } = await resolveUserRole(user.id);
         return {
@@ -151,8 +321,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       };
 
       const role = typedToken.role ?? "student_user";
-      const scopedCompetitionIds =
-        typedToken.scopedCompetitionIds ?? [];
+      const scopedCompetitionIds = typedToken.scopedCompetitionIds ?? [];
       const userId = typedToken.uid ?? typedToken.sub;
 
       if (session.user) {

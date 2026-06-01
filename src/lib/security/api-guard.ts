@@ -1,0 +1,182 @@
+import { NextResponse } from "next/server";
+
+import type { SessionUser } from "@/lib/auth/session";
+import { getSessionUser } from "@/lib/auth/session";
+import { reportApiError, reportEvent } from "@/lib/server/observability";
+import {
+  enforceRateLimit,
+  type RateLimitExceededError,
+  resolveRateLimitClientKey,
+} from "@/lib/security/rate-limit";
+import { resolveClientIp } from "@/lib/security/security-event";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
+
+interface ApiGuardRateLimitOption {
+  namespace: string;
+  limit: number;
+  windowMs: number;
+  message?: string;
+  key?: string;
+}
+
+interface ApiGuardOptions {
+  scope: string;
+  auth?: boolean;
+  rateLimit?: ApiGuardRateLimitOption;
+  permission?: (sessionUser: SessionUser) => void | Promise<void>;
+  onError?: (error: unknown) => Response | null | Promise<Response | null>;
+}
+
+interface ApiGuardContext {
+  request: Request;
+  sessionUser: SessionUser;
+}
+
+function isRateLimitExceededError(error: unknown): error is RateLimitExceededError {
+  return (
+    error instanceof Error &&
+    error.name === "RateLimitExceededError" &&
+    typeof (error as { retryAfterSeconds?: unknown }).retryAfterSeconds === "number"
+  );
+}
+
+function isForbiddenError(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return message.includes("forbidden") || message.includes("unauthorized");
+}
+
+function requestContext(request: Request) {
+  const path = new URL(request.url).pathname;
+  return {
+    method: request.method,
+    path,
+    ip: resolveClientIp(request),
+    userAgent: request.headers.get("user-agent"),
+  };
+}
+
+export async function withApiGuard(
+  request: Request,
+  options: ApiGuardOptions,
+  handler: (context: ApiGuardContext) => Promise<Response>,
+) {
+  const sessionUser = await getSessionUser();
+  const contextMeta = requestContext(request);
+
+  try {
+    assertSameOrigin(request);
+  } catch {
+    await reportEvent({
+      userId: sessionUser.id ?? null,
+      eventType: "security.csrf_rejected",
+      targetType: "api",
+      targetId: contextMeta.path,
+      sourcePage: contextMeta.path,
+      metadata: {
+        scope: options.scope,
+        ...contextMeta,
+      },
+    });
+
+    return NextResponse.json({ message: "Invalid request origin." }, { status: 403 });
+  }
+
+  if (options.auth && !sessionUser.id) {
+    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+  }
+
+  if (options.rateLimit) {
+    try {
+      const key =
+        options.rateLimit.key ??
+        resolveRateLimitClientKey(request, sessionUser.id ?? undefined);
+      await enforceRateLimit({
+        namespace: options.rateLimit.namespace,
+        key,
+        limit: options.rateLimit.limit,
+        windowMs: options.rateLimit.windowMs,
+        message: options.rateLimit.message,
+      });
+    } catch (error) {
+      if (isRateLimitExceededError(error)) {
+        const retryAfterSeconds = (error as { retryAfterSeconds: number })
+          .retryAfterSeconds;
+
+        await reportEvent({
+          userId: sessionUser.id ?? null,
+          eventType: "security.rate_limited",
+          targetType: "api",
+          targetId: contextMeta.path,
+          sourcePage: contextMeta.path,
+          metadata: {
+            scope: options.scope,
+            ...contextMeta,
+          },
+        });
+
+        return NextResponse.json(
+          { message: error.message },
+          {
+            status: 429,
+            headers: { "Retry-After": String(retryAfterSeconds) },
+          },
+        );
+      }
+
+      await reportApiError(error, {
+        scope: options.scope,
+        request,
+        userId: sessionUser.id ?? null,
+        statusCode: 500,
+      });
+      return NextResponse.json({ message: "Internal server error." }, { status: 500 });
+    }
+  }
+
+  if (options.permission) {
+    try {
+      await options.permission(sessionUser);
+    } catch (error) {
+      await reportEvent({
+        userId: sessionUser.id ?? null,
+        eventType: "security.permission_denied",
+        targetType: "api",
+        targetId: contextMeta.path,
+        sourcePage: contextMeta.path,
+        metadata: {
+          scope: options.scope,
+          ...contextMeta,
+        },
+      });
+
+      if (isForbiddenError(error)) {
+        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+      }
+      return NextResponse.json({ message: "Permission denied." }, { status: 403 });
+    }
+  }
+
+  try {
+    return await handler({ request, sessionUser });
+  } catch (error) {
+    const mapped = options.onError ? await options.onError(error) : null;
+    if (mapped) {
+      await reportApiError(error, {
+        scope: options.scope,
+        request,
+        userId: sessionUser.id ?? null,
+        statusCode: mapped.status,
+      });
+      return mapped;
+    }
+
+    await reportApiError(error, {
+      scope: options.scope,
+      request,
+      userId: sessionUser.id ?? null,
+      statusCode: 500,
+    });
+    return NextResponse.json({ message: "Internal server error." }, { status: 500 });
+  }
+}

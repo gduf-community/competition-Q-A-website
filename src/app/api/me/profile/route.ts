@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getMissingRelationSetupMessage } from "@/lib/db/errors";
 import { getSessionUser } from "@/lib/auth/session";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -59,6 +60,8 @@ const updateSchema = z.object({
 
 export async function PUT(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });

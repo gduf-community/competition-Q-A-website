@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -116,6 +117,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });

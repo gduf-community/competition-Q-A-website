@@ -11,6 +11,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import {
@@ -31,6 +32,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isContentManagerRole(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
@@ -94,10 +97,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isContentManagerRole(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });

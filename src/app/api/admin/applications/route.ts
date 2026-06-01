@@ -4,11 +4,13 @@ import { z } from "zod";
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   enforceRateLimit,
   RateLimitExceededError,
   resolveRateLimitClientKey,
 } from "@/lib/security/rate-limit";
+import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { listApplicationsWithFilters } from "@/server/repositories/application-repository";
 import { bulkReviewApplicationsService } from "@/server/services/application-service";
@@ -31,6 +33,15 @@ const bulkSchema = z.object({
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
   if (!canAccessDashboard(sessionUser.role)) {
+    await safeEmitSecurityEventFromRequest(request, {
+      source: "admin",
+      eventType: "security.permission_denied",
+      severity: "medium",
+      userId: sessionUser.id ?? null,
+      metadata: {
+        reason: "admin_applications_get_forbidden",
+      },
+    });
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -50,6 +61,16 @@ export async function GET(request: Request) {
     parsed.data.competitionId &&
     !sessionUser.scopedCompetitionIds.includes(parsed.data.competitionId)
   ) {
+    await safeEmitSecurityEventFromRequest(request, {
+      source: "admin",
+      eventType: "security.permission_denied",
+      severity: "medium",
+      userId: sessionUser.id ?? null,
+      metadata: {
+        reason: "admin_applications_get_scope_forbidden",
+        competitionId: parsed.data.competitionId,
+      },
+    });
     return NextResponse.json({ message: "无权访问该比赛数据" }, { status: 403 });
   }
 
@@ -64,14 +85,27 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let sessionUserId: string | null = null;
   try {
+    assertSameOrigin(request);
+
     const body = bulkSchema.parse(await request.json());
     const sessionUser = await getSessionUser();
+    sessionUserId = sessionUser.id ?? null;
     if (!isAdminRole(sessionUser.role)) {
+      await safeEmitSecurityEventFromRequest(request, {
+        source: "admin",
+        eventType: "security.permission_denied",
+        severity: "medium",
+        userId: sessionUserId,
+        metadata: {
+          reason: "admin_applications_bulk_forbidden",
+        },
+      });
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
     }
     const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
-    enforceRateLimit({
+    await enforceRateLimit({
       namespace: "api:admin:applications:bulk-review",
       key: rateLimitKey,
       limit: 10,
@@ -118,6 +152,16 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
+      await safeEmitSecurityEventFromRequest(request, {
+        source: "admin",
+        eventType: "security.rate_limited",
+        severity: "medium",
+        userId: sessionUserId,
+        status: 429,
+        metadata: {
+          namespace: "api:admin:applications:bulk-review",
+        },
+      });
       return NextResponse.json(
         { message: error.message },
         {

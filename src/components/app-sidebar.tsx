@@ -96,6 +96,26 @@ const navGroups = [
     ],
   },
   {
+    label: "安全中心",
+    items: [
+      {
+        title: "事件列表",
+        url: "/admin/security/events",
+        icon: Activity,
+      },
+      {
+        title: "告警中心",
+        url: "/admin/security/alerts",
+        icon: ShieldCheck,
+      },
+      {
+        title: "动作执行",
+        url: "/admin/security/actions",
+        icon: Settings2,
+      },
+    ],
+  },
+  {
     label: "业务管理",
     items: [
       {

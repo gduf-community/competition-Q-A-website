@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AppSidebar } from "@/components/app-sidebar";
+import { AntiDebugProbe } from "@/components/security/anti-debug-probe";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
@@ -25,6 +26,7 @@ export default function DashboardLayout({
     >
       {config.side === "left" ? (
         <>
+          <AntiDebugProbe />
           <AppSidebar
             variant={config.variant}
             collapsible={config.collapsible}
@@ -44,6 +46,7 @@ export default function DashboardLayout({
         </>
       ) : (
         <>
+          <AntiDebugProbe />
           <SidebarInset>
             <SiteHeader />
             <div className="flex flex-1 flex-col">

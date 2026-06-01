@@ -10,7 +10,11 @@ const VALID_UPLOAD_SCOPES = [
   "experience_cover",
 ] as const;
 
+const PRIVATE_SCOPES = new Set<string>(["registration", "avatar", "experience_cover"]);
+const VALID_VISIBILITY = new Set(["public", "private"] as const);
+
 export type UploadStorageScope = (typeof VALID_UPLOAD_SCOPES)[number];
+export type UploadStorageVisibility = "public" | "private";
 
 const VALID_UPLOAD_SCOPE_SET = new Set<UploadStorageScope>(VALID_UPLOAD_SCOPES);
 
@@ -19,6 +23,16 @@ export interface ParsedUploadStorageKey {
   scope: UploadStorageScope;
   bucket: string;
   fileName: string;
+  visibility: UploadStorageVisibility;
+  isLegacy: boolean;
+}
+
+function isVisibility(value: string): value is UploadStorageVisibility {
+  return VALID_VISIBILITY.has(value as UploadStorageVisibility);
+}
+
+export function resolveUploadVisibilityByScope(scope: UploadStorageScope): UploadStorageVisibility {
+  return PRIVATE_SCOPES.has(scope) ? "private" : "public";
 }
 
 export function parseUploadStorageKey(
@@ -35,12 +49,30 @@ export function parseUploadStorageKey(
   }
 
   const segments = normalizedSlashes.split("/");
-  if (segments.length !== 4 || segments[0] !== "uploads") {
+  if (segments[0] !== "uploads") {
     return null;
   }
 
-  const [, rawScope, bucket, fileName] = segments;
-  if (!VALID_UPLOAD_SCOPE_SET.has(rawScope as UploadStorageScope)) {
+  let visibility: UploadStorageVisibility;
+  let scope: string;
+  let bucket: string;
+  let fileName: string;
+  let isLegacy = false;
+
+  if (segments.length === 5 && isVisibility(segments[1])) {
+    [, visibility, scope, bucket, fileName] = segments;
+  } else if (segments.length === 4) {
+    isLegacy = true;
+    [, scope, bucket, fileName] = segments;
+    if (!VALID_UPLOAD_SCOPE_SET.has(scope as UploadStorageScope)) {
+      return null;
+    }
+    visibility = resolveUploadVisibilityByScope(scope as UploadStorageScope);
+  } else {
+    return null;
+  }
+
+  if (!VALID_UPLOAD_SCOPE_SET.has(scope as UploadStorageScope)) {
     return null;
   }
 
@@ -53,8 +85,10 @@ export function parseUploadStorageKey(
 
   return {
     storageKey: normalizedSlashes,
-    scope: rawScope as UploadStorageScope,
+    scope: scope as UploadStorageScope,
     bucket,
     fileName,
+    visibility,
+    isLegacy,
   };
 }

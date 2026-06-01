@@ -697,6 +697,188 @@ export const apiErrorLogs = pgTable(
   }),
 );
 
+export const securityEvents = pgTable(
+  "security_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    source: varchar("source", { length: 64 }).notNull(),
+    eventType: varchar("event_type", { length: 120 }).notNull(),
+    severity: varchar("severity", { length: 16 }).default("info").notNull(),
+    ip: varchar("ip", { length: 128 }),
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    method: varchar("method", { length: 12 }),
+    path: varchar("path", { length: 255 }),
+    status: integer("status"),
+    userAgent: text("user_agent"),
+    requestId: varchar("request_id", { length: 80 }),
+    origin: varchar("origin", { length: 255 }),
+    referer: varchar("referer", { length: 255 }),
+    ruleId: varchar("rule_id", { length: 120 }),
+    ruleMessage: text("rule_message"),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    rawJson: jsonb("raw_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    alertId: uuid("alert_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    eventTypeCreatedIdx: index("security_events_event_type_created_idx").on(
+      table.eventType,
+      table.createdAt,
+    ),
+    severityCreatedIdx: index("security_events_severity_created_idx").on(
+      table.severity,
+      table.createdAt,
+    ),
+    sourceCreatedIdx: index("security_events_source_created_idx").on(
+      table.source,
+      table.createdAt,
+    ),
+    ipCreatedIdx: index("security_events_ip_created_idx").on(
+      table.ip,
+      table.createdAt,
+    ),
+    userCreatedIdx: index("security_events_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+  }),
+);
+
+export const securityAlerts = pgTable(
+  "security_alerts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    alertType: varchar("alert_type", { length: 120 }).notNull(),
+    severity: varchar("severity", { length: 16 }).notNull(),
+    status: varchar("status", { length: 16 }).default("new").notNull(),
+    ruleId: varchar("rule_id", { length: 120 }).notNull(),
+    targetType: varchar("target_type", { length: 64 }).notNull(),
+    targetValue: varchar("target_value", { length: 255 }).notNull(),
+    summary: text("summary").notNull(),
+    suggestedAction: varchar("suggested_action", { length: 120 }),
+    eventCount: integer("event_count").default(0).notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    evidenceJson: jsonb("evidence_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    fingerprint: varchar("fingerprint", { length: 255 }).notNull(),
+    acknowledgedBy: uuid("acknowledged_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    fingerprintUnique: uniqueIndex("security_alerts_fingerprint_unique").on(
+      table.fingerprint,
+    ),
+    statusSeverityIdx: index("security_alerts_status_severity_idx").on(
+      table.status,
+      table.severity,
+    ),
+    targetIdx: index("security_alerts_target_idx").on(
+      table.targetType,
+      table.targetValue,
+    ),
+    ruleIdIdx: index("security_alerts_rule_id_idx").on(table.ruleId),
+    createdAtIdx: index("security_alerts_created_at_idx").on(table.createdAt),
+  }),
+);
+
+export const securityActions = pgTable(
+  "security_actions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actionType: varchar("action_type", { length: 120 }).notNull(),
+    targetType: varchar("target_type", { length: 64 }).notNull(),
+    targetValue: varchar("target_value", { length: 255 }).notNull(),
+    sourceAlertId: uuid("source_alert_id").references(() => securityAlerts.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason").notNull(),
+    status: varchar("status", { length: 16 }).default("pending").notNull(),
+    ttlSeconds: integer("ttl_seconds"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    approvedBy: uuid("approved_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    executedAt: timestamp("executed_at", { withTimezone: true }),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    statusCreatedIdx: index("security_actions_status_created_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+    targetIdx: index("security_actions_target_idx").on(
+      table.targetType,
+      table.targetValue,
+    ),
+    sourceAlertIdx: index("security_actions_source_alert_idx").on(
+      table.sourceAlertId,
+    ),
+  }),
+);
+
+export const securityActionReceipts = pgTable(
+  "security_action_receipts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actionId: uuid("action_id")
+      .notNull()
+      .references(() => securityActions.id, { onDelete: "cascade" }),
+    executor: varchar("executor", { length: 64 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull(),
+    detail: text("detail"),
+    rawJson: jsonb("raw_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    actionObservedIdx: index("security_action_receipts_action_observed_idx").on(
+      table.actionId,
+      table.observedAt,
+    ),
+  }),
+);
+
 export const questions = pgTable(
   "question",
   {

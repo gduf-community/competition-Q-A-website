@@ -1,13 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { getSessionUser } from "@/lib/auth/session";
-import { reportApiError, reportEvent } from "@/lib/server/observability";
-import {
-  enforceRateLimit,
-  RateLimitExceededError,
-  resolveRateLimitClientKey,
-} from "@/lib/security/rate-limit";
+import { reportEvent } from "@/lib/server/observability";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { submitApplicationService } from "@/server/services/application-service";
 
 const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
@@ -90,7 +85,7 @@ function mapApplicationError(error: unknown) {
       return { status: 400, message: error.message };
     }
 
-    if (error.message.startsWith("队伍总人数不能超过 ")) {
+    if (error.message.startsWith("队伍总人数不能超过")) {
       return { status: 400, message: error.message };
     }
 
@@ -103,66 +98,41 @@ function mapApplicationError(error: unknown) {
 }
 
 export async function POST(request: Request) {
-  let sessionUserId: string | null = null;
-  try {
-    const sessionUser = await getSessionUser();
-    if (!sessionUser.id) {
-      return NextResponse.json(
-        { message: "请先登录后再提交报名。" },
-        { status: 401 },
-      );
-    }
-    sessionUserId = sessionUser.id;
-    const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
-    enforceRateLimit({
-      namespace: "api:applications:submit",
-      key: rateLimitKey,
-      limit: 6,
-      windowMs: 60_000,
-      message: "报名提交过于频繁，请稍后再试。",
-    });
-
-    const body = submitSchema.parse(await request.json());
-    const application = await submitApplicationService({
-      ...body,
-      applicantUserId: sessionUser.id,
-    });
-
-    await reportEvent({
-      userId: sessionUser.id,
-      eventType: "submit_registration",
-      targetType: "competition",
-      targetId: body.competitionId,
-      sourcePage: "/api/applications",
-      metadata: {
-        mode: body.mode,
-      },
-    });
-
-    return NextResponse.json({ application }, { status: 201 });
-  } catch (error) {
-    if (error instanceof RateLimitExceededError) {
-      await reportApiError(error, {
-        scope: "api:applications:submit",
-        request,
-        userId: sessionUserId,
-        statusCode: 429,
-      });
-      return NextResponse.json(
-        { message: error.message },
-        {
-          status: 429,
-          headers: { "Retry-After": String(error.retryAfterSeconds) },
-        },
-      );
-    }
-    const mapped = mapApplicationError(error);
-    await reportApiError(error, {
+  return withApiGuard(
+    request,
+    {
       scope: "api:applications:submit",
-      request,
-      userId: sessionUserId,
-      statusCode: mapped.status,
-    });
-    return NextResponse.json({ message: mapped.message }, { status: mapped.status });
-  }
+      auth: true,
+      rateLimit: {
+        namespace: "api:applications:submit",
+        limit: 6,
+        windowMs: 60_000,
+        message: "报名提交过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapApplicationError(error);
+        return NextResponse.json({ message: mapped.message }, { status: mapped.status });
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const body = submitSchema.parse(await guardedRequest.json());
+      const application = await submitApplicationService({
+        ...body,
+        applicantUserId: sessionUser.id!,
+      });
+
+      await reportEvent({
+        userId: sessionUser.id!,
+        eventType: "submit_registration",
+        targetType: "competition",
+        targetId: body.competitionId,
+        sourcePage: "/api/applications",
+        metadata: {
+          mode: body.mode,
+        },
+      });
+
+      return NextResponse.json({ application }, { status: 201 });
+    },
+  );
 }

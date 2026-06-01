@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   getMyExperiencePost,
@@ -50,6 +51,8 @@ export async function GET(_request: Request, ctx: RouteContext) {
 
 export async function PUT(request: Request, ctx: RouteContext) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });
@@ -101,8 +104,10 @@ export async function PUT(request: Request, ctx: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, ctx: RouteContext) {
+export async function DELETE(request: Request, ctx: RouteContext) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   getOneAdmin,
@@ -49,6 +50,8 @@ export async function GET(_request: Request, ctx: RouteContext) {
 
 export async function PUT(request: Request, ctx: RouteContext) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
@@ -88,8 +91,10 @@ export async function PUT(request: Request, ctx: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, ctx: RouteContext) {
+export async function DELETE(request: Request, ctx: RouteContext) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });

@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { reportEvent } from "@/lib/server/observability";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -134,6 +136,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
@@ -264,6 +268,20 @@ export async function PATCH(
       });
     }
 
+    await reportEvent({
+      userId: sessionUser.id ?? null,
+      eventType: "admin.competition.updated",
+      targetType: "competition",
+      targetId: id,
+      sourcePage: "/api/admin/competitions/[id]",
+      referrer: request.headers.get("referer"),
+      metadata: {
+        method: request.method,
+        fromStatus: current.status,
+        toStatus: body.status ?? current.status,
+      },
+    });
+
     const refreshed = await getCompetitionById(id);
     return NextResponse.json({ competition: refreshed });
   } catch (error) {
@@ -274,10 +292,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
@@ -296,6 +316,19 @@ export async function DELETE(
     if (!deleted) {
       return NextResponse.json({ message: "Competition not found." }, { status: 404 });
     }
+
+    await reportEvent({
+      userId: sessionUser.id ?? null,
+      eventType: "admin.competition.updated",
+      targetType: "competition",
+      targetId: id,
+      sourcePage: "/api/admin/competitions/[id]",
+      referrer: request.headers.get("referer"),
+      metadata: {
+        method: request.method,
+        action: "delete",
+      },
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

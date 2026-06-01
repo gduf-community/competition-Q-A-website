@@ -7,6 +7,7 @@ import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   listAllAdmin,
@@ -41,6 +42,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });

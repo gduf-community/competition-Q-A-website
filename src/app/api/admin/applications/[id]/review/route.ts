@@ -5,11 +5,13 @@ import { isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   enforceRateLimit,
   RateLimitExceededError,
   resolveRateLimitClientKey,
 } from "@/lib/security/rate-limit";
+import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { getApplicationById } from "@/server/repositories/application-repository";
 import { reviewApplicationService } from "@/server/services/application-service";
@@ -25,11 +27,21 @@ export async function POST(
 ) {
   let sessionUserId: string | null = null;
   try {
+    assertSameOrigin(request);
+
     const { id } = await params;
     const body = reviewSchema.parse(await request.json());
 
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
+      await safeEmitSecurityEventFromRequest(request, {
+        source: "admin",
+        eventType: "security.permission_denied",
+        severity: "low",
+        metadata: {
+          reason: "admin_application_review_requires_login",
+        },
+      });
       return NextResponse.json(
         { message: "登录会话已失效，请重新登录后重试。" },
         { status: 401 },
@@ -37,10 +49,19 @@ export async function POST(
     }
     sessionUserId = sessionUser.id;
     if (!isAdminRole(sessionUser.role)) {
+      await safeEmitSecurityEventFromRequest(request, {
+        source: "admin",
+        eventType: "security.permission_denied",
+        severity: "medium",
+        userId: sessionUser.id,
+        metadata: {
+          reason: "admin_application_review_forbidden_role",
+        },
+      });
       return NextResponse.json({ message: "无权执行该操作。" }, { status: 403 });
     }
     const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
-    enforceRateLimit({
+    await enforceRateLimit({
       namespace: "api:admin:applications:review",
       key: rateLimitKey,
       limit: 30,
@@ -57,6 +78,16 @@ export async function POST(
       sessionUser.role !== "super_admin" &&
       !sessionUser.scopedCompetitionIds.includes(application.competitionId)
     ) {
+      await safeEmitSecurityEventFromRequest(request, {
+        source: "admin",
+        eventType: "security.permission_denied",
+        severity: "medium",
+        userId: sessionUser.id,
+        metadata: {
+          reason: "admin_application_review_scope_forbidden",
+          competitionId: application.competitionId,
+        },
+      });
       return NextResponse.json({ message: "无权审核该比赛报名。" }, { status: 403 });
     }
 
@@ -112,6 +143,16 @@ export async function POST(
     return NextResponse.json({ application: nextApplication });
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
+      await safeEmitSecurityEventFromRequest(request, {
+        source: "admin",
+        eventType: "security.rate_limited",
+        severity: "medium",
+        userId: sessionUserId,
+        status: 429,
+        metadata: {
+          namespace: "api:admin:applications:review",
+        },
+      });
       await reportApiError(error, {
         scope: "api:admin:applications:review",
         request,

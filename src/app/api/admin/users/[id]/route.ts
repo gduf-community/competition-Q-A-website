@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { reportEvent } from "@/lib/server/observability";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   getAdminUserById,
   setUserPrimaryRole,
@@ -54,6 +56,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+
     const sessionUser = await getSessionUser();
     if (!isSuperAdminRole(sessionUser.role)) {
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
@@ -81,6 +85,22 @@ export async function PATCH(
           grantedBy: sessionUser.id,
         })) ?? updated;
     }
+
+    await reportEvent({
+      userId: sessionUser.id ?? null,
+      eventType: "admin.user.updated",
+      targetType: "user",
+      targetId: id,
+      sourcePage: "/api/admin/users/[id]",
+      referrer: request.headers.get("referer"),
+      metadata: {
+        method: request.method,
+        fromStatus: existing.status,
+        toStatus: body.status ?? existing.status,
+        fromRole: existing.primaryRole,
+        toRole: body.role ?? existing.primaryRole,
+      },
+    });
 
     return NextResponse.json({ user: updated });
   } catch (error) {

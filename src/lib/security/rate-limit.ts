@@ -1,5 +1,18 @@
-const rateLimitStore = new Map<string, { count: number; windowStart: number }>();
+const inMemoryRateLimitStore = new Map<
+  string,
+  { count: number; windowStart: number }
+>();
 const MAX_RATE_LIMIT_KEYS = 20_000;
+const isProduction = process.env.NODE_ENV === "production";
+
+interface RateLimitIncrResult {
+  count: number;
+  resetAt: number;
+}
+
+export interface RateLimitStore {
+  incr(key: string, windowMs: number): Promise<RateLimitIncrResult>;
+}
 
 export class RateLimitExceededError extends Error {
   readonly retryAfterSeconds: number;
@@ -11,16 +24,143 @@ export class RateLimitExceededError extends Error {
   }
 }
 
-function cleanupRateLimitStore(now: number, windowMs: number) {
-  if (rateLimitStore.size <= MAX_RATE_LIMIT_KEYS) {
-    return;
-  }
+class MapRateLimitStore implements RateLimitStore {
+  private cleanup(now: number, windowMs: number) {
+    if (inMemoryRateLimitStore.size <= MAX_RATE_LIMIT_KEYS) {
+      return;
+    }
 
-  for (const [key, entry] of rateLimitStore.entries()) {
-    if (now - entry.windowStart > windowMs * 2) {
-      rateLimitStore.delete(key);
+    for (const [key, entry] of inMemoryRateLimitStore.entries()) {
+      if (now - entry.windowStart > windowMs * 2) {
+        inMemoryRateLimitStore.delete(key);
+      }
     }
   }
+
+  async incr(key: string, windowMs: number): Promise<RateLimitIncrResult> {
+    const now = Date.now();
+    this.cleanup(now, windowMs);
+
+    const existing = inMemoryRateLimitStore.get(key);
+    if (!existing || now - existing.windowStart >= windowMs) {
+      inMemoryRateLimitStore.set(key, { count: 1, windowStart: now });
+      return {
+        count: 1,
+        resetAt: now + windowMs,
+      };
+    }
+
+    existing.count += 1;
+    inMemoryRateLimitStore.set(key, existing);
+    return {
+      count: existing.count,
+      resetAt: existing.windowStart + windowMs,
+    };
+  }
+}
+
+class UpstashRateLimitStore implements RateLimitStore {
+  constructor(
+    private readonly restUrl: string,
+    private readonly token: string,
+  ) {}
+
+  private async pipeline(commands: Array<Array<string | number>>) {
+    const response = await fetch(`${this.restUrl}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(commands),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      throw new Error(`Upstash rate-limit HTTP ${response.status}`);
+    }
+
+    const body = (await response.json()) as Array<{
+      result?: unknown;
+      error?: string;
+    }>;
+    for (const item of body) {
+      if (item.error) {
+        throw new Error(`Upstash rate-limit error: ${item.error}`);
+      }
+    }
+
+    return body;
+  }
+
+  async incr(key: string, windowMs: number): Promise<RateLimitIncrResult> {
+    const [incrResult, pttlResult] = await this.pipeline([
+      ["INCR", key],
+      ["PTTL", key],
+    ]);
+
+    const count = Number(incrResult?.result ?? 0);
+    let ttlMs = Number(pttlResult?.result ?? -1);
+
+    if (count === 1 || ttlMs <= 0) {
+      await this.pipeline([["PEXPIRE", key, windowMs]]);
+      ttlMs = windowMs;
+    }
+
+    if (!Number.isFinite(count) || count <= 0) {
+      throw new Error("Invalid rate-limit counter from Upstash.");
+    }
+
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+      ttlMs = windowMs;
+    }
+
+    return {
+      count,
+      resetAt: Date.now() + ttlMs,
+    };
+  }
+}
+
+let resolvedRateLimitStore: RateLimitStore | null = null;
+let hasWarnedRateLimitFallback = false;
+
+function resolveUpstashConfig() {
+  const restUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!restUrl || !token) {
+    return null;
+  }
+
+  return {
+    restUrl: restUrl.replace(/\/+$/, ""),
+    token,
+  };
+}
+
+function getRateLimitStore() {
+  if (resolvedRateLimitStore) {
+    return resolvedRateLimitStore;
+  }
+
+  const upstash = resolveUpstashConfig();
+  if (upstash) {
+    resolvedRateLimitStore = new UpstashRateLimitStore(
+      upstash.restUrl,
+      upstash.token,
+    );
+    return resolvedRateLimitStore;
+  }
+
+  if (isProduction && !hasWarnedRateLimitFallback) {
+    hasWarnedRateLimitFallback = true;
+    console.warn(
+      "[rate-limit] Missing UPSTASH_REDIS_REST_URL/TOKEN in production; fallback to in-memory store.",
+    );
+  }
+
+  resolvedRateLimitStore = new MapRateLimitStore();
+  return resolvedRateLimitStore;
 }
 
 interface EnforceRateLimitInput {
@@ -31,30 +171,20 @@ interface EnforceRateLimitInput {
   message?: string;
 }
 
-export function enforceRateLimit(input: EnforceRateLimitInput) {
-  const now = Date.now();
-  cleanupRateLimitStore(now, input.windowMs);
-
+export async function enforceRateLimit(input: EnforceRateLimitInput) {
   const namespace = input.namespace.trim();
   const key = input.key.trim();
   const compositeKey = `${namespace}:${key}`;
-  const existing = rateLimitStore.get(compositeKey);
+  const store = getRateLimitStore();
+  const { count, resetAt } = await store.incr(compositeKey, input.windowMs);
 
-  if (!existing || now - existing.windowStart >= input.windowMs) {
-    rateLimitStore.set(compositeKey, { count: 1, windowStart: now });
-    return;
-  }
-
-  if (existing.count >= input.limit) {
-    const retryAfterMs = Math.max(1, input.windowMs - (now - existing.windowStart));
+  if (count > input.limit) {
+    const retryAfterMs = Math.max(1, resetAt - Date.now());
     throw new RateLimitExceededError(
       input.message ?? "请求过于频繁，请稍后重试。",
       Math.ceil(retryAfterMs / 1000),
     );
   }
-
-  existing.count += 1;
-  rateLimitStore.set(compositeKey, existing);
 }
 
 export function resolveRateLimitClientKey(

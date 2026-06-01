@@ -2,9 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
-import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
-import { parseUploadStorageKey } from "@/lib/storage/storage-key";
+import {
+  parseUploadStorageKey,
+  resolveUploadVisibilityByScope,
+  type UploadStorageScope,
+} from "@/lib/storage/storage-key";
+import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
 
@@ -92,13 +96,16 @@ export async function saveS3File(
 ): Promise<UploadedFileMeta> {
   const config = getS3Config();
   const client = getS3Client();
+  const visibility = resolveUploadVisibilityByScope(
+    input.scope as UploadStorageScope,
+  );
   const scopeDir = sanitizeSegment(input.scope);
-  const competitionDir = input.competitionId
+  const bucketDir = input.competitionId
     ? sanitizeSegment(input.competitionId)
     : "common";
   const originalName = sanitizeFileName(input.file.name);
   const storedName = `${Date.now()}-${randomUUID()}-${originalName}`;
-  const storageKey = `${config.objectPrefix}/${scopeDir}/${competitionDir}/${storedName}`;
+  const storageKey = `${config.objectPrefix}/${visibility}/${scopeDir}/${bucketDir}/${storedName}`;
   const bytes = Buffer.from(await input.file.arrayBuffer());
 
   await client.send(

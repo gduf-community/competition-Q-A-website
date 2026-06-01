@@ -2,12 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth/auth";
-import {
-  enforceRateLimit,
-  RateLimitExceededError,
-  resolveRateLimitClientKey,
-} from "@/lib/security/rate-limit";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { askQuestionService } from "@/server/services/question-service";
 
 const SAFE_QUESTION_ERROR_MESSAGES = new Set([
@@ -39,73 +34,38 @@ function mapQuestionError(error: unknown) {
   return { status: 500, message: "发布问题失败，请稍后再试。" };
 }
 
-function logQuestionApiError(error: unknown) {
-  if (error instanceof z.ZodError) {
-    console.error("[questions:ask] failed: invalid-request");
-    return;
-  }
-
-  if (error instanceof SyntaxError) {
-    console.error("[questions:ask] failed: invalid-json");
-    return;
-  }
-
-  if (error instanceof Error) {
-    if (process.env.NODE_ENV === "production") {
-      console.error(`[questions:ask] failed: ${error.name}`);
-      return;
-    }
-    console.error(`[questions:ask] failed: ${error.name} ${error.message}`);
-    return;
-  }
-
-  console.error("[questions:ask] failed: unknown-error");
-}
-
 export async function POST(request: Request) {
-  try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { message: "请先登录后再提问。" },
-        { status: 401 },
-      );
-    }
-    const rateLimitKey = resolveRateLimitClientKey(request, session.user.id);
-    enforceRateLimit({
-      namespace: "api:questions:ask",
-      key: rateLimitKey,
-      limit: 10,
-      windowMs: 60_000,
-      message: "提问过于频繁，请稍后再试。",
-    });
-
-    const body = askQuestionSchema.parse(await request.json());
-    const question = await askQuestionService({
-      ...body,
-      actor: {
-        userId: session.user.id,
-        role: session.user.role,
-        scopedCompetitionIds: session.user.scopedCompetitionIds ?? [],
+  return withApiGuard(
+    request,
+    {
+      scope: "api:questions:ask",
+      auth: true,
+      rateLimit: {
+        namespace: "api:questions:ask",
+        limit: 10,
+        windowMs: 60_000,
+        message: "提问过于频繁，请稍后再试。",
       },
-    });
-
-    revalidatePath(`/competitions/${body.competitionId}/questions`);
-    revalidatePath(`/competitions/${body.competitionId}`);
-
-    return NextResponse.json({ question }, { status: 201 });
-  } catch (error) {
-    if (error instanceof RateLimitExceededError) {
-      return NextResponse.json(
-        { message: error.message },
-        {
-          status: 429,
-          headers: { "Retry-After": String(error.retryAfterSeconds) },
+      onError(error) {
+        const mapped = mapQuestionError(error);
+        return NextResponse.json({ message: mapped.message }, { status: mapped.status });
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const body = askQuestionSchema.parse(await guardedRequest.json());
+      const question = await askQuestionService({
+        ...body,
+        actor: {
+          userId: sessionUser.id!,
+          role: sessionUser.role,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds ?? [],
         },
-      );
-    }
-    const mapped = mapQuestionError(error);
-    logQuestionApiError(error);
-    return NextResponse.json({ message: mapped.message }, { status: mapped.status });
-  }
+      });
+
+      revalidatePath(`/competitions/${body.competitionId}/questions`);
+      revalidatePath(`/competitions/${body.competitionId}`);
+
+      return NextResponse.json({ question }, { status: 201 });
+    },
+  );
 }
