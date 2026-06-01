@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
   index,
   integer,
@@ -875,6 +876,98 @@ export const securityActionReceipts = pgTable(
     actionObservedIdx: index("security_action_receipts_action_observed_idx").on(
       table.actionId,
       table.observedAt,
+    ),
+  }),
+);
+
+export const accessLog = pgTable(
+  "access_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    ip: varchar("ip", { length: 64 }).notNull(),
+    ipHash: varchar("ip_hash", { length: 128 }),
+    country: varchar("country", { length: 64 }),
+    province: varchar("province", { length: 64 }),
+    city: varchar("city", { length: 64 }),
+    isp: varchar("isp", { length: 128 }),
+    path: text("path"),
+    method: varchar("method", { length: 16 }),
+    userAgent: text("user_agent"),
+    referer: text("referer"),
+    isGuangdong: boolean("is_guangdong").default(false).notNull(),
+    isWhitelisted: boolean("is_whitelisted").default(false).notNull(),
+    isBlocked: boolean("is_blocked").default(false).notNull(),
+    riskLevel: varchar("risk_level", { length: 32 }).default("low").notNull(),
+    reason: text("reason"),
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    createdAtIdx: index("access_log_created_at_idx").on(table.createdAt),
+    ipCreatedIdx: index("access_log_ip_created_at_idx").on(table.ip, table.createdAt),
+    riskCreatedIdx: index("access_log_risk_created_at_idx").on(table.riskLevel, table.createdAt),
+    blockedCreatedIdx: index("access_log_blocked_created_at_idx").on(
+      table.isBlocked,
+      table.createdAt,
+    ),
+  }),
+);
+
+export const ipWhitelist = pgTable(
+  "ip_whitelist",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    ipCidr: varchar("ip_cidr", { length: 128 }).notNull(),
+    remark: text("remark"),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    enabled: boolean("enabled").default(true).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    cidrUnique: uniqueIndex("ip_whitelist_ip_cidr_unique").on(table.ipCidr),
+    enabledExpiresIdx: index("ip_whitelist_enabled_expires_at_idx").on(
+      table.enabled,
+      table.expiresAt,
+    ),
+  }),
+);
+
+export const accessPolicy = pgTable(
+  "access_policy",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    name: varchar("name", { length: 128 }).notNull(),
+    policyType: varchar("policy_type", { length: 64 }).notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    config: jsonb("config")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    policyTypeUnique: uniqueIndex("access_policy_policy_type_unique").on(table.policyType),
+    enabledUpdatedIdx: index("access_policy_enabled_updated_at_idx").on(
+      table.enabled,
+      table.updatedAt,
     ),
   }),
 );

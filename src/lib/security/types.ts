@@ -77,3 +77,97 @@ export interface SecurityListPayload<TItem> {
   pageSize: number;
   items: TItem[];
 }
+
+export interface SituationAccessLogView {
+  id: number;
+  ip: string;
+  maskedIp: string;
+  country: string | null;
+  province: string | null;
+  city: string | null;
+  isp: string | null;
+  path: string | null;
+  method: string | null;
+  isGuangdong: boolean;
+  isWhitelisted: boolean;
+  isBlocked: boolean;
+  riskLevel: "low" | "medium" | "high" | "critical";
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface SituationTrendPointView {
+  slot: string;
+  total: number;
+  blocked: number;
+}
+
+export interface SituationOverviewView {
+  today: {
+    total: number;
+    guangdong: number;
+    blocked: number;
+    whitelist: number;
+  };
+  windows: {
+    fiveMinutes: { total: number; blocked: number };
+    oneHour: { total: number; blocked: number };
+    twentyFourHours: { total: number; blocked: number };
+  };
+  riskDistribution: Array<{ riskLevel: string; count: number }>;
+  topProvinces: Array<{ province: string; total: number; blocked: number }>;
+  trends: {
+    fiveMinutes: SituationTrendPointView[];
+    oneHour: SituationTrendPointView[];
+    twentyFourHours: SituationTrendPointView[];
+  };
+}
+
+export interface SituationMapPointView {
+  ip: string;
+  maskedIp: string;
+  province: string | null;
+  city: string | null;
+  lng: number;
+  lat: number;
+  count: number;
+  blocked: boolean;
+  riskLevel: "low" | "medium" | "high" | "critical";
+  lastSeen: string;
+}
+
+export interface SituationMapView {
+  points: SituationMapPointView[];
+  stats: {
+    total: number;
+    guangdong: number;
+    blocked: number;
+    whitelist: number;
+  };
+}
+
+export interface SituationWhitelistEntryView {
+  id: number;
+  ipCidr: string;
+  remark: string | null;
+  createdBy: string | null;
+  enabled: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface SituationAccessPolicyView {
+  id: number;
+  name: string;
+  policyType: string;
+  enabled: boolean;
+  config: {
+    allowProvinces: string[];
+    allowWhitelist: boolean;
+    blockUnknownRegion: boolean;
+    adminBypass: boolean;
+    allowLocalhost: boolean;
+  };
+  createdAt: string;
+  updatedAt: string;
+}

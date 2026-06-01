@@ -17,6 +17,7 @@ import {
   YAxis,
 } from "recharts";
 import Link from "next/link";
+import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/shared/page-header";
@@ -119,6 +120,24 @@ function formatScope(scope: AdminAnalyticsPayload["scope"]) {
   return scope === "global" ? "全局权限视角" : "比赛作用域视角";
 }
 
+function buildRiskReasonDistribution(items: AdminAnalyticsRiskItem[]) {
+  const counter = new Map<string, number>();
+  for (const item of items) {
+    for (const reason of item.reasons) {
+      const key = reason.trim();
+      if (!key) continue;
+      counter.set(key, (counter.get(key) ?? 0) + 1);
+    }
+  }
+  return [...counter.entries()]
+    .map(([reason, count]) => ({
+      reason: reason.length > 16 ? `${reason.slice(0, 16)}...` : reason,
+      count,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+}
+
 function AnalyticsTabs({ activeKey }: { activeKey: AdminAnalyticsTabKey }) {
   return (
     <div className="overflow-x-auto pb-1">
@@ -149,6 +168,9 @@ function EmptyPanel({ title }: { title: string }) {
 }
 
 function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
+  const riskReasonDistribution = buildRiskReasonDistribution(payload.risk.items);
+  const topRiskItems = payload.risk.items.slice(0, 5);
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -228,6 +250,90 @@ function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
           </CardContent>
         </Card>
       </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card className="border-border/60">
+          <CardHeader>
+            <CardTitle>报名趋势（近 6 期）</CardTitle>
+            <CardDescription>总览视角快速观察报名温度变化。</CardDescription>
+          </CardHeader>
+          <CardContent className="h-[300px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={payload.competitions.registrationTrend}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="period" />
+                <YAxis allowDecimals={false} />
+                <Tooltip />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  name="报名数"
+                  stroke="var(--color-chart-1)"
+                  strokeWidth={2}
+                  dot={{ r: 4 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/60">
+          <CardHeader>
+            <CardTitle>风险原因聚合</CardTitle>
+            <CardDescription>按风险项理由去重汇总（Top 8）</CardDescription>
+          </CardHeader>
+          <CardContent className="h-[300px]">
+            {riskReasonDistribution.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                暂无风险原因可分析
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={riskReasonDistribution} layout="vertical" margin={{ left: 10, right: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis type="number" allowDecimals={false} />
+                  <YAxis dataKey="reason" type="category" width={130} tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="var(--color-chart-4)" radius={[0, 8, 8, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="border-border/60">
+        <CardHeader>
+          <CardTitle>风险清单 Top 5</CardTitle>
+          <CardDescription>按风险分从高到低排序，便于快速派单。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {topRiskItems.length === 0 ? (
+            <p className="text-sm text-muted-foreground">暂无风险项。</p>
+          ) : (
+            topRiskItems.map((item) => (
+              <div key={item.competitionId} className="rounded-lg border border-border/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">{item.title}</p>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={riskBadgeVariant(item.riskLevel)}>
+                      {item.riskLevel === "high"
+                        ? "高风险"
+                        : item.riskLevel === "medium"
+                          ? "中风险"
+                          : "低风险"}
+                    </Badge>
+                    <Badge variant="outline">风险分 {item.riskScore}</Badge>
+                  </div>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  报名 {item.registrations} · 待审核 {item.pendingReviews} · 截止剩余 {item.daysToDeadline} 天
+                </p>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -566,6 +672,8 @@ function NotificationsSection({ payload }: { payload: AdminAnalyticsPayload }) {
 }
 
 function RiskSection({ payload }: { payload: AdminAnalyticsPayload }) {
+  const reasonDistribution = buildRiskReasonDistribution(payload.risk.items);
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-3">
@@ -573,6 +681,30 @@ function RiskSection({ payload }: { payload: AdminAnalyticsPayload }) {
         <StatsCard label="中风险" value={String(payload.risk.medium)} description="建议重点跟进" />
         <StatsCard label="低风险" value={String(payload.risk.low)} description="常规巡检" />
       </div>
+
+      <Card className="border-border/60">
+        <CardHeader>
+          <CardTitle>风险原因分布</CardTitle>
+          <CardDescription>统计风险项中的触发原因词频。</CardDescription>
+        </CardHeader>
+        <CardContent className="h-[320px]">
+          {reasonDistribution.length === 0 ? (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              暂无可统计风险原因
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={reasonDistribution} layout="vertical" margin={{ left: 10, right: 10 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis type="number" allowDecimals={false} />
+                <YAxis dataKey="reason" type="category" width={140} tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Bar dataKey="count" fill="var(--color-chart-5)" radius={[0, 8, 8, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="border-border/60">
         <CardHeader>
@@ -632,21 +764,27 @@ export function AdminAnalyticsDashboardView({
 }) {
   const [payload, setPayload] = useState<AdminAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchAnalyticsPayload = async () => {
+    const response = await fetch("/api/admin/analytics", {
+      cache: "no-store",
+    });
+    const data = (await response.json()) as AdminAnalyticsPayload & {
+      message?: string;
+    };
+    if (!response.ok) {
+      throw new Error(data.message ?? "加载数据看板失败");
+    }
+    return data;
+  };
 
   useEffect(() => {
     let cancelled = false;
 
     const run = async () => {
       try {
-        const response = await fetch("/api/admin/analytics", {
-          cache: "no-store",
-        });
-        const data = (await response.json()) as AdminAnalyticsPayload & {
-          message?: string;
-        };
-        if (!response.ok) {
-          throw new Error(data.message ?? "加载数据看板失败");
-        }
+        const data = await fetchAnalyticsPayload();
         if (!cancelled) {
           setPayload(data);
         }
@@ -667,17 +805,42 @@ export function AdminAnalyticsDashboardView({
     };
   }, []);
 
+  const refreshAnalytics = async () => {
+    setRefreshing(true);
+    try {
+      const data = await fetchAnalyticsPayload();
+      setPayload(data);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "加载数据看板失败");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const section = useMemo(() => sectionMeta[activeTab], [activeTab]);
 
   return (
     <div className="px-4 lg:px-6">
-      <div className="space-y-8">
+      <div className="space-y-8 rounded-2xl border border-border/60 bg-gradient-to-br from-slate-950/[0.03] via-background to-cyan-950/[0.03] p-4 md:p-5">
         <PageHeader
           eyebrow="数据看板"
           title={section.title}
           description={section.description}
           actions={
             <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void refreshAnalytics()}
+                disabled={loading || refreshing}
+              >
+                {refreshing ? (
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="mr-2 size-4" />
+                )}
+                刷新
+              </Button>
               <Badge variant="outline">
                 {payload ? formatScope(payload.scope) : "加载中"}
               </Badge>

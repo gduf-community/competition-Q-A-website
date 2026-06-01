@@ -2,7 +2,14 @@ export type AntiDebugPolicy = "off" | "light" | "sensitive";
 
 export interface AntiDebugRoutePolicy {
   policy: AntiDebugPolicy;
-  tab: "events" | "alerts" | "actions" | "analytics" | "dashboard" | "other";
+  tab:
+    | "events"
+    | "alerts"
+    | "actions"
+    | "situation"
+    | "analytics"
+    | "dashboard"
+    | "other";
 }
 
 export function getAntiDebugRoutePolicy(pathname: string): AntiDebugRoutePolicy {
@@ -14,6 +21,9 @@ export function getAntiDebugRoutePolicy(pathname: string): AntiDebugRoutePolicy 
   }
   if (pathname === "/admin/security/actions") {
     return { policy: "sensitive", tab: "actions" };
+  }
+  if (pathname === "/admin/security/situation") {
+    return { policy: "light", tab: "situation" };
   }
 
   if (pathname === "/admin" || pathname.startsWith("/admin/analytics")) {

@@ -7,7 +7,6 @@ import {
   BookOpenCheck,
   Calendar,
   ClipboardCheck,
-  FileSpreadsheet,
   Home,
   LayoutDashboard,
   ListFilter,
@@ -96,26 +95,6 @@ const navGroups = [
     ],
   },
   {
-    label: "安全中心",
-    items: [
-      {
-        title: "事件列表",
-        url: "/admin/security/events",
-        icon: Activity,
-      },
-      {
-        title: "告警中心",
-        url: "/admin/security/alerts",
-        icon: ShieldCheck,
-      },
-      {
-        title: "动作执行",
-        url: "/admin/security/actions",
-        icon: Settings2,
-      },
-    ],
-  },
-  {
     label: "业务管理",
     items: [
       {
@@ -156,50 +135,27 @@ const navGroups = [
     ],
   },
   {
-    label: "工具与视图",
+    label: "安全中心",
     items: [
       {
-        title: "我的报名",
-        url: "/me/applications",
-        icon: FileSpreadsheet,
+        title: "事件列表",
+        url: "/admin/security/events",
+        icon: Activity,
       },
       {
-        title: "公共页面",
-        url: "#",
-        icon: ListFilter,
-        items: [
-          {
-            title: "比赛列表",
-            url: "/competitions",
-          },
-          {
-            title: "登录页",
-            url: "/sign-in",
-          },
-          {
-            title: "通知公告",
-            url: "/admin/notices",
-          },
-        ],
+        title: "告警中心",
+        url: "/admin/security/alerts",
+        icon: ShieldCheck,
       },
       {
-        title: "平台管理",
-        url: "#",
+        title: "动作执行",
+        url: "/admin/security/actions",
         icon: Settings2,
-        items: [
-          {
-            title: "管理员账户",
-            url: "/admin/users",
-          },
-          {
-            title: "比赛配置",
-            url: "/admin/competitions",
-          },
-          {
-            title: "通知中心",
-            url: "/admin/notices",
-          },
-        ],
+      },
+      {
+        title: "态势感知",
+        url: "/admin/security/situation",
+        icon: Activity,
       },
     ],
   },

@@ -1,18 +1,126 @@
-import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { getToken } from "next-auth/jwt";
 
-export function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === "/login") {
+import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
+import { evaluateSituationAccessDecision } from "@/lib/security/situation-policy";
+import { isGuangdongRegion, resolveSituationGeo } from "@/lib/security/situation-geo";
+import {
+  checkIpWhitelisted,
+  createAccessLog,
+  getAccessPolicy,
+} from "@/server/repositories/security-situation-repository";
+
+const ADMIN_ROLES = new Set(["super_admin", "competition_admin", "supervisor"]);
+const SKIP_PATH_PREFIXES = ["/_next", "/favicon.ico", "/robots.txt", "/sitemap.xml"];
+
+function shouldSkip(pathname: string) {
+  if (SKIP_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return true;
+  }
+  if (pathname.startsWith("/errors/forbidden")) {
+    return true;
+  }
+  return false;
+}
+
+function isApiPath(pathname: string) {
+  return pathname.startsWith("/api/");
+}
+
+export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  if (pathname === "/login") {
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }
-
-  if (request.nextUrl.pathname === "/register") {
+  if (pathname === "/register") {
     return NextResponse.redirect(new URL("/sign-up", request.url));
   }
 
-  return NextResponse.next();
+  if (shouldSkip(pathname)) {
+    return NextResponse.next();
+  }
+
+  const detectedIp = resolveClientIpFromHeaders(request.headers);
+  const fallbackIp = request.nextUrl.hostname === "localhost" ? "127.0.0.1" : null;
+  const ip = detectedIp ?? fallbackIp;
+  const geo = resolveSituationGeo({ ip, headers: request.headers });
+
+  const [policy, token] = await Promise.all([
+    getAccessPolicy(),
+    getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
+  ]);
+
+  const role = typeof token?.role === "string" ? token.role : null;
+  const userId =
+    typeof token?.uid === "string"
+      ? token.uid
+      : typeof token?.sub === "string"
+        ? token.sub
+        : null;
+  const isAdmin = role ? ADMIN_ROLES.has(role) : false;
+  const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
+  const decision = evaluateSituationAccessDecision({
+    province: geo.province,
+    isWhitelisted: whitelistMatched,
+    isAdmin,
+    isLocalIp: isLocalIp(ip),
+    policy: policy.config,
+  });
+  const isGuangdong = isGuangdongRegion(geo);
+
+  try {
+    if (ip) {
+      await createAccessLog({
+        ip,
+        country: geo.country,
+        province: geo.province,
+        city: geo.city,
+        isp: geo.isp,
+        path: pathname,
+        method: request.method,
+        userAgent: request.headers.get("user-agent"),
+        referer: request.headers.get("referer"),
+        isGuangdong,
+        isWhitelisted: whitelistMatched,
+        isBlocked: !decision.allowed,
+        riskLevel: decision.riskLevel,
+        reason: decision.reason,
+        userId,
+        metadata: {
+          role,
+          geo_source: geo.source,
+          lng: geo.lng,
+          lat: geo.lat,
+        },
+      });
+    }
+  } catch (error) {
+    console.error("[proxy] failed to write access log:", error);
+  }
+
+  if (decision.allowed) {
+    return NextResponse.next();
+  }
+
+  if (isApiPath(pathname)) {
+    return NextResponse.json(
+      {
+        message: "Forbidden by regional access policy",
+        reason: decision.reason,
+      },
+      { status: 403 },
+    );
+  }
+
+  return new Response("Forbidden: access denied by regional policy", {
+    status: 403,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.[^/]+$).*)",
+  ],
 };

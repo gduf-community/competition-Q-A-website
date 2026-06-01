@@ -1,0 +1,188 @@
+import { NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { hash } from "bcryptjs";
+import { z } from "zod";
+
+import {
+  buildPasswordResetIdentifier,
+  hashPasswordResetToken,
+} from "@/lib/auth/password-reset";
+import { getDb } from "@/lib/db/client";
+import { isDatabaseConfigured } from "@/lib/db/config";
+import { authVerificationTokens, users } from "@/lib/db/schema";
+import { reportEvent } from "@/lib/server/observability";
+import { withApiGuard } from "@/lib/security/api-guard";
+import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security-event";
+
+const resetPasswordSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email("邮箱格式错误"),
+    token: z.string().trim().min(1, "重置凭证缺失"),
+    password: z
+      .string()
+      .min(8, "密码至少需要 8 位")
+      .regex(/[A-Za-z]/, "密码需包含字母")
+      .regex(/\d/, "密码需包含数字"),
+    confirmPassword: z.string().min(8, "请再次输入密码"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "两次输入的密码不一致",
+    path: ["confirmPassword"],
+  });
+
+const RESET_PASSWORD_IP_WINDOW_MS = 60 * 60 * 1000;
+
+async function logResetPasswordEvent(input: {
+  request: Request;
+  eventType:
+    | "auth.password_reset.completed"
+    | "auth.password_reset.rejected";
+  userId?: string | null;
+  email?: string;
+  reason?: string;
+}) {
+  const path = new URL(input.request.url).pathname;
+  const emailHash = input.email ? hashSecurityIdentifier(input.email) : undefined;
+
+  await reportEvent({
+    userId: input.userId ?? null,
+    eventType: input.eventType,
+    targetType: "auth",
+    targetId: input.userId ?? (emailHash ?? null),
+    sourcePage: path,
+    referrer: input.request.headers.get("referer"),
+    metadata: {
+      method: input.request.method,
+      path,
+      ip: resolveClientIp(input.request),
+      userAgent: input.request.headers.get("user-agent"),
+      reason: input.reason,
+      emailHash,
+    },
+  });
+}
+
+export async function POST(request: Request) {
+  return withApiGuard(
+    request,
+    {
+      scope: "api:auth:reset-password",
+      rateLimit: {
+        namespace: "auth:reset-password:ip",
+        limit: 20,
+        windowMs: RESET_PASSWORD_IP_WINDOW_MS,
+        message: "重置密码请求过于频繁，请稍后再试。",
+      },
+    },
+    async ({ request: guardedRequest }) => {
+      try {
+        if (!isDatabaseConfigured()) {
+          return NextResponse.json(
+            { message: "当前环境未配置数据库，暂不可重置密码" },
+            { status: 503 },
+          );
+        }
+
+        const body = resetPasswordSchema.parse(await guardedRequest.json());
+        const email = body.email;
+        const identifier = buildPasswordResetIdentifier(email);
+        const tokenHash = hashPasswordResetToken(body.token);
+
+        const db = getDb();
+        const tokenRecord = await db
+          .select({
+            identifier: authVerificationTokens.identifier,
+            token: authVerificationTokens.token,
+            expires: authVerificationTokens.expires,
+          })
+          .from(authVerificationTokens)
+          .where(
+            and(
+              eq(authVerificationTokens.identifier, identifier),
+              eq(authVerificationTokens.token, tokenHash),
+            ),
+          )
+          .limit(1);
+
+        const matchedToken = tokenRecord[0];
+        if (!matchedToken || matchedToken.expires <= new Date()) {
+          await logResetPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            email,
+            reason: "token_invalid_or_expired",
+          });
+          return NextResponse.json(
+            { message: "重置链接无效或已过期，请重新申请。" },
+            { status: 400 },
+          );
+        }
+
+        const user = await db.query.users.findFirst({
+          where: eq(users.email, email),
+        });
+        if (!user || user.status !== "active") {
+          await logResetPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            email,
+            reason: "user_invalid",
+          });
+          return NextResponse.json(
+            { message: "重置链接无效或已过期，请重新申请。" },
+            { status: 400 },
+          );
+        }
+
+        const nextPasswordHash = await hash(body.password, 12);
+
+        await db.transaction(async (tx) => {
+          await tx
+            .update(users)
+            .set({
+              passwordHash: nextPasswordHash,
+              updatedAt: new Date(),
+            })
+            .where(eq(users.id, user.id));
+
+          await tx
+            .delete(authVerificationTokens)
+            .where(eq(authVerificationTokens.identifier, identifier));
+        });
+
+        await logResetPasswordEvent({
+          request: guardedRequest,
+          eventType: "auth.password_reset.completed",
+          userId: user.id,
+          email,
+        });
+
+        return NextResponse.json(
+          { message: "密码已重置，请使用新密码登录。" },
+          { status: 200 },
+        );
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          await logResetPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            reason: "invalid_payload",
+          });
+          const message = error.issues.map((issue) => issue.message).join("；");
+          return NextResponse.json({ message }, { status: 400 });
+        }
+
+        console.error("[auth/reset-password] failed:", error);
+        await logResetPasswordEvent({
+          request: guardedRequest,
+          eventType: "auth.password_reset.rejected",
+          reason: "internal_error",
+        });
+        return NextResponse.json(
+          { message: "重置密码失败，请稍后重试。" },
+          { status: 500 },
+        );
+      }
+    },
+  );
+}

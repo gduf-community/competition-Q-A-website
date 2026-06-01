@@ -4,6 +4,7 @@ import {
   emitSecurityEvent,
   type SecurityEventInput,
 } from "@/server/repositories/security-repository";
+import { resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
 
 function sanitizeIp(value: string | null | undefined) {
   if (!value) return null;
@@ -12,23 +13,7 @@ function sanitizeIp(value: string | null | undefined) {
 }
 
 export function resolveClientIp(request: Request) {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const ip = forwardedFor
-      .split(",")
-      .map((item) => item.trim())
-      .find(Boolean);
-    if (ip) {
-      return sanitizeIp(ip);
-    }
-  }
-
-  const realIp = request.headers.get("x-real-ip");
-  if (realIp) {
-    return sanitizeIp(realIp);
-  }
-
-  return null;
+  return sanitizeIp(resolveClientIpFromHeaders(request.headers));
 }
 
 export function hashSecurityIdentifier(input: string) {
