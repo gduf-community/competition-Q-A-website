@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS access_log (
   is_blocked BOOLEAN NOT NULL DEFAULT FALSE,
   risk_level VARCHAR(32) NOT NULL DEFAULT 'low',
   reason TEXT,
-  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  user_id UUID REFERENCES "user"(id) ON DELETE SET NULL,
   metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS ip_whitelist (
   id BIGSERIAL PRIMARY KEY,
   ip_cidr VARCHAR(128) NOT NULL,
   remark TEXT,
-  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by UUID REFERENCES "user"(id) ON DELETE SET NULL,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   expires_at TIMESTAMPTZ NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
