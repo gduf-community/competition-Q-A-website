@@ -53,7 +53,7 @@ const navGroups = [
         icon: LayoutDashboard,
       },
       {
-        title: "门户首页",
+        title: "官网主页",
         url: "/",
         icon: Home,
       },

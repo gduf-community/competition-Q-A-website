@@ -228,7 +228,7 @@ function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
       <Card className="border-border/60">
         <CardHeader>
           <CardTitle>报表摘要</CardTitle>
-          <CardDescription>以运营决策为中心的核心摘要，不展示无关装饰。</CardDescription>
+          <CardDescription>核心数据摘要与关键指标概览。</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-lg border border-border/60 bg-muted/30 p-4">
@@ -257,7 +257,7 @@ function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <BiMetricCard label="纳管比赛" value={String(payload.overview.competitions)} note="当前可见比赛总数" />
+        <BiMetricCard label="比赛总数" value={String(payload.overview.competitions)} note="当前可见比赛总数" />
         <BiMetricCard
           label="活跃比赛"
           value={String(payload.overview.activeCompetitions)}

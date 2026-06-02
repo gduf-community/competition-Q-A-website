@@ -831,6 +831,7 @@ export function SecuritySituationDashboard({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="max-h-[380px] overflow-auto rounded-xl border border-border/60">
+            <div className="min-w-[960px]">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -911,6 +912,7 @@ export function SecuritySituationDashboard({
                 ) : null}
               </TableBody>
             </Table>
+          </div>
           </div>
 
           <div className="rounded-xl border border-border/60 bg-muted/30 p-4">

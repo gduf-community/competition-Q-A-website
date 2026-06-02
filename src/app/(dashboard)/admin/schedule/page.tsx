@@ -21,7 +21,7 @@ export default async function AdminSchedulePage() {
         <PageHeader
           eyebrow="赛程安排"
           title="赛程安排"
-          description="第一阶段先用时间线占位，后续若引入 FullCalendar，再扩展到完整日历视图。"
+          description="按比赛时间线查看赛程安排。"
         />
 
         {error ? (

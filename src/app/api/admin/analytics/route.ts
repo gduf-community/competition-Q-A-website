@@ -466,7 +466,7 @@ export async function GET(request: Request) {
       generatedAt: new Date().toISOString(),
       scope: scopedIds === null ? "global" : "competition_scoped",
       assumptions: [
-        "看板指标仅基于业务数据与站内埋点统计，不再使用人工估算口径。",
+        "看板指标仅基于业务数据与站内埋点统计。",
         "通知触达效果基于通知浏览与通知内赛事入口点击记录统计。",
         "风险预警按截止临近、报名缺口、曝光不足、审核积压四个因子计算。",
       ],
