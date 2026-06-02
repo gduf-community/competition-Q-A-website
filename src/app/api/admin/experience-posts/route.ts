@@ -9,7 +9,7 @@ import type { ExperiencePostStatus } from "@/server/repositories/experience-post
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !canAccessDashboard(sessionUser.role)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "无权限。" }, { status: 403 });
     }
 

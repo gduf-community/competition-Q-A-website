@@ -24,7 +24,11 @@ export const userStatusEnum = pgEnum("user_status", [
 
 export const userRoleEnum = pgEnum("user_role", [
   "super_admin",
+  "business_admin",
   "competition_admin",
+  "analytics_viewer",
+  "security_admin",
+  "temporary_admin",
   "content_editor",
   "supervisor",
   "student_user",
@@ -225,6 +229,7 @@ export const roleAssignments = pgTable(
     grantedBy: uuid("granted_by").references(() => users.id, {
       onDelete: "set null",
     }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

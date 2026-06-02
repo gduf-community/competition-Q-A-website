@@ -12,7 +12,15 @@ import {
   getAccessPolicy,
 } from "@/server/repositories/security-situation-repository";
 
-const ADMIN_ROLES = new Set(["super_admin", "competition_admin", "supervisor"]);
+const ADMIN_ROLES = new Set([
+  "super_admin",
+  "business_admin",
+  "competition_admin",
+  "analytics_viewer",
+  "supervisor",
+  "security_admin",
+  "temporary_admin",
+]);
 const SKIP_PATH_PREFIXES = ["/_next", "/favicon.ico", "/robots.txt", "/sitemap.xml"];
 
 function shouldSkip(pathname: string) {
@@ -79,6 +87,7 @@ export async function proxy(request: NextRequest) {
   const isAdmin = role ? ADMIN_ROLES.has(role) : false;
   const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
   const decision = evaluateSituationAccessDecision({
+    country: geo.country,
     province: geo.province,
     isWhitelisted: whitelistMatched,
     isAdmin,

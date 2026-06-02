@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { deleteIpWhitelistEntry } from "@/server/repositories/security-situation-repository";
@@ -20,7 +20,7 @@ export async function DELETE(
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser.role)) {
+    if (!canManageSecurityCenter(sessionUser)) {
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
     }
 

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, isContentManagerRole } from "@/lib/auth/authorization";
+import {
+  canAccessDashboard,
+  isContentManagerRole,
+  isSuperAdminRole,
+} from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   getMissingRelationSetupMessage,
@@ -27,7 +31,7 @@ const createNoticeSchema = z.object({
 export async function GET() {
   try {
     const sessionUser = await getSessionUser();
-    if (!canAccessDashboard(sessionUser.role)) {
+    if (!canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
@@ -36,7 +40,7 @@ export async function GET() {
       listCompetitions(),
     ]);
     const scopedCompetitionIds =
-      sessionUser.role === "super_admin"
+      isSuperAdminRole(sessionUser)
         ? null
         : new Set(sessionUser.scopedCompetitionIds);
     const visibleNotices =
@@ -77,7 +81,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isContentManagerRole(sessionUser.role)) {
+    if (!isContentManagerRole(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 

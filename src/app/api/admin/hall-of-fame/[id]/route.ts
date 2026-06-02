@@ -27,7 +27,7 @@ interface RouteContext {
 export async function GET(_request: Request, ctx: RouteContext) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !canAccessDashboard(sessionUser.role)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const { id } = await ctx.params;
@@ -53,7 +53,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const { id } = await ctx.params;
@@ -96,7 +96,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const { id } = await ctx.params;

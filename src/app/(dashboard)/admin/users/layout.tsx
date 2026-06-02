@@ -9,7 +9,7 @@ export default async function AdminUsersLayout({
   children: React.ReactNode;
 }) {
   const sessionUser = await getSessionUser();
-  if (!isSuperAdminRole(sessionUser.role)) {
+  if (!isSuperAdminRole(sessionUser)) {
     redirect("/errors/forbidden");
   }
 

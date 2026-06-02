@@ -56,11 +56,23 @@ run("competition_admin can only review scoped competitions", () => {
   });
 });
 
-run("content_editor cannot review applications", () => {
+run("business_admin can review applications without scope restriction", () => {
+  assert.doesNotThrow(() => {
+    assertCanReviewApplications(
+      {
+        role: "business_admin",
+        scopedCompetitionIds: [],
+      },
+      "comp-1",
+    );
+  });
+});
+
+run("analytics role cannot review applications", () => {
   assert.throws(() => {
     assertCanReviewApplications(
       {
-        role: "content_editor",
+        role: "analytics_viewer",
         scopedCompetitionIds: ["comp-1"],
       },
       "comp-1",
@@ -68,21 +80,32 @@ run("content_editor cannot review applications", () => {
   });
 });
 
-run("content_editor can edit only scoped content", () => {
+run("business_admin can edit competition content globally", () => {
   assert.doesNotThrow(() => {
     assertCanEditCompetitionContent(
       {
-        role: "content_editor",
+        role: "business_admin",
+        scopedCompetitionIds: [],
+      },
+      "comp-1",
+    );
+  });
+});
+
+run("competition_admin can edit only scoped content", () => {
+  assert.doesNotThrow(() => {
+    assertCanEditCompetitionContent(
+      {
+        role: "competition_admin",
         scopedCompetitionIds: ["comp-1"],
       },
       "comp-1",
     );
   });
-
   assert.throws(() => {
     assertCanEditCompetitionContent(
       {
-        role: "content_editor",
+        role: "competition_admin",
         scopedCompetitionIds: [],
       },
       "comp-1",

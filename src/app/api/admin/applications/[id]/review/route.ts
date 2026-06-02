@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
@@ -48,7 +48,7 @@ export async function POST(
       );
     }
     sessionUserId = sessionUser.id;
-    if (!isAdminRole(sessionUser.role)) {
+    if (!isAdminRole(sessionUser)) {
       await safeEmitSecurityEventFromRequest(request, {
         source: "admin",
         eventType: "security.permission_denied",
@@ -75,7 +75,7 @@ export async function POST(
     }
 
     if (
-      sessionUser.role !== "super_admin" &&
+      !hasGlobalDashboardScope(sessionUser) &&
       !sessionUser.scopedCompetitionIds.includes(application.competitionId)
     ) {
       await safeEmitSecurityEventFromRequest(request, {

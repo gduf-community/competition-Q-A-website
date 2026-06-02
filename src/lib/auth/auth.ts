@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
+import { pickPrimaryRole } from "@/lib/auth/role-utils";
 import { reportEvent } from "@/lib/server/observability";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
 import {
@@ -140,36 +141,44 @@ async function enforceLoginRateLimit(request: Request, email: string) {
 }
 
 if (isProduction && (!authSecret || authSecret.length < 32)) {
-  throw new Error("AUTH_SECRET 未配置或长度不足 32，生产环境已拒绝启动。");
-}
-
-function pickPrimaryRole(roles: { role: AuthUserRole }[]): AuthUserRole {
-  if (roles.some((item) => item.role === "super_admin")) return "super_admin";
-  if (roles.some((item) => item.role === "competition_admin")) return "competition_admin";
-  if (roles.some((item) => item.role === "content_editor")) return "content_editor";
-  if (roles.some((item) => item.role === "supervisor")) return "supervisor";
-  return "student_user";
+  throw new Error("AUTH_SECRET 未配置或长度不足 32，生产环境拒绝启动。");
 }
 
 async function resolveUserRole(userId: string) {
   if (!db) {
-    return { role: "student_user" as AuthUserRole, scopedCompetitionIds: [] };
+    return {
+      role: "student_user" as AuthUserRole,
+      roles: ["student_user"] as AuthUserRole[],
+      scopedCompetitionIds: [],
+    };
   }
 
+  const now = new Date();
   const records = await db
     .select({
       role: roleAssignments.role,
       competitionId: roleAssignments.competitionId,
     })
     .from(roleAssignments)
-    .where(and(eq(roleAssignments.userId, userId), isNull(roleAssignments.revokedAt)));
+    .where(
+      and(
+        eq(roleAssignments.userId, userId),
+        isNull(roleAssignments.revokedAt),
+        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, now)),
+      ),
+    );
 
-  const role = pickPrimaryRole(records as { role: AuthUserRole }[]);
+  const roles = records.map((item) => item.role as AuthUserRole);
+  const role = pickPrimaryRole(roles) as AuthUserRole;
   const scopedCompetitionIds = records
     .map((item) => item.competitionId)
     .filter((item): item is string => Boolean(item));
 
-  return { role, scopedCompetitionIds };
+  return {
+    role,
+    roles: roles.length > 0 ? roles : (["student_user"] as AuthUserRole[]),
+    scopedCompetitionIds,
+  };
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -287,12 +296,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email,
         });
 
-        const { role, scopedCompetitionIds } = await resolveUserRole(user.id);
+        const { role, roles, scopedCompetitionIds } = await resolveUserRole(user.id);
         return {
           id: user.id,
           name: user.name,
           email: user.email,
-          role: role as AuthUserRole,
+          role,
+          roles,
           scopedCompetitionIds,
         };
       },
@@ -303,11 +313,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const mutableToken = token as typeof token & {
         uid?: string;
         role?: AuthUserRole;
+        roles?: AuthUserRole[];
         scopedCompetitionIds?: string[];
       };
       if (user) {
         mutableToken.uid = user.id;
         mutableToken.role = (user as { role?: AuthUserRole }).role ?? "student_user";
+        mutableToken.roles =
+          (user as { roles?: AuthUserRole[] }).roles ??
+          [mutableToken.role];
         mutableToken.scopedCompetitionIds =
           (user as { scopedCompetitionIds?: string[] }).scopedCompetitionIds ?? [];
       }
@@ -317,16 +331,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const typedToken = token as typeof token & {
         uid?: string;
         role?: AuthUserRole;
+        roles?: AuthUserRole[];
         scopedCompetitionIds?: string[];
       };
 
       const role = typedToken.role ?? "student_user";
+      const roles = typedToken.roles ?? [role];
       const scopedCompetitionIds = typedToken.scopedCompetitionIds ?? [];
       const userId = typedToken.uid ?? typedToken.sub;
 
       if (session.user) {
         session.user.id = userId ?? "";
         session.user.role = role;
+        session.user.roles = roles;
         session.user.scopedCompetitionIds = scopedCompetitionIds;
       }
       return session;
@@ -339,12 +356,14 @@ declare module "next-auth" {
     user: DefaultSession["user"] & {
       id: string;
       role: AuthUserRole;
+      roles: AuthUserRole[];
       scopedCompetitionIds: string[];
     };
   }
 
   interface User {
     role?: AuthUserRole;
+    roles?: AuthUserRole[];
     scopedCompetitionIds?: string[];
   }
 }

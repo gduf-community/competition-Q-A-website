@@ -235,31 +235,6 @@ function getTooltipHtml(params: { seriesType?: string; data?: Record<string, unk
   return "广州服务节点";
 }
 
-function TopSourcesPanel({ points }: { points: SituationMapPointView[] }) {
-  const topPoints = useMemo(() => points.slice(0, 6), [points]);
-
-  return (
-    <div className="absolute bottom-4 right-4 w-[240px] rounded-2xl border border-slate-300/70 bg-white/92 p-3 text-xs text-slate-700 shadow-lg backdrop-blur">
-      <div className="mb-2 font-medium text-slate-900">高频来源前 6 项</div>
-      <div className="space-y-2">
-        {topPoints.length === 0 ? (
-          <div className="text-slate-500">当前没有地图热点来源。</div>
-        ) : (
-          topPoints.map((point) => (
-            <div
-              key={`${point.lng}-${point.lat}-${point.count}`}
-              className="flex items-center justify-between gap-2"
-            >
-              <span className="truncate">{formatPointLabel(point)}</span>
-              <span className="shrink-0 text-slate-500">{point.count}</span>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
 function AttackMapCanvas({
   points,
   scope,
@@ -452,8 +427,6 @@ function AttackMapCanvas({
           {mapError}
         </div>
       ) : null}
-
-      <TopSourcesPanel points={visiblePoints} />
     </div>
   );
 }

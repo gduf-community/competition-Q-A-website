@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import {
+  canAccessDashboard,
+  hasGlobalDashboardScope,
+  isAdminRole,
+} from "@/lib/auth/authorization";
 import { competitionStatusValues } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
@@ -94,13 +98,13 @@ function normalizeOptionalExternalUrl(
 
 export async function GET() {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }
 
   const competitions = await listCompetitions();
   const visible =
-    sessionUser.role === "super_admin"
+    hasGlobalDashboardScope(sessionUser)
       ? competitions
       : competitions.filter((item) => sessionUser.scopedCompetitionIds.includes(item.id));
 
@@ -112,7 +116,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser.role)) {
+    if (!isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -18,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { UserRole } from "@/lib/types";
+import type { AssignableUserRole } from "@/lib/auth/role-utils";
 
 type UserStatus = "active" | "pending_verification" | "disabled";
 
@@ -26,12 +28,20 @@ interface CompetitionOption {
   title: string;
 }
 
+interface RoleCatalogItem {
+  role: AssignableUserRole;
+  label: string;
+  colorClass: string;
+  description: string;
+}
+
 interface AdminRoleAssignmentRecord {
   id: string;
   role: UserRole;
   scopeType: "global" | "competition";
   competitionId: string | null;
   competitionTitle: string | null;
+  expiresAt: string | null;
 }
 
 interface AdminUserRecord {
@@ -46,17 +56,9 @@ interface AdminUserRecord {
 
 interface EditFormState {
   status: UserStatus;
-  role: UserRole;
+  roles: AssignableUserRole[];
   competitionId: string;
 }
-
-const roleLabel: Record<UserRole, string> = {
-  super_admin: "超级管理员",
-  competition_admin: "比赛管理员",
-  content_editor: "内容编辑",
-  supervisor: "督导",
-  student_user: "学生用户",
-};
 
 const statusLabel: Record<UserStatus, string> = {
   active: "正常",
@@ -66,17 +68,34 @@ const statusLabel: Record<UserStatus, string> = {
 
 const defaultEditFormState: EditFormState = {
   status: "active",
-  role: "student_user",
+  roles: ["student_user"],
   competitionId: "",
 };
+
+function formatExpiryLabel(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate(),
+  ).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(
+    date.getMinutes(),
+  ).padStart(2, "0")}`;
+}
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
+  const [roleCatalog, setRoleCatalog] = useState<RoleCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [formState, setFormState] = useState<EditFormState>(defaultEditFormState);
+
+  const roleCatalogMap = useMemo(
+    () => new Map(roleCatalog.map((item) => [item.role, item])),
+    [roleCatalog],
+  );
 
   async function loadUsers() {
     try {
@@ -84,6 +103,7 @@ export default function AdminUsersPage() {
       const payload = (await response.json()) as {
         users?: AdminUserRecord[];
         competitions?: CompetitionOption[];
+        roleCatalog?: RoleCatalogItem[];
         message?: string;
       };
       if (!response.ok) {
@@ -92,6 +112,7 @@ export default function AdminUsersPage() {
 
       setUsers(payload.users ?? []);
       setCompetitions(payload.competitions ?? []);
+      setRoleCatalog(payload.roleCatalog ?? []);
     } catch (error) {
       const message = error instanceof Error ? error.message : "加载用户数据失败";
       toast.error(message);
@@ -103,12 +124,13 @@ export default function AdminUsersPage() {
   useEffect(() => {
     let cancelled = false;
 
-    async function bootstrap() {
+    const bootstrap = async () => {
       try {
         const response = await fetch("/api/admin/users", { cache: "no-store" });
         const payload = (await response.json()) as {
           users?: AdminUserRecord[];
           competitions?: CompetitionOption[];
+          roleCatalog?: RoleCatalogItem[];
           message?: string;
         };
         if (!response.ok) {
@@ -118,35 +140,43 @@ export default function AdminUsersPage() {
         if (!cancelled) {
           setUsers(payload.users ?? []);
           setCompetitions(payload.competitions ?? []);
+          setRoleCatalog(payload.roleCatalog ?? []);
+          setLoading(false);
         }
       } catch (error) {
         if (!cancelled) {
           const message = error instanceof Error ? error.message : "加载用户数据失败";
           toast.error(message);
-        }
-      } finally {
-        if (!cancelled) {
           setLoading(false);
         }
       }
-    }
+    };
 
     void bootstrap();
+
     return () => {
       cancelled = true;
     };
   }, []);
 
   function startEdit(user: AdminUserRecord) {
-    const scopedAssignment = user.roleAssignments.find(
-      (item) => item.scopeType === "competition",
+    const competitionAssignment = user.roleAssignments.find(
+      (item) => item.role === "competition_admin" && item.scopeType === "competition",
+    );
+
+    const roles = Array.from(
+      new Set(
+        user.roleAssignments.map((item) =>
+          (item.role === "content_editor" ? "business_admin" : item.role) as AssignableUserRole,
+        ),
+      ),
     );
 
     setEditingUserId(user.id);
     setFormState({
       status: user.status,
-      role: user.primaryRole,
-      competitionId: scopedAssignment?.competitionId ?? "",
+      roles: roles.length > 0 ? roles : ["student_user"],
+      competitionId: competitionAssignment?.competitionId ?? "",
     });
   }
 
@@ -155,21 +185,36 @@ export default function AdminUsersPage() {
     setFormState(defaultEditFormState);
   }
 
-  async function submitEdit() {
-    if (!editingUserId) {
-      return;
-    }
+  function toggleRole(role: AssignableUserRole, checked: boolean) {
+    setFormState((prev) => {
+      const nextRoles = checked
+        ? Array.from(new Set([...prev.roles, role]))
+        : prev.roles.filter((item) => item !== role);
 
-    if (
-      (formState.role === "competition_admin" || formState.role === "content_editor") &&
-      !formState.competitionId
-    ) {
-      toast.error("当前角色必须选择比赛作用域");
+      return {
+        ...prev,
+        roles: nextRoles.length > 0 ? nextRoles : ["student_user"],
+        competitionId:
+          checked || role !== "competition_admin" ? prev.competitionId : "",
+      };
+    });
+  }
+
+  async function submitEdit() {
+    if (!editingUserId) return;
+
+    if (formState.roles.includes("competition_admin") && !formState.competitionId) {
+      toast.error("比赛管理员必须指定比赛作用域");
       return;
     }
 
     setSubmitting(true);
     try {
+      const roleAssignments = formState.roles.map((role) => ({
+        role,
+        competitionId: role === "competition_admin" ? formState.competitionId : null,
+      }));
+
       const response = await fetch(`/api/admin/users/${editingUserId}`, {
         method: "PATCH",
         headers: {
@@ -177,11 +222,7 @@ export default function AdminUsersPage() {
         },
         body: JSON.stringify({
           status: formState.status,
-          role: formState.role,
-          competitionId:
-            formState.role === "competition_admin" || formState.role === "content_editor"
-              ? formState.competitionId
-              : null,
+          roleAssignments,
         }),
       });
       const payload = (await response.json()) as { message?: string };
@@ -212,9 +253,29 @@ export default function AdminUsersPage() {
       ),
     },
     {
-      accessorKey: "primaryRole",
-      header: "角色",
-      cell: ({ row }) => <Badge variant="outline">{roleLabel[row.original.primaryRole]}</Badge>,
+      id: "roles",
+      header: "权限组",
+      cell: ({ row }) => (
+        <div className="flex flex-wrap gap-2">
+          {row.original.roleAssignments.map((item) => {
+            const roleKey =
+              (item.role === "content_editor" ? "business_admin" : item.role) as AssignableUserRole;
+            const catalog = roleCatalogMap.get(roleKey);
+            const expiryLabel = formatExpiryLabel(item.expiresAt);
+
+            return (
+              <Badge
+                key={`${row.original.id}-${item.id}`}
+                variant="outline"
+                className={catalog?.colorClass}
+              >
+                {catalog?.label ?? roleKey}
+                {expiryLabel ? ` · 到期 ${expiryLabel}` : ""}
+              </Badge>
+            );
+          })}
+        </div>
+      ),
     },
     {
       accessorKey: "college",
@@ -232,7 +293,7 @@ export default function AdminUsersPage() {
         const scoped = row.original.roleAssignments
           .filter((item) => item.scopeType === "competition")
           .map((item) => item.competitionTitle ?? item.competitionId ?? "-");
-        return scoped.length > 0 ? scoped.join("，") : "全局";
+        return scoped.length > 0 ? scoped.join("、") : "全局";
       },
     },
     {
@@ -251,93 +312,107 @@ export default function AdminUsersPage() {
       <div className="space-y-8">
         <PageHeader
           eyebrow="用户管理"
-          title="用户与角色管理"
-          description="通过真实 API 管理用户状态、角色与比赛作用域。"
+          title="用户与权限组"
+          description="支持同一用户配置多项权限，临时管理员默认 6 小时自动失效。"
         />
+
+        <Card className="border-border/70">
+          <CardHeader>
+            <CardTitle>权限说明</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {roleCatalog.map((item) => (
+              <div key={item.role} className="rounded-xl border border-border/60 p-4">
+                <Badge variant="outline" className={item.colorClass}>
+                  {item.label}
+                </Badge>
+                <p className="mt-3 text-sm text-muted-foreground">{item.description}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
 
         {editingUserId ? (
           <Card className="border-border/70">
             <CardHeader>
-              <CardTitle>编辑用户</CardTitle>
+              <CardTitle>编辑用户权限</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-3">
-              <div className="space-y-2">
-                <Label>账号状态</Label>
-                <Select
-                  value={formState.status}
-                  onValueChange={(value) =>
-                    setFormState((prev) => ({ ...prev, status: value as UserStatus }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">正常</SelectItem>
-                    <SelectItem value="pending_verification">待验证</SelectItem>
-                    <SelectItem value="disabled">已禁用</SelectItem>
-                  </SelectContent>
-                </Select>
+            <CardContent className="space-y-6">
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="space-y-2">
+                  <Label>账号状态</Label>
+                  <Select
+                    value={formState.status}
+                    onValueChange={(value) =>
+                      setFormState((prev) => ({ ...prev, status: value as UserStatus }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">正常</SelectItem>
+                      <SelectItem value="pending_verification">待验证</SelectItem>
+                      <SelectItem value="disabled">已禁用</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2 md:col-span-2">
+                  <Label>比赛作用域</Label>
+                  <Select
+                    value={formState.competitionId || "__none__"}
+                    onValueChange={(value) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        competitionId: value === "__none__" ? "" : value,
+                      }))
+                    }
+                    disabled={!formState.roles.includes("competition_admin")}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="请选择比赛作用域" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">未指定</SelectItem>
+                      {competitions.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <Label>角色</Label>
-                <Select
-                  value={formState.role}
-                  onValueChange={(value) =>
-                    setFormState((prev) => ({
-                      ...prev,
-                      role: value as UserRole,
-                      competitionId:
-                        value === "competition_admin" || value === "content_editor"
-                          ? prev.competitionId
-                          : "",
-                    }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="super_admin">超级管理员</SelectItem>
-                    <SelectItem value="competition_admin">比赛管理员</SelectItem>
-                    <SelectItem value="content_editor">内容编辑</SelectItem>
-                    <SelectItem value="supervisor">督导</SelectItem>
-                    <SelectItem value="student_user">学生用户</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="space-y-3">
+                <Label>权限组</Label>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  {roleCatalog.map((item) => {
+                    const checked = formState.roles.includes(item.role);
+                    return (
+                      <label
+                        key={item.role}
+                        className="flex items-start gap-3 rounded-xl border border-border/60 p-4"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(value) => toggleRole(item.role, value === true)}
+                          className="mt-1"
+                        />
+                        <div className="space-y-2">
+                          <Badge variant="outline" className={item.colorClass}>
+                            {item.label}
+                          </Badge>
+                          <p className="text-sm text-muted-foreground">{item.description}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <Label>比赛作用域</Label>
-                <Select
-                  value={formState.competitionId || "__none__"}
-                  onValueChange={(value) =>
-                    setFormState((prev) => ({
-                      ...prev,
-                      competitionId: value === "__none__" ? "" : value,
-                    }))
-                  }
-                  disabled={
-                    formState.role !== "competition_admin" &&
-                    formState.role !== "content_editor"
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">无作用域</SelectItem>
-                    {competitions.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>
-                        {item.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="md:col-span-3 flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-3">
                 <Button onClick={submitEdit} disabled={submitting}>
                   {submitting ? "保存中..." : "保存"}
                 </Button>
@@ -352,7 +427,7 @@ export default function AdminUsersPage() {
         <AdminDataTable
           data={users}
           columns={columns}
-          searchPlaceholder="按姓名、邮箱、角色、院系或状态搜索"
+          searchPlaceholder="按姓名、邮箱、院系、状态或权限搜索"
           emptyLabel={loading ? "用户数据加载中..." : "暂无用户记录"}
         />
       </div>

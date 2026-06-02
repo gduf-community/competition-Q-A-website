@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
@@ -24,7 +24,7 @@ export async function POST(
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser.role)) {
+    if (!canManageSecurityCenter(sessionUser)) {
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
     }
     if (!sessionUser.id) {
@@ -73,8 +73,7 @@ export async function POST(
       },
     });
 
-    const clientDebugDetected =
-      mergedMetadata["client_debug_detected"] === true;
+    const clientDebugDetected = mergedMetadata["client_debug_detected"] === true;
     await safeEmitSecurityEventFromRequest(request, {
       source: "admin",
       eventType: "security.action.executed",

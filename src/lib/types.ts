@@ -19,7 +19,11 @@ export type ApplicationStatus =
 
 export type UserRole =
   | "super_admin"
+  | "business_admin"
   | "competition_admin"
+  | "analytics_viewer"
+  | "security_admin"
+  | "temporary_admin"
   | "content_editor"
   | "supervisor"
   | "student_user";

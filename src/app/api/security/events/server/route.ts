@@ -38,7 +38,7 @@ export async function POST(request: Request) {
 
     if (!canUseInternalKey(request)) {
       const sessionUser = await getSessionUser();
-      if (!canAccessDashboard(sessionUser.role)) {
+      if (!canAccessDashboard(sessionUser)) {
         return NextResponse.json({ message: "无权写入安全事件" }, { status: 403 });
       }
     }

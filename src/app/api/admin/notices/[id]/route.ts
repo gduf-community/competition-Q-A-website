@@ -35,7 +35,7 @@ export async function PATCH(
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isContentManagerRole(sessionUser.role)) {
+    if (!isContentManagerRole(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
@@ -104,7 +104,7 @@ export async function DELETE(
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isContentManagerRole(sessionUser.role)) {
+    if (!isContentManagerRole(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 

@@ -166,7 +166,7 @@ export async function GET(request: Request) {
         scope === "avatar" &&
         parsedStorageKey.bucket.startsWith("user-") &&
         parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
-        !canAccessDashboard(sessionUser.role)
+        !canAccessDashboard(sessionUser)
       ) {
         return NextResponse.json({ message: "Forbidden." }, { status: 403 });
       }
@@ -175,12 +175,12 @@ export async function GET(request: Request) {
         scope === "experience_cover" &&
         parsedStorageKey.bucket.startsWith("user-") &&
         parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
-        !canAccessDashboard(sessionUser.role)
+        !canAccessDashboard(sessionUser)
       ) {
         return NextResponse.json({ message: "Forbidden." }, { status: 403 });
       }
 
-      if (scope === "registration" && !canAccessDashboard(sessionUser.role)) {
+      if (scope === "registration" && !canAccessDashboard(sessionUser)) {
         const canDownload = await canUserDownloadRegistrationAttachment(
           sessionUser.id,
           storageKey,
@@ -291,7 +291,7 @@ export async function POST(request: Request) {
         }
 
         if (!userScopedUploads) {
-          if (!isContentManagerRole(sessionUser.role)) {
+          if (!isContentManagerRole(sessionUser)) {
             await logUploadRejected({
               request: guardedRequest,
               userId: sessionUser.id,

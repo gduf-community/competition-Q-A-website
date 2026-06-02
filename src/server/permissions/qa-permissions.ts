@@ -1,10 +1,14 @@
+import { normalizeUserRole } from "@/lib/auth/role-utils";
+
 import type { PermissionActor } from "./competition-permissions";
 
-function hasCompetitionScope(
-  actor: PermissionActor,
-  competitionId: string,
-) {
-  if (actor.role === "super_admin") {
+function hasCompetitionScope(actor: PermissionActor, competitionId: string) {
+  const normalizedRole = normalizeUserRole(actor.role);
+  if (
+    normalizedRole === "super_admin" ||
+    normalizedRole === "temporary_admin" ||
+    normalizedRole === "business_admin"
+  ) {
     return true;
   }
 
@@ -37,7 +41,8 @@ export function assertCanAcceptAnswer(
   actor: PermissionActor & { userId?: string },
   questionAuthorId: string,
 ) {
-  if (actor.role === "super_admin") return;
+  const normalizedRole = normalizeUserRole(actor.role);
+  if (normalizedRole === "super_admin" || normalizedRole === "temporary_admin") return;
   if (actor.userId === questionAuthorId) return;
   throw new Error("只有提问者或管理员可以采纳回答。");
 }
@@ -46,11 +51,17 @@ export function assertCanModerateQA(
   actor: PermissionActor,
   competitionId: string,
 ) {
-  if (actor.role === "super_admin") return;
+  const normalizedRole = normalizeUserRole(actor.role);
   if (
-    (actor.role === "competition_admin" || actor.role === "content_editor") &&
-    hasCompetitionScope(actor, competitionId)
+    [
+      "super_admin",
+      "temporary_admin",
+      "business_admin",
+    ].includes(normalizedRole)
   ) {
+    return;
+  }
+  if (normalizedRole === "competition_admin" && hasCompetitionScope(actor, competitionId)) {
     return;
   }
   throw new Error("当前角色无权管理该比赛的问答内容。");
@@ -61,12 +72,14 @@ export function assertCanDeleteOwnContent(
   contentAuthorId: string,
   competitionId: string,
 ) {
-  if (actor.role === "super_admin") return;
-  if (actor.userId === contentAuthorId) return;
+  const normalizedRole = normalizeUserRole(actor.role);
   if (
-    (actor.role === "competition_admin" || actor.role === "content_editor") &&
-    hasCompetitionScope(actor, competitionId)
+    ["super_admin", "temporary_admin", "business_admin"].includes(normalizedRole)
   ) {
+    return;
+  }
+  if (actor.userId === contentAuthorId) return;
+  if (normalizedRole === "competition_admin" && hasCompetitionScope(actor, competitionId)) {
     return;
   }
   throw new Error("只能删除自己发布的内容，或由管理员操作。");

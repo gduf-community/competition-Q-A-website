@@ -9,7 +9,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 

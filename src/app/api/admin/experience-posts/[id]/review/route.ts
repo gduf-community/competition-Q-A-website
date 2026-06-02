@@ -25,7 +25,7 @@ export async function POST(request: Request, ctx: RouteContext) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权限。" }, { status: 403 });
     }
     const { id } = await ctx.params;

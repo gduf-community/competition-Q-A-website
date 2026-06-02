@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 
-import { canAccessDashboard } from "@/lib/auth/authorization";
+import {
+  canAccessDashboard,
+  hasGlobalDashboardScope,
+} from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   listApplicationsWithFilters,
@@ -15,7 +18,7 @@ function csvEscape(value: string) {
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -23,7 +26,7 @@ export async function GET(request: Request) {
   const format = (url.searchParams.get("format") ?? "csv").toLowerCase();
   const competitionId = url.searchParams.get("competitionId")?.trim() || undefined;
   if (
-    sessionUser.role !== "super_admin" &&
+    !hasGlobalDashboardScope(sessionUser) &&
     competitionId &&
     !sessionUser.scopedCompetitionIds.includes(competitionId)
   ) {
@@ -33,7 +36,7 @@ export async function GET(request: Request) {
   const applications = await listApplicationsWithFilters({
     competitionId,
     allowedCompetitionIds:
-      sessionUser.role === "super_admin"
+      hasGlobalDashboardScope(sessionUser)
         ? undefined
         : sessionUser.scopedCompetitionIds,
   });

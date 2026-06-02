@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
@@ -33,7 +33,7 @@ const createSchema = z.object({
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser.role)) {
+    if (!canManageSecurityCenter(sessionUser)) {
       return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
     }
     if (!sessionUser.id) {

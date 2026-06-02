@@ -17,7 +17,7 @@ function formatSse(event: string, data: unknown) {
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 

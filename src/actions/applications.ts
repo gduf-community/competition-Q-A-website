@@ -91,7 +91,7 @@ function assertCanReviewApplicationsBySession(sessionUser: SessionUser) {
     throw new Error("Please sign in before reviewing applications.");
   }
 
-  if (!isAdminRole(sessionUser.role)) {
+  if (!isAdminRole(sessionUser)) {
     throw new Error("Only administrators can review applications.");
   }
 }

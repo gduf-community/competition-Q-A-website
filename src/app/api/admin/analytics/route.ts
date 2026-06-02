@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { canAccessDashboard } from "@/lib/auth/authorization";
+import {
+  canReadAnalytics,
+  hasGlobalDashboardScope,
+} from "@/lib/auth/authorization";
 import { activeCompetitionStatuses } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
@@ -89,7 +92,7 @@ export async function GET(request: Request) {
     if (!sessionUser.id) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
-    if (!canAccessDashboard(sessionUser.role)) {
+    if (!canReadAnalytics(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
@@ -116,7 +119,7 @@ export async function GET(request: Request) {
       ]);
 
     const scopedIds =
-      sessionUser.role === "super_admin"
+      hasGlobalDashboardScope(sessionUser)
         ? null
         : new Set(sessionUser.scopedCompetitionIds);
 
@@ -509,7 +512,7 @@ export async function GET(request: Request) {
       funnel,
       users: {
         totalUsers:
-          sessionUser.role === "super_admin"
+          hasGlobalDashboardScope(sessionUser)
             ? users.length
             : new Set(visibleApplications.map((item) => item.applicantName)).size,
         activeApplicants: new Set(visibleApplications.map((item) => item.applicantName)).size,

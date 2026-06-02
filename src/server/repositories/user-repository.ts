@@ -1,8 +1,10 @@
-import { desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { users as mockUsers, type PlatformUser, type UserRole } from "@/lib/mock-data";
+import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
+import { users as mockUsers } from "@/lib/mock-data";
+import type { PlatformUser, UserRole } from "@/lib/types";
 import {
   competitions,
   roleAssignments,
@@ -18,6 +20,7 @@ export interface AdminRoleAssignmentRecord {
   scopeType: "global" | "competition";
   competitionId: string | null;
   competitionTitle: string | null;
+  expiresAt: string | null;
 }
 
 export interface AdminUserRecord {
@@ -30,38 +33,51 @@ export interface AdminUserRecord {
   roleAssignments: AdminRoleAssignmentRecord[];
 }
 
-function pickPrimaryRole(assignments: Array<{ role: UserRole }>) {
-  if (assignments.some((item) => item.role === "super_admin")) return "super_admin";
-  if (assignments.some((item) => item.role === "competition_admin")) {
-    return "competition_admin";
-  }
-  if (assignments.some((item) => item.role === "content_editor")) {
-    return "content_editor";
-  }
-  if (assignments.some((item) => item.role === "supervisor")) {
-    return "supervisor";
-  }
-  return "student_user";
+export interface ReplaceUserRoleAssignmentsInput {
+  userId: string;
+  assignments: Array<{
+    role: AssignableUserRole;
+    competitionId?: string | null;
+  }>;
+  grantedBy?: string;
 }
 
 function mapMockUsers() {
-  return mockUsers.map<AdminUserRecord>((item) => ({
-    id: item.id,
-    name: item.name,
-    email: item.email,
-    college: item.college,
-    status: item.status,
-    primaryRole: item.role,
-    roleAssignments: [
-      {
-        id: `mock-${item.id}`,
-        role: item.role,
-        scopeType: "global",
-        competitionId: null,
-        competitionTitle: null,
-      },
-    ],
-  }));
+  return mockUsers.map<AdminUserRecord>((item) => {
+    const normalizedRole = normalizeUserRole(item.role);
+    return {
+      id: item.id,
+      name: item.name,
+      email: item.email,
+      college: item.college,
+      status: item.status,
+      primaryRole: normalizedRole,
+      roleAssignments: [
+        {
+          id: `mock-${item.id}`,
+          role: normalizedRole,
+          scopeType: normalizedRole === "competition_admin" ? "competition" : "global",
+          competitionId: null,
+          competitionTitle: null,
+          expiresAt: null,
+        },
+      ],
+    };
+  });
+}
+
+function buildActiveAssignmentFilter(userId?: string) {
+  const now = new Date();
+  const baseConditions = [
+    isNull(roleAssignments.revokedAt),
+    or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, now)),
+  ];
+
+  if (userId) {
+    return and(eq(roleAssignments.userId, userId), ...baseConditions);
+  }
+
+  return and(...baseConditions);
 }
 
 export async function listAdminUsers() {
@@ -88,9 +104,10 @@ export async function listAdminUsers() {
         role: roleAssignments.role,
         scopeType: roleAssignments.scopeType,
         competitionId: roleAssignments.competitionId,
+        expiresAt: roleAssignments.expiresAt,
       })
       .from(roleAssignments)
-      .where(isNull(roleAssignments.revokedAt)),
+      .where(buildActiveAssignmentFilter()),
   ]);
 
   const competitionIds = roleRows
@@ -115,27 +132,38 @@ export async function listAdminUsers() {
   const assignmentMap = new Map<string, AdminRoleAssignmentRecord[]>();
   for (const row of roleRows) {
     const list = assignmentMap.get(row.userId) ?? [];
+    const normalizedRole = normalizeUserRole(row.role);
     list.push({
       id: row.id,
-      role: row.role,
+      role: normalizedRole,
       scopeType: row.scopeType,
       competitionId: row.competitionId,
       competitionTitle: row.competitionId
         ? competitionMap.get(row.competitionId) ?? null
         : null,
+      expiresAt: row.expiresAt?.toISOString() ?? null,
     });
     assignmentMap.set(row.userId, list);
   }
 
   return userRows.map<AdminUserRecord>((row) => {
-    const roleList = assignmentMap.get(row.id) ?? [];
+    const roleList = assignmentMap.get(row.id) ?? [
+      {
+        id: `fallback-${row.id}`,
+        role: "student_user",
+        scopeType: "global",
+        competitionId: null,
+        competitionTitle: null,
+        expiresAt: null,
+      },
+    ];
     return {
       id: row.id,
       name: row.name,
       email: row.email,
       college: row.college ?? "-",
       status: row.status,
-      primaryRole: pickPrimaryRole(roleList),
+      primaryRole: pickPrimaryRole(roleList.map((item) => item.role)),
       roleAssignments: roleList,
     };
   });
@@ -168,14 +196,9 @@ export async function updateUserStatus(
   return getAdminUserById(userId);
 }
 
-interface SetUserPrimaryRoleInput {
-  userId: string;
-  role: UserRole;
-  competitionId?: string;
-  grantedBy?: string;
-}
-
-export async function setUserPrimaryRole(input: SetUserPrimaryRoleInput) {
+export async function replaceUserRoleAssignments(
+  input: ReplaceUserRoleAssignmentsInput,
+) {
   if (!isDatabaseConfigured()) {
     throw new Error(WRITE_DISABLED_MESSAGE);
   }
@@ -188,25 +211,34 @@ export async function setUserPrimaryRole(input: SetUserPrimaryRoleInput) {
     throw new Error("用户不存在");
   }
 
-  const scopeType =
-    input.role === "super_admin" ||
-    input.role === "student_user" ||
-    input.role === "supervisor"
-      ? "global"
-      : "competition";
+  const normalizedAssignments = (input.assignments.length > 0
+    ? input.assignments
+    : [{ role: "student_user" as const }])
+    .map((item) => ({
+      role: normalizeUserRole(item.role),
+      competitionId: item.competitionId?.trim() || null,
+    }))
+    .filter(
+      (item, index, list) =>
+        list.findIndex(
+          (candidate) =>
+            candidate.role === item.role &&
+            (candidate.competitionId ?? null) === (item.competitionId ?? null),
+        ) === index,
+    );
 
-  let nextCompetitionId: string | null = null;
-  if (scopeType === "competition") {
-    if (!input.competitionId) {
-      throw new Error("competition_admin/content_editor 必须指定比赛作用域");
+  for (const assignment of normalizedAssignments) {
+    if (assignment.role === "competition_admin") {
+      if (!assignment.competitionId) {
+        throw new Error("比赛管理员必须指定比赛作用域");
+      }
+      const competition = await db.query.competitions.findFirst({
+        where: eq(competitions.id, assignment.competitionId),
+      });
+      if (!competition) {
+        throw new Error("指定的比赛不存在");
+      }
     }
-    const competition = await db.query.competitions.findFirst({
-      where: eq(competitions.id, input.competitionId),
-    });
-    if (!competition) {
-      throw new Error("指定的比赛不存在");
-    }
-    nextCompetitionId = competition.id;
   }
 
   const now = new Date();
@@ -216,15 +248,53 @@ export async function setUserPrimaryRole(input: SetUserPrimaryRoleInput) {
       .set({ revokedAt: now })
       .where(eq(roleAssignments.userId, input.userId));
 
-    await tx.insert(roleAssignments).values({
-      userId: input.userId,
-      role: input.role,
-      scopeType,
-      competitionId: nextCompetitionId,
-      grantedBy: input.grantedBy ?? null,
-      revokedAt: null,
-    });
+    await tx.insert(roleAssignments).values(
+      normalizedAssignments.map((assignment) => ({
+        userId: input.userId,
+        role: assignment.role,
+        scopeType: assignment.role === "competition_admin" ? "competition" : "global",
+        competitionId:
+          assignment.role === "competition_admin" ? assignment.competitionId : null,
+        grantedBy: input.grantedBy ?? null,
+        expiresAt:
+          assignment.role === "temporary_admin"
+            ? new Date(now.getTime() + 6 * 60 * 60 * 1000)
+            : null,
+        revokedAt: null,
+      })) as Array<{
+        userId: string;
+        role: AssignableUserRole;
+        scopeType: "global" | "competition";
+        competitionId: string | null;
+        grantedBy: string | null;
+        expiresAt: Date | null;
+        revokedAt: null;
+      }>,
+    );
   });
 
   return getAdminUserById(input.userId);
+}
+
+export function describeRolePermissions(role: AssignableUserRole) {
+  switch (role) {
+    case "super_admin":
+      return "全站读写，含系统配置、业务管理、安全中心和用户权限。";
+    case "business_admin":
+      return "可读写业务管理模块，并可查看全站后台页面。";
+    case "competition_admin":
+      return "可查看业务管理模块，并在授权比赛范围内读写比赛、报名、通知等内容。";
+    case "analytics_viewer":
+      return "只读数据看板与分析结果，不可修改业务数据。";
+    case "security_admin":
+      return "可访问并读写安全中心，不具备其他业务写权限。";
+    case "temporary_admin":
+      return "获得 6 小时超级管理员权限，到期后自动失效。";
+    case "supervisor":
+      return "后台只读，不可执行写操作。";
+    case "student_user":
+      return "学生端权限，不进入管理员工作台。";
+    default:
+      return `${getRoleLabel(role)}权限`;
+  }
 }

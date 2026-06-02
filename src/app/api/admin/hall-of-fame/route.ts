@@ -26,7 +26,7 @@ const createSchema = z.object({
 export async function GET() {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !canAccessDashboard(sessionUser.role)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const entries = await listAllAdmin();
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser.role)) {
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权限" }, { status: 403 });
     }
     const body = createSchema.parse(await request.json());

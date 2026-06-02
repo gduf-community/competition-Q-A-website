@@ -866,8 +866,8 @@ export function SecuritySituationDashboard({
                         {item.isBlocked ? "拦截" : "放行"}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
+                    <TableCell className="w-[240px] whitespace-normal text-right align-top">
+                      <div className="flex min-w-[220px] flex-wrap justify-end gap-2">
                         <Button
                           variant="ghost"
                           size="icon"
@@ -882,6 +882,7 @@ export function SecuritySituationDashboard({
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="shrink-0"
                           onClick={(event) => {
                             event.stopPropagation();
                             fillWhitelistForm(item);
@@ -889,7 +890,7 @@ export function SecuritySituationDashboard({
                         >
                           加入白名单
                         </Button>
-                        <Button variant="ghost" size="sm" asChild>
+                        <Button variant="ghost" size="sm" className="shrink-0" asChild>
                           <Link
                             href={`/admin/security/actions?targetType=ip&targetValue=${encodeURIComponent(item.ip)}`}
                             onClick={(event) => event.stopPropagation()}

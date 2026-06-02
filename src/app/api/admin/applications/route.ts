@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import {
+  canAccessDashboard,
+  hasGlobalDashboardScope,
+  isAdminRole,
+} from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
@@ -32,7 +36,7 @@ const bulkSchema = z.object({
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     await safeEmitSecurityEventFromRequest(request, {
       source: "admin",
       eventType: "security.permission_denied",
@@ -57,7 +61,7 @@ export async function GET(request: Request) {
   }
 
   if (
-    sessionUser.role !== "super_admin" &&
+    !hasGlobalDashboardScope(sessionUser) &&
     parsed.data.competitionId &&
     !sessionUser.scopedCompetitionIds.includes(parsed.data.competitionId)
   ) {
@@ -77,7 +81,7 @@ export async function GET(request: Request) {
   const applications = await listApplicationsWithFilters({
     ...parsed.data,
     allowedCompetitionIds:
-      sessionUser.role === "super_admin"
+      hasGlobalDashboardScope(sessionUser)
         ? undefined
         : sessionUser.scopedCompetitionIds,
   });
@@ -92,7 +96,7 @@ export async function POST(request: Request) {
     const body = bulkSchema.parse(await request.json());
     const sessionUser = await getSessionUser();
     sessionUserId = sessionUser.id ?? null;
-    if (!isAdminRole(sessionUser.role)) {
+    if (!isAdminRole(sessionUser)) {
       await safeEmitSecurityEventFromRequest(request, {
         source: "admin",
         eventType: "security.permission_denied",
@@ -113,7 +117,7 @@ export async function POST(request: Request) {
       message: "批量审核操作过于频繁，请稍后再试。",
     });
 
-    if (sessionUser.role !== "super_admin" && !body.competitionId) {
+    if (!hasGlobalDashboardScope(sessionUser) && !body.competitionId) {
       return NextResponse.json(
         { message: "请先按比赛筛选，再执行批量审核" },
         { status: 400 },
@@ -121,7 +125,7 @@ export async function POST(request: Request) {
     }
 
     if (
-      sessionUser.role !== "super_admin" &&
+      !hasGlobalDashboardScope(sessionUser) &&
       body.competitionId &&
       !sessionUser.scopedCompetitionIds.includes(body.competitionId)
     ) {

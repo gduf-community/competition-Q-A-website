@@ -112,7 +112,7 @@ async function seedUsersAndRoles() {
   }
 
   const scopedRoles = seedUsers.filter(
-    (user) => user.role === "competition_admin" || user.role === "content_editor",
+    (user) => user.role === "competition_admin" || user.role === "business_admin",
   );
   for (const user of scopedRoles) {
     const userId = userIdByName.get(user.name);

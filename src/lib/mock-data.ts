@@ -276,7 +276,7 @@ export const users: PlatformUser[] = [
   {
     id: "USR-002",
     name: "赵老师",
-    role: "content_editor",
+    role: "business_admin",
     college: "智能制造学院",
     email: "zhao@college.example",
     status: "active",

@@ -1,6 +1,7 @@
 import type { AccessPolicyConfig, SituationRiskLevel } from "@/server/repositories/security-situation-repository";
 
 export interface AccessDecisionInput {
+  country: string | null;
   province: string | null;
   isWhitelisted: boolean;
   isAdmin: boolean;
@@ -22,15 +23,32 @@ function provinceMatched(allowProvinces: string[], province: string | null) {
   });
 }
 
+function resolveRegionalRiskLevel(input: Pick<AccessDecisionInput, "country" | "province" | "isLocalIp" | "policy">): SituationRiskLevel {
+  if (input.isLocalIp) {
+    return "low";
+  }
+
+  if (provinceMatched(input.policy.allowProvinces, input.province)) {
+    return "low";
+  }
+
+  if (input.country?.includes("中国")) {
+    return "medium";
+  }
+
+  return "high";
+}
+
 export function evaluateSituationAccessDecision(
   input: AccessDecisionInput,
 ): AccessDecisionResult {
   const isProvinceAllowed = provinceMatched(input.policy.allowProvinces, input.province);
+  const regionalRiskLevel = resolveRegionalRiskLevel(input);
 
   if (input.isLocalIp && input.policy.allowLocalhost) {
     return {
       allowed: true,
-      riskLevel: "low",
+      riskLevel: regionalRiskLevel,
       reason: "local_environment_allow",
     };
   }
@@ -38,7 +56,7 @@ export function evaluateSituationAccessDecision(
   if (input.isAdmin && input.policy.adminBypass) {
     return {
       allowed: true,
-      riskLevel: "medium",
+      riskLevel: regionalRiskLevel,
       reason: "admin_bypass_allow",
     };
   }
@@ -46,7 +64,7 @@ export function evaluateSituationAccessDecision(
   if (isProvinceAllowed) {
     return {
       allowed: true,
-      riskLevel: "low",
+      riskLevel: regionalRiskLevel,
       reason: "province_allow",
     };
   }
@@ -54,7 +72,7 @@ export function evaluateSituationAccessDecision(
   if (input.isWhitelisted && input.policy.allowWhitelist) {
     return {
       allowed: true,
-      riskLevel: "medium",
+      riskLevel: regionalRiskLevel,
       reason: "ip_whitelist_allow",
     };
   }
@@ -62,14 +80,14 @@ export function evaluateSituationAccessDecision(
   if (!input.province && !input.policy.blockUnknownRegion) {
     return {
       allowed: true,
-      riskLevel: "medium",
+      riskLevel: regionalRiskLevel,
       reason: "unknown_region_allow",
     };
   }
 
   return {
     allowed: false,
-    riskLevel: "high",
+    riskLevel: regionalRiskLevel,
     reason: input.province ? "province_blocked" : "unknown_region_blocked",
   };
 }

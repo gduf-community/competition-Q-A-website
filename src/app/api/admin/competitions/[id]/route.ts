@@ -102,7 +102,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }
 
@@ -131,7 +131,7 @@ export async function PATCH(
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser.role)) {
+    if (!isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
@@ -291,7 +291,7 @@ export async function DELETE(
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser.role)) {
+    if (!isAdminRole(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 

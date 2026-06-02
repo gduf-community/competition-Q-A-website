@@ -5,13 +5,18 @@ export interface SessionUser {
   name: string;
   email?: string;
   role: UserRole;
+  roles: UserRole[];
   scopedCompetitionIds: string[];
   source: "authjs" | "env_fallback" | "anonymous";
 }
 
 const validRoles: UserRole[] = [
   "super_admin",
+  "business_admin",
   "competition_admin",
+  "analytics_viewer",
+  "security_admin",
+  "temporary_admin",
   "content_editor",
   "supervisor",
   "student_user",
@@ -47,15 +52,12 @@ function getAnonymousSessionUser(): SessionUser {
   return {
     name: "未登录用户",
     role: "student_user",
+    roles: ["student_user"],
     scopedCompetitionIds: [],
     source: "anonymous",
   };
 }
 
-/**
- * MVP 先用环境变量模拟会话用户。
- * 若 Auth.js session 可用，则优先使用真实会话。
- */
 export async function getSessionUser(): Promise<SessionUser> {
   try {
     const { auth } = await import("@/lib/auth/auth");
@@ -66,6 +68,7 @@ export async function getSessionUser(): Promise<SessionUser> {
         name: session.user.name ?? "未命名用户",
         email: session.user.email ?? undefined,
         role: session.user.role,
+        roles: session.user.roles ?? [session.user.role],
         scopedCompetitionIds: session.user.scopedCompetitionIds ?? [],
         source: "authjs",
       };
@@ -88,14 +91,11 @@ export async function getSessionUser(): Promise<SessionUser> {
   const fallbackScopes = process.env.MVP_SESSION_SCOPED_COMPETITIONS?.trim();
   const fallbackResolvedRole = resolveFallbackRole();
 
-  if (fallbackResolvedRole !== "student_user") {
-    return getAnonymousSessionUser();
-  }
-
   return {
     id: fallbackId,
     name: fallbackName || "平台访客",
     role: fallbackResolvedRole,
+    roles: [fallbackResolvedRole],
     scopedCompetitionIds: fallbackScopes
       ? fallbackScopes.split(",").map((s) => s.trim())
       : [],

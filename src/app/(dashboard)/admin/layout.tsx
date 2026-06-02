@@ -13,7 +13,7 @@ export default async function AdminLayout({
     redirect("/sign-in?callbackUrl=/admin");
   }
 
-  if (!canAccessDashboard(sessionUser.role)) {
+  if (!canAccessDashboard(sessionUser)) {
     redirect("/errors/forbidden");
   }
 

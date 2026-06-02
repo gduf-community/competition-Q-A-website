@@ -7,7 +7,7 @@ export const securitySeverityLabelMap: Record<string, string> = {
 };
 
 export const securitySourceLabelMap: Record<string, string> = {
-  admin: "管理后台",
+  admin: "管理员工作台",
   app: "应用服务",
   auth: "登录认证",
   client: "浏览器端",
@@ -54,24 +54,24 @@ export const securityEventTypeLabelMap: Record<string, string> = {
   "security.proxy.blocked": "访问策略已拦截",
   "security.ui.load_failed": "后台页面加载失败",
   "security.ui.action_failed": "后台动作执行失败",
-  "view_competition_list": "查看赛事列表",
-  "view_competition_detail": "查看赛事详情",
-  "click_register_button": "点击报名按钮",
-  "click_competition_register": "点击赛事报名入口",
-  "view_notification": "查看通知",
-  "click_notification_competition": "点击通知内赛事入口",
-  "submit_registration": "提交报名",
-  "registration_approved": "报名审核通过",
-  "view_admin_analytics": "查看数据看板",
+  view_competition_list: "查看赛事列表",
+  view_competition_detail: "查看赛事详情",
+  click_register_button: "点击报名按钮",
+  click_competition_register: "点击赛事报名入口",
+  view_notification: "查看通知",
+  click_notification_competition: "点击通知内赛事入口",
+  submit_registration: "提交报名",
+  registration_approved: "报名审核通过",
+  view_admin_analytics: "查看数据看板",
 };
 
 export const situationReasonLabelMap: Record<string, string> = {
   local_environment_allow: "本地调试环境放行",
   admin_bypass_allow: "管理员账号放行",
-  province_allow: "广东省来源放行",
+  province_allow: "省内来源放行",
   ip_whitelist_allow: "白名单来源放行",
   unknown_region_allow: "未知地区暂时放行",
-  province_blocked: "非广东来源且不在白名单内，按策略拦截",
+  province_blocked: "非省内来源且不在白名单内，按策略拦截",
   unknown_region_blocked: "来源地区无法识别且不在白名单内，按策略拦截",
 };
 

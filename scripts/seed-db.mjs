@@ -19,7 +19,7 @@ const userSeeds = [
   },
   {
     name: "赵老师",
-    role: "content_editor",
+    role: "business_admin",
     college: "智能制造学院",
     email: "zhao@college.example",
     status: "active",
@@ -553,9 +553,9 @@ async function main() {
     const editorId = userIdByName.get("赵老师");
     if (editorId) {
       await client.query(
-        `INSERT INTO role_assignment (user_id, role, scope_type, competition_id)
-         VALUES ($1, 'content_editor'::user_role, 'competition'::role_scope, $2)`,
-        [editorId, competitionIdBySlug.get("robot-innovation-2026")],
+        `INSERT INTO role_assignment (user_id, role, scope_type)
+         VALUES ($1, 'business_admin'::user_role, 'global'::role_scope)`,
+        [editorId],
       );
     }
 

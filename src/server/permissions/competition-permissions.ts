@@ -1,15 +1,26 @@
 import type { UserRole } from "@/lib/types";
 
+import { normalizeUserRole } from "@/lib/auth/role-utils";
+
 export interface PermissionActor {
   role: UserRole;
   scopedCompetitionIds?: string[];
+}
+
+function isGlobalBusinessRole(role: UserRole) {
+  const normalizedRole = normalizeUserRole(role);
+  return (
+    normalizedRole === "super_admin" ||
+    normalizedRole === "temporary_admin" ||
+    normalizedRole === "business_admin"
+  );
 }
 
 function hasCompetitionScope(
   actor: PermissionActor,
   competitionId: string | undefined,
 ) {
-  if (actor.role === "super_admin") {
+  if (isGlobalBusinessRole(actor.role)) {
     return true;
   }
 
@@ -28,7 +39,11 @@ export function assertCanReviewApplications(
   actor: PermissionActor,
   competitionId?: string,
 ) {
-  if (actor.role !== "super_admin" && actor.role !== "competition_admin") {
+  const normalizedRole = normalizeUserRole(actor.role);
+  if (
+    !isGlobalBusinessRole(actor.role) &&
+    normalizedRole !== "competition_admin"
+  ) {
     throw new Error("当前角色无权执行报名审核");
   }
   if (!hasCompetitionScope(actor, competitionId)) {
@@ -40,7 +55,11 @@ export function assertCanManageCompetitions(
   actor: PermissionActor,
   competitionId?: string,
 ) {
-  if (actor.role !== "super_admin" && actor.role !== "competition_admin") {
+  const normalizedRole = normalizeUserRole(actor.role);
+  if (
+    !isGlobalBusinessRole(actor.role) &&
+    normalizedRole !== "competition_admin"
+  ) {
     throw new Error("当前角色无权管理比赛");
   }
   if (!hasCompetitionScope(actor, competitionId)) {
@@ -52,10 +71,10 @@ export function assertCanEditCompetitionContent(
   actor: PermissionActor,
   competitionId: string,
 ) {
+  const normalizedRole = normalizeUserRole(actor.role);
   if (
-    actor.role !== "super_admin" &&
-    actor.role !== "competition_admin" &&
-    actor.role !== "content_editor"
+    !isGlobalBusinessRole(actor.role) &&
+    normalizedRole !== "competition_admin"
   ) {
     throw new Error("当前角色无权编辑比赛内容");
   }
