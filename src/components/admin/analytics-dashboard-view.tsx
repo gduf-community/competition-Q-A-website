@@ -45,6 +45,7 @@ import type {
   AdminAnalyticsRiskItem,
   AdminAnalyticsTabKey,
 } from "@/lib/admin/analytics-types";
+import { getFriendlyUiMessage, reportSecurityUiIssue } from "@/lib/security/security-ui-monitor";
 
 const piePalette = [
   "var(--color-chart-1)",
@@ -82,7 +83,7 @@ const sectionMeta: Record<
 > = {
   overview: {
     title: "数据看板总览",
-    description: "聚合核心 KPI、审核负载和风险概览，快速定位今日优先事项。",
+    description: "聚合核心指标、审核负载和风险概览，快速定位今日优先事项。",
   },
   competitions: {
     title: "赛事分析",
@@ -98,7 +99,7 @@ const sectionMeta: Record<
   },
   notifications: {
     title: "通知分析",
-    description: "观察通知发布后 24h/72h 对报名的触达与转化效果。",
+    description: "观察通知发布后 24 小时与 72 小时对报名的触达与转化效果。",
   },
   risk: {
     title: "风险预警",
@@ -186,6 +187,35 @@ function BiMetricCard({
       <div className="mt-3 text-3xl font-semibold tracking-tight">{value}</div>
       <div className="mt-2 text-xs text-muted-foreground">{note}</div>
     </div>
+  );
+}
+
+function MethodologyCard({
+  title,
+  formula,
+  factors,
+}: {
+  title: string;
+  formula: string;
+  factors: string[];
+}) {
+  return (
+    <Card className="border-border/60">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>当前看板展示口径与计算方法</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm text-muted-foreground">
+        <div className="rounded-xl border border-border/60 bg-muted/30 p-3 text-foreground">
+          {formula}
+        </div>
+        <div className="space-y-2">
+          {factors.map((item) => (
+            <p key={item}>• {item}</p>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -321,7 +351,7 @@ function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle>风险原因聚合</CardTitle>
-            <CardDescription>按风险项理由去重汇总（Top 8）</CardDescription>
+            <CardDescription>按风险项理由去重汇总（前 8 项）</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
             {riskReasonDistribution.length === 0 ? (
@@ -345,7 +375,7 @@ function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
 
       <Card className="border-border/60">
         <CardHeader>
-          <CardTitle>风险清单 Top 5</CardTitle>
+          <CardTitle>风险清单前 5 项</CardTitle>
           <CardDescription>按风险分从高到低排序，便于快速派单。</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -395,7 +425,7 @@ function CompetitionsSection({ payload }: { payload: AdminAnalyticsPayload }) {
       <div className="grid gap-4 xl:grid-cols-2">
         <Card className="border-border/60">
           <CardHeader>
-            <CardTitle>赛事热度排行（Top 8）</CardTitle>
+            <CardTitle>赛事热度排行（前 8 项）</CardTitle>
           </CardHeader>
           <CardContent className="h-[320px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -436,6 +466,11 @@ function CompetitionsSection({ payload }: { payload: AdminAnalyticsPayload }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
+        <MethodologyCard
+          title="赛事热度算法"
+          formula={payload.methodology.heatScore.formula}
+          factors={payload.methodology.heatScore.factors}
+        />
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle>状态分布</CardTitle>
@@ -482,7 +517,7 @@ function CompetitionsSection({ payload }: { payload: AdminAnalyticsPayload }) {
       <Card className="border-border/60">
         <CardHeader>
           <CardTitle>赛事经营明细</CardTitle>
-          <CardDescription>更接近 BI 报表的明细视角，便于横向比较。</CardDescription>
+          <CardDescription>采用运营报表视角展示明细，便于横向比较。</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto rounded-xl border border-border/60">
@@ -528,7 +563,7 @@ function FunnelSection({ payload }: { payload: AdminAnalyticsPayload }) {
     <Card className="border-border/60">
       <CardHeader>
         <CardTitle>链路转化明细</CardTitle>
-        <CardDescription>rateFromTop 表示相对首页访问的累计转化率。</CardDescription>
+        <CardDescription>“相对起点转化”表示相对首页访问的累计转化率。</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {payload.funnel.map((step) => (
@@ -629,7 +664,7 @@ function UsersSection({ payload }: { payload: AdminAnalyticsPayload }) {
       <div className="grid gap-4 xl:grid-cols-2">
         <Card className="border-border/60">
           <CardHeader>
-            <CardTitle>专业 Top 8</CardTitle>
+            <CardTitle>专业前 8 名</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {payload.users.byMajor.slice(0, 8).map((item) => (
@@ -696,12 +731,12 @@ function NotificationsSection({ payload }: { payload: AdminAnalyticsPayload }) {
         <StatsCard
           label="通知浏览次数"
           value={String(payload.notifications.estimatedReadUsers)}
-          description="view_notification 事件计数"
+          description="通知中心与弹层的浏览记录"
         />
         <StatsCard
           label="通知点击次数"
           value={String(payload.notifications.estimatedClicks)}
-          description="click_notification_competition 事件计数"
+          description="通知内赛事入口点击记录"
         />
         <StatsCard
           label="通知点击率"
@@ -712,8 +747,8 @@ function NotificationsSection({ payload }: { payload: AdminAnalyticsPayload }) {
 
       <Card className="border-border/60">
         <CardHeader>
-          <CardTitle>通知效果（Top 6）</CardTitle>
-          <CardDescription>比较单条通知发布后 24h 与 72h 报名增长。</CardDescription>
+          <CardTitle>通知效果（前 6 条）</CardTitle>
+          <CardDescription>比较单条通知发布后 24 小时与 72 小时报名增长。</CardDescription>
         </CardHeader>
         <CardContent className="h-[340px]">
           {chartData.length === 0 ? (
@@ -738,8 +773,8 @@ function NotificationsSection({ payload }: { payload: AdminAnalyticsPayload }) {
                 <YAxis allowDecimals={false} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="within24h" name="24h 报名增长" fill="var(--color-chart-2)" radius={[8, 8, 0, 0]} />
-                <Bar dataKey="within72h" name="72h 报名增长" fill="var(--color-chart-4)" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="within24h" name="24 小时报名增长" fill="var(--color-chart-2)" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="within72h" name="72 小时报名增长" fill="var(--color-chart-4)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -759,6 +794,12 @@ function RiskSection({ payload }: { payload: AdminAnalyticsPayload }) {
         <StatsCard label="中风险" value={String(payload.risk.medium)} description="建议重点跟进" />
         <StatsCard label="低风险" value={String(payload.risk.low)} description="常规巡检" />
       </div>
+
+      <MethodologyCard
+        title="风险预警算法"
+        formula={payload.methodology.riskScore.formula}
+        factors={payload.methodology.riskScore.factors}
+      />
 
       <Card className="border-border/60">
         <CardHeader>
@@ -868,7 +909,17 @@ export function AdminAnalyticsDashboardView({
         }
       } catch (error) {
         if (!cancelled) {
-          toast.error(error instanceof Error ? error.message : "加载数据看板失败");
+          const detail = error instanceof Error ? error.message : "unknown";
+          toast.error(getFriendlyUiMessage("读取数据看板"));
+          void reportSecurityUiIssue({
+            eventType: "security.ui.load_failed",
+            summary: "读取数据看板失败",
+            metadata: {
+              module: "admin_analytics",
+              tab: activeTab,
+              detail,
+            },
+          });
         }
       } finally {
         if (!cancelled) {
@@ -881,7 +932,7 @@ export function AdminAnalyticsDashboardView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [activeTab]);
 
   const refreshAnalytics = async () => {
     setRefreshing(true);
@@ -889,7 +940,17 @@ export function AdminAnalyticsDashboardView({
       const data = await fetchAnalyticsPayload();
       setPayload(data);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "加载数据看板失败");
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("刷新数据看板"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.action_failed",
+        summary: "刷新数据看板失败",
+        metadata: {
+          module: "admin_analytics",
+          tab: activeTab,
+          detail,
+        },
+      });
     } finally {
       setRefreshing(false);
     }

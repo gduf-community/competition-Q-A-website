@@ -463,10 +463,29 @@ export async function GET(request: Request) {
       generatedAt: new Date().toISOString(),
       scope: scopedIds === null ? "global" : "competition_scoped",
       assumptions: [
-        "看板指标仅基于业务数据与 event_log 埋点统计，不再进行系数估算。",
-        "通知阅读与点击来自 view_notification / click_notification_competition 事件。",
-        "风险评分模型遵循文档中的四因子权重：截止临近、报名不足、曝光不足、审核积压。",
+        "看板指标仅基于业务数据与站内埋点统计，不再使用人工估算口径。",
+        "通知触达效果基于通知浏览与通知内赛事入口点击记录统计。",
+        "风险预警按截止临近、报名缺口、曝光不足、审核积压四个因子计算。",
       ],
+      methodology: {
+        heatScore: {
+          formula: "热度分 = 详情访问量 × 0.45 + 报名按钮点击量 × 0.35 + 审核通过报名数 × 14",
+          factors: [
+            "详情访问量反映赛事曝光强度。",
+            "报名按钮点击量反映学生报名意愿。",
+            "审核通过报名数用于放大真实转化结果。",
+          ],
+        },
+        riskScore: {
+          formula:
+            "风险分 = （截止临近系数 × 35% + 报名缺口系数 × 30% + 曝光不足系数 × 20% + 审核积压系数 × 15%）× 100",
+          factors: [
+            "截止越近、报名仍不足，风险越高。",
+            "详情曝光不足说明赛事传播链路偏弱。",
+            "待审核积压越多，说明管理负载和业务响应风险越高。",
+          ],
+        },
+      },
       overview: {
         competitions: visibleCompetitions.length,
         activeCompetitions: visibleCompetitions.filter((item) =>

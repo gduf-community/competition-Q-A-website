@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
@@ -54,6 +55,14 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
+  getSituationReasonLabel,
+  getSituationRiskLevelLabel,
+} from "@/lib/security/security-display";
+import {
+  getFriendlyUiMessage,
+  reportSecurityUiIssue,
+} from "@/lib/security/security-ui-monitor";
+import {
   Table,
   TableBody,
   TableCell,
@@ -73,14 +82,23 @@ const trendLabels: Record<TrendWindow, string> = {
 };
 
 const riskLabelMap: Record<SituationAccessLogView["riskLevel"], string> = {
-  low: "低风险",
-  medium: "中风险",
-  high: "高风险",
-  critical: "严重风险",
+  low: getSituationRiskLevelLabel("low"),
+  medium: getSituationRiskLevelLabel("medium"),
+  high: getSituationRiskLevelLabel("high"),
+  critical: getSituationRiskLevelLabel("critical"),
 };
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("zh-CN", { hour12: false });
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
 }
 
 function formatRegion(input: {
@@ -171,7 +189,16 @@ export function SecuritySituationDashboard() {
     try {
       await loadCoreData();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "刷新失败");
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("刷新态势数据"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.action_failed",
+        summary: "刷新态势感知数据失败",
+        metadata: {
+          module: "security_situation_dashboard",
+          detail,
+        },
+      });
     } finally {
       setLoading(false);
     }
@@ -184,7 +211,16 @@ export function SecuritySituationDashboard() {
         await loadCoreData();
       } catch (error) {
         if (!cancelled) {
-          toast.error(error instanceof Error ? error.message : "初始化失败");
+          const detail = error instanceof Error ? error.message : "unknown";
+          toast.error(getFriendlyUiMessage("读取态势感知页面"));
+          void reportSecurityUiIssue({
+            eventType: "security.ui.load_failed",
+            summary: "初始化态势感知页面失败",
+            metadata: {
+              module: "security_situation_dashboard",
+              detail,
+            },
+          });
         }
       } finally {
         if (!cancelled) {
@@ -266,7 +302,7 @@ export function SecuritySituationDashboard() {
   const reasonDistribution = useMemo(() => {
     const counter = new Map<string, number>();
     for (const item of events) {
-      const key = item.reason?.trim() || `${riskLabelMap[item.riskLevel]}命中`;
+      const key = getSituationReasonLabel(item.reason);
       counter.set(key, (counter.get(key) ?? 0) + 1);
     }
     return [...counter.entries()]
@@ -323,7 +359,16 @@ export function SecuritySituationDashboard() {
       setPolicy(data.policy);
       toast.success("访问策略已更新");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "保存失败");
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("保存访问策略"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.action_failed",
+        summary: "保存访问策略失败",
+        metadata: {
+          module: "security_situation_dashboard",
+          detail,
+        },
+      });
     } finally {
       setSavingPolicy(false);
     }
@@ -357,7 +402,16 @@ export function SecuritySituationDashboard() {
       setForm({ ipCidr: "", remark: "", expiresAt: "" });
       toast.success("已添加白名单");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "新增失败");
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("新增白名单"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.action_failed",
+        summary: "新增白名单失败",
+        metadata: {
+          module: "security_situation_dashboard",
+          detail,
+        },
+      });
     } finally {
       setAddingWhitelist(false);
     }
@@ -375,7 +429,17 @@ export function SecuritySituationDashboard() {
       setWhitelist((prev) => prev.filter((item) => item.id !== id));
       toast.success("已删除白名单");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("删除白名单"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.action_failed",
+        summary: "删除白名单失败",
+        metadata: {
+          module: "security_situation_dashboard",
+          detail,
+          whitelistId: id,
+        },
+      });
     }
   };
 
@@ -397,10 +461,10 @@ export function SecuritySituationDashboard() {
       region: formatRegion(eventItem),
       path: eventItem.path ?? "-",
       method: eventItem.method ?? "-",
-      risk: eventItem.riskLevel,
-      reason: eventItem.reason ?? "-",
-      status: eventItem.isBlocked ? "blocked" : "allowed",
-      whitelisted: eventItem.isWhitelisted,
+      risk: getSituationRiskLevelLabel(eventItem.riskLevel),
+      reason: getSituationReasonLabel(eventItem.reason),
+      status: eventItem.isBlocked ? "已拦截" : "已放行",
+      whitelisted: eventItem.isWhitelisted ? "是" : "否",
     };
     try {
       await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
@@ -422,11 +486,30 @@ export function SecuritySituationDashboard() {
         </Button>
       </div>
 
+      <Card className="border-border/60 bg-muted/20">
+        <CardContent className="flex flex-col gap-3 py-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-medium">当前上线访问策略</p>
+            <p className="text-sm text-muted-foreground">
+              仅允许白名单 IP 和广东省境内流量访问，其他来源会进入 403 拦截页并同步写入事件列表。
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link href="/admin/security/events">查看事件列表</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/admin/security/actions">进入处置执行台</Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <Card className="border-border/60 bg-card/80">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">24h 总访问</CardTitle>
+              <CardTitle className="text-sm">24 小时总访问</CardTitle>
               <Globe2 className="size-4 text-muted-foreground" />
             </div>
           </CardHeader>
@@ -450,13 +533,13 @@ export function SecuritySituationDashboard() {
         <Card className="border-border/60 bg-card/80">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">24h 拦截率</CardTitle>
+              <CardTitle className="text-sm">24 小时拦截率</CardTitle>
               <Ban className="size-4 text-muted-foreground" />
             </div>
           </CardHeader>
           <CardContent className="space-y-1">
             <p className="text-2xl font-semibold">{formatPercent(metrics.blockedRate24h)}</p>
-            <p className="text-xs text-muted-foreground">24h 拦截次数：{metrics.blocked24h}</p>
+            <p className="text-xs text-muted-foreground">24 小时拦截次数：{metrics.blocked24h}</p>
           </CardContent>
         </Card>
         <Card className="border-border/60 bg-card/80">
@@ -524,15 +607,19 @@ export function SecuritySituationDashboard() {
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle>风险等级分布</CardTitle>
-            <CardDescription>近 24h 风险事件计数</CardDescription>
+            <CardDescription>近 24 小时风险事件计数</CardDescription>
           </CardHeader>
           <CardContent className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={overview?.riskDistribution ?? []}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="riskLevel" tick={{ fontSize: 12 }} />
+                <XAxis
+                  dataKey="riskLevel"
+                  tick={{ fontSize: 12 }}
+                  tickFormatter={getSituationRiskLevelLabel}
+                />
                 <YAxis allowDecimals={false} />
-                <Tooltip />
+                <Tooltip labelFormatter={getSituationRiskLevelLabel} />
                 <Bar dataKey="count" fill="#f97316" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -544,7 +631,7 @@ export function SecuritySituationDashboard() {
         <Card className="border-border/60 xl:col-span-2">
           <CardHeader>
             <CardTitle>访问来源地图（近 24 小时）</CardTitle>
-            <CardDescription>支持广东 / 中国 / 世界三档切换，观察访问来源与服务器链路</CardDescription>
+            <CardDescription>支持广东 / 中国 / 世界三档切换，其中世界视角使用本地离线地图。</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <SecurityAttackMap points={mapData?.points ?? []} />
@@ -635,7 +722,7 @@ export function SecuritySituationDashboard() {
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="border-border/60 xl:col-span-2">
           <CardHeader>
-            <CardTitle>风险原因分布（Top 8）</CardTitle>
+            <CardTitle>风险原因分布（前 8 项）</CardTitle>
             <CardDescription>按实时日志 reason 聚合</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
@@ -765,7 +852,9 @@ export function SecuritySituationDashboard() {
                     <TableCell>
                       <Badge variant={riskVariant(item.riskLevel)}>{riskLabelMap[item.riskLevel]}</Badge>
                     </TableCell>
-                    <TableCell className="max-w-[220px] truncate text-xs">{item.reason ?? "-"}</TableCell>
+                    <TableCell className="max-w-[220px] truncate text-xs">
+                      {getSituationReasonLabel(item.reason)}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={statusBadgeVariant(item.isBlocked)}>
                         {item.isBlocked ? "拦截" : "放行"}
@@ -792,7 +881,15 @@ export function SecuritySituationDashboard() {
                             fillWhitelistForm(item);
                           }}
                         >
-                          白名单
+                          加入白名单
+                        </Button>
+                        <Button variant="ghost" size="sm" asChild>
+                          <Link
+                            href={`/admin/security/actions?targetType=ip&targetValue=${encodeURIComponent(item.ip)}`}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            去处置台
+                          </Link>
                         </Button>
                       </div>
                     </TableCell>
@@ -825,7 +922,7 @@ export function SecuritySituationDashboard() {
                 <p>地区：{formatRegion(selectedEvent)}</p>
                 <p>请求方式：{selectedEvent.method ?? "-"}</p>
                 <p className="md:col-span-2">路径：{selectedEvent.path ?? "-"}</p>
-                <p className="md:col-span-2">命中原因：{selectedEvent.reason ?? "-"}</p>
+                <p className="md:col-span-2">命中原因：{getSituationReasonLabel(selectedEvent.reason)}</p>
                 <p>状态：{selectedEvent.isBlocked ? "拦截" : "放行"}</p>
                 <p>白名单命中：{selectedEvent.isWhitelisted ? "是" : "否"}</p>
               </div>
@@ -907,6 +1004,7 @@ export function SecuritySituationDashboard() {
               <Label htmlFor="policy-provinces">允许省份（逗号分隔）</Label>
               <Input
                 id="policy-provinces"
+                placeholder="当前线上默认仅保留广东省"
                 value={policy?.config.allowProvinces.join(",") ?? ""}
                 onChange={(event) =>
                   setPolicy((prev) =>
@@ -936,7 +1034,7 @@ export function SecuritySituationDashboard() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-2">
-              <Label htmlFor="whitelist-cidr">IP / CIDR</Label>
+              <Label htmlFor="whitelist-cidr">IP / 网段</Label>
               <Input
                 id="whitelist-cidr"
                 placeholder="例如 203.0.113.5 或 203.0.113.0/24"
@@ -966,7 +1064,7 @@ export function SecuritySituationDashboard() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>CIDR</TableHead>
+                    <TableHead>网段</TableHead>
                     <TableHead>备注</TableHead>
                     <TableHead>过期</TableHead>
                     <TableHead className="text-right">操作</TableHead>

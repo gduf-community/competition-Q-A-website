@@ -9,7 +9,7 @@ export default function AdminSecuritySituationPage() {
       <PageHeader
         eyebrow="安全中心"
         title="态势感知"
-        description="实时观察访问来源、地域策略命中与拦截趋势，联动白名单与访问策略。"
+        description="实时观察访问来源、东八区时间事件流、地域策略命中与拦截趋势，联动白名单与访问策略。"
       />
       <SecuritySituationDashboard />
     </div>

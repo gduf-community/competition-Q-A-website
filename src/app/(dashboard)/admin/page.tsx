@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Bar,
   BarChart,
@@ -16,6 +17,7 @@ import {
 } from "recharts";
 import {
   Activity,
+  ArrowRight,
   ClipboardCheck,
   ListChecks,
   Megaphone,
@@ -27,7 +29,9 @@ import { toast } from "sonner";
 
 import { PageHeader } from "@/components/shared/page-header";
 import { StatsCard } from "@/components/shared/stats-card";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getFriendlyUiMessage, reportSecurityUiIssue } from "@/lib/security/security-ui-monitor";
 
 interface DashboardPayload {
   stats: {
@@ -106,9 +110,16 @@ export default function AdminHomePage() {
         }
       } catch (error) {
         if (!cancelled) {
-          const message =
-            error instanceof Error ? error.message : "加载管理看板失败";
-          toast.error(message);
+          const detail = error instanceof Error ? error.message : "unknown";
+          toast.error(getFriendlyUiMessage("读取管理工作台"));
+          void reportSecurityUiIssue({
+            eventType: "security.ui.load_failed",
+            summary: "读取管理工作台失败",
+            metadata: {
+              module: "admin_home",
+              detail,
+            },
+          });
         }
       } finally {
         if (!cancelled) {
@@ -129,59 +140,107 @@ export default function AdminHomePage() {
         <PageHeader
           eyebrow="后台总览"
           title="竞赛运营看板"
-          description="实时汇总比赛、报名、通知与用户工作负载。"
+          description="面向正式运行期的业务驾驶舱，汇总赛事、报名、通知与审核负载。"
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm">
+                <Link href="/admin/applications">去审核报名</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/competitions">管理赛事</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/notices">发布通知</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/security/situation">查看安全态势</Link>
+              </Button>
+            </div>
+          }
         />
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <StatsCard
             label="比赛总数"
             value={loading ? "--" : String(payload.stats.competitions)}
-            description="当前纳管的比赛记录总数"
+            description="当前已纳入平台运营的赛事总数"
             icon={<Trophy className="size-5 text-primary" />}
           />
           <StatsCard
             label="报名总数"
             value={loading ? "--" : String(payload.stats.applications)}
-            description="累计报名申请记录"
+            description="平台累计收到的报名记录"
             icon={<ClipboardCheck className="size-5 text-primary" />}
           />
           <StatsCard
             label="通知总数"
             value={loading ? "--" : String(payload.stats.notices)}
-            description="已发布与草稿通知总计"
+            description="已发布与待发布通知总计"
             icon={<Megaphone className="size-5 text-primary" />}
           />
           <StatsCard
             label="用户总数"
             value={loading ? "--" : String(payload.stats.users)}
-            description="含角色授权的用户账号"
+            description="已开通平台账号的师生用户"
             icon={<Users className="size-5 text-primary" />}
           />
           <StatsCard
             label="活跃比赛"
             value={loading ? "--" : String(payload.stats.activeCompetitions)}
-            description="即将开始或报名中的比赛"
+            description="即将开始、报名中或进行中的赛事"
             icon={<Activity className="size-5 text-primary" />}
           />
           <StatsCard
             label="待审核报名"
             value={loading ? "--" : String(payload.stats.pendingReviews)}
-            description="尚未完成审核的报名记录"
+            description="仍需管理员处理的报名记录"
             icon={<ListChecks className="size-5 text-primary" />}
           />
           <StatsCard
             label="本周新增"
             value={loading ? "--" : String(payload.stats.thisWeekSubmissions)}
-            description="近 7 天新增报名数"
+            description="近 7 天新增报名量"
             icon={<ClipboardCheck className="size-5 text-primary" />}
           />
           <StatsCard
             label="通过率"
             value={loading ? "--" : `${payload.stats.approvalRate}%`}
-            description="已通过 /（已通过 + 已驳回）"
+            description="已通过报名占已完成审核报名的比例"
             icon={<ShieldCheck className="size-5 text-primary" />}
           />
         </div>
+
+        <Card className="border-border/60">
+          <CardHeader>
+            <CardTitle>今日业务动作</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/admin/applications">
+                报名审核台
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/admin/analytics/competitions">
+                查看赛事热度
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/admin/analytics/risk">
+                查看风险预警
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/admin/security/actions">
+                进入处置执行台
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
 
         <div className="grid gap-4 xl:grid-cols-2">
           <Card className="border-border/60">

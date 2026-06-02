@@ -14,6 +14,7 @@ import {
 
 const POLICY_TYPE = "regional_access_control";
 const WHITELIST_CACHE_TTL_MS = 30_000;
+const EAST_EIGHT_TIMEZONE = "Asia/Shanghai";
 
 export type SituationRiskLevel = "low" | "medium" | "high" | "critical";
 
@@ -192,6 +193,37 @@ function toIso(value: Date | null | undefined) {
   return value ? value.toISOString() : null;
 }
 
+function getEastEightParts(date: Date) {
+  const formatter = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: EAST_EIGHT_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+
+  const parts = formatter.formatToParts(date);
+  const getValue = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "00";
+
+  return {
+    year: getValue("year"),
+    month: getValue("month"),
+    day: getValue("day"),
+    hour: getValue("hour"),
+    minute: getValue("minute"),
+    second: getValue("second"),
+  };
+}
+
+function getEastEightDayStart(date: Date) {
+  const parts = getEastEightParts(date);
+  return new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00+08:00`);
+}
+
 function asRecord(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {} as Record<string, unknown>;
@@ -339,9 +371,8 @@ function toPolicyConfigJson(config: AccessPolicyConfig) {
 }
 
 function formatSlot(date: Date, withMinutes: boolean) {
-  const hour = `${date.getHours()}`.padStart(2, "0");
-  const minute = `${date.getMinutes()}`.padStart(2, "0");
-  return withMinutes ? `${hour}:${minute}` : `${hour}:00`;
+  const parts = getEastEightParts(date);
+  return withMinutes ? `${parts.hour}:${parts.minute}` : `${parts.hour}:00`;
 }
 
 function buildTrendPoints(
@@ -376,8 +407,7 @@ function buildTrendPoints(
 
 function calculateOverview(rows: AccessLogRecord[], now: Date): SituationOverviewPayload {
   const nowTs = now.getTime();
-  const dayStart = new Date(now);
-  dayStart.setHours(0, 0, 0, 0);
+  const dayStart = getEastEightDayStart(now);
   const dayStartTs = dayStart.getTime();
   const fiveMinutesAgoTs = nowTs - 5 * 60 * 1000;
   const oneHourAgoTs = nowTs - 60 * 60 * 1000;

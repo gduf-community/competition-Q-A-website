@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
+import { safeEmitSecurityEvent } from "@/lib/security/security-event";
 import { evaluateSituationAccessDecision } from "@/lib/security/situation-policy";
 import { isGuangdongRegion, resolveSituationGeo } from "@/lib/security/situation-geo";
 import {
@@ -112,6 +113,32 @@ export async function proxy(request: NextRequest) {
         },
       });
     }
+
+    if (ip && !decision.allowed) {
+      await safeEmitSecurityEvent({
+        source: "middleware",
+        eventType: "security.proxy.blocked",
+        severity: decision.riskLevel,
+        ip,
+        userId,
+        method: request.method,
+        path: pathname,
+        status: 403,
+        userAgent: request.headers.get("user-agent"),
+        origin: request.headers.get("origin"),
+        referer: request.headers.get("referer"),
+        ruleId: "regional_access_policy",
+        ruleMessage: decision.reason,
+        metadata: {
+          role,
+          country: geo.country,
+          province: geo.province,
+          city: geo.city,
+          isWhitelisted: whitelistMatched,
+          allowProvinces: policy.config.allowProvinces,
+        },
+      });
+    }
   } catch (error) {
     console.error("[proxy] failed to write access log:", error);
   }
@@ -123,17 +150,20 @@ export async function proxy(request: NextRequest) {
   if (isApiPath(pathname)) {
     return NextResponse.json(
       {
-        message: "Forbidden by regional access policy",
+        message: "访问已被地域访问策略拦截",
         reason: decision.reason,
       },
       { status: 403 },
     );
   }
 
-  return new Response("Forbidden: access denied by regional policy", {
-    status: 403,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
+  const blockedUrl = new URL("/errors/forbidden", request.url);
+  blockedUrl.searchParams.set("mode", "regional-policy");
+  if (ip) blockedUrl.searchParams.set("ip", ip);
+  if (geo.province) blockedUrl.searchParams.set("province", geo.province);
+  if (geo.city) blockedUrl.searchParams.set("city", geo.city);
+  blockedUrl.searchParams.set("path", pathname);
+  return NextResponse.redirect(blockedUrl, { status: 307 });
 }
 
 export const config = {

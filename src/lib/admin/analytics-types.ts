@@ -104,10 +104,21 @@ export interface AdminAnalyticsRiskSection {
   items: AdminAnalyticsRiskItem[];
 }
 
+export interface AdminAnalyticsMethodologySection {
+  formula: string;
+  factors: string[];
+}
+
+export interface AdminAnalyticsMethodology {
+  heatScore: AdminAnalyticsMethodologySection;
+  riskScore: AdminAnalyticsMethodologySection;
+}
+
 export interface AdminAnalyticsPayload {
   generatedAt: string;
   scope: "global" | "competition_scoped";
   assumptions: string[];
+  methodology: AdminAnalyticsMethodology;
   overview: AdminAnalyticsOverview;
   competitions: AdminAnalyticsCompetitionSection;
   funnel: AdminAnalyticsFunnelStep[];

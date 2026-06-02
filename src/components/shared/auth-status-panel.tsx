@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ interface AuthStatusPanelProps {
   code: string;
   title: string;
   description: string;
+  details?: ReactNode;
   primaryHref?: string;
   primaryLabel?: string;
   secondaryHref?: string;
@@ -18,6 +20,7 @@ export function AuthStatusPanel({
   code,
   title,
   description,
+  details,
   primaryHref = "/",
   primaryLabel = "返回首页",
   secondaryHref,
@@ -40,6 +43,7 @@ export function AuthStatusPanel({
             <p className="mx-auto max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
               {description}
             </p>
+            {details ? <div className="mx-auto max-w-xl text-left">{details}</div> : null}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Button asChild>
