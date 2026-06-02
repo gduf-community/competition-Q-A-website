@@ -44,6 +44,7 @@ const updateSchema = z.object({
       "registration_open",
       "in_progress",
       "finished",
+      "previous_recording",
       "archived",
     ])
     .optional(),
