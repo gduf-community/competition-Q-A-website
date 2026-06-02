@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Expand, Loader2, Minimize2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { getSituationRiskLevelLabel } from "@/lib/security/security-display";
 import {
   getFriendlyUiMessage,
@@ -18,14 +25,13 @@ const MAP_ASSETS = {
     mapName: "china",
     scriptId: "echarts-china-map-script",
     localUrl: "/vendor/echarts-maps/china.js",
-    missingMessage: "中国地图资源缺失，请检查 public/vendor/echarts-maps/china.js。",
+    missingMessage: "地图资源暂未准备完成，请先查看中国视角。",
   },
   world: {
     mapName: "world",
     scriptId: "echarts-world-map-script",
     localUrl: "/vendor/echarts-maps/world.js",
-    missingMessage:
-      "世界地图资源缺失，请将 world.js 放入 public/vendor/echarts-maps/，或按文档说明手动安装地图资源。",
+    missingMessage: "世界视角暂未准备完成，请先查看中国视角。",
   },
 } as const;
 
@@ -176,18 +182,100 @@ function formatEastEightDateTime(value: string) {
   }).format(new Date(value));
 }
 
-interface SecurityAttackMapProps {
-  points: SituationMapPointView[];
+function buildLineData(visiblePoints: SituationMapPointView[]) {
+  return visiblePoints.slice(0, 20).map((point) => ({
+    name: formatPointLabel(point),
+    value: point.count,
+    riskLevel: point.riskLevel,
+    blocked: point.blocked,
+    lastSeen: point.lastSeen,
+    coords: [
+      [point.lng, point.lat],
+      SERVER_COORD,
+    ],
+  }));
 }
 
-export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
+function buildScatterData(visiblePoints: SituationMapPointView[]) {
+  return visiblePoints.slice(0, 80).map((point) => ({
+    name: formatPointLabel(point),
+    value: [point.lng, point.lat, point.count],
+    riskLevel: point.riskLevel,
+    blocked: point.blocked,
+    lastSeen: point.lastSeen,
+  }));
+}
+
+function getTooltipHtml(params: { seriesType?: string; data?: Record<string, unknown> }) {
+  const data = params.data ?? {};
+  const riskText = getSituationRiskLevelLabel(String(data.riskLevel ?? "low"));
+  const statusText = data.blocked ? "已拦截" : "已放行";
+  const lastSeen = data.lastSeen ? formatEastEightDateTime(String(data.lastSeen)) : "-";
+
+  if (params.seriesType === "lines") {
+    return [
+      `<div style="font-weight:600;margin-bottom:4px;">${String(data.name ?? "未知来源")}</div>`,
+      `访问量：${String(data.value ?? 0)}`,
+      `风险等级：${riskText}`,
+      `处理状态：${statusText}`,
+      `最近时间：${lastSeen}`,
+    ].join("<br/>");
+  }
+
+  if (params.seriesType === "effectScatter") {
+    return [
+      `<div style="font-weight:600;margin-bottom:4px;">${String(data.name ?? "节点")}</div>`,
+      `访问量：${String((data.value as number[] | undefined)?.[2] ?? "-")}`,
+      `风险等级：${riskText}`,
+      `处理状态：${statusText}`,
+      `最近时间：${lastSeen}`,
+    ].join("<br/>");
+  }
+
+  return "广州服务节点";
+}
+
+function TopSourcesPanel({ points }: { points: SituationMapPointView[] }) {
+  const topPoints = useMemo(() => points.slice(0, 6), [points]);
+
+  return (
+    <div className="absolute bottom-4 right-4 w-[240px] rounded-2xl border border-slate-300/70 bg-white/92 p-3 text-xs text-slate-700 shadow-lg backdrop-blur">
+      <div className="mb-2 font-medium text-slate-900">高频来源前 6 项</div>
+      <div className="space-y-2">
+        {topPoints.length === 0 ? (
+          <div className="text-slate-500">当前没有地图热点来源。</div>
+        ) : (
+          topPoints.map((point) => (
+            <div
+              key={`${point.lng}-${point.lat}-${point.count}`}
+              className="flex items-center justify-between gap-2"
+            >
+              <span className="truncate">{formatPointLabel(point)}</span>
+              <span className="shrink-0 text-slate-500">{point.count}</span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AttackMapCanvas({
+  points,
+  scope,
+  className,
+  onWorldUnavailable,
+}: {
+  points: SituationMapPointView[];
+  scope: MapScope;
+  className?: string;
+  onWorldUnavailable?: () => void;
+}) {
   const chartRef = useRef<HTMLDivElement | null>(null);
-  const [scope, setScope] = useState<MapScope>("china");
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
   const visiblePoints = useMemo(() => getScopePoints(points, scope), [points, scope]);
-  const topPoints = useMemo(() => visiblePoints.slice(0, 6), [visiblePoints]);
 
   useEffect(() => {
     let disposed = false;
@@ -207,75 +295,29 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
         if (disposed || !chartRef.current) return;
 
         chart = echarts.getInstanceByDom(chartRef.current) ?? echarts.init(chartRef.current);
-
-        const linesData = visiblePoints.slice(0, 20).map((point) => ({
-          name: formatPointLabel(point),
-          value: point.count,
-          riskLevel: point.riskLevel,
-          blocked: point.blocked,
-          lastSeen: point.lastSeen,
-          coords: [
-            [point.lng, point.lat],
-            SERVER_COORD,
-          ],
-        }));
-
-        const sourceScatterData = visiblePoints.slice(0, 80).map((point) => ({
-          name: formatPointLabel(point),
-          value: [point.lng, point.lat, point.count],
-          riskLevel: point.riskLevel,
-          blocked: point.blocked,
-          lastSeen: point.lastSeen,
-        }));
-
         chart.setOption(
           {
             backgroundColor: "transparent",
             tooltip: {
               trigger: "item",
-              backgroundColor: "rgba(15,23,42,0.92)",
-              borderColor: "rgba(148,163,184,0.35)",
-              textStyle: {
-                color: "#e2e8f0",
-              },
-              formatter: (params: { seriesType?: string; data?: Record<string, unknown> }) => {
-                const data = params.data ?? {};
-                if (params.seriesType === "lines") {
-                  return [
-                    `<div style="font-weight:600;margin-bottom:4px;">${String(data.name ?? "未知来源")}</div>`,
-                    `访问量：${String(data.value ?? 0)}`,
-                    `风险等级：${getSituationRiskLevelLabel(String(data.riskLevel ?? "low"))}`,
-                    `处理状态：${data.blocked ? "已拦截" : "已放行"}`,
-                    `最近时间：${data.lastSeen ? formatEastEightDateTime(String(data.lastSeen)) : "-"}`,
-                  ].join("<br/>");
-                }
-
-                if (params.seriesType === "effectScatter") {
-                  return [
-                    `<div style="font-weight:600;margin-bottom:4px;">${String(data.name ?? "节点")}</div>`,
-                    `访问量：${String((data.value as number[] | undefined)?.[2] ?? "-")}`,
-                    `风险等级：${getSituationRiskLevelLabel(String(data.riskLevel ?? "low"))}`,
-                    `处理状态：${data.blocked ? "已拦截" : "已放行"}`,
-                    `最近时间：${data.lastSeen ? formatEastEightDateTime(String(data.lastSeen)) : "-"}`,
-                  ].join("<br/>");
-                }
-
-                return "广州服务节点";
-              },
+              backgroundColor: "rgba(255,255,255,0.96)",
+              borderColor: "rgba(148,163,184,0.45)",
+              textStyle: { color: "#0f172a" },
+              formatter: getTooltipHtml,
             },
             geo: {
               ...getGeoOption(scope),
               itemStyle: {
-                areaColor: "#0b1220",
-                borderColor: "#1d4a65",
+                areaColor: "#0f2542",
+                borderColor: "#4c7aa8",
                 borderWidth: 1,
               },
               emphasis: {
                 itemStyle: {
-                  areaColor: "#13344a",
+                  areaColor: "#183a62",
                 },
                 label: {
-                  color: "#e2e8f0",
+                  color: "#f8fafc",
                 },
               },
             },
@@ -299,7 +341,7 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
                   color: (params: { data?: { riskLevel?: SituationMapPointView["riskLevel"] } }) =>
                     riskColor(params.data?.riskLevel ?? "low"),
                 },
-                data: linesData,
+                data: buildLineData(visiblePoints),
               },
               {
                 name: "来源节点",
@@ -317,7 +359,7 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
                   shadowBlur: 10,
                   shadowColor: "rgba(56,189,248,0.45)",
                 },
-                data: sourceScatterData,
+                data: buildScatterData(visiblePoints),
               },
               {
                 name: "广州服务节点",
@@ -336,7 +378,7 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
                   show: true,
                   position: "right",
                   formatter: "广州服务节点",
-                  color: "#e2e8f0",
+                  color: "#f8fafc",
                   fontWeight: 600,
                 },
                 data: [{ name: "广州服务节点", value: [...SERVER_COORD, 1] }],
@@ -350,20 +392,24 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
         resizeHandler = () => chart?.resize();
         window.addEventListener("resize", resizeHandler);
       } catch (error) {
-        if (!disposed) {
-          const detail = error instanceof Error ? error.message : "unknown";
-          setMapError(getFriendlyUiMessage("加载地图资源"));
-          setMapReady(false);
-          void reportSecurityUiIssue({
-            eventType: "security.ui.load_failed",
-            summary: "安全地图加载失败",
-            metadata: {
-              module: "security_attack_map",
-              scope,
-              detail,
-            },
-          });
+        if (disposed) return;
+
+        if (scope === "world") {
+          onWorldUnavailable?.();
         }
+
+        const detail = error instanceof Error ? error.message : "unknown";
+        setMapError(getFriendlyUiMessage("加载地图"));
+        setMapReady(false);
+        void reportSecurityUiIssue({
+          eventType: "security.ui.load_failed",
+          summary: "安全地图加载失败",
+          metadata: {
+            module: "security_attack_map",
+            scope,
+            detail,
+          },
+        });
       }
     };
 
@@ -376,69 +422,128 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
       }
       chart?.dispose();
     };
-  }, [scope, visiblePoints]);
+  }, [scope, visiblePoints, onWorldUnavailable]);
 
   return (
-    <div className="relative h-[360px] overflow-hidden rounded-xl border border-border/60 bg-slate-950/[0.08]">
-      <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
-        <div className="rounded-full border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-200 backdrop-blur">
-          当前视角：{scopeLabels[scope]} / 点位 {visiblePoints.length}
-        </div>
-        <div className="flex rounded-full border border-white/10 bg-slate-950/70 p-1 backdrop-blur">
-          {(Object.keys(scopeLabels) as MapScope[]).map((item) => (
-            <Button
-              key={item}
-              type="button"
-              size="sm"
-              variant={scope === item ? "secondary" : "ghost"}
-              className="h-8 rounded-full px-3 text-xs"
-              onClick={() => setScope(item)}
-            >
-              {scopeLabels[item]}
-            </Button>
-          ))}
-        </div>
-      </div>
-
+    <div
+      className={
+        className ??
+        "relative h-[420px] overflow-hidden rounded-2xl border border-slate-300/70 bg-[linear-gradient(180deg,#10233d_0%,#0b1730_100%)] shadow-inner"
+      }
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(148,163,184,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.06)_1px,transparent_1px)] bg-[size:48px_48px] opacity-50 [mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.9),rgba(0,0,0,0.25))]" />
       <div ref={chartRef} className="h-full w-full" />
 
       {!mapReady && !mapError ? (
-        <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-slate-200">
           <Loader2 className="size-4 animate-spin" />
           地图加载中...
         </div>
       ) : null}
 
       {mapReady && visiblePoints.length === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
+        <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-slate-200">
           当前视角下暂无可展示的地理点位。
         </div>
       ) : null}
 
       {mapError ? (
-        <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
+        <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-slate-200">
           {mapError}
         </div>
       ) : null}
 
-      <div className="absolute bottom-4 right-4 w-[240px] rounded-2xl border border-white/10 bg-slate-950/72 p-3 text-xs text-slate-200 backdrop-blur">
-        <div className="mb-2 font-medium">高频来源前 6 项</div>
-        <div className="space-y-2">
-          {topPoints.length === 0 ? (
-            <div className="text-slate-400">当前没有地图热点来源。</div>
-          ) : (
-            topPoints.map((point) => (
-              <div
-                key={`${point.lng}-${point.lat}-${point.count}`}
-                className="flex items-center justify-between gap-2"
-              >
-                <span className="truncate">{formatPointLabel(point)}</span>
-                <span className="shrink-0 text-slate-400">{point.count}</span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+      <TopSourcesPanel points={visiblePoints} />
     </div>
+  );
+}
+
+interface SecurityAttackMapProps {
+  points: SituationMapPointView[];
+}
+
+export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
+  const [scope, setScope] = useState<MapScope>("china");
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+
+  const visiblePoints = useMemo(() => getScopePoints(points, scope), [points, scope]);
+
+  const handleWorldUnavailable = () => {
+    setScope((current) => (current === "world" ? "china" : current));
+  };
+
+  return (
+    <>
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 shadow-sm">
+            当前视角：{scopeLabels[scope]} / 点位 {visiblePoints.length}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-full border border-slate-200 bg-white p-1 shadow-sm">
+              {(Object.keys(scopeLabels) as MapScope[]).map((item) => (
+                <Button
+                  key={item}
+                  type="button"
+                  size="sm"
+                  variant={scope === item ? "default" : "ghost"}
+                  className="h-8 rounded-full px-3 text-xs"
+                  onClick={() => setScope(item)}
+                >
+                  {scopeLabels[item]}
+                </Button>
+              ))}
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => setFullscreenOpen(true)}>
+              <Expand className="mr-2 size-4" />
+              全屏查看
+            </Button>
+          </div>
+        </div>
+
+        <AttackMapCanvas points={points} scope={scope} onWorldUnavailable={handleWorldUnavailable} />
+      </div>
+
+      <Dialog open={fullscreenOpen} onOpenChange={setFullscreenOpen}>
+        <DialogContent className="max-w-[96vw] border-slate-200 bg-slate-50 p-4 sm:max-w-[96vw]">
+          <DialogHeader className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <DialogTitle>访问来源地图</DialogTitle>
+                <DialogDescription>
+                  支持放大查看、拖拽漫游和鼠标缩放，时间统一按东八区展示。
+                </DialogDescription>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setFullscreenOpen(false)}>
+                <Minimize2 className="mr-2 size-4" />
+                退出全屏
+              </Button>
+            </div>
+          </DialogHeader>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {(Object.keys(scopeLabels) as MapScope[]).map((item) => (
+                <Button
+                  key={item}
+                  type="button"
+                  size="sm"
+                  variant={scope === item ? "default" : "outline"}
+                  onClick={() => setScope(item)}
+                >
+                  {scopeLabels[item]}
+                </Button>
+              ))}
+            </div>
+            <AttackMapCanvas
+              points={points}
+              scope={scope}
+              onWorldUnavailable={handleWorldUnavailable}
+              className="relative h-[78vh] overflow-hidden rounded-2xl border border-slate-300/70 bg-[linear-gradient(180deg,#10233d_0%,#0b1730_100%)]"
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
