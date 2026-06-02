@@ -459,6 +459,7 @@ export default function AdminCompetitionsPage() {
                     <SelectItem value="registration_open">报名中</SelectItem>
                     <SelectItem value="in_progress">进行中</SelectItem>
                     <SelectItem value="finished">已结束</SelectItem>
+                    <SelectItem value="previous_recording">往期比赛补录中</SelectItem>
                     <SelectItem value="archived">已归档</SelectItem>
                   </SelectContent>
                 </Select>

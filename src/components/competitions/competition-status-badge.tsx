@@ -26,6 +26,10 @@ const statusMap: Record<
     label: "已结束",
     className: "border-border bg-muted text-muted-foreground",
   },
+  previous_recording: {
+    label: "往期比赛补录中",
+    className: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  },
   archived: {
     label: "已归档",
     className: "border-border bg-muted text-muted-foreground",

@@ -20,11 +20,12 @@ import {
 
 const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
   registration_open: 0,
-  upcoming: 1,
-  in_progress: 2,
-  finished: 3,
-  archived: 4,
-  draft: 5,
+  previous_recording: 1,
+  upcoming: 2,
+  in_progress: 3,
+  finished: 4,
+  archived: 5,
+  draft: 6,
 };
 
 export interface HomepageResourceRecord {

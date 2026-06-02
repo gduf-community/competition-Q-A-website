@@ -36,7 +36,9 @@ export function CompetitionCard({
   const ctaLabel = getCardCtaLabel(competition);
   const isExternalCta =
     competition.ctaType === "official_only" && Boolean(competition.officialUrl);
-  const isRegistrationOpen = competition.status === "registration_open";
+  const isRegistrationOpen =
+    competition.status === "registration_open" ||
+    competition.status === "previous_recording";
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden border-border/60 bg-card transition-colors duration-150 hover:border-border">

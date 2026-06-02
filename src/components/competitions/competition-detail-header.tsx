@@ -51,7 +51,9 @@ export function CompetitionDetailHeader({
   const ctaLabel = getCtaLabel(competition);
   const ctaHref = getCtaHref(competition);
   const external = isExternalCta(competition);
-  const isRegistrationOpen = competition.status === "registration_open";
+  const isRegistrationOpen =
+    competition.status === "registration_open" ||
+    competition.status === "previous_recording";
 
   return (
     <div className="relative overflow-hidden rounded-[2rem] border border-border/70 bg-[linear-gradient(135deg,rgba(17,24,39,0.04),rgba(183,140,64,0.08))] p-6 sm:p-8">

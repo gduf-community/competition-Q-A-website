@@ -4,6 +4,7 @@ export type CompetitionStatus =
   | "upcoming"
   | "in_progress"
   | "finished"
+  | "previous_recording"
   | "archived";
 
 export type RegistrationMode = "individual" | "team";

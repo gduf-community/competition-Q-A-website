@@ -7,25 +7,27 @@ import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 import { cn } from "@/lib/utils";
 
-const founder = {
-  name: "李炫良",
-  title: "创始人",
-  role: "全站管理员 · 平台架构师",
-  bio: "完成平台全栈开发，主导系统架构设计、前后端实现、数据库建模、安全防护与性能优化，推动平台技术方向与持续迭代。",
-  quote: "原天地之美，达万物之理",
-  email: "19210109091@163.com",
-  college: "量化投资工作室",
-};
-
-const admins = [
+const founders = [
+  {
+    name: "李炫良",
+    title: "创始人",
+    role: "全站管理员 · 平台架构师",
+    bio: "完成平台全栈开发，主导系统架构设计、前后端实现、数据库建模、安全防护与性能优化，推动平台技术方向与持续迭代。",
+    quote: "原天地之美，达万物之理",
+    email: "19210109091@163.com",
+    college: "量化投资工作室",
+  },
   {
     name: "徐鹏程老师",
-    title: "管理员",
+    title: "创始人",
     role: "比赛总管理员",
-    responsibility: "负责学院所有比赛的统筹管理，包括报名审核、训练营组织、赛事资料维护、通知发布和进度协调。",
+    bio: "负责学院所有比赛的统筹管理，包括报名审核、训练营组织、赛事资料维护、通知发布和进度协调。",
     email: "topoxu@gduf.edu.cn",
     college: "大数据与人工智能学院",
   },
+];
+
+const admins = [
   {
     name: "林昭漫",
     title: "管理员",
@@ -145,36 +147,43 @@ export default async function TeamPage() {
                 <Crown className="size-5 text-amber-600" />
                 创始人
               </h2>
-              <Card className="border-border/70 bg-[linear-gradient(135deg,rgba(183,140,64,0.04),rgba(17,24,39,0.02))]">
-                <CardContent className="p-6">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
-                    <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
-                      <Crown className="size-7" />
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-xl font-semibold">{founder.name}</h3>
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                          {founder.title}
-                        </span>
+              {founders.map((member) => (
+                <Card
+                  key={member.email}
+                  className="border-border/70 bg-[linear-gradient(135deg,rgba(183,140,64,0.04),rgba(17,24,39,0.02))]"
+                >
+                  <CardContent className="p-6">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+                      <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+                        <Crown className="size-7" />
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        {founder.role} · {founder.college}
-                      </p>
-                      <p className="text-sm leading-6 text-slate-700">
-                        {founder.bio}
-                      </p>
-                      <p className="rounded-lg border-l-4 border-amber-300 bg-amber-50/70 px-4 py-2 text-sm leading-6 text-amber-900">
-                        “{founder.quote}”
-                      </p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Mail className="size-3.5" />
-                        {founder.email}
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-xl font-semibold">{member.name}</h3>
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                            {member.title}
+                          </span>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          {member.role} · {member.college}
+                        </p>
+                        <p className="text-sm leading-6 text-slate-700">
+                          {member.bio}
+                        </p>
+                        {"quote" in member && (
+                          <p className="rounded-lg border-l-4 border-amber-300 bg-amber-50/70 px-4 py-2 text-sm leading-6 text-amber-900">
+                            &ldquo;{member.quote}&rdquo;
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Mail className="size-3.5" />
+                          {member.email}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
 
             <div className="space-y-4">

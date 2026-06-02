@@ -19,11 +19,12 @@ const ACTIVE_REGISTRATION_STATUSES = [
 ] as const;
 
 const competitionTransitions: Record<CompetitionStatus, CompetitionStatus[]> = {
-  draft: ["upcoming", "archived"],
+  draft: ["upcoming", "archived", "previous_recording"],
   upcoming: ["draft", "registration_open", "archived"],
   registration_open: ["in_progress", "finished", "archived"],
   in_progress: ["finished"],
-  finished: ["archived"],
+  finished: ["archived", "previous_recording"],
+  previous_recording: ["archived"],
   archived: [],
 };
 

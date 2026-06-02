@@ -38,6 +38,7 @@ export const competitionStatusEnum = pgEnum("competition_status", [
   "registration_open",
   "in_progress",
   "finished",
+  "previous_recording",
   "archived",
 ]);
 
