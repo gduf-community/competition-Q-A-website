@@ -136,7 +136,11 @@ function statusBadgeVariant(isBlocked: boolean) {
   return isBlocked ? "destructive" : "secondary";
 }
 
-export function SecuritySituationDashboard() {
+export function SecuritySituationDashboard({
+  showMapSection = true,
+}: {
+  showMapSection?: boolean;
+}) {
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<SituationOverviewView | null>(null);
   const [mapData, setMapData] = useState<SituationMapView | null>(null);
@@ -570,7 +574,8 @@ export function SecuritySituationDashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      {showMapSection ? (
+        <div className="grid gap-6 xl:grid-cols-3">
         <Card className="border-border/60 xl:col-span-2">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -625,7 +630,8 @@ export function SecuritySituationDashboard() {
             </ResponsiveContainer>
           </CardContent>
         </Card>
-      </div>
+        </div>
+      ) : null}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="border-border/60 xl:col-span-2">

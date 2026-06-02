@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
@@ -28,6 +28,9 @@ export type SecurityActionStatus =
   | "failed"
   | "expired"
   | "rolled_back";
+
+const SECURITY_EVENT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const SECURITY_EVENT_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 export interface SecurityEventInput {
   source: SecuritySource | string;
@@ -201,6 +204,8 @@ const memoryState = {
   receipts: [] as SecurityActionReceiptRecord[],
 };
 
+let lastSecurityEventPruneAt = 0;
+
 function normalizePage(value: number | undefined, fallback: number) {
   if (!value || Number.isNaN(value) || value <= 0) return fallback;
   return Math.floor(value);
@@ -326,6 +331,7 @@ function mapSecurityActionReceiptRow(
 
 export async function emitSecurityEvent(input: SecurityEventInput) {
   const now = input.createdAt ?? new Date();
+  await pruneOldSecurityEvents(now);
   const payload = {
     source: input.source.trim(),
     eventType: input.eventType.trim(),
@@ -379,6 +385,7 @@ export async function emitSecurityEvent(input: SecurityEventInput) {
 }
 
 export async function listSecurityEvents(filter: SecurityEventFilter = {}) {
+  await pruneOldSecurityEvents();
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 20);
 
@@ -418,7 +425,7 @@ export async function listSecurityEvents(filter: SecurityEventFilter = {}) {
   if (filter.source) conditions.push(eq(securityEvents.source, filter.source));
   if (filter.ip) conditions.push(eq(securityEvents.ip, filter.ip));
   if (filter.userId) conditions.push(eq(securityEvents.userId, filter.userId));
-  if (filter.path) conditions.push(eq(securityEvents.path, filter.path));
+  if (filter.path) conditions.push(sql`${securityEvents.path} ILIKE ${`%${filter.path}%`}`);
   if (filter.status !== undefined) conditions.push(eq(securityEvents.status, filter.status));
   if (filter.from) conditions.push(gte(securityEvents.createdAt, filter.from));
   if (filter.to) conditions.push(lte(securityEvents.createdAt, filter.to));
@@ -445,6 +452,7 @@ export async function listSecurityEvents(filter: SecurityEventFilter = {}) {
 }
 
 export async function getSecurityEventById(id: string) {
+  await pruneOldSecurityEvents();
   if (!isDatabaseConfigured()) {
     return memoryState.events.find((item) => item.id === id) ?? null;
   }
@@ -460,6 +468,7 @@ export async function getSecurityEventById(id: string) {
 }
 
 export async function listRecentSecurityEvents(since: Date) {
+  await pruneOldSecurityEvents();
   if (!isDatabaseConfigured()) {
     return memoryState.events.filter(
       (item) => new Date(item.createdAt).getTime() >= since.getTime(),
@@ -473,6 +482,25 @@ export async function listRecentSecurityEvents(since: Date) {
     .where(gte(securityEvents.createdAt, since))
     .orderBy(desc(securityEvents.createdAt));
   return rows.map(mapSecurityEventRow);
+}
+
+async function pruneOldSecurityEvents(now = new Date()) {
+  if (now.getTime() - lastSecurityEventPruneAt < SECURITY_EVENT_PRUNE_INTERVAL_MS) {
+    return;
+  }
+
+  const cutoff = new Date(now.getTime() - SECURITY_EVENT_RETENTION_MS);
+  lastSecurityEventPruneAt = now.getTime();
+
+  if (!isDatabaseConfigured()) {
+    memoryState.events = memoryState.events.filter(
+      (item) => new Date(item.createdAt).getTime() >= cutoff.getTime(),
+    );
+    return;
+  }
+
+  const db = getDb();
+  await db.delete(securityEvents).where(lt(securityEvents.createdAt, cutoff));
 }
 
 export async function upsertSecurityAlert(input: SecurityAlertInput) {

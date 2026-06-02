@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, desc, eq, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
@@ -15,6 +15,8 @@ import {
 const POLICY_TYPE = "regional_access_control";
 const WHITELIST_CACHE_TTL_MS = 30_000;
 const EAST_EIGHT_TIMEZONE = "Asia/Shanghai";
+const ACCESS_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
+const ACCESS_LOG_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 export type SituationRiskLevel = "low" | "medium" | "high" | "critical";
 
@@ -178,6 +180,7 @@ let whitelistCache:
       cidrs: string[];
     }
   | null = null;
+let lastAccessLogPruneAt = 0;
 
 function normalizePage(value: number | undefined, fallback: number) {
   if (!value || Number.isNaN(value) || value <= 0) return fallback;
@@ -717,6 +720,7 @@ export async function checkIpWhitelisted(ip: string, now = new Date()) {
 }
 
 export async function createAccessLog(input: AccessLogInput) {
+  await pruneOldAccessLogs(input.createdAt ?? new Date());
   const ip = normalizeIp(input.ip);
   if (!ip) {
     throw new Error("IP 不合法");
@@ -776,6 +780,7 @@ export async function createAccessLog(input: AccessLogInput) {
 }
 
 export async function listSituationAccessLogs(filter: AccessLogFilter = {}) {
+  await pruneOldAccessLogs();
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 50);
 
@@ -841,6 +846,7 @@ export async function listRecentSituationAccessLogs(input: {
   since?: Date;
   limit?: number;
 }) {
+  await pruneOldAccessLogs();
   const since = input.since ?? new Date(Date.now() - 5 * 60 * 1000);
   const limit = normalizePageSize(input.limit, 50, 500);
 
@@ -862,6 +868,7 @@ export async function listRecentSituationAccessLogs(input: {
 }
 
 async function listSituationAccessLogsInRange(input: { from: Date; to: Date }) {
+  await pruneOldAccessLogs(input.to);
   if (!isDatabaseConfigured()) {
     return memoryState.accessLogs
       .filter((item) => {
@@ -891,4 +898,23 @@ export async function getSituationMap(now = new Date()) {
   const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const rows = await listSituationAccessLogsInRange({ from, to: now });
   return buildMapPayload(rows);
+}
+
+async function pruneOldAccessLogs(now = new Date()) {
+  if (now.getTime() - lastAccessLogPruneAt < ACCESS_LOG_PRUNE_INTERVAL_MS) {
+    return;
+  }
+
+  const cutoff = new Date(now.getTime() - ACCESS_LOG_RETENTION_MS);
+  lastAccessLogPruneAt = now.getTime();
+
+  if (!isDatabaseConfigured()) {
+    memoryState.accessLogs = memoryState.accessLogs.filter(
+      (item) => new Date(item.createdAt).getTime() >= cutoff.getTime(),
+    );
+    return;
+  }
+
+  const db = getDb();
+  await db.delete(accessLog).where(lt(accessLog.createdAt, cutoff));
 }

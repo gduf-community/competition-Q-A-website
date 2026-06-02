@@ -1,8 +1,32 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  Reader,
+  type AsnResponse,
+  type CityResponse,
+  type CountryResponse,
+} from "maxmind";
+
 import { cidrContainsIp, isLocalIp, normalizeIp } from "@/lib/security/ip-utils";
 
 interface HeaderCarrier {
   get(name: string): string | null;
 }
+
+type GeoSource =
+  | "local"
+  | "header"
+  | "maxmind"
+  | "cidr_map"
+  | "builtin_cidr"
+  | "persisted"
+  | "unknown";
+
+type NamedRecord = {
+  en?: string;
+  "zh-CN"?: string;
+};
 
 export interface SituationGeoLocation {
   country: string | null;
@@ -11,12 +35,18 @@ export interface SituationGeoLocation {
   isp: string | null;
   lng: number | null;
   lat: number | null;
-  source: "local" | "header" | "cidr_map" | "builtin_cidr" | "persisted" | "unknown";
+  source: GeoSource;
 }
 
 interface GeoCidrRule extends Omit<SituationGeoLocation, "source"> {
   cidr: string;
 }
+
+type MaxMindReaders = {
+  city: Reader<CityResponse> | null;
+  country: Reader<CountryResponse> | null;
+  asn: Reader<AsnResponse> | null;
+};
 
 const provinceCenterMap: Record<string, { lng: number; lat: number }> = {
   广东省: { lng: 113.2665, lat: 23.1322 },
@@ -71,28 +101,151 @@ const guangdongCityKeywords = [
 const chinaRegionCodeMap: Record<string, string> = {
   BJ: "北京市",
   SH: "上海市",
+  TJ: "天津市",
+  CQ: "重庆市",
   GD: "广东省",
   JS: "江苏省",
   ZJ: "浙江省",
   SD: "山东省",
   SC: "四川省",
   HB: "湖北省",
+  HN: "湖南省",
+  HA: "河南省",
+  FJ: "福建省",
+  GX: "广西壮族自治区",
+  HI: "海南省",
+  AH: "安徽省",
+  HE: "河北省",
+  SX: "山西省",
+  SN: "陕西省",
+  LN: "辽宁省",
+  JL: "吉林省",
+  HL: "黑龙江省",
+  JX: "江西省",
+  GZ: "贵州省",
+  YN: "云南省",
+  XJ: "新疆维吾尔自治区",
+  XZ: "西藏自治区",
+  NX: "宁夏回族自治区",
+  QH: "青海省",
+  NM: "内蒙古自治区",
+  HK: "香港特别行政区",
+  MO: "澳门特别行政区",
+  TW: "台湾省",
+};
+
+const provinceAliasMap: Record<string, string> = {
+  北京: "北京市",
+  beijing: "北京市",
+  上海: "上海市",
+  shanghai: "上海市",
+  天津: "天津市",
+  tianjin: "天津市",
+  重庆: "重庆市",
+  chongqing: "重庆市",
+  广东: "广东省",
+  guangdong: "广东省",
+  江苏: "江苏省",
+  jiangsu: "江苏省",
+  浙江: "浙江省",
+  zhejiang: "浙江省",
+  山东: "山东省",
+  shandong: "山东省",
+  四川: "四川省",
+  sichuan: "四川省",
+  湖北: "湖北省",
+  hubei: "湖北省",
+  湖南: "湖南省",
+  hunan: "湖南省",
+  河南: "河南省",
+  henan: "河南省",
+  福建: "福建省",
+  fujian: "福建省",
+  广西: "广西壮族自治区",
+  guangxi: "广西壮族自治区",
+  海南: "海南省",
+  hainan: "海南省",
+  安徽: "安徽省",
+  anhui: "安徽省",
+  河北: "河北省",
+  hebei: "河北省",
+  山西: "山西省",
+  shanxi: "山西省",
+  陕西: "陕西省",
+  shaanxi: "陕西省",
+  辽宁: "辽宁省",
+  liaoning: "辽宁省",
+  吉林: "吉林省",
+  jilin: "吉林省",
+  黑龙江: "黑龙江省",
+  heilongjiang: "黑龙江省",
+  江西: "江西省",
+  jiangxi: "江西省",
+  贵州: "贵州省",
+  guizhou: "贵州省",
+  云南: "云南省",
+  yunnan: "云南省",
+  新疆: "新疆维吾尔自治区",
+  xinjiang: "新疆维吾尔自治区",
+  西藏: "西藏自治区",
+  tibet: "西藏自治区",
+  宁夏: "宁夏回族自治区",
+  ningxia: "宁夏回族自治区",
+  青海: "青海省",
+  qinghai: "青海省",
+  内蒙古: "内蒙古自治区",
+  "inner mongolia": "内蒙古自治区",
+  香港: "香港特别行政区",
+  "hong kong": "香港特别行政区",
+  澳门: "澳门特别行政区",
+  macao: "澳门特别行政区",
+  macau: "澳门特别行政区",
+  台湾: "台湾省",
+  taiwan: "台湾省",
 };
 
 const countryAliasMap: Record<string, string> = {
   CN: "中国",
+  CHN: "中国",
+  中国: "中国",
+  china: "中国",
   HK: "中国香港",
+  HKG: "中国香港",
+  "hong kong": "中国香港",
   MO: "中国澳门",
+  MAC: "中国澳门",
+  macao: "中国澳门",
+  macau: "中国澳门",
   TW: "中国台湾",
+  TWN: "中国台湾",
+  taiwan: "中国台湾",
   US: "美国",
+  USA: "美国",
+  "united states": "美国",
   SG: "新加坡",
+  SGP: "新加坡",
+  singapore: "新加坡",
   JP: "日本",
+  JPN: "日本",
+  japan: "日本",
   KR: "韩国",
+  KOR: "韩国",
+  "south korea": "韩国",
   GB: "英国",
+  GBR: "英国",
+  "united kingdom": "英国",
   DE: "德国",
+  DEU: "德国",
+  germany: "德国",
   FR: "法国",
+  FRA: "法国",
+  france: "法国",
   CA: "加拿大",
+  CAN: "加拿大",
+  canada: "加拿大",
   AU: "澳大利亚",
+  AUS: "澳大利亚",
+  australia: "澳大利亚",
 };
 
 const builtinGeoRules: GeoCidrRule[] = [
@@ -134,7 +287,10 @@ const builtinGeoRules: GeoCidrRule[] = [
   },
 ];
 
+const MAXMIND_ROOT = join(process.cwd(), "data", "geoip", "maxmind");
+
 let geoRulesCache: GeoCidrRule[] | null = null;
+let maxMindReadersCache: MaxMindReaders | null = null;
 
 function parseGeoNumber(raw: string | null) {
   if (!raw) return null;
@@ -142,18 +298,32 @@ function parseGeoNumber(raw: string | null) {
   return Number.isFinite(value) ? value : null;
 }
 
+function readNamedValue(record: NamedRecord | null | undefined) {
+  if (!record) return null;
+  return record["zh-CN"]?.trim() || record.en?.trim() || null;
+}
+
 function normalizeProvinceName(value: string | null | undefined) {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
+
   const regionCode = chinaRegionCodeMap[trimmed.toUpperCase()];
   if (regionCode) return regionCode;
-  if (trimmed.endsWith("省") || trimmed.endsWith("市") || trimmed.endsWith("自治区")) {
+
+  const normalizedKey = trimmed.toLowerCase();
+  if (provinceAliasMap[trimmed]) return provinceAliasMap[trimmed];
+  if (provinceAliasMap[normalizedKey]) return provinceAliasMap[normalizedKey];
+
+  if (
+    trimmed.endsWith("省") ||
+    trimmed.endsWith("市") ||
+    trimmed.endsWith("自治区") ||
+    trimmed.endsWith("特别行政区")
+  ) {
     return trimmed;
   }
-  if (trimmed === "广东") return "广东省";
-  if (trimmed === "北京") return "北京市";
-  if (trimmed === "上海") return "上海市";
+
   return trimmed;
 }
 
@@ -161,7 +331,21 @@ function normalizeCountryName(value: string | null | undefined) {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
-  return countryAliasMap[trimmed.toUpperCase()] ?? trimmed;
+
+  const upper = trimmed.toUpperCase();
+  if (countryAliasMap[upper]) return countryAliasMap[upper];
+
+  const normalizedKey = trimmed.toLowerCase();
+  if (countryAliasMap[trimmed]) return countryAliasMap[trimmed];
+  if (countryAliasMap[normalizedKey]) return countryAliasMap[normalizedKey];
+
+  return trimmed;
+}
+
+function normalizeCityName(value: string | null | undefined) {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return trimmed || null;
 }
 
 function parseGeoRulesFromEnv() {
@@ -188,7 +372,7 @@ function parseGeoRulesFromEnv() {
         province: normalizeProvinceName(
           typeof item.province === "string" ? item.province : null,
         ),
-        city: typeof item.city === "string" ? item.city : null,
+        city: normalizeCityName(typeof item.city === "string" ? item.city : null),
         isp: typeof item.isp === "string" ? item.isp : null,
         lng: typeof item.lng === "number" ? item.lng : null,
         lat: typeof item.lat === "number" ? item.lat : null,
@@ -239,6 +423,91 @@ function fillCenter(location: SituationGeoLocation): SituationGeoLocation {
   return location;
 }
 
+function findMaxMindDatabase(fileName: string) {
+  if (!existsSync(MAXMIND_ROOT)) {
+    return null;
+  }
+
+  const directPath = join(MAXMIND_ROOT, fileName);
+  if (existsSync(directPath)) {
+    return directPath;
+  }
+
+  for (const entry of readdirSync(MAXMIND_ROOT, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const target = join(MAXMIND_ROOT, entry.name, fileName);
+    if (existsSync(target)) {
+      return target;
+    }
+  }
+
+  return null;
+}
+
+function readMaxMindReader<T extends CityResponse | CountryResponse | AsnResponse>(
+  fileName: string,
+) {
+  const filePath = findMaxMindDatabase(fileName);
+  if (!filePath) {
+    return null;
+  }
+
+  try {
+    const buffer = readFileSync(filePath);
+    return new Reader<T>(buffer);
+  } catch {
+    return null;
+  }
+}
+
+function getMaxMindReaders(): MaxMindReaders {
+  if (maxMindReadersCache) {
+    return maxMindReadersCache;
+  }
+
+  maxMindReadersCache = {
+    city: readMaxMindReader<CityResponse>("GeoLite2-City.mmdb"),
+    country: readMaxMindReader<CountryResponse>("GeoLite2-Country.mmdb"),
+    asn: readMaxMindReader<AsnResponse>("GeoLite2-ASN.mmdb"),
+  };
+  return maxMindReadersCache;
+}
+
+function resolveMaxMindGeo(ip: string): SituationGeoLocation | null {
+  const readers = getMaxMindReaders();
+  const city = readers.city?.get(ip) ?? null;
+  const country = city?.country ?? readers.country?.get(ip)?.country ?? null;
+  const subdivision = city?.subdivisions?.[0] ?? null;
+  const asn = readers.asn?.get(ip) ?? null;
+
+  const location: SituationGeoLocation = fillCenter({
+    country: normalizeCountryName(
+      country?.iso_code ?? readNamedValue(country?.names) ?? null,
+    ),
+    province: normalizeProvinceName(
+      subdivision?.iso_code ?? readNamedValue(subdivision?.names) ?? null,
+    ),
+    city: normalizeCityName(readNamedValue(city?.city?.names)),
+    isp: asn?.autonomous_system_organization?.trim() || null,
+    lng: city?.location?.longitude ?? null,
+    lat: city?.location?.latitude ?? null,
+    source: "maxmind",
+  });
+
+  if (
+    !location.country &&
+    !location.province &&
+    !location.city &&
+    !location.isp &&
+    location.lng === null &&
+    location.lat === null
+  ) {
+    return null;
+  }
+
+  return location;
+}
+
 export function isGuangdongRegion(location: Pick<SituationGeoLocation, "province" | "city">) {
   if (location.province?.includes("广东")) return true;
   const city = location.city ?? "";
@@ -281,11 +550,12 @@ export function resolveSituationGeo(input: {
         headers.get("x-vercel-ip-country-region") ??
         headers.get("x-region-code"),
     );
-    const city =
+    const city = normalizeCityName(
       headers.get("x-geo-city")?.trim() ||
-      headers.get("x-vercel-ip-city")?.trim() ||
-      headers.get("x-city-name")?.trim() ||
-      null;
+        headers.get("x-vercel-ip-city")?.trim() ||
+        headers.get("x-city-name")?.trim() ||
+        null,
+    );
     const country = normalizeCountryName(
       headers.get("x-geo-country") ??
         headers.get("x-vercel-ip-country") ??
@@ -314,6 +584,11 @@ export function resolveSituationGeo(input: {
         source: "header",
       });
     }
+  }
+
+  const maxMindMatched = resolveMaxMindGeo(ip);
+  if (maxMindMatched) {
+    return maxMindMatched;
   }
 
   const builtinMatched = matchGeoRule(builtinGeoRules, ip);
@@ -366,7 +641,7 @@ export function hydrateSituationGeoSnapshot(input: {
   const persisted = fillCenter({
     country: normalizeCountryName(input.country),
     province: normalizeProvinceName(input.province),
-    city: input.city?.trim() || null,
+    city: normalizeCityName(input.city),
     isp: input.isp?.trim() || null,
     lng: input.lng ?? null,
     lat: input.lat ?? null,
