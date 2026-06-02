@@ -31,6 +31,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type {
   AdminAnalyticsPayload,
   AdminAnalyticsRiskItem,
@@ -167,52 +175,89 @@ function EmptyPanel({ title }: { title: string }) {
   );
 }
 
+function BiMetricCard({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note: string;
+}) {
+  return (
+    <div className="rounded-xl border border-border/60 bg-card p-4">
+      <div className="text-xs tracking-[0.18em] text-muted-foreground uppercase">{label}</div>
+      <div className="mt-3 text-3xl font-semibold tracking-tight">{value}</div>
+      <div className="mt-2 text-xs text-muted-foreground">{note}</div>
+    </div>
+  );
+}
+
 function OverviewSection({ payload }: { payload: AdminAnalyticsPayload }) {
   const riskReasonDistribution = buildRiskReasonDistribution(payload.risk.items);
   const topRiskItems = payload.risk.items.slice(0, 5);
 
   return (
     <div className="space-y-4">
+      <Card className="border-border/60">
+        <CardHeader>
+          <CardTitle>报表摘要</CardTitle>
+          <CardDescription>以运营决策为中心的核心摘要，不展示无关装饰。</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-lg border border-border/60 bg-muted/30 p-4">
+            <div className="text-xs text-muted-foreground">数据范围</div>
+            <div className="mt-2 text-lg font-semibold">{formatScope(payload.scope)}</div>
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/30 p-4">
+            <div className="text-xs text-muted-foreground">更新时间</div>
+            <div className="mt-2 text-lg font-semibold">
+              {new Date(payload.generatedAt).toLocaleString("zh-CN")}
+            </div>
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/30 p-4">
+            <div className="text-xs text-muted-foreground">风险比赛</div>
+            <div className="mt-2 text-lg font-semibold">
+              {payload.overview.highRiskCompetitions + payload.overview.mediumRiskCompetitions}
+            </div>
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/30 p-4">
+            <div className="text-xs text-muted-foreground">指标说明</div>
+            <div className="mt-2 text-sm text-muted-foreground">
+              {payload.assumptions[0] ?? "以实际业务数据与埋点统计为准"}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatsCard
-          label="纳管比赛"
-          value={String(payload.overview.competitions)}
-          description="当前可见比赛总数"
-        />
-        <StatsCard
+        <BiMetricCard label="纳管比赛" value={String(payload.overview.competitions)} note="当前可见比赛总数" />
+        <BiMetricCard
           label="活跃比赛"
           value={String(payload.overview.activeCompetitions)}
-          description="报名中 / 即将开始 / 进行中"
+          note="报名中 / 即将开始 / 进行中"
         />
-        <StatsCard
-          label="报名总量"
-          value={String(payload.overview.applications)}
-          description="当前作用域内报名记录"
-        />
-        <StatsCard
-          label="待审核"
-          value={String(payload.overview.pendingReviews)}
-          description="仍需管理员处理的申请"
-        />
-        <StatsCard
+        <BiMetricCard label="报名总量" value={String(payload.overview.applications)} note="当前作用域内报名记录" />
+        <BiMetricCard label="待审核" value={String(payload.overview.pendingReviews)} note="仍需管理员处理的申请" />
+        <BiMetricCard
           label="审核通过率"
           value={formatPercent(payload.overview.approvalRate)}
-          description="已通过 /（已通过+已驳回）"
+          note="已通过 /（已通过 + 已驳回）"
         />
-        <StatsCard
+        <BiMetricCard
           label="已发布通知"
           value={String(payload.overview.publishedNotices)}
-          description="处于发布态的通知数量"
+          note="处于发布态的通知数量"
         />
-        <StatsCard
+        <BiMetricCard
           label="近 7 天新增"
           value={String(payload.overview.thisWeekSubmissions)}
-          description="近一周提交的报名记录"
+          note="近一周提交的报名记录"
         />
-        <StatsCard
+        <BiMetricCard
           label="高风险比赛"
           value={String(payload.overview.highRiskCompetitions)}
-          description="需优先干预的比赛数量"
+          note="需优先干预的比赛数量"
         />
       </div>
 
@@ -437,6 +482,43 @@ function CompetitionsSection({ payload }: { payload: AdminAnalyticsPayload }) {
           </CardContent>
         </Card>
       </div>
+
+      <Card className="border-border/60">
+        <CardHeader>
+          <CardTitle>赛事经营明细</CardTitle>
+          <CardDescription>更接近 BI 报表的明细视角，便于横向比较。</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto rounded-xl border border-border/60">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>赛事</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead className="text-right">报名数</TableHead>
+                  <TableHead className="text-right">详情访问</TableHead>
+                  <TableHead className="text-right">报名点击</TableHead>
+                  <TableHead className="text-right">转化率</TableHead>
+                  <TableHead className="text-right">热度分</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {topRanking.map((item) => (
+                  <TableRow key={item.competitionId}>
+                    <TableCell className="min-w-[220px] font-medium">{item.title}</TableCell>
+                    <TableCell>{statusLabel(item.status)}</TableCell>
+                    <TableCell className="text-right">{item.registrations}</TableCell>
+                    <TableCell className="text-right">{item.detailViews}</TableCell>
+                    <TableCell className="text-right">{item.registerClicks}</TableCell>
+                    <TableCell className="text-right">{formatPercent(item.conversionRate)}</TableCell>
+                    <TableCell className="text-right">{item.heatScore}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -821,7 +903,7 @@ export function AdminAnalyticsDashboardView({
 
   return (
     <div className="px-4 lg:px-6">
-      <div className="space-y-8 rounded-2xl border border-border/60 bg-gradient-to-br from-slate-950/[0.03] via-background to-cyan-950/[0.03] p-4 md:p-5">
+      <div className="space-y-8 rounded-2xl border border-border/60 bg-muted/20 p-4 md:p-5">
         <PageHeader
           eyebrow="数据看板"
           title={section.title}

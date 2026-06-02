@@ -28,6 +28,23 @@ function isApiPath(pathname: string) {
   return pathname.startsWith("/api/");
 }
 
+function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: boolean) {
+  if (blocked) return true;
+  if (request.method !== "GET") return false;
+  if (isApiPath(pathname)) return false;
+
+  const purpose = request.headers.get("purpose") ?? request.headers.get("sec-purpose") ?? "";
+  if (purpose.toLowerCase().includes("prefetch")) {
+    return false;
+  }
+  if (request.headers.has("next-router-prefetch") || request.headers.has("x-middleware-prefetch")) {
+    return false;
+  }
+
+  const accept = request.headers.get("accept") ?? "";
+  return accept.includes("text/html");
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (pathname === "/login") {
@@ -70,7 +87,7 @@ export async function proxy(request: NextRequest) {
   const isGuangdong = isGuangdongRegion(geo);
 
   try {
-    if (ip) {
+    if (ip && shouldRecordAccessLog(request, pathname, !decision.allowed)) {
       await createAccessLog({
         ip,
         country: geo.country,

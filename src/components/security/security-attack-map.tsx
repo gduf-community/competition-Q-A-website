@@ -5,7 +5,8 @@ import { Loader2 } from "lucide-react";
 
 import type { SituationMapPointView } from "@/lib/security/types";
 
-const CHINA_MAP_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/echarts-maps@1.1.0/china.js";
+const LOCAL_CHINA_MAP_SCRIPT_URL = "/vendor/echarts-maps/china.js";
+const REMOTE_CHINA_MAP_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/echarts-maps@1.1.0/china.js";
 const CHINA_MAP_SCRIPT_ID = "echarts-china-map-script";
 const SERVER_COORD: [number, number] = [113.2644, 23.1291];
 
@@ -22,6 +23,17 @@ function riskColor(level: SituationMapPointView["riskLevel"]) {
   if (level === "high") return "#f97316";
   if (level === "medium") return "#3b82f6";
   return "#22c55e";
+}
+
+function loadMapScript(src: string, onLoad: () => void, onError: () => void) {
+  const script = document.createElement("script");
+  script.id = CHINA_MAP_SCRIPT_ID;
+  script.src = src;
+  script.async = true;
+  script.referrerPolicy = "no-referrer";
+  script.onload = onLoad;
+  script.onerror = onError;
+  document.head.appendChild(script);
 }
 
 async function ensureChinaMapRegistered(echarts: typeof import("echarts")) {
@@ -50,20 +62,38 @@ async function ensureChinaMapRegistered(echarts: typeof import("echarts")) {
         return;
       }
 
-      const script = document.createElement("script");
-      script.id = CHINA_MAP_SCRIPT_ID;
-      script.src = CHINA_MAP_SCRIPT_URL;
-      script.async = true;
-      script.referrerPolicy = "no-referrer";
-
       window.echarts = echarts;
 
-      script.onload = () => {
-        script.dataset.loaded = "true";
-        finish();
-      };
-      script.onerror = () => reject(new Error("加载中国地图脚本失败"));
-      document.head.appendChild(script);
+      loadMapScript(
+        LOCAL_CHINA_MAP_SCRIPT_URL,
+        () => {
+          const localScript = document.getElementById(CHINA_MAP_SCRIPT_ID) as HTMLScriptElement | null;
+          if (localScript) {
+            localScript.dataset.loaded = "true";
+          }
+          finish();
+        },
+        () => {
+          const localScript = document.getElementById(CHINA_MAP_SCRIPT_ID);
+          localScript?.remove();
+          loadMapScript(
+            REMOTE_CHINA_MAP_SCRIPT_URL,
+            () => {
+              const remoteScript = document.getElementById(CHINA_MAP_SCRIPT_ID) as HTMLScriptElement | null;
+              if (remoteScript) {
+                remoteScript.dataset.loaded = "true";
+              }
+              finish();
+            },
+            () =>
+              reject(
+                new Error(
+                  "地图资源加载失败，请下载 public/vendor/echarts-maps/china.js 后重新部署。",
+                ),
+              ),
+          );
+        },
+      );
     }).catch((error) => {
       chinaMapReadyPromise = null;
       throw error;
