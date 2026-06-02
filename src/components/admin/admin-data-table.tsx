@@ -39,6 +39,8 @@ export function AdminDataTable<TData>({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
 
+  // TanStack Table 当前返回的对象包含不可安全 memoize 的函数，这里显式保留现状。
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,

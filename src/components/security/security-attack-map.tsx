@@ -1,16 +1,39 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import type { SituationMapPointView } from "@/lib/security/types";
+import { Button } from "@/components/ui/button";
 
-const LOCAL_CHINA_MAP_SCRIPT_URL = "/vendor/echarts-maps/china.js";
-const REMOTE_CHINA_MAP_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/echarts-maps@1.1.0/china.js";
-const CHINA_MAP_SCRIPT_ID = "echarts-china-map-script";
 const SERVER_COORD: [number, number] = [113.2644, 23.1291];
 
-let chinaMapReadyPromise: Promise<void> | null = null;
+const mapAssetConfig = {
+  china: {
+    mapName: "china",
+    scriptId: "echarts-china-map-script",
+    localUrl: "/vendor/echarts-maps/china.js",
+    remoteUrl: "https://cdn.jsdelivr.net/npm/echarts-maps@1.1.0/china.js",
+    missingMessage: "中国地图资源加载失败，请补充 public/vendor/echarts-maps/china.js。",
+  },
+  world: {
+    mapName: "world",
+    scriptId: "echarts-world-map-script",
+    localUrl: "/vendor/echarts-maps/world.js",
+    remoteUrl: "https://cdn.jsdelivr.net/npm/echarts-maps@1.1.0/world.js",
+    missingMessage: "世界地图资源加载失败，请补充 public/vendor/echarts-maps/world.js。",
+  },
+} as const;
+
+type MapScope = "guangdong" | "china" | "world";
+
+const scopeLabels: Record<MapScope, string> = {
+  guangdong: "广东",
+  china: "中国",
+  world: "世界",
+};
+
+const mapLoadPromises = new Map<string, Promise<void>>();
 
 declare global {
   interface Window {
@@ -25,9 +48,14 @@ function riskColor(level: SituationMapPointView["riskLevel"]) {
   return "#22c55e";
 }
 
-function loadMapScript(src: string, onLoad: () => void, onError: () => void) {
+function loadMapScript(
+  scriptId: string,
+  src: string,
+  onLoad: () => void,
+  onError: () => void,
+) {
   const script = document.createElement("script");
-  script.id = CHINA_MAP_SCRIPT_ID;
+  script.id = scriptId;
   script.src = src;
   script.async = true;
   script.referrerPolicy = "no-referrer";
@@ -36,71 +64,140 @@ function loadMapScript(src: string, onLoad: () => void, onError: () => void) {
   document.head.appendChild(script);
 }
 
-async function ensureChinaMapRegistered(echarts: typeof import("echarts")) {
-  if (echarts.getMap("china")) return;
+async function ensureMapRegistered(
+  echarts: typeof import("echarts"),
+  assetKey: keyof typeof mapAssetConfig,
+) {
+  const asset = mapAssetConfig[assetKey];
+  if (echarts.getMap(asset.mapName)) return;
 
-  if (!chinaMapReadyPromise) {
-    chinaMapReadyPromise = new Promise<void>((resolve, reject) => {
-      const finish = () => {
-        if (!echarts.getMap("china")) {
-          reject(new Error("中国地图数据注册失败"));
-          return;
-        }
-        resolve();
-      };
-
-      const existing = document.getElementById(CHINA_MAP_SCRIPT_ID) as HTMLScriptElement | null;
-      if (existing) {
-        if (existing.dataset.loaded === "true") {
-          finish();
-          return;
-        }
-        existing.addEventListener("load", finish, { once: true });
-        existing.addEventListener("error", () => reject(new Error("加载中国地图脚本失败")), {
-          once: true,
-        });
-        return;
-      }
-
-      window.echarts = echarts;
-
-      loadMapScript(
-        LOCAL_CHINA_MAP_SCRIPT_URL,
-        () => {
-          const localScript = document.getElementById(CHINA_MAP_SCRIPT_ID) as HTMLScriptElement | null;
-          if (localScript) {
-            localScript.dataset.loaded = "true";
-          }
-          finish();
-        },
-        () => {
-          const localScript = document.getElementById(CHINA_MAP_SCRIPT_ID);
-          localScript?.remove();
-          loadMapScript(
-            REMOTE_CHINA_MAP_SCRIPT_URL,
-            () => {
-              const remoteScript = document.getElementById(CHINA_MAP_SCRIPT_ID) as HTMLScriptElement | null;
-              if (remoteScript) {
-                remoteScript.dataset.loaded = "true";
-              }
-              finish();
-            },
-            () =>
-              reject(
-                new Error(
-                  "地图资源加载失败，请下载 public/vendor/echarts-maps/china.js 后重新部署。",
-                ),
-              ),
-          );
-        },
-      );
-    }).catch((error) => {
-      chinaMapReadyPromise = null;
-      throw error;
-    });
+  const cacheKey = asset.mapName;
+  const cached = mapLoadPromises.get(cacheKey);
+  if (cached) {
+    await cached;
+    return;
   }
 
-  await chinaMapReadyPromise;
+  const promise = new Promise<void>((resolve, reject) => {
+    const finish = () => {
+      if (!echarts.getMap(asset.mapName)) {
+        reject(new Error(asset.missingMessage));
+        return;
+      }
+      resolve();
+    };
+
+    const existing = document.getElementById(asset.scriptId) as HTMLScriptElement | null;
+    if (existing) {
+      if (existing.dataset.loaded === "true") {
+        finish();
+        return;
+      }
+      existing.addEventListener("load", finish, { once: true });
+      existing.addEventListener("error", () => reject(new Error(asset.missingMessage)), {
+        once: true,
+      });
+      return;
+    }
+
+    window.echarts = echarts;
+
+    loadMapScript(
+      asset.scriptId,
+      asset.localUrl,
+      () => {
+        const localScript = document.getElementById(asset.scriptId) as HTMLScriptElement | null;
+        if (localScript) {
+          localScript.dataset.loaded = "true";
+        }
+        finish();
+      },
+      () => {
+        const localScript = document.getElementById(asset.scriptId);
+        localScript?.remove();
+        loadMapScript(
+          asset.scriptId,
+          asset.remoteUrl,
+          () => {
+            const remoteScript = document.getElementById(asset.scriptId) as HTMLScriptElement | null;
+            if (remoteScript) {
+              remoteScript.dataset.loaded = "true";
+            }
+            finish();
+          },
+          () => reject(new Error(asset.missingMessage)),
+        );
+      },
+    );
+  }).catch((error) => {
+    mapLoadPromises.delete(cacheKey);
+    throw error;
+  });
+
+  mapLoadPromises.set(cacheKey, promise);
+  await promise;
+}
+
+function isChinaPoint(point: SituationMapPointView) {
+  if (point.country?.includes("中国")) return true;
+  return Boolean(point.province);
+}
+
+function isGuangdongPoint(point: SituationMapPointView) {
+  return point.province?.includes("广东") ?? false;
+}
+
+function formatPointLabel(point: SituationMapPointView) {
+  if (point.city && point.province) {
+    return `${point.province} / ${point.city}`;
+  }
+  if (point.province) return point.province;
+  if (point.country) return point.country;
+  return "未知来源";
+}
+
+function getScopePoints(points: SituationMapPointView[], scope: MapScope) {
+  if (scope === "guangdong") {
+    return points.filter(isGuangdongPoint);
+  }
+  if (scope === "china") {
+    return points.filter(isChinaPoint);
+  }
+  return points;
+}
+
+function getMapTarget(scope: MapScope): keyof typeof mapAssetConfig {
+  return scope === "world" ? "world" : "china";
+}
+
+function getGeoOption(scope: MapScope) {
+  if (scope === "guangdong") {
+    return {
+      map: "china",
+      roam: true,
+      center: [113.3, 23.2] as [number, number],
+      zoom: 4.6,
+      scaleLimit: { min: 3.2, max: 12 },
+    };
+  }
+
+  if (scope === "world") {
+    return {
+      map: "world",
+      roam: true,
+      center: [15, 18] as [number, number],
+      zoom: 1.08,
+      scaleLimit: { min: 0.8, max: 6 },
+    };
+  }
+
+  return {
+    map: "china",
+    roam: true,
+    center: [104, 35] as [number, number],
+    zoom: 1.12,
+    scaleLimit: { min: 1, max: 5 },
+  };
 }
 
 interface SecurityAttackMapProps {
@@ -109,8 +206,11 @@ interface SecurityAttackMapProps {
 
 export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
   const chartRef = useRef<HTMLDivElement | null>(null);
+  const [scope, setScope] = useState<MapScope>("china");
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+
+  const visiblePoints = useMemo(() => getScopePoints(points, scope), [points, scope]);
 
   useEffect(() => {
     let disposed = false;
@@ -119,14 +219,17 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
 
     const run = async () => {
       try {
+        setMapReady(false);
+        setMapError(null);
+
         const echarts = await import("echarts");
-        await ensureChinaMapRegistered(echarts);
+        await ensureMapRegistered(echarts, getMapTarget(scope));
         if (disposed || !chartRef.current) return;
 
         chart = echarts.getInstanceByDom(chartRef.current) ?? echarts.init(chartRef.current);
 
-        const linesData = points.slice(0, 120).map((point) => ({
-          name: `${point.province ?? "未知"} / ${point.city ?? "-"}`,
+        const linesData = visiblePoints.slice(0, 160).map((point) => ({
+          name: formatPointLabel(point),
           value: point.count,
           riskLevel: point.riskLevel,
           blocked: point.blocked,
@@ -137,13 +240,15 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
           ],
         }));
 
-        const sourceScatterData = points.slice(0, 120).map((point) => ({
-          name: `${point.province ?? "未知"} / ${point.city ?? "-"}`,
+        const sourceScatterData = visiblePoints.slice(0, 160).map((point) => ({
+          name: formatPointLabel(point),
           value: [point.lng, point.lat, point.count],
           riskLevel: point.riskLevel,
           blocked: point.blocked,
           lastSeen: point.lastSeen,
         }));
+
+        const geoOption = getGeoOption(scope);
 
         chart.setOption(
           {
@@ -178,10 +283,7 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
               },
             },
             geo: {
-              map: "china",
-              roam: true,
-              zoom: 1.1,
-              scaleLimit: { min: 1, max: 5 },
+              ...geoOption,
               itemStyle: {
                 areaColor: "#0b1220",
                 borderColor: "#1d4a65",
@@ -251,7 +353,7 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
                 },
                 label: {
                   show: true,
-                  position: "right",
+                  position: scope === "world" ? "top" : "right",
                   formatter: "服务器（广州）",
                   color: "#e2e8f0",
                   fontWeight: 600,
@@ -264,8 +366,6 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
         );
 
         setMapReady(true);
-        setMapError(null);
-
         resizeHandler = () => chart?.resize();
         window.addEventListener("resize", resizeHandler);
       } catch (error) {
@@ -285,15 +385,39 @@ export function SecurityAttackMap({ points }: SecurityAttackMapProps) {
       }
       chart?.dispose();
     };
-  }, [points]);
+  }, [scope, visiblePoints]);
 
   return (
-    <div className="relative h-[320px] overflow-hidden rounded-xl border border-border/60 bg-slate-950/[0.08]">
+    <div className="relative h-[360px] overflow-hidden rounded-xl border border-border/60 bg-slate-950/[0.08]">
+      <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
+        <div className="rounded-full border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-200 backdrop-blur">
+          当前视角：{scopeLabels[scope]} · 点位 {visiblePoints.length}
+        </div>
+        <div className="flex rounded-full border border-white/10 bg-slate-950/70 p-1 backdrop-blur">
+          {(Object.keys(scopeLabels) as MapScope[]).map((item) => (
+            <Button
+              key={item}
+              type="button"
+              size="sm"
+              variant={scope === item ? "secondary" : "ghost"}
+              className="h-8 rounded-full px-3 text-xs"
+              onClick={() => setScope(item)}
+            >
+              {scopeLabels[item]}
+            </Button>
+          ))}
+        </div>
+      </div>
       <div ref={chartRef} className="h-full w-full" />
       {!mapReady && !mapError ? (
         <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           地图加载中...
+        </div>
+      ) : null}
+      {mapReady && visiblePoints.length === 0 ? (
+        <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
+          当前视角下暂无可展示的地理点位。
         </div>
       ) : null}
       {mapError ? (

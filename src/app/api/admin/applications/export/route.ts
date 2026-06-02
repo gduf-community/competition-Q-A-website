@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 
-import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   listApplicationsWithFilters,

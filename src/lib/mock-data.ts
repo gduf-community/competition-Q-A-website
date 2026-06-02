@@ -11,11 +11,6 @@ export type {
 } from "@/lib/types";
 
 import type {
-  CompetitionStatus,
-  RegistrationMode,
-  CompetitionCtaType,
-  ApplicationStatus,
-  UserRole,
   Competition,
   ApplicationRecord,
   PlatformUser,

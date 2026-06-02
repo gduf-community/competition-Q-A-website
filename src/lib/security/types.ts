@@ -126,6 +126,7 @@ export interface SituationOverviewView {
 export interface SituationMapPointView {
   ip: string;
   maskedIp: string;
+  country: string | null;
   province: string | null;
   city: string | null;
   lng: number;

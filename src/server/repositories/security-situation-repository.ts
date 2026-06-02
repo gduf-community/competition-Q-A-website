@@ -6,7 +6,11 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { accessLog, accessPolicy, ipWhitelist } from "@/lib/db/schema";
 import { cidrContainsIp, normalizeCidrInput, normalizeIp } from "@/lib/security/ip-utils";
-import { resolveGeoCenter } from "@/lib/security/situation-geo";
+import {
+  hydrateSituationGeoSnapshot,
+  isGuangdongRegion,
+  resolveGeoCenter,
+} from "@/lib/security/situation-geo";
 
 const POLICY_TYPE = "regional_access_control";
 const WHITELIST_CACHE_TTL_MS = 30_000;
@@ -113,6 +117,7 @@ export interface SituationOverviewPayload {
 
 export interface SituationMapPoint {
   ip: string;
+  country: string | null;
   province: string | null;
   city: string | null;
   lng: number;
@@ -196,6 +201,27 @@ function asRecord(value: unknown) {
 
 function hashIp(ip: string) {
   return `sha256:${createHash("sha256").update(ip).digest("hex")}`;
+}
+
+function readGeoMeta(metadata: Record<string, unknown>) {
+  return {
+    lng: typeof metadata.lng === "number" ? metadata.lng : null,
+    lat: typeof metadata.lat === "number" ? metadata.lat : null,
+  };
+}
+
+function resolveAccessLogGeo(row: Pick<AccessLogRecord, "ip" | "country" | "province" | "city" | "isp" | "metadata">) {
+  const metadata = asRecord(row.metadata);
+  const geoMeta = readGeoMeta(metadata);
+  return hydrateSituationGeoSnapshot({
+    ip: row.ip,
+    country: row.country,
+    province: row.province,
+    city: row.city,
+    isp: row.isp,
+    lng: geoMeta.lng,
+    lat: geoMeta.lat,
+  });
 }
 
 function normalizeUuid(value: string | null | undefined) {
@@ -371,7 +397,8 @@ function calculateOverview(rows: AccessLogRecord[], now: Date): SituationOvervie
     const ts = new Date(row.createdAt).getTime();
     if (ts < oneDayAgoTs || ts > nowTs) continue;
 
-    const province = row.province?.trim() || "未知地区";
+    const geo = resolveAccessLogGeo(row);
+    const province = geo.province?.trim() || geo.country?.trim() || "未知地区";
     const provinceItem = provinceCounter.get(province) ?? { total: 0, blocked: 0 };
     provinceItem.total += 1;
     if (row.isBlocked) provinceItem.blocked += 1;
@@ -393,7 +420,7 @@ function calculateOverview(rows: AccessLogRecord[], now: Date): SituationOvervie
 
     if (ts >= dayStartTs) {
       today.total += 1;
-      if (row.isGuangdong) today.guangdong += 1;
+      if (row.isGuangdong || isGuangdongRegion(geo)) today.guangdong += 1;
       if (row.isBlocked) today.blocked += 1;
       if (row.isWhitelisted) today.whitelist += 1;
     }
@@ -430,27 +457,28 @@ function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
 
   for (const row of rows) {
     total += 1;
-    if (row.isGuangdong) guangdong += 1;
+    const geo = resolveAccessLogGeo(row);
+    if (row.isGuangdong || isGuangdongRegion(geo)) guangdong += 1;
     if (row.isBlocked) blocked += 1;
     if (row.isWhitelisted) whitelist += 1;
 
     const metadata = asRecord(row.metadata);
-    const lngFromMeta = typeof metadata.lng === "number" ? metadata.lng : null;
-    const latFromMeta = typeof metadata.lat === "number" ? metadata.lat : null;
+    const { lng: lngFromMeta, lat: latFromMeta } = readGeoMeta(metadata);
     const center =
       lngFromMeta !== null && latFromMeta !== null
         ? { lng: lngFromMeta, lat: latFromMeta }
-        : resolveGeoCenter({ province: row.province, city: row.city });
+        : resolveGeoCenter({ country: geo.country, province: geo.province, city: geo.city });
 
     if (!center) continue;
 
-    const pointKey = `${row.province ?? "未知"}:${row.city ?? "未知"}:${center.lng}:${center.lat}`;
+    const pointKey = `${geo.country ?? "未知"}:${geo.province ?? "未知"}:${geo.city ?? "未知"}:${center.lng}:${center.lat}`;
     const existing = pointMap.get(pointKey);
     if (!existing) {
       pointMap.set(pointKey, {
         ip: row.ip,
-        province: row.province,
-        city: row.city,
+        country: geo.country,
+        province: geo.province,
+        city: geo.city,
         lng: center.lng,
         lat: center.lat,
         count: 1,
@@ -466,6 +494,9 @@ function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
     if (new Date(row.createdAt).getTime() > new Date(existing.lastSeen).getTime()) {
       existing.lastSeen = row.createdAt;
       existing.ip = row.ip;
+      existing.country = geo.country;
+      existing.province = geo.province;
+      existing.city = geo.city;
       existing.riskLevel = row.riskLevel;
     }
   }

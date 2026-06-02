@@ -31,6 +31,8 @@ function AvatarImageWithRetry({
 
   const resolvedSrc = `${src}${src.includes("?") ? "&" : "?"}v=${retryToken}`;
   return (
+    // next/image 无法稳定覆盖当前上传链路里的任意外部地址，这里保留原生 img 做失败重试。
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={resolvedSrc}
       alt={alt}

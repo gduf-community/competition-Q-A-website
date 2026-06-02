@@ -19,5 +19,6 @@ export default defineConfig([
     "recharts-main/**",
     "fullcalendar-main/**",
     "dnd-kit-main/**",
+    "public/vendor/**",
   ]),
 ]);

@@ -83,6 +83,26 @@ function formatDateTime(value: string) {
   return new Date(value).toLocaleString("zh-CN", { hour12: false });
 }
 
+function formatRegion(input: {
+  country?: string | null;
+  province?: string | null;
+  city?: string | null;
+}) {
+  const parts = [
+    input.country && input.country !== "中国" ? input.country : null,
+    input.province,
+    input.city && input.city !== "本地调试" ? input.city : null,
+  ].filter((item): item is string => Boolean(item));
+
+  if (parts.length > 0) {
+    return parts.join(" / ");
+  }
+  if (input.country) {
+    return input.country;
+  }
+  return "未知 / -";
+}
+
 function formatPercent(value: number) {
   return `${value.toFixed(1)}%`;
 }
@@ -363,9 +383,7 @@ export function SecuritySituationDashboard() {
     setForm((prev) => ({
       ...prev,
       ipCidr: eventItem.ip,
-      remark:
-        prev.remark ||
-        `来自 ${eventItem.province ?? "未知地区"}${eventItem.city ? `/${eventItem.city}` : ""} 的临时放行`,
+      remark: prev.remark || `来自 ${formatRegion(eventItem)} 的临时放行`,
     }));
     toast.success("已填入白名单表单，请确认后保存");
   };
@@ -376,7 +394,7 @@ export function SecuritySituationDashboard() {
       time: formatDateTime(eventItem.createdAt),
       ip: eventItem.ip,
       maskedIp: eventItem.maskedIp,
-      region: `${eventItem.province ?? "未知"}/${eventItem.city ?? "-"}`,
+      region: formatRegion(eventItem),
       path: eventItem.path ?? "-",
       method: eventItem.method ?? "-",
       risk: eventItem.riskLevel,
@@ -525,8 +543,8 @@ export function SecuritySituationDashboard() {
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="border-border/60 xl:col-span-2">
           <CardHeader>
-            <CardTitle>访问来源飞线（近 24 小时）</CardTitle>
-            <CardDescription>来源 IP 地点指向服务器节点的弧线链路</CardDescription>
+            <CardTitle>访问来源地图（近 24 小时）</CardTitle>
+            <CardDescription>支持广东 / 中国 / 世界三档切换，观察访问来源与服务器链路</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <SecurityAttackMap points={mapData?.points ?? []} />
@@ -561,10 +579,10 @@ export function SecuritySituationDashboard() {
                 </TableHeader>
                 <TableBody>
                   {mapData?.points.slice(0, 10).map((point) => (
-                    <TableRow key={`${point.lng}-${point.lat}-${point.province}-${point.city}`}>
-                      <TableCell>
-                        {point.province ?? "未知"} / {point.city ?? "-"}
-                      </TableCell>
+                    <TableRow
+                      key={`${point.lng}-${point.lat}-${point.country}-${point.province}-${point.city}`}
+                    >
+                      <TableCell>{formatRegion(point)}</TableCell>
                       <TableCell className="font-mono text-xs">
                         {point.lng.toFixed(3)}, {point.lat.toFixed(3)}
                       </TableCell>
@@ -605,7 +623,7 @@ export function SecuritySituationDashboard() {
                   </div>
                   <p className="mt-2 text-sm">{item.path ?? "-"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {item.maskedIp} · {item.province ?? "未知"} / {item.city ?? "-"}
+                    {item.maskedIp} · {formatRegion(item)}
                   </p>
                 </div>
               ))
@@ -742,9 +760,7 @@ export function SecuritySituationDashboard() {
                   >
                     <TableCell className="whitespace-nowrap text-xs">{formatDateTime(item.createdAt)}</TableCell>
                     <TableCell className="font-mono text-xs">{item.maskedIp}</TableCell>
-                    <TableCell>
-                      {item.province ?? "未知"} / {item.city ?? "-"}
-                    </TableCell>
+                    <TableCell>{formatRegion(item)}</TableCell>
                     <TableCell className="max-w-[320px] truncate text-xs">{item.path ?? "-"}</TableCell>
                     <TableCell>
                       <Badge variant={riskVariant(item.riskLevel)}>{riskLabelMap[item.riskLevel]}</Badge>
@@ -806,7 +822,7 @@ export function SecuritySituationDashboard() {
               <div className="mt-3 grid gap-2 text-sm md:grid-cols-2">
                 <p>时间：{formatDateTime(selectedEvent.createdAt)}</p>
                 <p>IP：{selectedEvent.maskedIp}</p>
-                <p>地区：{selectedEvent.province ?? "未知"} / {selectedEvent.city ?? "-"}</p>
+                <p>地区：{formatRegion(selectedEvent)}</p>
                 <p>请求方式：{selectedEvent.method ?? "-"}</p>
                 <p className="md:col-span-2">路径：{selectedEvent.path ?? "-"}</p>
                 <p className="md:col-span-2">命中原因：{selectedEvent.reason ?? "-"}</p>

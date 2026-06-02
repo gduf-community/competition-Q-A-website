@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { maskIp } from "@/lib/security/ip-utils";
+import {
+  hydrateSituationGeoSnapshot,
+  isGuangdongRegion,
+} from "@/lib/security/situation-geo";
 import { listRecentSituationAccessLogs } from "@/server/repositories/security-situation-repository";
 
 export const dynamic = "force-dynamic";
@@ -34,19 +38,31 @@ export async function GET(request: Request) {
             const ts = new Date(row.createdAt).getTime();
             if (ts <= latestTimestamp) continue;
             latestTimestamp = ts;
+            const metadata = row.metadata ?? {};
+            const geo = hydrateSituationGeoSnapshot({
+              ip: row.ip,
+              country: row.country,
+              province: row.province,
+              city: row.city,
+              isp: row.isp,
+              lng: typeof metadata.lng === "number" ? metadata.lng : null,
+              lat: typeof metadata.lat === "number" ? metadata.lat : null,
+            });
             controller.enqueue(
               encoder.encode(
                 formatSse("access", {
                   id: row.id,
                   ip: row.ip,
                   maskedIp: maskIp(row.ip),
-                  province: row.province,
-                  city: row.city,
+                  country: geo.country,
+                  province: geo.province,
+                  city: geo.city,
                   path: row.path,
                   method: row.method,
                   riskLevel: row.riskLevel,
                   isBlocked: row.isBlocked,
                   isWhitelisted: row.isWhitelisted,
+                  isGuangdong: row.isGuangdong || isGuangdongRegion(geo),
                   createdAt: row.createdAt,
                 }),
               ),

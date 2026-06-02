@@ -4,6 +4,10 @@ import { z } from "zod";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { maskIp } from "@/lib/security/ip-utils";
+import {
+  hydrateSituationGeoSnapshot,
+  isGuangdongRegion,
+} from "@/lib/security/situation-geo";
 import { listSituationAccessLogs } from "@/server/repositories/security-situation-repository";
 
 export const dynamic = "force-dynamic";
@@ -54,23 +58,36 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       ...payload,
-      items: payload.items.map((item) => ({
-        id: item.id,
-        ip: item.ip,
-        maskedIp: maskIp(item.ip),
-        country: item.country,
-        province: item.province,
-        city: item.city,
-        isp: item.isp,
-        path: item.path,
-        method: item.method,
-        isGuangdong: item.isGuangdong,
-        isWhitelisted: item.isWhitelisted,
-        isBlocked: item.isBlocked,
-        riskLevel: item.riskLevel,
-        reason: item.reason,
-        createdAt: item.createdAt,
-      })),
+      items: payload.items.map((item) => {
+        const metadata = item.metadata ?? {};
+        const geo = hydrateSituationGeoSnapshot({
+          ip: item.ip,
+          country: item.country,
+          province: item.province,
+          city: item.city,
+          isp: item.isp,
+          lng: typeof metadata.lng === "number" ? metadata.lng : null,
+          lat: typeof metadata.lat === "number" ? metadata.lat : null,
+        });
+
+        return {
+          id: item.id,
+          ip: item.ip,
+          maskedIp: maskIp(item.ip),
+          country: geo.country,
+          province: geo.province,
+          city: geo.city,
+          isp: geo.isp,
+          path: item.path,
+          method: item.method,
+          isGuangdong: item.isGuangdong || isGuangdongRegion(geo),
+          isWhitelisted: item.isWhitelisted,
+          isBlocked: item.isBlocked,
+          riskLevel: item.riskLevel,
+          reason: item.reason,
+          createdAt: item.createdAt,
+        };
+      }),
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
