@@ -13,6 +13,7 @@
 - `0009_add_observability_logs.sql`：新增事件埋点与 API 报错日志表
 - `0010_add_security_center.sql`：新增安全中心事件/告警/动作/回执表
 - `0011_add_security_situation.sql`：新增态势感知访问日志、IP 白名单、访问策略表
+- `0012_add_previous_recording_status.sql`：为 `competition_status` 枚举新增 `previous_recording` 值
 
 说明：
 - 当前仓库以手写 SQL 迁移为主，并保持与 `src/lib/db/schema/index.ts` 对齐。
