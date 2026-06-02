@@ -830,8 +830,8 @@ export function SecuritySituationDashboard({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="overflow-x-scroll rounded-xl border border-border/60">
-            <div className="max-h-[380px] overflow-y-auto">
+          <div className="h-[380px] overflow-x-scroll rounded-xl border border-border/60">
+            <div className="h-full overflow-y-auto">
             <Table>
               <TableHeader>
                 <TableRow>
