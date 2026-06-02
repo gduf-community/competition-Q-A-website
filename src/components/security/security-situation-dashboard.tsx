@@ -831,7 +831,7 @@ export function SecuritySituationDashboard({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="overflow-x-scroll rounded-xl border border-border/60">
-            <div style={{ width: 1100 }}>
+            <div className="w-max">
               <div className="max-h-[380px] overflow-y-auto">
             <Table>
               <TableHeader>
