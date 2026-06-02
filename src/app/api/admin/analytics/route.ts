@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { canAccessDashboard } from "@/lib/auth/authorization";
+import { activeCompetitionStatuses } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import type { ApplicationRecord } from "@/lib/types";
@@ -15,12 +16,6 @@ import { listApplications } from "@/server/repositories/application-repository";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 import { listNotices } from "@/server/repositories/notice-repository";
 import { listAdminUsers } from "@/server/repositories/user-repository";
-
-const ACTIVE_COMPETITION_STATUSES = new Set([
-  "registration_open",
-  "upcoming",
-  "in_progress",
-]);
 
 function parseDateTime(raw: string | null | undefined) {
   if (!raw || raw === "-") return undefined;
@@ -475,7 +470,7 @@ export async function GET(request: Request) {
       overview: {
         competitions: visibleCompetitions.length,
         activeCompetitions: visibleCompetitions.filter((item) =>
-          ACTIVE_COMPETITION_STATUSES.has(item.status),
+          activeCompetitionStatuses.has(item.status),
         ).length,
         applications: visibleApplications.length,
         pendingReviews: visibleApplications.filter((item) => item.status === "submitted")

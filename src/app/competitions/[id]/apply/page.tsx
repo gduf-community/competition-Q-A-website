@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 import { canAccessDashboard } from "@/lib/auth/authorization";
+import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
 import { reportEvent } from "@/lib/server/observability";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
@@ -38,7 +39,7 @@ export default async function CompetitionApplyPage({
       }
     : null;
 
-  const canApply = competition.status === "registration_open";
+  const canApply = isCompetitionRegistrationAvailable(competition.status);
 
   await reportEvent({
     userId: session?.user?.id,

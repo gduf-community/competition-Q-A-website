@@ -20,6 +20,7 @@ import Link from "next/link";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
+import { competitionStatusLabelMap } from "@/lib/competition-status";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatsCard } from "@/components/shared/stats-card";
 import { Badge } from "@/components/ui/badge";
@@ -67,12 +68,7 @@ const analyticsTabs: Array<{
 ];
 
 const statusLabelMap: Record<string, string> = {
-  draft: "草稿",
-  registration_open: "报名中",
-  upcoming: "即将开始",
-  in_progress: "进行中",
-  finished: "已结束",
-  archived: "已归档",
+  ...competitionStatusLabelMap,
   submitted: "待审核",
   approved: "已通过",
   rejected: "已驳回",

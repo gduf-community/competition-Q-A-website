@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { canAccessDashboard } from "@/lib/auth/authorization";
+import { activeCompetitionStatuses } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { listApplications } from "@/server/repositories/application-repository";
 import { listCompetitions } from "@/server/repositories/competition-repository";
@@ -147,7 +148,7 @@ export async function GET() {
           ? users.length
           : new Set(visibleApplications.map((item) => item.applicantName)).size,
       activeCompetitions: visibleCompetitions.filter((item) =>
-        ["registration_open", "upcoming", "in_progress"].includes(item.status),
+        activeCompetitionStatuses.has(item.status),
       ).length,
       pendingReviews: visibleApplications.filter((item) => item.status === "submitted")
         .length,

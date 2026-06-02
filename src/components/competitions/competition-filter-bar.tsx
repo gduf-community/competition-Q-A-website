@@ -2,6 +2,10 @@
 
 import { Search } from "lucide-react";
 
+import {
+  competitionStatusLabelMap,
+  publicCompetitionFilterStatuses,
+} from "@/lib/competition-status";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -45,10 +49,11 @@ export function CompetitionFilterBar({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">全部状态</SelectItem>
-          <SelectItem value="registration_open">报名中</SelectItem>
-          <SelectItem value="upcoming">即将开始</SelectItem>
-          <SelectItem value="in_progress">进行中</SelectItem>
-          <SelectItem value="finished">已结束</SelectItem>
+          {publicCompetitionFilterStatuses.map((item) => (
+            <SelectItem key={item} value={item}>
+              {competitionStatusLabelMap[item]}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </div>

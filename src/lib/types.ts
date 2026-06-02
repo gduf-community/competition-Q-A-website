@@ -1,11 +1,6 @@
-export type CompetitionStatus =
-  | "draft"
-  | "registration_open"
-  | "upcoming"
-  | "in_progress"
-  | "finished"
-  | "previous_recording"
-  | "archived";
+import { competitionStatusValues } from "@/lib/competition-status";
+
+export type CompetitionStatus = (typeof competitionStatusValues)[number];
 
 export type RegistrationMode = "individual" | "team";
 

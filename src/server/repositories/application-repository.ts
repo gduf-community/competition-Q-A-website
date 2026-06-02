@@ -17,6 +17,7 @@ import {
   applications as mockApplications,
   type ApplicationRecord,
 } from "@/lib/mock-data";
+import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
 import {
   competitions,
   registrationAuditLogs,
@@ -566,7 +567,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
     if (!competition) {
       throw new Error("比赛不存在。");
     }
-    if (competition.status !== "registration_open") {
+    if (!isCompetitionRegistrationAvailable(competition.status)) {
       throw new Error("当前比赛不在报名阶段。");
     }
 

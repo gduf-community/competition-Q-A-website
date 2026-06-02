@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import { competitionStatusValues } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
@@ -37,17 +38,7 @@ const updateSchema = z.object({
   department: z.string().trim().min(1).optional(),
   registrationMode: z.enum(["individual", "team"]).optional(),
   maxTeamSize: z.number().int().min(1).max(20).optional(),
-  status: z
-    .enum([
-      "draft",
-      "upcoming",
-      "registration_open",
-      "in_progress",
-      "finished",
-      "previous_recording",
-      "archived",
-    ])
-    .optional(),
+  status: z.enum(competitionStatusValues).optional(),
   statusReason: z.string().trim().min(1).optional(),
   registrationStartAt: z.string().optional(),
   registrationEndAt: z.string().optional(),
