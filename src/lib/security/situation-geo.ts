@@ -400,6 +400,36 @@ function matchGeoRule(rules: GeoCidrRule[], ip: string) {
   return rules.find((rule) => cidrContainsIp(rule.cidr, ip)) ?? null;
 }
 
+function resolveForcedGeoRule(ip: string) {
+  const envMatched = matchGeoRule(parseGeoRulesFromEnv(), ip);
+  if (envMatched) {
+    return {
+      country: envMatched.country,
+      province: envMatched.province,
+      city: envMatched.city,
+      isp: envMatched.isp,
+      lng: envMatched.lng,
+      lat: envMatched.lat,
+      source: "cidr_map" as const,
+    };
+  }
+
+  const builtinMatched = matchGeoRule(builtinGeoRules, ip);
+  if (builtinMatched) {
+    return {
+      country: builtinMatched.country,
+      province: builtinMatched.province,
+      city: builtinMatched.city,
+      isp: builtinMatched.isp,
+      lng: builtinMatched.lng,
+      lat: builtinMatched.lat,
+      source: "builtin_cidr" as const,
+    };
+  }
+
+  return null;
+}
+
 function fillCenter(location: SituationGeoLocation): SituationGeoLocation {
   if (location.lng !== null && location.lat !== null) {
     return location;
@@ -554,6 +584,11 @@ export function resolveSituationGeo(input: {
     };
   }
 
+  const forcedRule = resolveForcedGeoRule(ip);
+  if (forcedRule) {
+    return fillCenter(forcedRule);
+  }
+
   const headers = input.headers;
   if (headers) {
     const province = normalizeProvinceName(
@@ -602,33 +637,6 @@ export function resolveSituationGeo(input: {
     return maxMindMatched;
   }
 
-  const builtinMatched = matchGeoRule(builtinGeoRules, ip);
-  if (builtinMatched) {
-    return fillCenter({
-      country: builtinMatched.country,
-      province: builtinMatched.province,
-      city: builtinMatched.city,
-      isp: builtinMatched.isp,
-      lng: builtinMatched.lng,
-      lat: builtinMatched.lat,
-      source: "builtin_cidr",
-    });
-  }
-
-  const rules = parseGeoRulesFromEnv();
-  const matched = matchGeoRule(rules, ip);
-  if (matched) {
-    return fillCenter({
-      country: matched.country,
-      province: matched.province,
-      city: matched.city,
-      isp: matched.isp,
-      lng: matched.lng,
-      lat: matched.lat,
-      source: "cidr_map",
-    });
-  }
-
   return {
     country: null,
     province: null,
@@ -649,6 +657,11 @@ export function hydrateSituationGeoSnapshot(input: {
   lng?: number | null;
   lat?: number | null;
 }) {
+  const forcedRule = input.ip ? resolveForcedGeoRule(input.ip) : null;
+  if (forcedRule) {
+    return fillCenter(forcedRule);
+  }
+
   const persisted = fillCenter({
     country: normalizeCountryName(input.country),
     province: normalizeProvinceName(input.province),
