@@ -136,6 +136,10 @@ function statusBadgeVariant(isBlocked: boolean) {
   return isBlocked ? "destructive" : "secondary";
 }
 
+function buildActionLink(ip: string) {
+  return `/admin/security/actions?targetType=ip&targetValue=${encodeURIComponent(ip)}`;
+}
+
 export function SecuritySituationDashboard({
   showMapSection = true,
 }: {
@@ -477,6 +481,61 @@ export function SecuritySituationDashboard({
       toast.error("复制失败，请检查浏览器权限");
     }
   };
+
+  const renderEventActions = (eventItem: SituationAccessLogView, compact = false) => (
+    <div
+      className={
+        compact
+          ? "grid gap-2 sm:grid-cols-3"
+          : "flex flex-col items-end gap-2 lg:min-w-[252px]"
+      }
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        className={compact ? "h-9 w-9" : undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          void copyEventDetail(eventItem);
+        }}
+        title="复制事件详情"
+      >
+        <Copy className="size-4" />
+      </Button>
+      <div
+        className={
+          compact
+            ? "contents"
+            : "flex flex-wrap justify-end gap-2"
+        }
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          className={compact ? "justify-center" : "shrink-0"}
+          onClick={(event) => {
+            event.stopPropagation();
+            fillWhitelistForm(eventItem);
+          }}
+        >
+          加入白名单
+        </Button>
+        <Button
+          variant={compact ? "secondary" : "outline"}
+          size="sm"
+          className={compact ? "justify-center" : "shrink-0"}
+          asChild
+        >
+          <Link
+            href={buildActionLink(eventItem.ip)}
+            onClick={(event) => event.stopPropagation()}
+          >
+            去处置台
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6 rounded-2xl border border-border/60 bg-gradient-to-br from-slate-950/[0.03] via-background to-cyan-950/[0.03] p-4 md:p-5">
@@ -830,89 +889,106 @@ export function SecuritySituationDashboard({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="h-[380px] overflow-x-scroll rounded-xl border border-border/60">
-            <div className="h-full overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>时间</TableHead>
-                  <TableHead>IP</TableHead>
-                  <TableHead>地区</TableHead>
-                  <TableHead>路径</TableHead>
-                  <TableHead>风险</TableHead>
-                  <TableHead>原因</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead className="text-right">操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredEvents.map((item) => (
-                  <TableRow
-                    key={item.id}
-                    className={item.id === selectedEvent?.id ? "bg-muted/60" : undefined}
-                    onClick={() => setSelectedEventId(item.id)}
-                  >
-                    <TableCell className="whitespace-nowrap text-xs">{formatDateTime(item.createdAt)}</TableCell>
-                    <TableCell className="font-mono text-xs">{item.maskedIp}</TableCell>
-                    <TableCell>{formatRegion(item)}</TableCell>
-                    <TableCell className="max-w-[320px] truncate text-xs">{item.path ?? "-"}</TableCell>
-                    <TableCell>
-                      <Badge variant={riskVariant(item.riskLevel)}>{riskLabelMap[item.riskLevel]}</Badge>
-                    </TableCell>
-                    <TableCell className="max-w-[220px] truncate text-xs">
-                      {getSituationReasonLabel(item.reason)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusBadgeVariant(item.isBlocked)}>
-                        {item.isBlocked ? "拦截" : "放行"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="w-[240px] whitespace-normal text-right align-top">
-                      <div className="flex min-w-[220px] flex-wrap justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void copyEventDetail(item);
-                          }}
-                          title="复制事件详情"
-                        >
-                          <Copy className="size-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="shrink-0"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            fillWhitelistForm(item);
-                          }}
-                        >
-                          加入白名单
-                        </Button>
-                        <Button variant="ghost" size="sm" className="shrink-0" asChild>
-                          <Link
-                            href={`/admin/security/actions?targetType=ip&targetValue=${encodeURIComponent(item.ip)}`}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            去处置台
-                          </Link>
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {!filteredEvents.length ? (
+          <div className="rounded-xl border border-border/60">
+            <div className="hidden h-[380px] overflow-auto lg:block">
+              <Table className="min-w-[1120px]">
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={8} className="h-20 text-center text-muted-foreground">
-                      当前筛选条件下暂无访问事件
-                    </TableCell>
+                    <TableHead>时间</TableHead>
+                    <TableHead>IP</TableHead>
+                    <TableHead>地区</TableHead>
+                    <TableHead>路径</TableHead>
+                    <TableHead>风险</TableHead>
+                    <TableHead>原因</TableHead>
+                    <TableHead>状态</TableHead>
+                    <TableHead className="w-[272px] text-right">操作</TableHead>
                   </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {filteredEvents.map((item) => (
+                    <TableRow
+                      key={item.id}
+                      className={item.id === selectedEvent?.id ? "bg-muted/60" : undefined}
+                      onClick={() => setSelectedEventId(item.id)}
+                    >
+                      <TableCell className="whitespace-nowrap text-xs">{formatDateTime(item.createdAt)}</TableCell>
+                      <TableCell className="font-mono text-xs">{item.maskedIp}</TableCell>
+                      <TableCell>{formatRegion(item)}</TableCell>
+                      <TableCell className="max-w-[320px] truncate text-xs">{item.path ?? "-"}</TableCell>
+                      <TableCell>
+                        <Badge variant={riskVariant(item.riskLevel)}>{riskLabelMap[item.riskLevel]}</Badge>
+                      </TableCell>
+                      <TableCell className="max-w-[220px] truncate text-xs">
+                        {getSituationReasonLabel(item.reason)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusBadgeVariant(item.isBlocked)}>
+                          {item.isBlocked ? "拦截" : "放行"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="w-[272px] align-middle text-right">
+                        {renderEventActions(item)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {!filteredEvents.length ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="h-20 text-center text-muted-foreground">
+                        当前筛选条件下暂无访问事件
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="grid gap-3 p-3 lg:hidden">
+              {filteredEvents.map((item) => (
+                <div
+                  key={item.id}
+                  className={[
+                    "rounded-xl border border-border/60 bg-background p-4 transition-colors",
+                    item.id === selectedEvent?.id ? "bg-muted/40 ring-1 ring-primary/20" : "",
+                  ].join(" ")}
+                  onClick={() => setSelectedEventId(item.id)}
+                >
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</p>
+                        <p className="font-mono text-sm">{item.maskedIp}</p>
+                        <p className="text-sm text-muted-foreground">{formatRegion(item)}</p>
+                      </div>
+                      <div className="flex flex-col items-end gap-2">
+                        <Badge variant={riskVariant(item.riskLevel)}>{riskLabelMap[item.riskLevel]}</Badge>
+                        <Badge variant={statusBadgeVariant(item.isBlocked)}>
+                          {item.isBlocked ? "拦截" : "放行"}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 text-sm">
+                      <div>
+                        <p className="text-xs text-muted-foreground">路径</p>
+                        <p className="break-all">{item.path ?? "-"}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">命中原因</p>
+                        <p>{getSituationReasonLabel(item.reason)}</p>
+                      </div>
+                    </div>
+
+                    {renderEventActions(item, true)}
+                  </div>
+                </div>
+              ))}
+
+              {!filteredEvents.length ? (
+                <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-border/60 text-sm text-muted-foreground">
+                  当前筛选条件下暂无访问事件
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
