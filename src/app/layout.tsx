@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { SidebarConfigProvider } from "@/contexts/sidebar-context";
 import { NoticePopup } from "@/components/notifications/notice-popup";
+import { SecurityFetchProvider } from "@/components/security/security-fetch-provider";
 import { inter, mono } from "@/lib/fonts";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default function RootLayout({
       <body className={inter.className}>
         <ThemeProvider defaultTheme="system" storageKey="nextjs-ui-theme">
           <SidebarConfigProvider>
+            <SecurityFetchProvider />
             {children}
             <NoticePopup />
             <Toaster richColors position="top-center" />

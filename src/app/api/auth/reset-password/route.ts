@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { hash } from "bcryptjs";
 import { z } from "zod";
 
@@ -12,6 +12,7 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { authVerificationTokens, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { hashEmailLookup } from "@/lib/security/personal-data";
 import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security-event";
 
 const resetPasswordSchema = z
@@ -119,7 +120,10 @@ export async function POST(request: Request) {
         }
 
         const user = await db.query.users.findFirst({
-          where: eq(users.email, email),
+          where: or(
+            eq(users.emailHash, hashEmailLookup(email)),
+            eq(users.email, email),
+          ),
         });
         if (!user || user.status !== "active") {
           await logResetPasswordEvent({

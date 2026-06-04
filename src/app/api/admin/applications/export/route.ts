@@ -6,10 +6,13 @@ import {
   hasGlobalDashboardScope,
 } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { reportEvent } from "@/lib/server/observability";
 import {
   listApplicationsWithFilters,
   listRegistrationAuditLogsByApplicationIds,
 } from "@/server/repositories/application-repository";
+
+const MAX_EXPORT_ROWS = 500;
 
 function csvEscape(value: string) {
   const escaped = value.replace(/"/g, "\"\"");
@@ -25,9 +28,16 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const format = (url.searchParams.get("format") ?? "csv").toLowerCase();
   const competitionId = url.searchParams.get("competitionId")?.trim() || undefined;
+
+  if (!competitionId) {
+    return NextResponse.json(
+      { message: "请先选择单个比赛，再导出报名数据。" },
+      { status: 400 },
+    );
+  }
+
   if (
     !hasGlobalDashboardScope(sessionUser) &&
-    competitionId &&
     !sessionUser.scopedCompetitionIds.includes(competitionId)
   ) {
     return NextResponse.json({ message: "无权导出该比赛数据" }, { status: 403 });
@@ -39,6 +49,29 @@ export async function GET(request: Request) {
       hasGlobalDashboardScope(sessionUser)
         ? undefined
         : sessionUser.scopedCompetitionIds,
+  });
+
+  if (applications.length > MAX_EXPORT_ROWS) {
+    return NextResponse.json(
+      {
+        message: `当前最多允许导出 ${MAX_EXPORT_ROWS} 条记录，请缩小筛选范围后重试。`,
+      },
+      { status: 413 },
+    );
+  }
+
+  await reportEvent({
+    userId: sessionUser.id ?? null,
+    eventType: "admin.applications.exported",
+    targetType: "competition",
+    targetId: competitionId,
+    sourcePage: "/api/admin/applications/export",
+    referrer: request.headers.get("referer"),
+    metadata: {
+      format,
+      rowCount: applications.length,
+      scope: hasGlobalDashboardScope(sessionUser) ? "global_admin" : "scoped_admin",
+    },
   });
 
   const headers = [

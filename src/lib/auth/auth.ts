@@ -9,6 +9,7 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { pickPrimaryRole } from "@/lib/auth/role-utils";
 import { reportEvent } from "@/lib/server/observability";
+import { hashEmailLookup, resolveStoredEmail } from "@/lib/security/personal-data";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
 import {
   hashSecurityIdentifier,
@@ -254,7 +255,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const { email, password } = parsed.data;
         const user = await db.query.users.findFirst({
-          where: eq(users.email, email),
+          where: or(
+            eq(users.emailHash, hashEmailLookup(email)),
+            eq(users.email, email),
+          ),
         });
         if (!user || !user.passwordHash) {
           await logLoginEvent({
@@ -300,7 +304,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return {
           id: user.id,
           name: user.name,
-          email: user.email,
+          email: resolveStoredEmail(user),
           role,
           roles,
           scopedCompetitionIds,

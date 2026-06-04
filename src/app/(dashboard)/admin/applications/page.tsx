@@ -98,6 +98,23 @@ export default function AdminApplicationsPage() {
     return [...map.entries()].map(([id, title]) => ({ id, title }));
   }, [applications]);
 
+  const openExport = (format: "csv" | "xlsx") => {
+    if (competitionId === "all") {
+      toast.error("请先选择单个比赛，再导出报名数据");
+      return;
+    }
+
+    if (!window.confirm("导出将记录到审计日志，是否继续？")) {
+      return;
+    }
+
+    const params = new URLSearchParams({
+      format,
+      competitionId,
+    });
+    window.open(`/api/admin/applications/export?${params.toString()}`, "_blank");
+  };
+
   const runBulkAction = async (
     action: "approve" | "reject" | "withdraw" | "cancel",
     fallbackComment: string,

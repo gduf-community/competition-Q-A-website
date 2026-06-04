@@ -1,8 +1,9 @@
-import { eq, asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { hallOfFameEntries, users } from "@/lib/db/schema";
+import { resolveStoredEmail } from "@/lib/security/personal-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export type HallOfFameStatus = "candidate" | "active" | "hidden";
@@ -42,32 +43,33 @@ export interface UpdateHallOfFameInput {
 
 function assertDb() {
   if (!isDatabaseConfigured()) {
-    throw new Error("数据库未配置。");
+    throw new Error("Database is not configured.");
   }
   return getDb();
 }
 
 async function enrichRow(
-  r: typeof hallOfFameEntries.$inferSelect,
+  row: typeof hallOfFameEntries.$inferSelect,
 ): Promise<HallOfFameRow> {
   const db = getDb();
   const userRow = await db.query.users.findFirst({
-    where: eq(users.id, r.userId),
+    where: eq(users.id, row.userId),
   });
+
   return {
-    id: r.id,
-    userId: r.userId,
+    id: row.id,
+    userId: row.userId,
     userName: userRow?.name ?? "",
-    userEmail: userRow?.email ?? "",
+    userEmail: userRow ? resolveStoredEmail(userRow) : "",
     userImage: normalizeUploadPublicUrl(userRow?.image ?? null),
     college: userRow?.college ?? null,
-    tag: r.tag,
-    bio: r.bio,
-    adminBio: r.adminBio,
-    status: r.status,
-    displayOrder: r.displayOrder,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
+    tag: row.tag,
+    bio: row.bio,
+    adminBio: row.adminBio,
+    status: row.status,
+    displayOrder: row.displayOrder,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -104,6 +106,7 @@ export async function createHallOfFameEntry(
       createdBy: createdBy ?? null,
     })
     .returning();
+
   return enrichRow(row);
 }
 
@@ -124,13 +127,28 @@ export async function updateHallOfFameEntry(
     .set(updates)
     .where(eq(hallOfFameEntries.id, id))
     .returning();
-  if (!row) throw new Error("名人堂条目不存在。");
+
+  if (!row) {
+    throw new Error("Hall of fame entry not found.");
+  }
+
   return enrichRow(row);
 }
 
 export async function deleteHallOfFameEntry(id: string): Promise<void> {
   const db = assertDb();
-  await db.delete(hallOfFameEntries).where(eq(hallOfFameEntries.id, id));
+  const [row] = await db
+    .update(hallOfFameEntries)
+    .set({
+      status: "hidden",
+      updatedAt: new Date(),
+    })
+    .where(eq(hallOfFameEntries.id, id))
+    .returning({ id: hallOfFameEntries.id });
+
+  if (!row) {
+    throw new Error("Hall of fame entry not found.");
+  }
 }
 
 export async function listActive(): Promise<HallOfFameRow[]> {

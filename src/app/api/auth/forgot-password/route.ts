@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -15,6 +15,7 @@ import { authVerificationTokens, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { sendZeaburEmail } from "@/lib/server/email/zeabur-email";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { hashEmailLookup } from "@/lib/security/personal-data";
 import {
   enforceRateLimit,
   RateLimitExceededError,
@@ -156,7 +157,10 @@ export async function POST(request: Request) {
 
         const db = getDb();
         const user = await db.query.users.findFirst({
-          where: eq(users.email, email),
+          where: or(
+            eq(users.emailHash, hashEmailLookup(email)),
+            eq(users.email, email),
+          ),
         });
 
         // 防止账号枚举：无论用户是否存在，统一返回成功。

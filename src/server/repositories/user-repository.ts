@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
 import { users as mockUsers } from "@/lib/mock-data";
+import { resolveStoredEmail } from "@/lib/security/personal-data";
 import type { PlatformUser, UserRole } from "@/lib/types";
 import {
   competitions,
@@ -92,6 +93,7 @@ export async function listAdminUsers() {
         id: usersTable.id,
         name: usersTable.name,
         email: usersTable.email,
+        emailCiphertext: usersTable.emailCiphertext,
         college: usersTable.college,
         status: usersTable.status,
       })
@@ -160,7 +162,7 @@ export async function listAdminUsers() {
     return {
       id: row.id,
       name: row.name,
-      email: row.email,
+      email: resolveStoredEmail(row),
       college: row.college ?? "-",
       status: row.status,
       primaryRole: pickPrimaryRole(roleList.map((item) => item.role)),

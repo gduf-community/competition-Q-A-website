@@ -1,3 +1,9 @@
+import {
+  isValidCsrfPair,
+  readCsrfCookieToken,
+  readCsrfHeaderToken,
+} from "@/lib/security/csrf";
+
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function safeOrigin(raw: string | null | undefined) {
@@ -42,15 +48,24 @@ export function assertSameOrigin(request: Request) {
   const allowedOrigins = resolveAllowedOrigins(request);
   const origin = safeOrigin(request.headers.get("origin"));
   if (origin && allowedOrigins.has(origin)) {
+    const cookieToken = readCsrfCookieToken(request.headers.get("cookie"));
+    const headerToken = readCsrfHeaderToken(request.headers);
+    if (!isValidCsrfPair(headerToken, cookieToken)) {
+      throw new Error("Invalid CSRF token");
+    }
     return;
   }
 
   const referer = request.headers.get("referer");
   const refererOrigin = safeOrigin(referer);
   if (refererOrigin && allowedOrigins.has(refererOrigin)) {
+    const cookieToken = readCsrfCookieToken(request.headers.get("cookie"));
+    const headerToken = readCsrfHeaderToken(request.headers);
+    if (!isValidCsrfPair(headerToken, cookieToken)) {
+      throw new Error("Invalid CSRF token");
+    }
     return;
   }
 
   throw new Error("Invalid request origin");
 }
-

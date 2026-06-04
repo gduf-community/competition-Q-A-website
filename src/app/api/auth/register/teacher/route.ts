@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { hash } from "bcryptjs";
 import { z } from "zod";
 
@@ -8,6 +8,11 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import {
+  buildProtectedUserFields,
+  hashEmailLookup,
+  resolveStoredEmail,
+} from "@/lib/security/personal-data";
 import {
   enforceRateLimit,
   RateLimitExceededError,
@@ -80,14 +85,17 @@ export async function POST(request: Request) {
 
         await enforceRateLimit({
           namespace: "auth:register:teacher:email",
-          key: body.email,
+          key: hashEmailLookup(body.email),
           limit: 3,
           windowMs: REGISTER_WINDOW_MS,
           message: "当前邮箱注册请求过于频繁，请稍后再试。",
         });
 
         const emailExists = await db.query.users.findFirst({
-          where: eq(users.email, body.email),
+          where: or(
+            eq(users.emailHash, hashEmailLookup(body.email)),
+            eq(users.email, body.email),
+          ),
         });
         if (emailExists) {
           await logTeacherRegisterEvent({
@@ -101,12 +109,20 @@ export async function POST(request: Request) {
 
         const teacherName = body.email.split("@")[0] ?? "教师用户";
         const passwordHash = await hash(body.password, 12);
+        const protectedUser = buildProtectedUserFields({
+          email: body.email,
+          studentNo: "123456789",
+        });
         const created = await db
           .insert(users)
           .values({
             name: teacherName,
-            email: body.email,
-            studentNo: "123456789",
+            email: protectedUser.email!,
+            emailHash: protectedUser.emailHash!,
+            emailCiphertext: protectedUser.emailCiphertext!,
+            studentNo: protectedUser.studentNo!,
+            studentNoHash: protectedUser.studentNoHash!,
+            studentNoCiphertext: protectedUser.studentNoCiphertext!,
             college: "001",
             className: "001",
             grade: "2024",
@@ -117,6 +133,7 @@ export async function POST(request: Request) {
             id: users.id,
             name: users.name,
             email: users.email,
+            emailCiphertext: users.emailCiphertext,
           });
 
         const createdUser = created[0];
@@ -130,14 +147,24 @@ export async function POST(request: Request) {
           scopeType: "global",
         });
 
+        const resolvedEmail = resolveStoredEmail(createdUser);
         await logTeacherRegisterEvent({
           request: guardedRequest,
           eventType: "auth.register.success",
           userId: createdUser.id,
-          email: createdUser.email,
+          email: resolvedEmail,
         });
 
-        return NextResponse.json({ user: createdUser }, { status: 201 });
+        return NextResponse.json(
+          {
+            user: {
+              id: createdUser.id,
+              name: createdUser.name,
+              email: resolvedEmail,
+            },
+          },
+          { status: 201 },
+        );
       } catch (error) {
         if (error instanceof RateLimitExceededError) {
           await logTeacherRegisterEvent({
@@ -160,7 +187,7 @@ export async function POST(request: Request) {
             eventType: "auth.register.rejected",
             reason: "invalid_payload",
           });
-          const message = error.issues.map((issue) => issue.message).join("；");
+          const message = error.issues.map((issue) => issue.message).join("，");
           return NextResponse.json({ message }, { status: 400 });
         }
 

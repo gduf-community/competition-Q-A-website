@@ -468,9 +468,13 @@ export async function updateCompetition(
 export async function deleteCompetition(id: string) {
   assertDbConfigured();
   const db = getDb();
-  const deleted = await db
-    .delete(competitionsTable)
+  const archived = await db
+    .update(competitionsTable)
+    .set({
+      status: "archived",
+      updatedAt: new Date(),
+    })
     .where(and(eq(competitionsTable.id, id)))
     .returning({ id: competitionsTable.id });
-  return deleted.length > 0;
+  return archived.length > 0;
 }

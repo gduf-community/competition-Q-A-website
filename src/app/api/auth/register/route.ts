@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { hash } from "bcryptjs";
 import { z } from "zod";
 
@@ -8,6 +8,12 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import {
+  buildProtectedUserFields,
+  hashEmailLookup,
+  hashStudentNoLookup,
+  resolveStoredEmail,
+} from "@/lib/security/personal-data";
 import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security-event";
 
 const registerSchema = z.object({
@@ -79,7 +85,10 @@ export async function POST(request: Request) {
         const body = registerSchema.parse(await guardedRequest.json());
 
         const emailExists = await db.query.users.findFirst({
-          where: eq(users.email, body.email),
+          where: or(
+            eq(users.emailHash, hashEmailLookup(body.email)),
+            eq(users.email, body.email),
+          ),
         });
         if (emailExists) {
           await logRegisterEvent({
@@ -92,7 +101,10 @@ export async function POST(request: Request) {
         }
 
         const studentExists = await db.query.users.findFirst({
-          where: eq(users.studentNo, body.studentId),
+          where: or(
+            eq(users.studentNoHash, hashStudentNoLookup(body.studentId)),
+            eq(users.studentNo, body.studentId),
+          ),
         });
         if (studentExists) {
           await logRegisterEvent({
@@ -105,12 +117,20 @@ export async function POST(request: Request) {
         }
 
         const passwordHash = await hash(body.password, 12);
+        const protectedUser = buildProtectedUserFields({
+          email: body.email,
+          studentNo: body.studentId,
+        });
         const created = await db
           .insert(users)
           .values({
             name: body.name,
-            email: body.email,
-            studentNo: body.studentId,
+            email: protectedUser.email!,
+            emailHash: protectedUser.emailHash!,
+            emailCiphertext: protectedUser.emailCiphertext!,
+            studentNo: protectedUser.studentNo!,
+            studentNoHash: protectedUser.studentNoHash!,
+            studentNoCiphertext: protectedUser.studentNoCiphertext!,
             college: body.college,
             className: body.className,
             grade: body.grade,
@@ -121,6 +141,7 @@ export async function POST(request: Request) {
             id: users.id,
             name: users.name,
             email: users.email,
+            emailCiphertext: users.emailCiphertext,
           });
 
         const createdUser = created[0];
@@ -138,10 +159,19 @@ export async function POST(request: Request) {
           request: guardedRequest,
           eventType: "auth.register.success",
           userId: createdUser.id,
-          email: createdUser.email,
+          email: resolveStoredEmail(createdUser),
         });
 
-        return NextResponse.json({ user: createdUser }, { status: 201 });
+        return NextResponse.json(
+          {
+            user: {
+              id: createdUser.id,
+              name: createdUser.name,
+              email: resolveStoredEmail(createdUser),
+            },
+          },
+          { status: 201 },
+        );
       } catch (error) {
         if (error instanceof z.ZodError) {
           await logRegisterEvent({

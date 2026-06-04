@@ -31,6 +31,14 @@ import {
   users,
 } from "@/lib/db/schema";
 import { formatAppDateTime } from "@/lib/date-time";
+import {
+  buildProtectedSnapshotFields,
+  buildProtectedTeamMemberFields,
+  buildProtectedUserFields,
+  hashEmailLookup,
+  hashStudentNoLookup,
+  resolveStoredEmail,
+} from "@/lib/security/personal-data";
 import { isActiveRegistration } from "@/server/services/application-status-service";
 
 type RegistrationStatus = ApplicationRecord["status"];
@@ -105,8 +113,8 @@ async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
     }
 
     if (
-      existingById.email &&
-      existingById.email.toLowerCase() !== input.email.toLowerCase()
+      resolveStoredEmail(existingById) &&
+      resolveStoredEmail(existingById).toLowerCase() !== input.email.toLowerCase()
     ) {
       throw new Error("报名邮箱必须与当前登录账号一致。");
     }
@@ -115,14 +123,16 @@ async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
       .update(users)
       .set({
         name: input.applicantName,
-        email: input.email,
-        studentNo: input.studentId,
         college: input.college,
         major: input.major,
         grade: input.grade,
-        phone: input.phone,
         status: "active",
         updatedAt: new Date(),
+        ...buildProtectedUserFields({
+          email: input.email,
+          studentNo: input.studentId,
+          phone: input.phone,
+        }),
       })
       .where(eq(users.id, input.applicantUserId))
       .returning();
@@ -131,7 +141,10 @@ async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
   }
 
   const existingByEmail = await tx.query.users.findFirst({
-    where: eq(users.email, input.email),
+    where: or(
+      eq(users.emailHash, hashEmailLookup(input.email)),
+      eq(users.email, input.email),
+    ),
   });
 
   if (existingByEmail) {
@@ -139,13 +152,15 @@ async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
       .update(users)
       .set({
         name: input.applicantName,
-        studentNo: input.studentId,
         college: input.college,
         major: input.major,
         grade: input.grade,
-        phone: input.phone,
         status: "active",
         updatedAt: new Date(),
+        ...buildProtectedUserFields({
+          studentNo: input.studentId,
+          phone: input.phone,
+        }),
       })
       .where(eq(users.id, existingByEmail.id))
       .returning();
@@ -153,7 +168,10 @@ async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
   }
 
   const existingByStudentNo = await tx.query.users.findFirst({
-    where: eq(users.studentNo, input.studentId),
+    where: or(
+      eq(users.studentNoHash, hashStudentNoLookup(input.studentId)),
+      eq(users.studentNo, input.studentId),
+    ),
   });
 
   if (existingByStudentNo) {
@@ -161,29 +179,43 @@ async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
       .update(users)
       .set({
         name: input.applicantName,
-        email: input.email,
         college: input.college,
         major: input.major,
         grade: input.grade,
-        phone: input.phone,
         status: "active",
         updatedAt: new Date(),
+        ...buildProtectedUserFields({
+          email: input.email,
+          phone: input.phone,
+        }),
       })
       .where(eq(users.id, existingByStudentNo.id))
       .returning();
     return updated[0] ?? existingByStudentNo;
   }
 
+  const protectedApplicant = buildProtectedUserFields({
+    email: input.email,
+    studentNo: input.studentId,
+    phone: input.phone,
+  });
+
   const created = await tx
     .insert(users)
     .values({
       name: input.applicantName,
-      email: input.email,
-      studentNo: input.studentId,
+      email: protectedApplicant.email!,
+      emailHash: protectedApplicant.emailHash!,
+      emailCiphertext: protectedApplicant.emailCiphertext!,
+      studentNo: protectedApplicant.studentNo!,
+      studentNoHash: protectedApplicant.studentNoHash!,
+      studentNoCiphertext: protectedApplicant.studentNoCiphertext!,
       college: input.college,
       major: input.major,
       grade: input.grade,
-      phone: input.phone,
+      phone: protectedApplicant.phone!,
+      phoneHash: protectedApplicant.phoneHash!,
+      phoneCiphertext: protectedApplicant.phoneCiphertext!,
       status: "active",
     })
     .returning();
@@ -616,39 +648,60 @@ export async function submitApplication(input: SubmitApplicationInput) {
 
     const payload = {
       applicantName: input.applicantName,
-      studentId: input.studentId,
       college: input.college,
       major: input.major,
       grade: input.grade,
-      phone: input.phone,
-      email: input.email,
       statement: input.statement,
       teamName: input.teamName ?? null,
-      teamMembers: input.teamMembers ?? [],
+      sensitive: {
+        applicant: buildProtectedSnapshotFields({
+          email: input.email,
+          studentNo: input.studentId,
+          phone: input.phone,
+        }),
+        teamMembers: (input.teamMembers ?? []).map((member) => ({
+          name: member.name,
+          ...buildProtectedSnapshotFields({
+            email: member.email,
+            studentNo: member.studentId,
+            phone: member.phone,
+          }),
+        })),
+      },
+      teamMembers: (input.teamMembers ?? []).map((member) => ({
+        name: member.name,
+        college: member.college,
+        major: member.major,
+        grade: member.grade,
+      })),
     } as Record<string, unknown>;
 
     const applicantSnapshot = {
       userId: applicant.id,
       name: input.applicantName,
-      studentId: input.studentId,
       college: input.college,
       major: input.major,
       grade: input.grade,
-      phone: input.phone,
-      email: input.email,
       capturedAt: now.toISOString(),
+      ...buildProtectedSnapshotFields({
+        email: input.email,
+        studentNo: input.studentId,
+        phone: input.phone,
+      }),
     };
 
     const leaderSnapshot = {
       teamName: input.teamName ?? null,
       isLeader: true,
       name: input.applicantName,
-      studentId: input.studentId,
       college: input.college,
       major: input.major,
       grade: input.grade,
-      phone: input.phone,
-      email: input.email,
+      ...buildProtectedSnapshotFields({
+        email: input.email,
+        studentNo: input.studentId,
+        phone: input.phone,
+      }),
     };
 
     const teamSnapshot =
@@ -658,7 +711,15 @@ export async function submitApplication(input: SubmitApplicationInput) {
             ...(input.teamMembers ?? []).map((member) => ({
               teamName: input.teamName ?? null,
               isLeader: false,
-              ...member,
+              name: member.name,
+              college: member.college,
+              major: member.major,
+              grade: member.grade,
+              ...buildProtectedSnapshotFields({
+                email: member.email,
+                studentNo: member.studentId,
+                phone: member.phone,
+              }),
             })),
           ]
         : [];
@@ -693,15 +754,22 @@ export async function submitApplication(input: SubmitApplicationInput) {
           isLeader: true,
           memberRole: "leader",
           name: input.applicantName,
-          studentNo: input.studentId,
           college: input.college,
           major: input.major,
           grade: input.grade,
-          phone: input.phone,
-          email: input.email,
           memberPayloadJson: {
             source: "registration_submit",
+            ...buildProtectedSnapshotFields({
+              email: input.email,
+              studentNo: input.studentId,
+              phone: input.phone,
+            }),
           },
+          ...buildProtectedTeamMemberFields({
+            email: input.email,
+            studentNo: input.studentId,
+            phone: input.phone,
+          }),
         },
         ...(input.teamMembers ?? []).map((member, index) => ({
           registrationId: registration.id,
@@ -709,15 +777,22 @@ export async function submitApplication(input: SubmitApplicationInput) {
           isLeader: false,
           memberRole: "member",
           name: member.name,
-          studentNo: member.studentId,
           college: member.college,
           major: member.major,
           grade: member.grade,
-          phone: member.phone,
-          email: member.email,
           memberPayloadJson: {
             source: "registration_submit",
+            ...buildProtectedSnapshotFields({
+              email: member.email,
+              studentNo: member.studentId,
+              phone: member.phone,
+            }),
           },
+          ...buildProtectedTeamMemberFields({
+            email: member.email,
+            studentNo: member.studentId,
+            phone: member.phone,
+          }),
         })),
       ]);
     }

@@ -2,10 +2,11 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 
+import { CSRF_COOKIE_NAME, createCsrfToken } from "@/lib/security/csrf";
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
 import { safeEmitSecurityEvent } from "@/lib/security/security-event";
-import { evaluateSituationAccessDecision } from "@/lib/security/situation-policy";
 import { isGuangdongRegion, resolveSituationGeo } from "@/lib/security/situation-geo";
+import { evaluateSituationAccessDecision } from "@/lib/security/situation-policy";
 import {
   checkIpWhitelisted,
   createAccessLog,
@@ -37,6 +38,20 @@ function isApiPath(pathname: string) {
   return pathname.startsWith("/api/");
 }
 
+function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
+  if (request.cookies.get(CSRF_COOKIE_NAME)?.value) {
+    return response;
+  }
+
+  response.cookies.set(CSRF_COOKIE_NAME, createCsrfToken(), {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+  });
+  return response;
+}
+
 function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: boolean) {
   if (blocked) return true;
   if (request.method !== "GET") return false;
@@ -57,14 +72,20 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (pathname === "/login") {
-    return NextResponse.redirect(new URL("/sign-in", request.url));
+    return ensureCsrfCookie(
+      request,
+      NextResponse.redirect(new URL("/sign-in", request.url)),
+    );
   }
   if (pathname === "/register") {
-    return NextResponse.redirect(new URL("/sign-up", request.url));
+    return ensureCsrfCookie(
+      request,
+      NextResponse.redirect(new URL("/sign-up", request.url)),
+    );
   }
 
   if (shouldSkip(pathname)) {
-    return NextResponse.next();
+    return ensureCsrfCookie(request, NextResponse.next());
   }
 
   const detectedIp = resolveClientIpFromHeaders(request.headers);
@@ -153,17 +174,18 @@ export async function proxy(request: NextRequest) {
   }
 
   if (decision.allowed) {
-    return NextResponse.next();
+    return ensureCsrfCookie(request, NextResponse.next());
   }
 
   if (isApiPath(pathname)) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         message: "访问已被地域访问策略拦截",
         reason: decision.reason,
       },
       { status: 403 },
     );
+    return ensureCsrfCookie(request, response);
   }
 
   const blockedUrl = new URL("/errors/forbidden", request.url);
@@ -172,7 +194,10 @@ export async function proxy(request: NextRequest) {
   if (geo.province) blockedUrl.searchParams.set("province", geo.province);
   if (geo.city) blockedUrl.searchParams.set("city", geo.city);
   blockedUrl.searchParams.set("path", pathname);
-  return NextResponse.redirect(blockedUrl, { status: 307 });
+  return ensureCsrfCookie(
+    request,
+    NextResponse.redirect(blockedUrl, { status: 307 }),
+  );
 }
 
 export const config = {

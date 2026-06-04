@@ -318,7 +318,7 @@ export async function DELETE(
       referrer: request.headers.get("referer"),
       metadata: {
         method: request.method,
-        action: "delete",
+        action: "archive",
       },
     });
 

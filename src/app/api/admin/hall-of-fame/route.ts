@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
@@ -8,6 +8,7 @@ import { isMissingRelationError } from "@/lib/db/errors";
 import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { hashEmailLookup } from "@/lib/security/personal-data";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   listAllAdmin,
@@ -52,7 +53,10 @@ export async function POST(request: Request) {
 
     const db = getDb();
     const userRow = await db.query.users.findFirst({
-      where: eq(users.email, body.email),
+      where: or(
+        eq(users.emailHash, hashEmailLookup(body.email)),
+        eq(users.email, body.email),
+      ),
     });
     if (!userRow) {
       return NextResponse.json(

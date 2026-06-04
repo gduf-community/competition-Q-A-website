@@ -7,6 +7,12 @@ import {
   isMissingRelationError,
 } from "@/lib/db/errors";
 import { users, userProfiles } from "@/lib/db/schema";
+import {
+  buildProtectedUserFields,
+  resolveStoredEmail,
+  resolveStoredPhone,
+  resolveStoredStudentNo,
+} from "@/lib/security/personal-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export interface MeProfileData {
@@ -58,13 +64,13 @@ export async function getMeProfile(
   const userData: MeProfileData["user"] = {
     id: userRow.id,
     name: userRow.name,
-    email: userRow.email,
+    email: resolveStoredEmail(userRow),
     image: normalizeUploadPublicUrl(userRow.image),
-    studentNo: userRow.studentNo,
+    studentNo: resolveStoredStudentNo(userRow),
     college: userRow.college,
     major: userRow.major,
     grade: userRow.grade,
-    phone: userRow.phone,
+    phone: resolveStoredPhone(userRow),
   };
 
   let profileRow: Awaited<ReturnType<typeof db.query.userProfiles.findFirst>> | null =
@@ -144,11 +150,16 @@ export async function updateMeProfile(
     await db.transaction(async (tx) => {
       const userUpdates: Record<string, unknown> = { updatedAt: now };
       if (input.name !== undefined) userUpdates.name = input.name;
-      if (input.studentNo !== undefined) userUpdates.studentNo = input.studentNo;
       if (input.college !== undefined) userUpdates.college = input.college;
       if (input.major !== undefined) userUpdates.major = input.major;
       if (input.grade !== undefined) userUpdates.grade = input.grade;
-      if (input.phone !== undefined) userUpdates.phone = input.phone;
+      Object.assign(
+        userUpdates,
+        buildProtectedUserFields({
+          studentNo: input.studentNo,
+          phone: input.phone,
+        }),
+      );
 
       if (Object.keys(userUpdates).length > 1) {
         await tx.update(users).set(userUpdates).where(eq(users.id, userId));
