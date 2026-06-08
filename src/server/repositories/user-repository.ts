@@ -1,5 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
+import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
+import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
@@ -7,8 +9,16 @@ import { users as mockUsers } from "@/lib/mock-data";
 import { resolveStoredEmail } from "@/lib/security/personal-data";
 import type { PlatformUser, UserRole } from "@/lib/types";
 import {
+  accessLog,
+  apiErrorLogs,
+  authAccounts,
+  authSessions,
+  authVerificationTokens,
   competitions,
+  eventLogs,
+  registrations,
   roleAssignments,
+  securityEvents,
   users as usersTable,
 } from "@/lib/db/schema";
 
@@ -276,6 +286,49 @@ export async function replaceUserRoleAssignments(
   });
 
   return getAdminUserById(input.userId);
+}
+
+export async function deleteUserWithRelatedData(userId: string) {
+  if (!isDatabaseConfigured()) {
+    throw new Error(WRITE_DISABLED_MESSAGE);
+  }
+
+  const db = getDb();
+  const user = await db.query.users.findFirst({
+    where: eq(usersTable.id, userId),
+  });
+  if (!user) {
+    throw new Error("用户不存在");
+  }
+
+  const email = resolveStoredEmail(user);
+  const passwordResetIdentifier = buildPasswordResetIdentifier(email);
+  const signupCodeIdentifier = buildSignupEmailCodeIdentifier(email);
+
+  await db.transaction(async (tx) => {
+    await tx.delete(registrations).where(eq(registrations.applicantUserId, userId));
+    await tx.delete(eventLogs).where(eq(eventLogs.userId, userId));
+    await tx.delete(apiErrorLogs).where(eq(apiErrorLogs.userId, userId));
+    await tx.delete(securityEvents).where(eq(securityEvents.userId, userId));
+    await tx.delete(accessLog).where(eq(accessLog.userId, userId));
+    await tx
+      .delete(authVerificationTokens)
+      .where(
+        or(
+          eq(authVerificationTokens.identifier, passwordResetIdentifier),
+          eq(authVerificationTokens.identifier, signupCodeIdentifier),
+        ),
+      );
+    await tx.delete(authAccounts).where(eq(authAccounts.userId, userId));
+    await tx.delete(authSessions).where(eq(authSessions.userId, userId));
+    await tx.delete(usersTable).where(eq(usersTable.id, userId));
+  });
+
+  return {
+    id: user.id,
+    name: user.name,
+    email,
+  };
 }
 
 export function describeRolePermissions(role: AssignableUserRole) {

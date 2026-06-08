@@ -18,8 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { UserRole } from "@/lib/types";
 import type { AssignableUserRole } from "@/lib/auth/role-utils";
+import type { UserRole } from "@/lib/types";
 
 type UserStatus = "active" | "pending_verification" | "disabled";
 
@@ -52,6 +52,11 @@ interface AdminUserRecord {
   status: UserStatus;
   primaryRole: UserRole;
   roleAssignments: AdminRoleAssignmentRecord[];
+}
+
+interface PagePermissions {
+  canManageRoles: boolean;
+  canDeleteUsers: boolean;
 }
 
 interface EditFormState {
@@ -87,6 +92,10 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
   const [roleCatalog, setRoleCatalog] = useState<RoleCatalogItem[]>([]);
+  const [permissions, setPermissions] = useState<PagePermissions>({
+    canManageRoles: false,
+    canDeleteUsers: false,
+  });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -97,22 +106,33 @@ export default function AdminUsersPage() {
     [roleCatalog],
   );
 
+  async function fetchUsersPayload() {
+    const response = await fetch("/api/admin/users", { cache: "no-store" });
+    const payload = (await response.json()) as {
+      users?: AdminUserRecord[];
+      competitions?: CompetitionOption[];
+      permissions?: PagePermissions;
+      roleCatalog?: RoleCatalogItem[];
+      message?: string;
+    };
+    if (!response.ok) {
+      throw new Error(payload.message ?? "加载用户数据失败");
+    }
+    return payload;
+  }
+
   async function loadUsers() {
     try {
-      const response = await fetch("/api/admin/users", { cache: "no-store" });
-      const payload = (await response.json()) as {
-        users?: AdminUserRecord[];
-        competitions?: CompetitionOption[];
-        roleCatalog?: RoleCatalogItem[];
-        message?: string;
-      };
-      if (!response.ok) {
-        throw new Error(payload.message ?? "加载用户数据失败");
-      }
-
+      const payload = await fetchUsersPayload();
       setUsers(payload.users ?? []);
       setCompetitions(payload.competitions ?? []);
       setRoleCatalog(payload.roleCatalog ?? []);
+      setPermissions(
+        payload.permissions ?? {
+          canManageRoles: false,
+          canDeleteUsers: false,
+        },
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "加载用户数据失败";
       toast.error(message);
@@ -126,40 +146,44 @@ export default function AdminUsersPage() {
 
     const bootstrap = async () => {
       try {
-        const response = await fetch("/api/admin/users", { cache: "no-store" });
-        const payload = (await response.json()) as {
-          users?: AdminUserRecord[];
-          competitions?: CompetitionOption[];
-          roleCatalog?: RoleCatalogItem[];
-          message?: string;
-        };
-        if (!response.ok) {
-          throw new Error(payload.message ?? "加载用户数据失败");
+        const payload = await fetchUsersPayload();
+        if (cancelled) {
+          return;
         }
 
-        if (!cancelled) {
-          setUsers(payload.users ?? []);
-          setCompetitions(payload.competitions ?? []);
-          setRoleCatalog(payload.roleCatalog ?? []);
-          setLoading(false);
-        }
+        setUsers(payload.users ?? []);
+        setCompetitions(payload.competitions ?? []);
+        setRoleCatalog(payload.roleCatalog ?? []);
+        setPermissions(
+          payload.permissions ?? {
+            canManageRoles: false,
+            canDeleteUsers: false,
+          },
+        );
       } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : "加载用户数据失败";
+        toast.error(message);
+      } finally {
         if (!cancelled) {
-          const message = error instanceof Error ? error.message : "加载用户数据失败";
-          toast.error(message);
           setLoading(false);
         }
       }
     };
 
     void bootstrap();
-
     return () => {
       cancelled = true;
     };
   }, []);
 
   function startEdit(user: AdminUserRecord) {
+    if (!permissions.canManageRoles) {
+      return;
+    }
+
     const competitionAssignment = user.roleAssignments.find(
       (item) => item.role === "competition_admin" && item.scopeType === "competition",
     );
@@ -201,7 +225,7 @@ export default function AdminUsersPage() {
   }
 
   async function submitEdit() {
-    if (!editingUserId) return;
+    if (!editingUserId || !permissions.canManageRoles) return;
 
     if (formState.roles.includes("competition_admin") && !formState.competitionId) {
       toast.error("比赛管理员必须指定比赛作用域");
@@ -235,6 +259,42 @@ export default function AdminUsersPage() {
       await loadUsers();
     } catch (error) {
       const message = error instanceof Error ? error.message : "更新用户失败";
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function deleteUser(user: AdminUserRecord) {
+    if (!permissions.canDeleteUsers) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `确定删除用户“${user.name}”吗？这会清理该用户的报名、会话、日志和个人资料数据，且不可恢复。`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/admin/users/${user.id}`, {
+        method: "DELETE",
+      });
+      const payload = (await response.json()) as { message?: string };
+      if (!response.ok) {
+        throw new Error(payload.message ?? "删除用户失败");
+      }
+
+      if (editingUserId === user.id) {
+        cancelEdit();
+      }
+
+      toast.success(payload.message ?? "用户已删除");
+      await loadUsers();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "删除用户失败";
       toast.error(message);
     } finally {
       setSubmitting(false);
@@ -300,9 +360,27 @@ export default function AdminUsersPage() {
       id: "actions",
       header: "操作",
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => startEdit(row.original)}>
-          编辑
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {permissions.canManageRoles ? (
+            <Button variant="outline" size="sm" onClick={() => startEdit(row.original)}>
+              编辑
+            </Button>
+          ) : null}
+          {permissions.canDeleteUsers ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              onClick={() => void deleteUser(row.original)}
+              disabled={submitting}
+            >
+              删除
+            </Button>
+          ) : null}
+          {!permissions.canManageRoles && !permissions.canDeleteUsers ? (
+            <span className="text-xs text-muted-foreground">只读</span>
+          ) : null}
+        </div>
       ),
     },
   ];
@@ -313,7 +391,7 @@ export default function AdminUsersPage() {
         <PageHeader
           eyebrow="用户管理"
           title="用户与权限组"
-          description="支持同一用户配置多项权限，临时管理员默认 6 小时自动失效。"
+          description="支持同一用户配置多项权限；安全权限可只读访问本页并执行用户删除。"
         />
 
         <Card className="border-border/70">
@@ -332,7 +410,7 @@ export default function AdminUsersPage() {
           </CardContent>
         </Card>
 
-        {editingUserId ? (
+        {editingUserId && permissions.canManageRoles ? (
           <Card className="border-border/70">
             <CardHeader>
               <CardTitle>编辑用户权限</CardTitle>

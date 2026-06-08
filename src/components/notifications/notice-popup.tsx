@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { X, Megaphone } from "lucide-react";
-import { getSession } from "next-auth/react";
 
+import { fetchClientSessionUser } from "@/lib/auth/client-session";
 import { markNoticeRead, isNoticeRead } from "@/lib/notice-read-state";
 import { getSafeStorageItem, setSafeStorageItem } from "@/lib/safe-storage";
 import { Button } from "@/components/ui/button";
@@ -74,16 +74,15 @@ export function NoticePopup() {
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const [session, noticesResponse] = await Promise.all([
-            getSession(),
+          const [sessionUser, noticesResponse] = await Promise.all([
+            fetchClientSessionUser(),
             fetch("/api/notices/published?limit=20", { cache: "no-store" }).catch(
               () => null,
             ),
           ]);
           if (!active) return;
 
-          const currentUserId =
-            (session?.user as { id?: string } | undefined)?.id ?? null;
+          const currentUserId = sessionUser?.id ?? null;
           setUserId(currentUserId);
 
           if (!noticesResponse?.ok) {

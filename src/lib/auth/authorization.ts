@@ -82,6 +82,24 @@ export function canManageSecurityCenter(input: RoleCarrier) {
   );
 }
 
+export function canReadUserManagement(input: RoleCarrier) {
+  const roles = resolveRoles(input);
+  return roles.some((role) =>
+    ["super_admin", "temporary_admin", "security_admin"].includes(role),
+  );
+}
+
+export function canDeleteUsers(input: RoleCarrier) {
+  const roles = resolveRoles(input);
+  return roles.some((role) =>
+    ["super_admin", "temporary_admin", "security_admin"].includes(role),
+  );
+}
+
+export function canManageUserRoles(input: RoleCarrier) {
+  return isSuperAdminRole(input);
+}
+
 export function isAdminRole(input: RoleCarrier) {
   const roles = resolveRoles(input);
   return roles.some((role) =>

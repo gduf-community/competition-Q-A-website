@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { isSuperAdminRole } from "@/lib/auth/authorization";
+import { canReadUserManagement } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 
 export default async function AdminUsersLayout({
@@ -9,7 +9,7 @@ export default async function AdminUsersLayout({
   children: React.ReactNode;
 }) {
   const sessionUser = await getSessionUser();
-  if (!isSuperAdminRole(sessionUser)) {
+  if (!canReadUserManagement(sessionUser)) {
     redirect("/errors/forbidden");
   }
 

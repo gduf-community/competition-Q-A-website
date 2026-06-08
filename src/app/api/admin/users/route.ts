@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 
 import {
+  canDeleteUsers,
+  canManageUserRoles,
+  canReadUserManagement,
+} from "@/lib/auth/authorization";
+import {
   assignableUserRoles,
   getRoleColorClass,
   getRoleLabel,
 } from "@/lib/auth/role-utils";
-import { isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 import {
@@ -15,7 +19,7 @@ import {
 
 export async function GET() {
   const sessionUser = await getSessionUser();
-  if (!isSuperAdminRole(sessionUser)) {
+  if (!canReadUserManagement(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -30,11 +34,18 @@ export async function GET() {
       id: item.id,
       title: item.title,
     })),
+    permissions: {
+      canManageRoles: canManageUserRoles(sessionUser),
+      canDeleteUsers: canDeleteUsers(sessionUser),
+    },
     roleCatalog: assignableUserRoles.map((role) => ({
       role,
       label: getRoleLabel(role),
       colorClass: getRoleColorClass(role),
-      description: describeRolePermissions(role),
+      description:
+        role === "security_admin"
+          ? "可访问并读写安全中心，同时可只读用户管理并执行用户删除。"
+          : describeRolePermissions(role),
     })),
   });
 }

@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
-import { eq, or } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { hash } from "bcryptjs";
 import { z } from "zod";
 
+import {
+  buildSignupEmailCodeIdentifier,
+  hashSignupEmailCode,
+} from "@/lib/auth/email-verification";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { roleAssignments, users } from "@/lib/db/schema";
+import { authVerificationTokens, roleAssignments, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
@@ -28,6 +32,7 @@ const registerSchema = z.object({
     .min(8, "密码至少需要 8 位")
     .regex(/[A-Za-z]/, "密码需包含字母")
     .regex(/\d/, "密码需包含数字"),
+  verificationCode: z.string().trim().regex(/^\d{6}$/, "请输入 6 位邮箱验证码"),
 });
 
 const REGISTER_WINDOW_MS = 60 * 60 * 1000;
@@ -116,44 +121,90 @@ export async function POST(request: Request) {
           return NextResponse.json({ message: "该邮箱或学号已注册" }, { status: 409 });
         }
 
+        const verificationIdentifier = buildSignupEmailCodeIdentifier(body.email);
+        const verificationCodeHash = hashSignupEmailCode(body.verificationCode);
+        const verificationRecord = await db
+          .select({
+            identifier: authVerificationTokens.identifier,
+            token: authVerificationTokens.token,
+            expires: authVerificationTokens.expires,
+          })
+          .from(authVerificationTokens)
+          .where(
+            and(
+              eq(authVerificationTokens.identifier, verificationIdentifier),
+              eq(authVerificationTokens.token, verificationCodeHash),
+            ),
+          )
+          .limit(1);
+
+        const matchedVerification = verificationRecord[0];
+        if (!matchedVerification || matchedVerification.expires <= new Date()) {
+          await logRegisterEvent({
+            request: guardedRequest,
+            eventType: "auth.register.rejected",
+            email: body.email,
+            reason: "verification_invalid_or_expired",
+          });
+          return NextResponse.json(
+            { message: "邮箱验证码无效或已过期，请重新获取" },
+            { status: 400 },
+          );
+        }
+
         const passwordHash = await hash(body.password, 12);
         const protectedUser = buildProtectedUserFields({
           email: body.email,
           studentNo: body.studentId,
         });
-        const created = await db
-          .insert(users)
-          .values({
-            name: body.name,
-            email: protectedUser.email!,
-            emailHash: protectedUser.emailHash!,
-            emailCiphertext: protectedUser.emailCiphertext!,
-            studentNo: protectedUser.studentNo!,
-            studentNoHash: protectedUser.studentNoHash!,
-            studentNoCiphertext: protectedUser.studentNoCiphertext!,
-            college: body.college,
-            className: body.className,
-            grade: body.grade,
-            passwordHash,
-            status: "active",
-          })
-          .returning({
-            id: users.id,
-            name: users.name,
-            email: users.email,
-            emailCiphertext: users.emailCiphertext,
+
+        const created = await db.transaction(async (tx) => {
+          const inserted = await tx
+            .insert(users)
+            .values({
+              name: body.name,
+              email: protectedUser.email!,
+              emailHash: protectedUser.emailHash!,
+              emailCiphertext: protectedUser.emailCiphertext!,
+              emailVerified: new Date(),
+              studentNo: protectedUser.studentNo!,
+              studentNoHash: protectedUser.studentNoHash!,
+              studentNoCiphertext: protectedUser.studentNoCiphertext!,
+              college: body.college,
+              className: body.className,
+              grade: body.grade,
+              passwordHash,
+              status: "active",
+            })
+            .returning({
+              id: users.id,
+              name: users.name,
+              email: users.email,
+              emailCiphertext: users.emailCiphertext,
+            });
+
+          const createdUser = inserted[0];
+          if (!createdUser) {
+            throw new Error("创建账号失败");
+          }
+
+          await tx.insert(roleAssignments).values({
+            userId: createdUser.id,
+            role: "student_user",
+            scopeType: "global",
           });
+
+          await tx
+            .delete(authVerificationTokens)
+            .where(eq(authVerificationTokens.identifier, verificationIdentifier));
+
+          return inserted;
+        });
 
         const createdUser = created[0];
         if (!createdUser) {
           throw new Error("创建账号失败");
         }
-
-        await db.insert(roleAssignments).values({
-          userId: createdUser.id,
-          role: "student_user",
-          scopeType: "global",
-        });
 
         await logRegisterEvent({
           request: guardedRequest,

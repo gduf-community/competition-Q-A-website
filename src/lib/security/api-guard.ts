@@ -66,7 +66,12 @@ export async function withApiGuard(
 
   try {
     assertSameOrigin(request);
-  } catch {
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message === "Invalid CSRF token"
+        ? "Invalid CSRF token."
+        : "Invalid request origin.";
+
     await reportEvent({
       userId: sessionUser.id ?? null,
       eventType: "security.csrf_rejected",
@@ -79,7 +84,7 @@ export async function withApiGuard(
       },
     });
 
-    return NextResponse.json({ message: "Invalid request origin." }, { status: 403 });
+    return NextResponse.json({ message }, { status: 403 });
   }
 
   if (options.auth && !sessionUser.id) {

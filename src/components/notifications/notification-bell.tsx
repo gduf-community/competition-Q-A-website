@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bell } from "lucide-react";
 import Link from "next/link";
-import { getSession } from "next-auth/react";
 
+import { fetchClientSessionUser } from "@/lib/auth/client-session";
 import {
   getReadNoticeIds,
   markNoticeRead,
@@ -44,17 +44,15 @@ export function NotificationBell() {
     let active = true;
     const bootstrap = async () => {
       try {
-        const [session, noticesResponse] = await Promise.all([
-          getSession(),
+        const [sessionUser, noticesResponse] = await Promise.all([
+          fetchClientSessionUser(),
           fetch("/api/notices/published?limit=20", { cache: "no-store" }).catch(
             () => null,
           ),
         ]);
         if (!active) return;
 
-        const currentUserId =
-          (session?.user as { id?: string } | undefined)?.id ?? null;
-        setUserId(currentUserId);
+        setUserId(sessionUser?.id ?? null);
 
         if (!noticesResponse?.ok) {
           setNotices([]);

@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LogOut, Menu, ScrollText, Trophy } from "lucide-react";
-import { getSession, signOut } from "next-auth/react";
+import { signOut } from "next-auth/react";
 
+import { fetchClientSessionUser } from "@/lib/auth/client-session";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,19 +84,16 @@ export function PortalNavbar({ currentUser }: PortalNavbarProps) {
       };
     }
 
-    void getSession().then((session) => {
+    void fetchClientSessionUser().then((sessionUser) => {
       if (!active) return;
-
-      const sessionUser = session?.user;
-      const role = (sessionUser as { role?: UserRole } | undefined)?.role;
-      if (!sessionUser?.name || !role) {
+      if (!sessionUser?.name || !sessionUser.role) {
         setClientUser(null);
         return;
       }
 
       setClientUser({
         name: sessionUser.name,
-        role,
+        role: sessionUser.role,
       });
     });
 

@@ -36,7 +36,66 @@ function resolveAllowedOrigins(request: Request) {
     allowed.add(requestOrigin);
   }
 
+  const forwardedOrigin = resolveForwardedOrigin(request.headers);
+  if (forwardedOrigin) {
+    allowed.add(forwardedOrigin);
+  }
+
+  const hostOrigin = resolveHostOrigin(request.headers, request.url);
+  if (hostOrigin) {
+    allowed.add(hostOrigin);
+  }
+
   return allowed;
+}
+
+function firstHeaderValue(raw: string | null) {
+  if (!raw) return null;
+  const value = raw
+    .split(",")[0]
+    ?.trim()
+    .replace(/^"|"$/g, "");
+  return value || null;
+}
+
+function resolveForwardedOrigin(headers: Headers) {
+  const forwarded = headers.get("forwarded");
+  if (forwarded) {
+    const protoMatch = forwarded.match(/proto=("[^"]+"|[^;,\s]+)/i);
+    const hostMatch = forwarded.match(/host=("[^"]+"|[^;,\s]+)/i);
+    const proto = protoMatch?.[1]?.replace(/^"|"$/g, "");
+    const host = hostMatch?.[1]?.replace(/^"|"$/g, "");
+    const origin = safeOriginFromParts(proto, host);
+    if (origin) {
+      return origin;
+    }
+  }
+
+  const proto = firstHeaderValue(headers.get("x-forwarded-proto"));
+  const host = firstHeaderValue(headers.get("x-forwarded-host"));
+  return safeOriginFromParts(proto, host);
+}
+
+function resolveHostOrigin(headers: Headers, requestUrl: string) {
+  const host = firstHeaderValue(headers.get("host"));
+  if (!host) return null;
+
+  try {
+    const url = new URL(requestUrl);
+    return safeOriginFromParts(url.protocol.replace(/:$/, ""), host);
+  } catch {
+    return null;
+  }
+}
+
+function safeOriginFromParts(
+  protocol: string | null | undefined,
+  host: string | null | undefined,
+) {
+  if (!protocol || !host) return null;
+  const normalizedProtocol = protocol.replace(/:$/, "").trim().toLowerCase();
+  if (!normalizedProtocol) return null;
+  return safeOrigin(`${normalizedProtocol}://${host.trim()}`);
 }
 
 export function assertSameOrigin(request: Request) {

@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -24,7 +25,6 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -46,8 +46,9 @@ const signupFormSchema = z
     college: z.string().trim().min(2, "请输入学院"),
     className: z.string().trim().min(2, "请输入班级"),
     grade: z.string().trim().min(1, "请输入年级"),
-    studentId: z.string().regex(/^\d{9}$/, "学号必须为9位数字"),
-    email: z.string().trim().toLowerCase().email("请输入有效邮箱地址"),
+    studentId: z.string().regex(/^\d{9}$/, "学号必须为 9 位数字"),
+    email: z.string().trim().toLowerCase().email("请输入有效邮箱"),
+    verificationCode: z.string().trim().regex(/^\d{6}$/, "请输入 6 位邮箱验证码"),
     password: z
       .string()
       .min(8, "密码至少需要 8 位")
@@ -70,6 +71,7 @@ export function SignupForm1({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
 
   const form = useForm<SignupFormValues>({
     resolver: zodResolver(signupFormSchema),
@@ -80,11 +82,42 @@ export function SignupForm1({
       grade: "",
       studentId: "",
       email: "",
+      verificationCode: "",
       password: "",
       confirmPassword: "",
       terms: false,
     },
   });
+
+  async function sendVerificationCode() {
+    const valid = await form.trigger("email");
+    if (!valid) {
+      return;
+    }
+
+    setSendingCode(true);
+    try {
+      const email = form.getValues("email");
+      const response = await fetch("/api/auth/register/send-code", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email }),
+      });
+      const payload = (await response.json()) as { message?: string };
+      if (!response.ok) {
+        throw new Error(payload.message ?? "发送验证码失败");
+      }
+
+      toast.success(payload.message ?? "验证码已发送");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "发送验证码失败";
+      toast.error(message);
+    } finally {
+      setSendingCode(false);
+    }
+  }
 
   async function onSubmit(data: SignupFormValues) {
     setSubmitting(true);
@@ -101,6 +134,7 @@ export function SignupForm1({
           grade: data.grade,
           studentId: data.studentId,
           email: data.email,
+          verificationCode: data.verificationCode,
           password: data.password,
         }),
       });
@@ -174,7 +208,7 @@ export function SignupForm1({
                         <FormItem>
                           <FormLabel>学号</FormLabel>
                           <FormControl>
-                            <Input placeholder="9位数字学号" maxLength={9} {...field} />
+                            <Input placeholder="9 位数字学号" maxLength={9} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -242,6 +276,36 @@ export function SignupForm1({
                       </FormItem>
                     )}
                   />
+
+                  <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+                    <FormField
+                      control={form.control}
+                      name="verificationCode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>邮箱验证码</FormLabel>
+                          <FormControl>
+                            <Input
+                              inputMode="numeric"
+                              placeholder="请输入 6 位验证码"
+                              maxLength={6}
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="md:self-end"
+                      onClick={() => void sendVerificationCode()}
+                      disabled={sendingCode}
+                    >
+                      {sendingCode ? "发送中..." : "发送验证码"}
+                    </Button>
+                  </div>
 
                   <FormField
                     control={form.control}
@@ -315,7 +379,10 @@ export function SignupForm1({
                 </div>
 
                 <div className="text-center text-sm">
-                  <a href="/sign-up/teacher" className="text-muted-foreground underline underline-offset-4">
+                  <a
+                    href="/sign-up/teacher"
+                    className="text-muted-foreground underline underline-offset-4"
+                  >
                     教师注册通道
                   </a>
                 </div>

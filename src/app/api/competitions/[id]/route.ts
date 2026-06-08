@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 
+import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 
-function toPublicCompetitionPayload(
+function toCompetitionDetailPayload(
   competition: NonNullable<Awaited<ReturnType<typeof getCompetitionById>>>,
 ) {
   return {
@@ -37,13 +38,19 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const sessionUser = await getSessionUser();
+    if (!sessionUser.id) {
+      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    }
+
     const { id } = await params;
     const competition = await getCompetitionById(id);
     if (!competition || competition.status === "draft") {
-      return NextResponse.json({ message: "比赛不存在" }, { status: 404 });
+      return NextResponse.json({ message: "比赛不存在。" }, { status: 404 });
     }
 
     await reportEvent({
+      userId: sessionUser.id,
       eventType: "view_competition_detail",
       targetType: "competition",
       targetId: competition.id,
@@ -56,7 +63,7 @@ export async function GET(
     });
 
     return NextResponse.json({
-      competition: toPublicCompetitionPayload(competition),
+      competition: toCompetitionDetailPayload(competition),
     });
   } catch (error) {
     await reportApiError(error, {
@@ -70,4 +77,3 @@ export async function GET(
     );
   }
 }
-
