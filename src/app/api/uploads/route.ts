@@ -27,6 +27,27 @@ const STORAGE_KEY_PATTERN =
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
 const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
+function resolveUploadErrorCode(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return null;
+  }
+
+  const record = error as { code?: unknown; name?: unknown };
+  const code =
+    typeof record.code === "string"
+      ? record.code
+      : typeof record.name === "string"
+        ? record.name
+        : null;
+
+  return code ? code.trim() : null;
+}
+
+function isUploadNotFoundError(error: unknown) {
+  const code = resolveUploadErrorCode(error);
+  return code === "ENOENT" || code === "NoSuchKey" || code === "NotFound";
+}
+
 function logUploadError(operation: "GET" | "POST", error: unknown) {
   if (error instanceof z.ZodError) {
     console.error(`[uploads:${operation}] failed: invalid-request`);
@@ -38,12 +59,23 @@ function logUploadError(operation: "GET" | "POST", error: unknown) {
     return;
   }
 
+  if (isUploadNotFoundError(error)) {
+    console.error(`[uploads:${operation}] failed: not-found`);
+    return;
+  }
+
   if (error instanceof Error) {
+    const code = resolveUploadErrorCode(error);
+    const errorLabel = code ?? error.name ?? "error";
     if (process.env.NODE_ENV === "production") {
-      console.error(`[uploads:${operation}] failed: ${error.name}`);
+      console.error(
+        `[uploads:${operation}] failed: ${errorLabel}`,
+      );
       return;
     }
-    console.error(`[uploads:${operation}] failed: ${error.name} ${error.message}`);
+    console.error(
+      `[uploads:${operation}] failed: ${errorLabel} ${error.message}`,
+    );
     return;
   }
 
