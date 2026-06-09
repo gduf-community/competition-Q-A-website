@@ -30,6 +30,15 @@ const statusText: Record<ApplicationRecord["status"], string> = {
   cancelled: "已取消",
 };
 
+const statusColorClass: Record<ApplicationRecord["status"], string> = {
+  draft: "border-slate-200 bg-slate-50 text-slate-600",
+  submitted: "border-sky-200 bg-sky-50 text-sky-700",
+  approved: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  rejected: "border-rose-200 bg-rose-50 text-rose-700",
+  withdrawn: "border-amber-200 bg-amber-50 text-amber-700",
+  cancelled: "border-slate-200 bg-slate-100 text-slate-500",
+};
+
 export default function AdminApplicationsPage() {
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -197,7 +206,9 @@ export default function AdminApplicationsPage() {
         accessorKey: "status",
         header: "审核状态",
         cell: ({ row }) => (
-          <Badge variant="outline">{statusText[row.original.status]}</Badge>
+          <Badge variant="outline" className={statusColorClass[row.original.status]}>
+            {statusText[row.original.status]}
+          </Badge>
         ),
       },
       {
@@ -236,25 +247,13 @@ export default function AdminApplicationsPage() {
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
-                onClick={() => {
-                  const params = new URLSearchParams({ format: "csv" });
-                  if (competitionId !== "all") {
-                    params.set("competitionId", competitionId);
-                  }
-                  window.open(`/api/admin/applications/export?${params.toString()}`, "_blank");
-                }}
+                onClick={() => openExport("csv")}
               >
                 导出 CSV
               </Button>
               <Button
                 variant="outline"
-                onClick={() => {
-                  const params = new URLSearchParams({ format: "xlsx" });
-                  if (competitionId !== "all") {
-                    params.set("competitionId", competitionId);
-                  }
-                  window.open(`/api/admin/applications/export?${params.toString()}`, "_blank");
-                }}
+                onClick={() => openExport("xlsx")}
               >
                 导出 XLSX
               </Button>

@@ -107,9 +107,10 @@ export default async function NotificationsPage() {
                             </span>
                           )}
                         </div>
-                        <p className="text-sm leading-6 text-slate-600">
-                          {toPlainText(notice.content)}
-                        </p>
+                        <div
+                          className="prose prose-sm max-w-none text-sm leading-6 text-slate-600 [&_a]:text-primary [&_a]:underline"
+                          dangerouslySetInnerHTML={{ __html: notice.content }}
+                        />
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span>{notice.publishedAt || notice.updatedAt}</span>
                           {notice.competitionTitle && <span>· {notice.competitionTitle}</span>}

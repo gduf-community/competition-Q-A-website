@@ -27,6 +27,12 @@ import type {
   RegistrationMode,
 } from "@/lib/types";
 
+const ctaTypeLabel: Record<CompetitionCtaType, string> = {
+  internal_only: "仅校内报名",
+  official_plus_profile: "官网 + 校内资料",
+  official_only: "仅官网报名",
+};
+
 /* ---------- helpers ---------- */
 
 function normalizeText(value: string) {
@@ -351,7 +357,7 @@ export default function AdminCompetitionsPage() {
       header: "报名入口",
       cell: ({ row }) => (
         <div className="space-y-1 text-xs text-muted-foreground">
-          <div>{row.original.ctaType}</div>
+          <div>{ctaTypeLabel[row.original.ctaType]}</div>
           {row.original.officialUrl ? <div>官网链接已配置</div> : null}
           {row.original.wechatArticleUrl ? <div>推文链接已配置</div> : null}
         </div>
