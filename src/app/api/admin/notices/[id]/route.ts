@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import {
+  hasGlobalDashboardScope,
+  isContentManagerRole,
+} from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   getMissingRelationSetupMessage,
   isDrizzleQueryError,
 } from "@/lib/db/errors";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
@@ -21,7 +25,7 @@ import {
 } from "@/server/repositories/notice-repository";
 
 const updateNoticeSchema = z.object({
-  competitionId: z.string().trim().min(1).optional(),
+  competitionId: z.string().trim().min(1).nullable().optional(),
   title: z.string().trim().min(2).max(255).optional(),
   content: z.string().trim().min(1).optional(),
   status: z.enum(["draft", "published", "withdrawn"]).optional(),
@@ -63,6 +67,11 @@ export async function PATCH(
         },
         nextCompetitionId,
       );
+    } else if (!hasGlobalDashboardScope(sessionUser)) {
+      return NextResponse.json(
+        { message: "当前角色无权编辑全站通知" },
+        { status: 403 },
+      );
     }
 
     const notice = await updateNotice(id, {
@@ -78,6 +87,10 @@ export async function PATCH(
 
     return NextResponse.json({ notice });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     console.error("[admin/notices/:id] update failed:", error);
     const setupMessage = getMissingRelationSetupMessage(
       error,
@@ -122,6 +135,11 @@ export async function DELETE(
         },
         current.competitionId,
       );
+    } else if (!hasGlobalDashboardScope(sessionUser)) {
+      return NextResponse.json(
+        { message: "当前角色无权删除全站通知" },
+        { status: 403 },
+      );
     }
 
     const deleted = await deleteNotice(id);
@@ -131,6 +149,10 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     console.error("[admin/notices/:id] delete failed:", error);
     const setupMessage = getMissingRelationSetupMessage(
       error,

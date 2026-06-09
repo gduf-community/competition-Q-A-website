@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { withdrawExperiencePost } from "@/server/repositories/experience-post-repository";
 
@@ -21,6 +22,10 @@ export async function POST(request: Request, ctx: RouteContext) {
     await withdrawExperiencePost(sessionUser.id, id);
     return NextResponse.json({ success: true });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (isMissingRelationError(error)) {
       return NextResponse.json(
         { message: "经验文章功能尚未就绪，请联系管理员执行数据库迁移。" },

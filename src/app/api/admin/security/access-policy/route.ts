@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   getAccessPolicy,
@@ -55,6 +56,10 @@ export async function PATCH(request: Request) {
     });
     return NextResponse.json({ policy });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json({ message: "请求参数不合法" }, { status: 400 });
     }

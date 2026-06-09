@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getMissingRelationSetupMessage } from "@/lib/db/errors";
 import { getSessionUser } from "@/lib/auth/session";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   sanitizeOptionalText,
@@ -124,6 +125,10 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ data, titles });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof z.ZodError) {
       const message = error.issues.map((e) => e.message).join("；");
       return NextResponse.json({ message }, { status: 400 });

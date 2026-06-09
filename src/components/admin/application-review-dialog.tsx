@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,13 +30,18 @@ export function ApplicationReviewDialog({
   const [note, setNote] = useState(application.note || "");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    setNote(application.note || "");
+  };
+
   const submitReview = async (
     action: "approve" | "reject" | "withdraw" | "cancel",
     fallbackNote: string,
   ) => {
     setLoadingAction(action);
     try {
-      const response = await fetch(`/api/admin/applications/${application.id}/review`, {
+      const response = await fetchWithCsrf(`/api/admin/applications/${application.id}/review`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -70,9 +76,13 @@ export function ApplicationReviewDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setNote(application.note || "")}
+        >
           审核
         </Button>
       </DialogTrigger>
@@ -80,7 +90,7 @@ export function ApplicationReviewDialog({
         <DialogHeader>
           <DialogTitle>审核报名记录</DialogTitle>
           <DialogDescription>
-            {application.competitionTitle} · {application.applicantName}
+            {application.competitionTitle} 路 {application.applicantName}
           </DialogDescription>
         </DialogHeader>
 
@@ -89,7 +99,7 @@ export function ApplicationReviewDialog({
             <div>
               <p className="text-muted-foreground">学院 / 专业</p>
               <p className="font-medium">
-                {application.college} · {application.major}
+                {application.college} 路 {application.major}
               </p>
             </div>
             <div>

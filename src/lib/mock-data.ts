@@ -28,7 +28,7 @@ export const competitions: Competition[] = [
   {
     id: "math-modeling-2026",
     title: "2026 全国大学生数学建模竞赛院内选拔",
-    category: "数学建模",
+    category: "数据科学类",
     status: "registration_open",
     summary: "面向全院开放的建模选拔赛，要求 3 人组队，提供往届题库、讲义和训练营支持。",
     department: "信息与计算科学系",
@@ -77,7 +77,7 @@ export const competitions: Competition[] = [
   {
     id: "robot-innovation-2026",
     title: "2026 智能机器人创新挑战赛",
-    category: "创新创业",
+    category: "人工智能类",
     status: "upcoming",
     summary: "聚焦机器人视觉、路径规划与原型展示，支持个人或团队报名，需提交项目摘要。",
     department: "智能制造学院",

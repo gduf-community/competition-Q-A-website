@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
@@ -68,6 +69,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ data: post }, { status: 201 });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof z.ZodError) {
       const message = error.issues.map((e) => e.message).join("；");
       return NextResponse.json({ message }, { status: 400 });

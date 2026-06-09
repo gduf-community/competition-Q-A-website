@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   enforceRateLimit,
@@ -155,6 +156,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof RateLimitExceededError) {
       await safeEmitSecurityEventFromRequest(request, {
         source: "admin",

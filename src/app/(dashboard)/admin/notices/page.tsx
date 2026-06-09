@@ -9,6 +9,7 @@ import {
   removeSafeStorageItem,
   setSafeStorageItem,
 } from "@/lib/safe-storage";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { RichTextEditor } from "@/components/forms/rich-text-editor";
 import { PageHeader } from "@/components/shared/page-header";
@@ -27,9 +28,11 @@ import {
 
 type NoticeStatus = "draft" | "published" | "withdrawn";
 
+const GLOBAL_NOTICE_VALUE = "__global__";
+
 interface NoticeRecord {
   id: string;
-  competitionId: string;
+  competitionId: string | null;
   title: string;
   competition: string;
   status: NoticeStatus;
@@ -84,6 +87,7 @@ function getDraftStorageKey(editingId: string | null) {
 export default function AdminNoticesPage() {
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
+  const [canManageGlobal, setCanManageGlobal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -96,6 +100,7 @@ export default function AdminNoticesPage() {
       const payload = (await response.json()) as {
         notices?: NoticeRecord[];
         competitions?: CompetitionOption[];
+        canManageGlobal?: boolean;
         message?: string;
       };
       if (!response.ok) {
@@ -103,6 +108,7 @@ export default function AdminNoticesPage() {
       }
       setNotices(payload.notices ?? []);
       setCompetitions(payload.competitions ?? []);
+      setCanManageGlobal(payload.canManageGlobal ?? false);
     } catch (error) {
       const message = error instanceof Error ? error.message : "加载通知失败";
       toast.error(message);
@@ -120,6 +126,7 @@ export default function AdminNoticesPage() {
         const payload = (await response.json()) as {
           notices?: NoticeRecord[];
           competitions?: CompetitionOption[];
+          canManageGlobal?: boolean;
           message?: string;
         };
         if (!response.ok) {
@@ -128,6 +135,7 @@ export default function AdminNoticesPage() {
         if (!cancelled) {
           setNotices(payload.notices ?? []);
           setCompetitions(payload.competitions ?? []);
+          setCanManageGlobal(payload.canManageGlobal ?? false);
         }
       } catch (error) {
         if (!cancelled) {
@@ -148,7 +156,7 @@ export default function AdminNoticesPage() {
   }, []);
 
   function openCreateForm() {
-    const competitionId = competitions[0]?.id ?? "";
+    const competitionId = competitions[0]?.id ?? (canManageGlobal ? GLOBAL_NOTICE_VALUE : "");
     setEditingId(null);
     setFormValues({
       ...defaultFormValues,
@@ -160,7 +168,7 @@ export default function AdminNoticesPage() {
   function openEditForm(notice: NoticeRecord) {
     setEditingId(notice.id);
     setFormValues({
-      competitionId: notice.competitionId,
+      competitionId: notice.competitionId ?? GLOBAL_NOTICE_VALUE,
       title: notice.title,
       content: notice.content ?? "",
       status: notice.status,
@@ -215,7 +223,7 @@ export default function AdminNoticesPage() {
 
   async function submitForm() {
     if (!formValues.competitionId) {
-      toast.error("请选择归属比赛");
+      toast.error("请选择归属比赛或全站通知");
       return;
     }
 
@@ -229,17 +237,20 @@ export default function AdminNoticesPage() {
       return;
     }
 
+    const competitionId =
+      formValues.competitionId === GLOBAL_NOTICE_VALUE ? null : formValues.competitionId;
+
     setSaving(true);
     try {
       const url = editingId
         ? `/api/admin/notices/${editingId}`
         : "/api/admin/notices";
       const method = editingId ? "PATCH" : "POST";
-      const response = await fetch(url, {
+      const response = await fetchWithCsrf(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          competitionId: formValues.competitionId,
+          competitionId,
           title: formValues.title.trim(),
           content: formValues.content,
           status: formValues.status,
@@ -264,12 +275,12 @@ export default function AdminNoticesPage() {
   }
 
   async function removeNotice(notice: NoticeRecord) {
-    if (!window.confirm(`确认删除通知「${notice.title}」吗？`)) {
+    if (!window.confirm(`确认删除通知《${notice.title}》吗？`)) {
       return;
     }
 
     try {
-      const response = await fetch(`/api/admin/notices/${notice.id}`, {
+      const response = await fetchWithCsrf(`/api/admin/notices/${notice.id}`, {
         method: "DELETE",
       });
       const payload = (await response.json()) as { message?: string };
@@ -300,7 +311,8 @@ export default function AdminNoticesPage() {
     },
     {
       accessorKey: "competition",
-      header: "归属比赛",
+      header: "归属范围",
+      cell: ({ row }) => row.original.competition || "全站通知",
     },
     {
       accessorKey: "status",
@@ -343,9 +355,12 @@ export default function AdminNoticesPage() {
         <PageHeader
           eyebrow="通知管理"
           title="通知管理"
-          description="支持比赛归属、富文本内容编辑、发布状态控制与草稿暂存。"
+          description="支持比赛通知与全站通知的富文本编辑、发布状态控制和草稿暂存。"
           actions={
-            <Button onClick={openCreateForm} disabled={competitions.length === 0}>
+            <Button
+              onClick={openCreateForm}
+              disabled={competitions.length === 0 && !canManageGlobal}
+            >
               发布通知
             </Button>
           }
@@ -359,7 +374,7 @@ export default function AdminNoticesPage() {
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>归属比赛</Label>
+                  <Label>归属范围</Label>
                   <Select
                     value={formValues.competitionId}
                     onValueChange={(value) =>
@@ -370,9 +385,12 @@ export default function AdminNoticesPage() {
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="请选择比赛" />
+                      <SelectValue placeholder="请选择比赛或全站通知" />
                     </SelectTrigger>
                     <SelectContent>
+                      {canManageGlobal ? (
+                        <SelectItem value={GLOBAL_NOTICE_VALUE}>全站通知</SelectItem>
+                      ) : null}
                       {competitions.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
                           {item.title}
@@ -421,6 +439,7 @@ export default function AdminNoticesPage() {
               <div className="space-y-2">
                 <Label>通知内容（富文本）</Label>
                 <RichTextEditor
+                  key={editingId ?? "new-notice"}
                   value={formValues.content}
                   onChange={(value) =>
                     setFormValues((prev) => ({
@@ -468,7 +487,7 @@ export default function AdminNoticesPage() {
         <AdminDataTable
           data={notices}
           columns={columns}
-          searchPlaceholder="搜索通知标题或归属比赛"
+          searchPlaceholder="搜索通知标题或归属范围"
           emptyLabel={loading ? "加载通知中..." : "暂无通知记录"}
         />
       </div>

@@ -17,7 +17,6 @@ interface HallOfFameEntry {
   id: string;
   userId: string;
   userName: string;
-  userEmail: string;
   college: string | null;
   tag: string;
   bio: string;
@@ -216,7 +215,7 @@ export default function AdminHallOfFamePage() {
           defaultValues={
             editing
               ? {
-                  email: editing.userEmail,
+                  email: "",
                   tag: editing.tag,
                   bio: editing.bio,
                   adminBio: editing.adminBio ?? "",

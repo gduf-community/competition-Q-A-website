@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import type { Competition } from "@/lib/mock-data";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import {
   getSafeStorageItem,
   removeSafeStorageItem,
@@ -106,6 +107,12 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
     control: form.control,
     name: "teamMembers",
   });
+  const replaceTeamMembers = teamMembersFieldArray.replace;
+
+  useEffect(() => {
+    form.reset(defaultValues);
+    replaceTeamMembers(defaultValues.teamMembers);
+  }, [competition.id, defaultValues, form, replaceTeamMembers]);
 
   useEffect(() => {
     const raw = getSafeStorageItem(draftStorageKey);
@@ -176,7 +183,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
 
     setSubmitting(true);
     try {
-      const response = await fetch("/api/applications", {
+      const response = await fetchWithCsrf("/api/applications", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

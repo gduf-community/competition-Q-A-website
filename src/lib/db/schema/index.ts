@@ -283,9 +283,9 @@ export const competitionNotices = pgTable(
   "competition_notice",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    competitionId: uuid("competition_id")
-      .notNull()
-      .references(() => competitions.id, { onDelete: "cascade" }),
+    competitionId: uuid("competition_id").references(() => competitions.id, {
+      onDelete: "cascade",
+    }),
     title: varchar("title", { length: 255 }).notNull(),
     content: text("content").notNull(),
     status: noticeStatusEnum("status").default("draft").notNull(),

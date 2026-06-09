@@ -80,18 +80,7 @@ export default async function HallOfFamePage() {
                 );
               })}
             </div>
-          ) : (
-            <Card className="border-dashed border-slate-300 bg-white/86">
-              <CardContent className="space-y-3 p-8 text-center">
-                <p className="text-lg font-semibold text-slate-900">
-                  暂无名人堂成员
-                </p>
-                <p className="text-sm leading-6 text-slate-600">
-                  名人堂成员由管理员维护，敬请期待。
-                </p>
-              </CardContent>
-            </Card>
-          )}
+          ) : null}
         </div>
       </main>
       <PortalFooter />

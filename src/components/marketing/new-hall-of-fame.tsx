@@ -95,14 +95,7 @@ export function NewHallOfFame({ entries }: NewHallOfFameProps) {
               ))}
             </Marquee>
           </div>
-        ) : (
-          <div className="glass-2 rounded-xl p-8 text-center">
-            <p className="font-medium text-foreground">暂无名人堂成员</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              名人堂成员由管理员维护，敬请期待。
-            </p>
-          </div>
-        )}
+        ) : null}
       </div>
     </section>
   );

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,7 +76,7 @@ export function SecurityAlertTable() {
   const submitStatus = async (id: string, action: "ack" | "ignore" | "resolve") => {
     setActing(`${id}:${action}`);
     try {
-      const response = await fetch(`/api/admin/security/alerts/${id}/${action}`, {
+      const response = await fetchWithCsrf(`/api/admin/security/alerts/${id}/${action}`, {
         method: "POST",
       });
       if (!response.ok) {

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   canAccessDashboard,
+  hasGlobalDashboardScope,
   isContentManagerRole,
   isSuperAdminRole,
 } from "@/lib/auth/authorization";
@@ -11,6 +12,7 @@ import {
   getMissingRelationSetupMessage,
   isDrizzleQueryError,
 } from "@/lib/db/errors";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
@@ -22,7 +24,7 @@ import { listCompetitions } from "@/server/repositories/competition-repository";
 import { createNotice, listNotices } from "@/server/repositories/notice-repository";
 
 const createNoticeSchema = z.object({
-  competitionId: z.string().trim().min(1),
+  competitionId: z.string().trim().min(1).nullable(),
   title: z.string().trim().min(2).max(255),
   content: z.string().trim().min(1),
   status: z.enum(["draft", "published", "withdrawn"]),
@@ -58,6 +60,8 @@ export async function GET() {
         id: item.id,
         title: item.title,
       })),
+      canManageGlobal:
+        isContentManagerRole(sessionUser) && hasGlobalDashboardScope(sessionUser),
     });
   } catch (error) {
     console.error("[admin/notices] list failed:", error);
@@ -90,13 +94,20 @@ export async function POST(request: Request) {
     if (extractPlainTextFromHtml(sanitizedContent).length === 0) {
       return NextResponse.json({ message: "通知内容不能为空" }, { status: 400 });
     }
-    assertCanEditCompetitionContent(
-      {
-        role: sessionUser.role,
-        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-      },
-      body.competitionId,
-    );
+    if (body.competitionId) {
+      assertCanEditCompetitionContent(
+        {
+          role: sessionUser.role,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+        },
+        body.competitionId,
+      );
+    } else if (!hasGlobalDashboardScope(sessionUser)) {
+      return NextResponse.json(
+        { message: "当前角色无权发布全站通知" },
+        { status: 403 },
+      );
+    }
 
     const notice = await createNotice({
       competitionId: body.competitionId,
@@ -108,6 +119,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ notice }, { status: 201 });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     console.error("[admin/notices] create failed:", error);
     const setupMessage = getMissingRelationSetupMessage(
       error,

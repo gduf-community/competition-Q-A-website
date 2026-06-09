@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { updateSecurityAlertStatus } from "@/server/repositories/security-repository";
@@ -12,8 +13,11 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
-  } catch {
-    return NextResponse.json({ message: "Invalid request origin." }, { status: 403 });
+  } catch (error) {
+    return (
+      createCsrfErrorResponse(error) ??
+      NextResponse.json({ message: "Invalid request origin." }, { status: 403 })
+    );
   }
 
   const sessionUser = await getSessionUser();

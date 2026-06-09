@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { eq, or } from "drizzle-orm";
+import { z } from "zod";
 
-import { getSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
-import { isMissingRelationError } from "@/lib/db/errors";
+import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
+import { isMissingRelationError } from "@/lib/db/errors";
 import { users } from "@/lib/db/schema";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { hashEmailLookup } from "@/lib/security/personal-data";
-import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
+import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
-  listAllAdmin,
+  sanitizeOptionalText,
+  sanitizePlainText,
+} from "@/lib/security/text-sanitize";
+import {
   createHallOfFameEntry,
+  listAllAdmin,
 } from "@/server/repositories/hall-of-fame-repository";
 
 const createSchema = z.object({
@@ -28,8 +31,9 @@ export async function GET() {
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
-      return NextResponse.json({ message: "无权限" }, { status: 403 });
+      return NextResponse.json({ message: "无权限访问" }, { status: 403 });
     }
+
     const entries = await listAllAdmin();
     return NextResponse.json({ data: entries });
   } catch (error) {
@@ -47,8 +51,9 @@ export async function POST(request: Request) {
 
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "无权限" }, { status: 403 });
+      return NextResponse.json({ message: "无权限访问" }, { status: 403 });
     }
+
     const body = createSchema.parse(await request.json());
 
     const db = getDb();
@@ -58,9 +63,10 @@ export async function POST(request: Request) {
         eq(users.email, body.email),
       ),
     });
+
     if (!userRow) {
       return NextResponse.json(
-        { message: `未找到邮箱为 ${body.email} 的用户` },
+        { message: "未找到对应用户，请确认邮箱是否已注册。" },
         { status: 404 },
       );
     }
@@ -81,15 +87,16 @@ export async function POST(request: Request) {
       },
       sessionUser.id,
     );
+
     return NextResponse.json({ data: entry }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const message = error.issues.map((e) => e.message).join("；");
+      const message = error.issues.map((issue) => issue.message).join("；");
       return NextResponse.json({ message }, { status: 400 });
     }
     if (isMissingRelationError(error)) {
       return NextResponse.json(
-        { message: "名人堂功能尚未就绪，请联系管理员执行数据库迁移。" },
+        { message: "名人堂功能尚未完成初始化，请先执行数据库迁移。" },
         { status: 503 },
       );
     }

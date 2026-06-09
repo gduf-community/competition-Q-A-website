@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { toast } from "sonner";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,7 @@ export function AvatarUpload({
       const formData = new FormData();
       formData.set("file", file);
 
-      const res = await fetch("/api/me/avatar", {
+      const res = await fetchWithCsrf("/api/me/avatar", {
         method: "POST",
         body: formData,
       });

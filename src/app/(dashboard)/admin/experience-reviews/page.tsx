@@ -224,6 +224,7 @@ export default function AdminExperienceReviewsPage() {
         )}
 
         <ExperienceReviewDialog
+          key={reviewTarget?.id ?? "empty"}
           open={!!reviewTarget}
           onOpenChange={(open) => {
             if (!open) setReviewTarget(null);

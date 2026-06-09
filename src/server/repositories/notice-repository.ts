@@ -16,8 +16,8 @@ export type AdminNoticeRecord = NoticeRecord;
 
 export interface PublishedNoticeRecord {
   id: string;
-  competitionId: string;
-  competitionTitle: string;
+  competitionId: string | null;
+  competitionTitle: string | null;
   title: string;
   content: string;
   priority: NoticeRecord["priority"];
@@ -55,7 +55,7 @@ export async function listNotices() {
       competitionTitle: competitions.title,
     })
     .from(competitionNotices)
-    .innerJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
     .orderBy(desc(competitionNotices.updatedAt));
 
   return rows.map<AdminNoticeRecord>((row) => ({
@@ -63,7 +63,7 @@ export async function listNotices() {
     competitionId: row.competitionId,
     title: row.title,
     content: row.content,
-    competition: row.competitionTitle,
+    competition: row.competitionTitle ?? "",
     status: row.status,
     priority: row.priority,
     deliveryScope: row.deliveryScope,
@@ -82,8 +82,8 @@ export async function listPublishedNotices(limit = 4) {
       .slice(0, limit)
       .map<PublishedNoticeRecord>((item) => ({
         id: item.id,
-        competitionId: item.competitionId ?? "",
-        competitionTitle: item.competition,
+        competitionId: item.competitionId,
+        competitionTitle: item.competition || null,
         title: item.title,
         content: item.content ?? "",
         priority: item.priority,
@@ -94,7 +94,7 @@ export async function listPublishedNotices(limit = 4) {
         updatedAt: item.updatedAt,
         href: item.competitionId
           ? `/competitions/${item.competitionId}`
-          : "/competitions",
+          : "/notifications",
       }));
   }
 
@@ -114,7 +114,7 @@ export async function listPublishedNotices(limit = 4) {
       competitionTitle: competitions.title,
     })
     .from(competitionNotices)
-    .innerJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
     .where(eq(competitionNotices.status, "published"))
     .orderBy(desc(competitionNotices.updatedAt))
     .limit(limit);
@@ -131,7 +131,7 @@ export async function listPublishedNotices(limit = 4) {
     publishedAt: row.publishedAt ? formatAppDateTime(row.publishedAt) : "",
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     updatedAt: formatAppDateTime(row.updatedAt),
-    href: `/competitions/${row.competitionId}`,
+    href: row.competitionId ? `/competitions/${row.competitionId}` : "/notifications",
   }));
 }
 
@@ -141,7 +141,7 @@ export async function getNoticeById(id: string) {
 }
 
 interface NoticeWriteInput {
-  competitionId: string;
+  competitionId: string | null;
   title: string;
   content: string;
   status: "draft" | "published" | "withdrawn";
@@ -161,6 +161,7 @@ export async function createNotice(input: NoticeWriteInput) {
       title: input.title,
       content: input.content,
       status: input.status,
+      deliveryScope: input.competitionId ? "competition" : "global",
       publishedAt: input.status === "published" ? new Date() : null,
       createdBy: input.operatorUserId ?? null,
       updatedBy: input.operatorUserId ?? null,
@@ -176,7 +177,7 @@ export async function createNotice(input: NoticeWriteInput) {
 }
 
 interface NoticeUpdateInput {
-  competitionId?: string;
+  competitionId?: string | null;
   title?: string;
   content?: string;
   status?: "draft" | "published" | "withdrawn";
@@ -193,6 +194,12 @@ export async function updateNotice(id: string, input: NoticeUpdateInput) {
     .update(competitionNotices)
     .set({
       competitionId: input.competitionId,
+      deliveryScope:
+        input.competitionId === undefined
+          ? undefined
+          : input.competitionId
+            ? "competition"
+            : "global",
       title: input.title,
       content: input.content,
       status: input.status,

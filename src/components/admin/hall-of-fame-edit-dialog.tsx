@@ -98,7 +98,7 @@ export function HallOfFameEditDialog({
               id="tag"
               value={tag}
               onChange={(e) => setTag(e.target.value)}
-              placeholder="如「国赛一等奖」"
+              placeholder="如“国赛一等奖”"
             />
           </div>
           <div className="grid gap-2">
@@ -154,7 +154,7 @@ export function HallOfFameEditDialog({
             取消
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? "保存中…" : "保存"}
+            {submitting ? "保存中..." : "保存"}
           </Button>
         </DialogFooter>
       </DialogContent>

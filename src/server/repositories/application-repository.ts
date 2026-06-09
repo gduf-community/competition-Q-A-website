@@ -38,6 +38,11 @@ import {
   hashEmailLookup,
   hashStudentNoLookup,
   resolveStoredEmail,
+  resolveStoredPhone,
+  resolveStoredStudentNo,
+  resolveSnapshotEmail,
+  resolveSnapshotPhone,
+  resolveSnapshotStudentNo,
 } from "@/lib/security/personal-data";
 import { isActiveRegistration } from "@/server/services/application-status-service";
 
@@ -101,6 +106,30 @@ export interface SubmitApplicationInput {
     email: string;
   }>;
   mode: ApplicationRecord["mode"];
+}
+
+export interface ApplicationExportRecord extends ApplicationRecord {
+  studentNo: string | null;
+  phone: string | null;
+  email: string | null;
+  lastReviewedAt: string;
+  revisionNo: number;
+}
+
+export interface ApplicationTeamMemberExportRecord {
+  applicationId: string;
+  competitionId: string;
+  competitionTitle: string;
+  teamNameOrLeader: string;
+  isLeader: boolean;
+  memberRole: string | null;
+  name: string;
+  studentNo: string | null;
+  phone: string | null;
+  email: string | null;
+  college: string | null;
+  major: string | null;
+  grade: string | null;
 }
 
 async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
@@ -544,6 +573,16 @@ function extractAttachmentStorageKeys(payload: Record<string, unknown>) {
     .filter((item): item is string => Boolean(item));
 }
 
+function normalizeExportValue(value: string | null | undefined) {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function extractTeamName(payload: Record<string, unknown>) {
+  const raw = payload.teamName;
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+}
+
 export async function canUserDownloadRegistrationAttachment(
   userId: string,
   storageKey: string,
@@ -584,6 +623,218 @@ export async function listApplicationsByApplicantUserId(applicantUserId: string)
 export async function getApplicationById(id: string) {
   const rows = await queryApplications({ applicationId: id });
   return rows[0];
+}
+
+export async function listApplicationsForExport(filters: QueryFilters) {
+  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
+    return [] as ApplicationExportRecord[];
+  }
+
+  if (!isDatabaseConfigured()) {
+    return queryMockApplications(filters).map<ApplicationExportRecord>((item) => ({
+      ...item,
+      studentNo: null,
+      phone: null,
+      email: null,
+      lastReviewedAt: "-",
+      revisionNo: 0,
+    }));
+  }
+
+  const db = getDb();
+  const conditions: SQL[] = [];
+
+  if (filters.keyword) {
+    const keyword = `%${filters.keyword}%`;
+    conditions.push(
+      or(
+        ilike(competitions.title, keyword),
+        ilike(applicantUser.name, keyword),
+        ilike(applicantUser.college, keyword),
+      )!,
+    );
+  }
+
+  if (filters.status) {
+    conditions.push(eq(registrations.status, filters.status));
+  }
+
+  if (filters.applicationId) {
+    conditions.push(eq(registrations.registrationNo, filters.applicationId));
+  }
+
+  if (filters.competitionId) {
+    conditions.push(eq(registrations.competitionId, filters.competitionId));
+  }
+
+  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length > 0) {
+    conditions.push(inArray(registrations.competitionId, filters.allowedCompetitionIds));
+  }
+
+  if (filters.applicantUserId) {
+    conditions.push(eq(registrations.applicantUserId, filters.applicantUserId));
+  }
+
+  if (filters.applicantName) {
+    conditions.push(eq(applicantUser.name, filters.applicantName));
+  }
+
+  const rows = await db
+    .select({
+      registrationNo: registrations.registrationNo,
+      competitionId: registrations.competitionId,
+      competitionTitle: competitions.title,
+      applicantName: applicantUser.name,
+      applicantCollege: applicantUser.college,
+      applicantMajor: applicantUser.major,
+      applicantGrade: applicantUser.grade,
+      applicantEmail: applicantUser.email,
+      applicantEmailCiphertext: applicantUser.emailCiphertext,
+      applicantStudentNo: applicantUser.studentNo,
+      applicantStudentNoCiphertext: applicantUser.studentNoCiphertext,
+      applicantPhone: applicantUser.phone,
+      applicantPhoneCiphertext: applicantUser.phoneCiphertext,
+      applicantSnapshotJson: registrations.applicantSnapshotJson,
+      submittedAt: registrations.submittedAt,
+      lastReviewedAt: registrations.lastReviewedAt,
+      applyMode: registrations.applyMode,
+      status: registrations.status,
+      reviewerName: reviewerUser.name,
+      latestReviewComment: registrations.latestReviewComment,
+      revisionNo: registrations.revisionNo,
+    })
+    .from(registrations)
+    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
+    .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id))
+    .leftJoin(reviewerUser, eq(registrations.lastReviewedBy, reviewerUser.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(registrations.updatedAt));
+
+  return rows.map<ApplicationExportRecord>((row) => {
+    const applicantSnapshot = row.applicantSnapshotJson;
+    const studentNo =
+      normalizeExportValue(resolveSnapshotStudentNo(applicantSnapshot)) ??
+      normalizeExportValue(
+        resolveStoredStudentNo({
+          studentNo: row.applicantStudentNo,
+          studentNoCiphertext: row.applicantStudentNoCiphertext,
+        }),
+      );
+    const phone =
+      normalizeExportValue(resolveSnapshotPhone(applicantSnapshot)) ??
+      normalizeExportValue(
+        resolveStoredPhone({
+          phone: row.applicantPhone,
+          phoneCiphertext: row.applicantPhoneCiphertext,
+        }),
+      );
+    const email =
+      normalizeExportValue(resolveSnapshotEmail(applicantSnapshot)) ??
+      normalizeExportValue(
+        resolveStoredEmail({
+          email: row.applicantEmail,
+          emailCiphertext: row.applicantEmailCiphertext,
+        }),
+      );
+
+    return {
+      id: row.registrationNo,
+      competitionId: row.competitionId,
+      competitionTitle: row.competitionTitle,
+      applicantName: row.applicantName,
+      studentNo,
+      college: row.applicantCollege ?? "-",
+      major: row.applicantMajor ?? "-",
+      grade: row.applicantGrade ?? "-",
+      phone,
+      email,
+      submittedAt: formatAppDateTime(row.submittedAt, "未提交"),
+      lastReviewedAt: formatAppDateTime(row.lastReviewedAt, "-"),
+      mode: row.applyMode,
+      status: row.status,
+      reviewer: row.reviewerName ?? "待分配",
+      note: row.latestReviewComment ?? defaultNoteByStatus(row.status),
+      revisionNo: row.revisionNo,
+    };
+  });
+}
+
+export async function listRegistrationTeamMembersForExport(
+  applicationIds: string[],
+) {
+  if (applicationIds.length === 0 || !isDatabaseConfigured()) {
+    return [] as ApplicationTeamMemberExportRecord[];
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      applicationId: registrations.registrationNo,
+      competitionId: registrations.competitionId,
+      competitionTitle: competitions.title,
+      payloadJson: registrations.payloadJson,
+      isLeader: registrationTeamMembers.isLeader,
+      memberRole: registrationTeamMembers.memberRole,
+      name: registrationTeamMembers.name,
+      studentNo: registrationTeamMembers.studentNo,
+      studentNoCiphertext: registrationTeamMembers.studentNoCiphertext,
+      phone: registrationTeamMembers.phone,
+      phoneCiphertext: registrationTeamMembers.phoneCiphertext,
+      email: registrationTeamMembers.email,
+      emailCiphertext: registrationTeamMembers.emailCiphertext,
+      college: registrationTeamMembers.college,
+      major: registrationTeamMembers.major,
+      grade: registrationTeamMembers.grade,
+      memberPayloadJson: registrationTeamMembers.memberPayloadJson,
+      sortOrder: registrationTeamMembers.sortOrder,
+    })
+    .from(registrationTeamMembers)
+    .innerJoin(registrations, eq(registrationTeamMembers.registrationId, registrations.id))
+    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
+    .where(inArray(registrations.registrationNo, applicationIds))
+    .orderBy(asc(registrations.registrationNo), asc(registrationTeamMembers.sortOrder));
+
+  return rows.map<ApplicationTeamMemberExportRecord>((row) => {
+    const memberSnapshot = row.memberPayloadJson;
+    const teamName = extractTeamName(row.payloadJson);
+
+    return {
+      applicationId: row.applicationId,
+      competitionId: row.competitionId,
+      competitionTitle: row.competitionTitle,
+      teamNameOrLeader: teamName ?? row.name,
+      isLeader: row.isLeader,
+      memberRole: row.memberRole,
+      name: row.name,
+      studentNo:
+        normalizeExportValue(resolveSnapshotStudentNo(memberSnapshot)) ??
+        normalizeExportValue(
+          resolveStoredStudentNo({
+            studentNo: row.studentNo,
+            studentNoCiphertext: row.studentNoCiphertext,
+          }),
+        ),
+      phone:
+        normalizeExportValue(resolveSnapshotPhone(memberSnapshot)) ??
+        normalizeExportValue(
+          resolveStoredPhone({
+            phone: row.phone,
+            phoneCiphertext: row.phoneCiphertext,
+          }),
+        ),
+      email:
+        normalizeExportValue(resolveSnapshotEmail(memberSnapshot)) ??
+        normalizeExportValue(
+          resolveStoredEmail({
+            email: row.email,
+            emailCiphertext: row.emailCiphertext,
+          }),
+        ),
+      college: row.college,
+      major: row.major,
+      grade: row.grade,
+    };
+  });
 }
 
 export async function submitApplication(input: SubmitApplicationInput) {

@@ -32,6 +32,26 @@ interface ApiGuardContext {
   sessionUser: SessionUser;
 }
 
+function isCsrfRejectedError(error: unknown) {
+  return (
+    error instanceof Error &&
+    (error.message === "Invalid CSRF token" || error.message === "Invalid request origin")
+  );
+}
+
+export function createCsrfErrorResponse(error: unknown) {
+  if (!isCsrfRejectedError(error)) {
+    return null;
+  }
+
+  const message =
+    error instanceof Error && error.message === "Invalid CSRF token"
+      ? "Invalid CSRF token."
+      : "Invalid request origin.";
+
+  return NextResponse.json({ message }, { status: 403 });
+}
+
 function isRateLimitExceededError(error: unknown): error is RateLimitExceededError {
   return (
     error instanceof Error &&
@@ -67,10 +87,7 @@ export async function withApiGuard(
   try {
     assertSameOrigin(request);
   } catch (error) {
-    const message =
-      error instanceof Error && error.message === "Invalid CSRF token"
-        ? "Invalid CSRF token."
-        : "Invalid request origin.";
+    const csrfResponse = createCsrfErrorResponse(error);
 
     await reportEvent({
       userId: sessionUser.id ?? null,
@@ -84,7 +101,7 @@ export async function withApiGuard(
       },
     });
 
-    return NextResponse.json({ message }, { status: 403 });
+    return csrfResponse ?? NextResponse.json({ message: "Invalid request origin." }, { status: 403 });
   }
 
   if (options.auth && !sessionUser.id) {

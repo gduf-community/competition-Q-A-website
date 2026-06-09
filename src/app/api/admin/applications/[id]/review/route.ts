@@ -5,6 +5,7 @@ import { hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   enforceRateLimit,
@@ -142,6 +143,10 @@ export async function POST(
 
     return NextResponse.json({ application: nextApplication });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof RateLimitExceededError) {
       await safeEmitSecurityEventFromRequest(request, {
         source: "admin",

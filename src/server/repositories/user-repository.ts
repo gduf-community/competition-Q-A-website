@@ -6,7 +6,11 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
 import { users as mockUsers } from "@/lib/mock-data";
-import { resolveStoredEmail } from "@/lib/security/personal-data";
+import {
+  hashEmailLookup,
+  maskEmail,
+  resolveStoredEmail,
+} from "@/lib/security/personal-data";
 import type { PlatformUser, UserRole } from "@/lib/types";
 import {
   accessLog,
@@ -59,7 +63,7 @@ function mapMockUsers() {
     return {
       id: item.id,
       name: item.name,
-      email: item.email,
+      email: maskEmail(item.email),
       college: item.college,
       status: item.status,
       primaryRole: normalizedRole,
@@ -172,7 +176,7 @@ export async function listAdminUsers() {
     return {
       id: row.id,
       name: row.name,
-      email: resolveStoredEmail(row),
+      email: maskEmail(resolveStoredEmail(row)),
       college: row.college ?? "-",
       status: row.status,
       primaryRole: pickPrimaryRole(roleList.map((item) => item.role)),
@@ -327,7 +331,8 @@ export async function deleteUserWithRelatedData(userId: string) {
   return {
     id: user.id,
     name: user.name,
-    email,
+    emailHash: user.emailHash ?? hashEmailLookup(email),
+    emailMasked: maskEmail(email),
   };
 }
 

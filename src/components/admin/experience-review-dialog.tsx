@@ -34,6 +34,13 @@ export function ExperienceReviewDialog({
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setComment("");
+    }
+    onOpenChange(nextOpen);
+  }
+
   async function handleAction(action: "approve" | "reject" | "offline") {
     setSubmitting(true);
     try {
@@ -45,7 +52,7 @@ export function ExperienceReviewDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>审核文章</DialogTitle>
@@ -66,7 +73,7 @@ export function ExperienceReviewDialog({
         <DialogFooter className="flex gap-2">
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
             disabled={submitting}
           >
             取消

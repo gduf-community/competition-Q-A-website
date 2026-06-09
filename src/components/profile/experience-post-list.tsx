@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Pencil, Send, Undo2, CloudOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,7 +41,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
           ? `/api/me/experience-posts/${postId}`
           : `/api/me/experience-posts/${postId}/${action}`;
       const method = action === "delete" ? "DELETE" : "POST";
-      const res = await fetch(url, { method });
+      const res = await fetchWithCsrf(url, { method });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ message: "操作失败" }));
         throw new Error(err.message);

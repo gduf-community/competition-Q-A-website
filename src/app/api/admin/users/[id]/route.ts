@@ -160,7 +160,8 @@ export async function DELETE(
       metadata: {
         method: request.method,
         deletedUserName: deletedUser.name,
-        deletedUserEmail: deletedUser.email,
+        deletedUserEmailHash: deletedUser.emailHash,
+        deletedUserEmailMasked: deletedUser.emailMasked,
         deletedUserRoles: existing.roleAssignments.map((item) => item.role),
       },
     });

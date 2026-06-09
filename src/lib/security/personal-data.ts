@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 type SensitiveFieldKind = "email" | "studentNo" | "phone";
+type SensitiveSnapshot = Record<string, unknown> | null | undefined;
 
 interface ProtectedSensitiveField {
   legacyValue: string;
@@ -73,6 +74,11 @@ function decryptSensitiveValue(ciphertext: string | null | undefined) {
   } catch {
     return null;
   }
+}
+
+function readSnapshotString(snapshot: SensitiveSnapshot, key: string) {
+  const value = snapshot?.[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
 
 function protectSensitiveField(kind: SensitiveFieldKind, value: string | null | undefined) {
@@ -192,6 +198,38 @@ export function resolveStoredPhone(row: {
   phoneCiphertext?: string | null;
 }) {
   return decryptSensitiveValue(row.phoneCiphertext) ?? row.phone ?? null;
+}
+
+export function resolveSnapshotEmail(snapshot: SensitiveSnapshot) {
+  return decryptSensitiveValue(readSnapshotString(snapshot, "emailCiphertext"));
+}
+
+export function resolveSnapshotStudentNo(snapshot: SensitiveSnapshot) {
+  return decryptSensitiveValue(readSnapshotString(snapshot, "studentNoCiphertext"));
+}
+
+export function resolveSnapshotPhone(snapshot: SensitiveSnapshot) {
+  return decryptSensitiveValue(readSnapshotString(snapshot, "phoneCiphertext"));
+}
+
+export function resolveSnapshotMaskedEmail(snapshot: SensitiveSnapshot) {
+  const masked = readSnapshotString(snapshot, "emailMasked");
+  return masked ?? (resolveSnapshotEmail(snapshot) ? maskEmail(resolveSnapshotEmail(snapshot)!) : null);
+}
+
+export function resolveSnapshotMaskedStudentNo(snapshot: SensitiveSnapshot) {
+  const masked = readSnapshotString(snapshot, "studentNoMasked");
+  return (
+    masked ??
+    (resolveSnapshotStudentNo(snapshot)
+      ? maskStudentNo(resolveSnapshotStudentNo(snapshot)!)
+      : null)
+  );
+}
+
+export function resolveSnapshotMaskedPhone(snapshot: SensitiveSnapshot) {
+  const masked = readSnapshotString(snapshot, "phoneMasked");
+  return masked ?? (resolveSnapshotPhone(snapshot) ? maskPhone(resolveSnapshotPhone(snapshot)!) : null);
 }
 
 export function maskEmail(value: string) {

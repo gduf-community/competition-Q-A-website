@@ -34,6 +34,7 @@ import type {
   SituationOverviewView,
   SituationWhitelistEntryView,
 } from "@/lib/security/types";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { SecurityAttackMap } from "@/components/security/security-attack-map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -352,7 +353,7 @@ export function SecuritySituationDashboard({
     if (!policy) return;
     setSavingPolicy(true);
     try {
-      const response = await fetch("/api/admin/security/access-policy", {
+      const response = await fetchWithCsrf("/api/admin/security/access-policy", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -389,7 +390,7 @@ export function SecuritySituationDashboard({
     }
     setAddingWhitelist(true);
     try {
-      const response = await fetch("/api/admin/security/ip-whitelist", {
+      const response = await fetchWithCsrf("/api/admin/security/ip-whitelist", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -427,7 +428,7 @@ export function SecuritySituationDashboard({
 
   const removeWhitelist = async (id: number) => {
     try {
-      const response = await fetch(`/api/admin/security/ip-whitelist/${id}`, {
+      const response = await fetchWithCsrf(`/api/admin/security/ip-whitelist/${id}`, {
         method: "DELETE",
       });
       const data = (await response.json()) as { message?: string };

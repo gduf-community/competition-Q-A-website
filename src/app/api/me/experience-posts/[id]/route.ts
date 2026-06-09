@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
@@ -87,6 +88,10 @@ export async function PUT(request: Request, ctx: RouteContext) {
     });
     return NextResponse.json({ data: post });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof z.ZodError) {
       const message = error.issues.map((e) => e.message).join("；");
       return NextResponse.json({ message }, { status: 400 });
@@ -116,6 +121,10 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     await deleteExperiencePost(sessionUser.id, id);
     return NextResponse.json({ success: true });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (isMissingRelationError(error)) {
       return NextResponse.json(
         { message: "经验文章功能尚未就绪，请联系管理员执行数据库迁移。" },

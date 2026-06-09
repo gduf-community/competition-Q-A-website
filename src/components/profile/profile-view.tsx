@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { Pencil, X, Save } from "lucide-react";
 import { toast } from "sonner";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,6 +100,11 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
     defaultValues: buildDefaultValues(initialData),
   });
 
+  useEffect(() => {
+    if (editing) return;
+    form.reset(buildDefaultValues(initialData));
+  }, [editing, form, initialData]);
+
   async function onSubmit(values: ProfileFormValues) {
     setSubmitting(true);
     try {
@@ -118,7 +124,7 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
         publicShowTitles: values.publicShowTitles,
       };
 
-      const res = await fetch("/api/me/profile", {
+      const res = await fetchWithCsrf("/api/me/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

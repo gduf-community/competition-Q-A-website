@@ -36,6 +36,7 @@ import {
   getSensitiveDebugDetectedAt,
   hasSensitiveDebugDetected,
 } from "@/lib/security/client-security-event";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import {
   getFriendlyUiMessage,
   reportSecurityUiIssue,
@@ -222,7 +223,7 @@ export function SecurityActionTable() {
 
     setActing("create");
     try {
-      const response = await fetch("/api/admin/security/actions", {
+      const response = await fetchWithCsrf("/api/admin/security/actions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -277,7 +278,7 @@ export function SecurityActionTable() {
 
     setActing(`execute:${action.id}`);
     try {
-      const response = await fetch(`/api/admin/security/actions/${action.id}/execute`, {
+      const response = await fetchWithCsrf(`/api/admin/security/actions/${action.id}/execute`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -317,7 +318,7 @@ export function SecurityActionTable() {
   const rollbackAction = async (action: SecurityActionView) => {
     setActing(`rollback:${action.id}`);
     try {
-      const response = await fetch(`/api/admin/security/actions/${action.id}/rollback`, {
+      const response = await fetchWithCsrf(`/api/admin/security/actions/${action.id}/rollback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

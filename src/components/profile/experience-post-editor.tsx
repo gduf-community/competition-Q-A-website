@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Send, Upload } from "lucide-react";
@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -64,6 +65,18 @@ export function ExperiencePostEditor({
     },
   });
 
+  useEffect(() => {
+    form.reset(
+      defaultValues ?? {
+        title: "",
+        competitionTitle: "",
+        awardLevel: "",
+        content: "",
+        coverImage: "",
+      },
+    );
+  }, [defaultValues, form]);
+
   async function uploadCover(file: File) {
     if (!file.name.toLowerCase().endsWith(".png")) {
       throw new Error("仅支持上传 PNG 格式奖状图片");
@@ -73,7 +86,7 @@ export function ExperiencePostEditor({
     formData.set("scope", "experience_cover");
     formData.append("files", file);
 
-    const response = await fetch("/api/uploads", {
+    const response = await fetchWithCsrf("/api/uploads", {
       method: "POST",
       body: formData,
     });
@@ -124,7 +137,7 @@ export function ExperiencePostEditor({
         : `/api/me/experience-posts/${postId}`;
       const method = isNew ? "POST" : "PUT";
 
-      const res = await fetch(url, {
+      const res = await fetchWithCsrf(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -159,7 +172,7 @@ export function ExperiencePostEditor({
       let id = postId;
 
       if (isNew) {
-        const createRes = await fetch("/api/me/experience-posts", {
+        const createRes = await fetchWithCsrf("/api/me/experience-posts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -173,7 +186,7 @@ export function ExperiencePostEditor({
         const { data } = await createRes.json();
         id = data.id;
       } else {
-        const updateRes = await fetch(`/api/me/experience-posts/${postId}`, {
+        const updateRes = await fetchWithCsrf(`/api/me/experience-posts/${postId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -186,7 +199,7 @@ export function ExperiencePostEditor({
         }
       }
 
-      const submitRes = await fetch(
+      const submitRes = await fetchWithCsrf(
         `/api/me/experience-posts/${id}/submit`,
         { method: "POST" },
       );

@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Link2, List, ListOrdered, Bold, Italic, Underline } from "lucide-react";
+import {
+  Bold,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Underline,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -28,13 +35,56 @@ export function RichTextEditor({
   placeholder = "请输入内容",
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const lastSyncedValueRef = useRef(value);
+  const isComposingRef = useRef(false);
 
-  const sanitizeAndCommitEditor = (editor: HTMLDivElement) => {
-    const sanitized = normalizeHtml(editor.innerHTML);
-    if (sanitized !== editor.innerHTML) {
-      editor.innerHTML = sanitized;
+  const emitEditorValue = (nextValue: string) => {
+    lastSyncedValueRef.current = nextValue;
+    onChange(nextValue);
+  };
+
+  const commitEditor = (
+    editor: HTMLDivElement,
+    options?: { sanitizeDom?: boolean },
+  ) => {
+    const sanitizeDom = options?.sanitizeDom ?? false;
+    const nextValue = sanitizeDom ? normalizeHtml(editor.innerHTML) : editor.innerHTML;
+
+    if (sanitizeDom && nextValue !== editor.innerHTML) {
+      editor.innerHTML = nextValue;
     }
-    onChange(sanitized);
+
+    emitEditorValue(nextValue);
+  };
+
+  const insertHtmlAtCursor = (editor: HTMLDivElement, html: string) => {
+    editor.focus();
+
+    if (typeof document.execCommand === "function") {
+      const inserted = document.execCommand("insertHTML", false, html);
+      if (inserted) {
+        return;
+      }
+    }
+
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) {
+      editor.insertAdjacentHTML("beforeend", html);
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const fragment = range.createContextualFragment(html);
+    const lastNode = fragment.lastChild;
+    range.insertNode(fragment);
+
+    if (!lastNode) return;
+
+    range.setStartAfter(lastNode);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
   };
 
   const insertSanitizedHtml = (rawHtml: string, rawText: string) => {
@@ -50,27 +100,37 @@ export function RichTextEditor({
     const sanitized = normalizeHtml(source);
     if (!sanitized) return;
 
-    editor.focus();
-    document.execCommand("insertHTML", false, sanitized);
-    sanitizeAndCommitEditor(editor);
+    insertHtmlAtCursor(editor, sanitized);
+    commitEditor(editor);
   };
 
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
 
+    if (value === lastSyncedValueRef.current) {
+      return;
+    }
+
     const normalized = normalizeHtml(value);
     if (editor.innerHTML !== normalized) {
       editor.innerHTML = normalized;
     }
+    lastSyncedValueRef.current = normalized;
   }, [value]);
 
   const runCommand = (command: string, commandValue?: string) => {
     const editor = editorRef.current;
     if (!editor) return;
+
+    if (typeof document.execCommand !== "function") {
+      toast.error("当前浏览器暂不支持该编辑功能");
+      return;
+    }
+
     editor.focus();
     document.execCommand(command, false, commandValue);
-    sanitizeAndCommitEditor(editor);
+    commitEditor(editor, { sanitizeDom: true });
   };
 
   return (
@@ -129,25 +189,48 @@ export function RichTextEditor({
         contentEditable
         suppressContentEditableWarning
         onPaste={(event) => {
+          const html = event.clipboardData?.getData("text/html") ?? "";
+          const text = event.clipboardData?.getData("text/plain") ?? "";
+          if (!html.trim() && !text.trim()) {
+            window.setTimeout(() => {
+              const editor = editorRef.current;
+              if (!editor) return;
+              commitEditor(editor, { sanitizeDom: true });
+            }, 0);
+            return;
+          }
+
           event.preventDefault();
-          const html = event.clipboardData.getData("text/html");
-          const text = event.clipboardData.getData("text/plain");
           insertSanitizedHtml(html, text);
         }}
         onDrop={(event) => {
+          const html = event.dataTransfer?.getData("text/html") ?? "";
+          const text = event.dataTransfer?.getData("text/plain") ?? "";
+          if (!html.trim() && !text.trim()) {
+            return;
+          }
+
           event.preventDefault();
-          const html = event.dataTransfer.getData("text/html");
-          const text = event.dataTransfer.getData("text/plain");
           insertSanitizedHtml(html, text);
         }}
+        onCompositionStart={() => {
+          isComposingRef.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          isComposingRef.current = false;
+          commitEditor(event.currentTarget as HTMLDivElement);
+        }}
         onInput={(event) => {
-          sanitizeAndCommitEditor(event.currentTarget as HTMLDivElement);
+          if (isComposingRef.current) return;
+          commitEditor(event.currentTarget as HTMLDivElement);
         }}
         onBlur={(event) => {
-          sanitizeAndCommitEditor(event.currentTarget as HTMLDivElement);
+          commitEditor(event.currentTarget as HTMLDivElement, { sanitizeDom: true });
         }}
+        role="textbox"
+        aria-multiline="true"
         data-placeholder={placeholder}
-        className="min-h-44 p-3 text-sm leading-7 outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
+        className="min-h-44 overflow-x-auto break-words p-3 text-base leading-7 outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)] [&_a]:break-all [&_img]:max-w-full [&_table]:block [&_table]:max-w-full md:text-sm"
       />
     </div>
   );

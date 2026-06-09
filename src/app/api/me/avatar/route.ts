@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { users } from "@/lib/db/schema";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { uploadFilesService } from "@/server/services/upload-service";
 
@@ -62,6 +63,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ url: publicUrl });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     console.error("[me/avatar] upload failed:", error);
     return NextResponse.json(
       { message: "头像上传失败，请稍后重试。" },

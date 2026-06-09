@@ -505,7 +505,7 @@ export default function AdminUsersPage() {
         <AdminDataTable
           data={users}
           columns={columns}
-          searchPlaceholder="按姓名、邮箱、院系、状态或权限搜索"
+          searchPlaceholder="按姓名、脱敏邮箱、院系、状态或权限搜索"
           emptyLabel={loading ? "用户数据加载中..." : "暂无用户记录"}
         />
       </div>

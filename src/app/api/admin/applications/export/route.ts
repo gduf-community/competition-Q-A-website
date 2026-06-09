@@ -8,8 +8,9 @@ import {
 import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
-  listApplicationsWithFilters,
+  listApplicationsForExport,
   listRegistrationAuditLogsByApplicationIds,
+  listRegistrationTeamMembersForExport,
 } from "@/server/repositories/application-repository";
 
 const MAX_EXPORT_ROWS = 500;
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: "无权导出该比赛数据" }, { status: 403 });
   }
 
-  const applications = await listApplicationsWithFilters({
+  const applications = await listApplicationsForExport({
     competitionId,
     allowedCompetitionIds:
       hasGlobalDashboardScope(sessionUser)
@@ -77,28 +78,38 @@ export async function GET(request: Request) {
   const headers = [
     "报名编号",
     "比赛名称",
+    "学号",
     "申请人",
     "学院",
     "专业",
     "年级",
+    "手机号",
+    "邮箱",
     "报名模式",
     "状态",
     "提交时间",
+    "最近审核时间",
     "审核人",
     "审核意见",
+    "修订号",
   ];
   const rows = applications.map((item) => [
     item.id,
     item.competitionTitle,
+    item.studentNo ?? "",
     item.applicantName,
     item.college,
     item.major,
     item.grade,
+    item.phone ?? "",
+    item.email ?? "",
     item.mode,
     item.status,
     item.submittedAt,
+    item.lastReviewedAt,
     item.reviewer,
     item.note,
+    String(item.revisionNo),
   ]);
 
   if (format === "xlsx") {
@@ -106,15 +117,38 @@ export async function GET(request: Request) {
     const summaryRows = applications.map((item) => ({
       报名编号: item.id,
       比赛名称: item.competitionTitle,
+      学号: item.studentNo ?? "",
       申请人: item.applicantName,
       学院: item.college,
       专业: item.major,
       年级: item.grade,
+      手机号: item.phone ?? "",
+      邮箱: item.email ?? "",
       报名模式: item.mode,
       状态: item.status,
       提交时间: item.submittedAt,
+      最近审核时间: item.lastReviewedAt,
       审核人: item.reviewer,
       审核意见: item.note,
+      修订号: item.revisionNo,
+    }));
+
+    const teamRows = await listRegistrationTeamMembersForExport(
+      applications.map((item) => item.id),
+    );
+    const teamSheetRows = teamRows.map((item) => ({
+      报名编号: item.applicationId,
+      比赛名称: item.competitionTitle,
+      团队名或队长: item.teamNameOrLeader,
+      是否队长: item.isLeader ? "是" : "否",
+      成员角色: item.memberRole ?? "",
+      成员姓名: item.name,
+      学号: item.studentNo ?? "",
+      学院: item.college ?? "",
+      专业: item.major ?? "",
+      年级: item.grade ?? "",
+      手机号: item.phone ?? "",
+      邮箱: item.email ?? "",
     }));
 
     const logs = await listRegistrationAuditLogsByApplicationIds(
@@ -134,6 +168,11 @@ export async function GET(request: Request) {
       workbook,
       XLSX.utils.json_to_sheet(summaryRows),
       "报名汇总",
+    );
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.json_to_sheet(teamSheetRows),
+      "队员明细",
     );
     XLSX.utils.book_append_sheet(
       workbook,

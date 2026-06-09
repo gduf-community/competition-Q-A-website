@@ -20,9 +20,17 @@ function buildExcerpt(content: string) {
     .replace(/\s+/g, " ")
     .trim();
   if (!normalized) {
-    return "公告详情已同步到对应比赛页，可前往查看完整安排。";
+    return "公告详情已同步到对应页面，可前往查看完整内容。";
   }
   return normalized.length > 88 ? `${normalized.slice(0, 88)}...` : normalized;
+}
+
+function getNoticeScopeLabel(notice: PublishedNoticeRecord) {
+  return notice.competitionTitle || "全站通知";
+}
+
+function getNoticeLinkLabel(notice: PublishedNoticeRecord) {
+  return notice.competitionId ? "前往比赛详情" : "查看通知中心";
 }
 
 export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
@@ -34,19 +42,19 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
         <FadeInOnScroll direction="up">
           <div className="mb-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                 通知公告
               </p>
               <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                 近期安排和规则变化
               </h2>
               <p className="text-base leading-relaxed text-muted-foreground">
-                公告区承接已发布通知，入口回到对应比赛详情页。
+                公告区承接平台全站通知和比赛通知，核心变更会优先在这里同步。
               </p>
             </div>
             <Button variant="outline" asChild>
-              <Link href="/competitions">
-                按比赛查看通知
+              <Link href="/notifications">
+                查看全部通知
                 <ArrowRight className="size-4" />
               </Link>
             </Button>
@@ -57,7 +65,6 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
 
         {featuredNotice ? (
           <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-            {/* Featured notice */}
             <FadeInOnScroll direction="left" delay={0.1}>
               <div className="glass-4 flex h-full flex-col justify-between rounded-2xl p-6">
                 <div className="space-y-4">
@@ -71,7 +78,7 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
                   </div>
                   <div className="space-y-2">
                     <p className="text-xs font-medium text-muted-foreground">
-                      {featuredNotice.competitionTitle}
+                      {getNoticeScopeLabel(featuredNotice)}
                     </p>
                     <h3 className="text-2xl font-bold leading-8 text-foreground">
                       {featuredNotice.title}
@@ -83,14 +90,13 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
                 </div>
                 <Button asChild className="mt-6 w-fit">
                   <Link href={featuredNotice.href}>
-                    前往比赛详情
+                    {getNoticeLinkLabel(featuredNotice)}
                     <ArrowRight className="size-4" />
                   </Link>
                 </Button>
               </div>
             </FadeInOnScroll>
 
-            {/* Secondary notices */}
             <StaggerChildren className="grid gap-3" staggerDelay={0.08}>
               {secondaryNotices.map((notice) => (
                 <Link key={notice.id} href={notice.href} className="group block">
@@ -101,7 +107,7 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
                     </div>
                     <div className="space-y-1">
                       <p className="text-xs text-muted-foreground">
-                        {notice.competitionTitle}
+                        {getNoticeScopeLabel(notice)}
                       </p>
                       <h4 className="text-sm font-semibold text-foreground transition group-hover:text-primary">
                         {notice.title}
@@ -120,7 +126,7 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
             <div className="glass-2 rounded-xl p-8 text-center">
               <p className="font-medium text-foreground">当前暂无已发布公告</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                比赛通知发布后会优先出现在这里。
+                通知发布后会优先展示在这里。
               </p>
             </div>
           </FadeInOnScroll>

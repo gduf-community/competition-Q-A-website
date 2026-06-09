@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { ApplicationReviewDialog } from "@/components/admin/application-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -130,7 +131,7 @@ export default function AdminApplicationsPage() {
     }
 
     try {
-      const response = await fetch("/api/admin/applications", {
+      const response = await fetchWithCsrf("/api/admin/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

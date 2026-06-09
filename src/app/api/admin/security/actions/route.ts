@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import {
@@ -109,6 +110,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ action }, { status: 201 });
   } catch (error) {
+    const csrfResponse = createCsrfErrorResponse(error);
+    if (csrfResponse) {
+      return csrfResponse;
+    }
     if (error instanceof z.ZodError) {
       const message = error.issues.map((item) => item.message).join("；");
       return NextResponse.json({ message }, { status: 400 });
