@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
@@ -17,6 +17,29 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { ApplicationRecord } from "@/lib/types";
 
+interface ApplicationDetail {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  applicantName: string;
+  college: string;
+  major: string;
+  grade: string;
+  submittedAt: string;
+  mode: ApplicationRecord["mode"];
+  status: ApplicationRecord["status"];
+  reviewer: string;
+  note: string;
+  statement: string | null;
+  teamName: string | null;
+  teamMembers: Array<{
+    name: string;
+    college: string;
+    major: string;
+    grade: string;
+  }>;
+}
+
 interface ApplicationReviewDialogProps {
   application: ApplicationRecord;
   onUpdated?: () => void;
@@ -29,11 +52,41 @@ export function ApplicationReviewDialog({
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(application.note || "");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ApplicationDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
     setNote(application.note || "");
+    if (!nextOpen) {
+      setDetail(null);
+    }
   };
+
+  useEffect(() => {
+    if (!open || detail) return;
+
+    let cancelled = false;
+    const fetchDetail = async () => {
+      setLoadingDetail(true);
+      try {
+        const response = await fetch(`/api/admin/applications/${application.id}`, {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { application?: ApplicationDetail };
+        if (!cancelled) {
+          setDetail(payload.application ?? null);
+        }
+      } catch {
+        // Silently fail, detail is optional
+      } finally {
+        if (!cancelled) setLoadingDetail(false);
+      }
+    };
+    void fetchDetail();
+    return () => { cancelled = true; };
+  }, [open, application.id, detail]);
 
   const submitReview = async (
     action: "approve" | "reject" | "withdraw" | "cancel",
@@ -90,23 +143,81 @@ export function ApplicationReviewDialog({
         <DialogHeader>
           <DialogTitle>审核报名记录</DialogTitle>
           <DialogDescription>
-            {application.competitionTitle} 路 {application.applicantName}
+            {application.competitionTitle} · {application.applicantName}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 text-sm">
+        <div className="grid gap-4 text-sm max-h-[60vh] overflow-y-auto">
           <div className="grid gap-3 rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4 md:grid-cols-2">
             <div>
               <p className="text-muted-foreground">学院 / 专业</p>
               <p className="font-medium">
-                {application.college} 路 {application.major}
+                {application.college} · {application.major}
               </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">年级</p>
+              <p className="font-medium">{application.grade}</p>
             </div>
             <div>
               <p className="text-muted-foreground">提交时间</p>
               <p className="font-medium">{application.submittedAt}</p>
             </div>
+            <div>
+              <p className="text-muted-foreground">报名模式</p>
+              <p className="font-medium">
+                {application.mode === "team" ? "团队报名" : "个人报名"}
+              </p>
+            </div>
           </div>
+
+          {loadingDetail ? (
+            <p className="text-xs text-muted-foreground">加载报名详情中...</p>
+          ) : detail ? (
+            <>
+              {detail.teamName && (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
+                  <p className="text-muted-foreground">团队名称</p>
+                  <p className="font-medium">{detail.teamName}</p>
+                </div>
+              )}
+
+              {detail.teamMembers.length > 0 && (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4 space-y-3">
+                  <p className="text-muted-foreground font-medium">队员信息</p>
+                  {detail.teamMembers.map((member, i) => (
+                    <div key={i} className="grid gap-1 rounded-lg border border-border/60 p-3 md:grid-cols-2">
+                      <div>
+                        <span className="text-muted-foreground">姓名：</span>
+                        <span className="font-medium">{member.name}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">学院：</span>
+                        <span className="font-medium">{member.college}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">专业：</span>
+                        <span className="font-medium">{member.major}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">年级：</span>
+                        <span className="font-medium">{member.grade}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {detail.statement && (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
+                  <p className="text-muted-foreground">报名说明</p>
+                  <p className="mt-1 whitespace-pre-wrap font-medium leading-relaxed">
+                    {detail.statement}
+                  </p>
+                </div>
+              )}
+            </>
+          ) : null}
 
           <Textarea
             value={note}

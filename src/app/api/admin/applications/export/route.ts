@@ -91,6 +91,8 @@ export async function GET(request: Request) {
     "最近审核时间",
     "审核人",
     "审核意见",
+    "报名说明",
+    "队员",
     "修订号",
   ];
   const rows = applications.map((item) => [
@@ -109,6 +111,8 @@ export async function GET(request: Request) {
     item.lastReviewedAt,
     item.reviewer,
     item.note,
+    item.statement ?? "",
+    item.teamMembers ?? "",
     String(item.revisionNo),
   ]);
 
@@ -130,6 +134,8 @@ export async function GET(request: Request) {
       最近审核时间: item.lastReviewedAt,
       审核人: item.reviewer,
       审核意见: item.note,
+      报名说明: item.statement ?? "",
+      队员: item.teamMembers ?? "",
       修订号: item.revisionNo,
     }));
 

@@ -114,6 +114,8 @@ export interface ApplicationExportRecord extends ApplicationRecord {
   email: string | null;
   lastReviewedAt: string;
   revisionNo: number;
+  statement: string | null;
+  teamMembers: string | null;
 }
 
 export interface ApplicationTeamMemberExportRecord {
@@ -583,6 +585,94 @@ function extractTeamName(payload: Record<string, unknown>) {
   return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
 }
 
+function extractStatement(payload: Record<string, unknown>) {
+  const raw = payload.statement;
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+}
+
+interface TeamMemberPayload {
+  name?: unknown;
+}
+
+function extractTeamMemberNames(payload: Record<string, unknown>) {
+  const members = payload.teamMembers;
+  if (!Array.isArray(members) || members.length === 0) return null;
+  return members
+    .map((m: TeamMemberPayload) => {
+      if (m && typeof m === "object" && typeof m.name === "string") {
+        return m.name.trim();
+      }
+      return null;
+    })
+    .filter((n): n is string => n !== null && n.length > 0)
+    .join("、");
+}
+
+export interface ApplicationDetailForReview {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  applicantName: string;
+  college: string;
+  major: string;
+  grade: string;
+  submittedAt: string;
+  mode: ApplicationRecord["mode"];
+  status: ApplicationRecord["status"];
+  reviewer: string;
+  note: string;
+  statement: string | null;
+  teamName: string | null;
+  teamMembers: Array<{
+    name: string;
+    college: string;
+    major: string;
+    grade: string;
+  }>;
+}
+
+export async function getApplicationDetailForReview(
+  id: string,
+): Promise<ApplicationDetailForReview | undefined> {
+  const application = await getApplicationById(id);
+  if (!application) return undefined;
+
+  if (!isDatabaseConfigured()) {
+    return { ...application, statement: null, teamName: null, teamMembers: [] };
+  }
+
+  const db = getDb();
+  const row = await db.query.registrations.findFirst({
+    where: eq(registrations.registrationNo, id),
+  });
+
+  if (!row) return undefined;
+
+  const payload = row.payloadJson as Record<string, unknown>;
+  const teamMembers = payload.teamMembers;
+  const memberList: ApplicationDetailForReview["teamMembers"] = [];
+  if (Array.isArray(teamMembers)) {
+    for (const m of teamMembers) {
+      if (m && typeof m === "object") {
+        const member = m as Record<string, unknown>;
+        memberList.push({
+          name: typeof member.name === "string" ? member.name : "",
+          college: typeof member.college === "string" ? member.college : "",
+          major: typeof member.major === "string" ? member.major : "",
+          grade: typeof member.grade === "string" ? member.grade : "",
+        });
+      }
+    }
+  }
+
+  return {
+    ...application,
+    statement: extractStatement(payload),
+    teamName: extractTeamName(payload),
+    teamMembers: memberList,
+  };
+}
+
 export async function canUserDownloadRegistrationAttachment(
   userId: string,
   storageKey: string,
@@ -638,6 +728,8 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       email: null,
       lastReviewedAt: "-",
       revisionNo: 0,
+      statement: null,
+      teamMembers: null,
     }));
   }
 
@@ -702,6 +794,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       reviewerName: reviewerUser.name,
       latestReviewComment: registrations.latestReviewComment,
       revisionNo: registrations.revisionNo,
+      payloadJson: registrations.payloadJson,
     })
     .from(registrations)
     .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
@@ -711,6 +804,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
     .orderBy(desc(registrations.updatedAt));
 
   return rows.map<ApplicationExportRecord>((row) => {
+    const payload = row.payloadJson as Record<string, unknown>;
     const applicantSnapshot = row.applicantSnapshotJson;
     const studentNo =
       normalizeExportValue(resolveSnapshotStudentNo(applicantSnapshot)) ??
@@ -755,6 +849,8 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       reviewer: row.reviewerName ?? "待分配",
       note: row.latestReviewComment ?? defaultNoteByStatus(row.status),
       revisionNo: row.revisionNo,
+      statement: extractStatement(payload),
+      teamMembers: extractTeamMemberNames(payload),
     };
   });
 }
