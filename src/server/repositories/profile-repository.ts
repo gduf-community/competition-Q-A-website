@@ -117,14 +117,8 @@ function dbToPublicPost(
 
 export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
   if (isDatabaseConfigured()) {
-    try {
-      const dbEntries = await listActive();
-      if (dbEntries.length > 0) {
-        return dbEntries.map(dbHofToPublic);
-      }
-    } catch {
-      // fall through to mock
-    }
+    const dbEntries = await listActive();
+    return dbEntries.map(dbHofToPublic);
   }
   return [...mockHallOfFame]
     .sort((a, b) => a.displayOrder - b.displayOrder)
@@ -135,59 +129,42 @@ export async function getPublicProfile(
   userId: string,
 ): Promise<PublicProfile | null> {
   const isUuid = UUID_RE.test(userId);
-  let hofEntry: PublicHallOfFameEntry | null = null;
 
   if (isUuid && isDatabaseConfigured()) {
-    try {
-      const dbEntry = await getForUser(userId);
-      if (dbEntry && dbEntry.status === "active") {
-        hofEntry = dbHofToPublic(dbEntry);
-      }
-    } catch {
-      // fall through to mock
-    }
-  }
+    const dbEntry = await getForUser(userId);
+    const hofEntry =
+      dbEntry && dbEntry.status === "active" ? dbHofToPublic(dbEntry) : null;
+    if (!hofEntry) return null;
 
-  if (!hofEntry) {
-    const mockEntry = mockHallOfFame.find((e) => e.userId === userId);
-    if (!mockEntry) return null;
-    hofEntry = mockHofToPublic(mockEntry);
-  }
-
-  if (isUuid && isDatabaseConfigured()) {
     const db = getDb();
     const userRow = await db.query.users.findFirst({
       where: eq(users.id, userId),
     });
-    if (userRow) {
-      const profileRow = await db.query.userProfiles.findFirst({
-        where: eq(userProfiles.userId, userId),
-      });
+    if (!userRow) return null;
 
-      const showCollege = profileRow?.publicShowCollegeMajor ?? true;
-      const showAvatar = profileRow?.publicShowAvatar ?? true;
+    const profileRow = await db.query.userProfiles.findFirst({
+      where: eq(userProfiles.userId, userId),
+    });
 
-      let posts: PublicExperiencePost[];
-      try {
-        const dbPosts = await getPublishedPostsForUser(userId);
-        posts = dbPosts.map((p) => dbToPublicPost(p, userRow.name));
-      } catch {
-        const mockPosts = mockExperience.filter(
-          (p) => p.userId === userId && p.isPublished,
-        );
-        posts = mockPosts.map(mockToPublicPost);
-      }
+    const showCollege = profileRow?.publicShowCollegeMajor ?? true;
+    const showAvatar = profileRow?.publicShowAvatar ?? true;
 
-      return {
-        id: userRow.id,
-        name: userRow.name,
-        college: showCollege ? userRow.college : null,
-        image: showAvatar ? normalizeUploadPublicUrl(userRow.image) : null,
-        hallOfFame: hofEntry,
-        experiencePosts: posts,
-      };
-    }
+    const dbPosts = await getPublishedPostsForUser(userId);
+    const posts = dbPosts.map((p) => dbToPublicPost(p, userRow.name));
+
+    return {
+      id: userRow.id,
+      name: userRow.name,
+      college: showCollege ? userRow.college : null,
+      image: showAvatar ? normalizeUploadPublicUrl(userRow.image) : null,
+      hallOfFame: hofEntry,
+      experiencePosts: posts,
+    };
   }
+
+  const mockEntry = mockHallOfFame.find((e) => e.userId === userId);
+  if (!mockEntry) return null;
+  const hofEntry = mockHofToPublic(mockEntry);
 
   const user = mockUsers.find((u) => u.id === userId);
   if (!user) return null;
@@ -212,18 +189,15 @@ export async function getPublishedExperiencePost(
 ): Promise<PublicExperiencePost | null> {
   const isUuid = UUID_RE.test(userId) && UUID_RE.test(postId);
   if (isUuid && isDatabaseConfigured()) {
-    try {
-      const dbPost = await getPublishedPostById(postId);
-      if (dbPost && dbPost.userId === userId) {
-        const db = getDb();
-        const userRow = await db.query.users.findFirst({
-          where: eq(users.id, userId),
-        });
-        return dbToPublicPost(dbPost, userRow?.name ?? "");
-      }
-    } catch {
-      // fall through to mock
+    const dbPost = await getPublishedPostById(postId);
+    if (dbPost && dbPost.userId === userId) {
+      const db = getDb();
+      const userRow = await db.query.users.findFirst({
+        where: eq(users.id, userId),
+      });
+      return dbToPublicPost(dbPost, userRow?.name ?? "");
     }
+    return null;
   }
 
   const post = mockExperience.find(
