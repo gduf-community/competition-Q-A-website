@@ -188,6 +188,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             name?: string;
             email?: string;
             image?: string | null;
+            role?: string;
           };
         };
         if (cancelled || !payload.user) {
