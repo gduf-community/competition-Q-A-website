@@ -73,6 +73,13 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
             返回
           </Link>
         </Button>
+        {["submitted", "approved", "rejected"].includes(application.status) ? (
+          <Button variant="default" size="sm" asChild>
+            <Link href={`/me/applications/${id}/edit`}>
+              修改报名
+            </Link>
+          </Button>
+        ) : null}
         <PageHeader
           eyebrow="报名详情"
           title={application.competitionTitle}

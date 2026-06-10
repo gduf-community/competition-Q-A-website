@@ -6,12 +6,13 @@ export type ReviewAction =
   | "approve"
   | "reject"
   | "withdraw"
-  | "cancel";
+  | "cancel"
+  | "update";
 
 const allowedTransitions: Record<ApplicationStatus, ApplicationStatus[]> = {
   draft: ["submitted", "cancelled"],
-  submitted: ["approved", "rejected", "withdrawn", "cancelled"],
-  approved: ["withdrawn", "cancelled"],
+  submitted: ["approved", "rejected", "withdrawn", "cancelled", "submitted"],
+  approved: ["withdrawn", "cancelled", "submitted"],
   rejected: ["submitted", "withdrawn", "cancelled"],
   withdrawn: ["submitted", "cancelled"],
   cancelled: [],
@@ -28,6 +29,7 @@ export function toNextStatus(
     reject: "rejected",
     withdraw: "withdrawn",
     cancel: "cancelled",
+    update: "submitted",
   };
 
   const nextStatus = candidate[action];

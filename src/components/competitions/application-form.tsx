@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
@@ -46,7 +46,7 @@ const applicationSchema = z.object({
   phone: z.string().min(6, "请输入有效手机号"),
   email: z.string().email("请输入有效邮箱地址"),
   teamName: z.string().optional(),
-  statement: z.string().min(12, "报名说明至少 12 个字符"),
+  statement: z.string().optional(),
   teamMembers: z.array(teamMemberSchema),
 });
 
@@ -55,6 +55,8 @@ type ApplicationValues = z.infer<typeof applicationSchema>;
 
 interface ApplicationFormProps {
   competition: Competition;
+  registrationId?: string;
+  initialData?: ApplicationValues;
 }
 
 interface SafeApplicationDraft {
@@ -91,26 +93,35 @@ function createEmptyTeamMember(): TeamMemberValues {
   };
 }
 
-export function ApplicationForm({ competition }: ApplicationFormProps) {
+export function ApplicationForm({ competition, registrationId, initialData }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
-  const draftStorageKey = `application-draft:${competition.id}`;
+  const isEditMode = !!registrationId;
+  const draftStorageKey = isEditMode
+    ? `application-edit:${registrationId}`
+    : `application-draft:${competition.id}`;
   const isTeamMode = competition.registrationMode === "team";
   const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
   const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
+  const initialDataRef = useRef(initialData);
 
   const defaultValues = useMemo<ApplicationValues>(
-    () => ({
-      applicantName: "",
-      studentId: "",
-      college: "",
-      major: "",
-      grade: "",
-      phone: "",
-      email: "",
-      teamName: "",
-      statement: "",
-      teamMembers: isTeamMode ? [createEmptyTeamMember()] : [],
-    }),
+    () => {
+      if (initialDataRef.current) {
+        return initialDataRef.current;
+      }
+      return {
+        applicantName: "",
+        studentId: "",
+        college: "",
+        major: "",
+        grade: "",
+        phone: "",
+        email: "",
+        teamName: "",
+        statement: "",
+        teamMembers: [],
+      };
+    },
     [isTeamMode],
   );
 
@@ -126,11 +137,15 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
   const replaceTeamMembers = teamMembersFieldArray.replace;
 
   useEffect(() => {
-    form.reset(defaultValues);
-    replaceTeamMembers(defaultValues.teamMembers);
-  }, [competition.id, defaultValues, form, replaceTeamMembers]);
+    if (!isEditMode) {
+      form.reset(defaultValues);
+      replaceTeamMembers(defaultValues.teamMembers);
+    }
+  }, [competition.id, defaultValues, form, replaceTeamMembers, isEditMode]);
 
   useEffect(() => {
+    if (isEditMode) return;
+
     const raw = getSafeStorageItem(draftStorageKey);
     if (!raw) {
       return;
@@ -156,7 +171,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
     } catch {
       removeSafeStorageItem(draftStorageKey);
     }
-  }, [draftStorageKey, form, isTeamMode, replaceTeamMembers]);
+  }, [draftStorageKey, form, isTeamMode, replaceTeamMembers, isEditMode]);
 
   const saveDraft = () => {
     const current = form.getValues();
@@ -197,13 +212,6 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
       return;
     }
 
-    if (isTeamMode && values.teamMembers.length === 0) {
-      form.setError("teamMembers", {
-        message: "团队报名至少填写 1 名队员信息",
-      });
-      return;
-    }
-
     if (isTeamMode && values.teamMembers.length > maxAdditionalMembers) {
       form.setError("teamMembers", {
         message: `队伍总人数不能超过 ${maxTeamSize} 人`,
@@ -213,8 +221,10 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
 
     setSubmitting(true);
     try {
-      const response = await fetchWithCsrf("/api/applications", {
-        method: "POST",
+      const url = isEditMode ? `/api/applications/${registrationId}` : "/api/applications";
+      const method = isEditMode ? "PUT" : "POST";
+      const response = await fetchWithCsrf(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
         },
@@ -239,19 +249,21 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
         application?: { id: string };
       };
       if (!response.ok) {
-        throw new Error(payload.message ?? "报名提交失败");
+        throw new Error(payload.message ?? "操作失败");
       }
 
-      toast.success("报名提交成功", {
-        description: `报名编号：${payload.application?.id ?? "已创建"}`,
-      });
+      if (isEditMode) {
+        toast.success("报名信息修改成功，已提交审核。");
+      } else {
+        toast.success("报名提交成功", {
+          description: `报名编号：${payload.application?.id ?? "已创建"}`,
+        });
+      }
       removeSafeStorageItem(draftStorageKey);
       form.reset(defaultValues);
-      if (isTeamMode) {
-        teamMembersFieldArray.replace([createEmptyTeamMember()]);
-      }
+      teamMembersFieldArray.replace([]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "报名提交失败";
+      const message = error instanceof Error ? error.message : "操作失败";
       toast.error(message);
     } finally {
       setSubmitting(false);
@@ -261,7 +273,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
   return (
     <Card className="border-border/70">
       <CardHeader>
-        <CardTitle>收集校内报名信息</CardTitle>
+        <CardTitle>{isEditMode ? "修改报名信息" : "收集校内报名信息"}</CardTitle>
       </CardHeader>
       <CardContent>
         <Form {...form}>
@@ -414,7 +426,6 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
                           variant="ghost"
                           size="sm"
                           onClick={() => teamMembersFieldArray.remove(index)}
-                          disabled={teamMembersFieldArray.fields.length <= 1}
                         >
                           <Trash2 className="mr-1 size-4" />
                           删除
@@ -544,24 +555,28 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
 
             <div className="flex flex-wrap gap-3">
               <Button type="submit" disabled={submitting}>
-                {submitting ? "提交中..." : "提交报名"}
+                {submitting ? "提交中..." : isEditMode ? "保存修改" : "提交报名"}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={saveDraft}
-                disabled={submitting}
-              >
-                暂存草稿
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={clearDraft}
-                disabled={submitting}
-              >
-                清除草稿
-              </Button>
+              {isEditMode ? null : (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={saveDraft}
+                    disabled={submitting}
+                  >
+                    暂存草稿
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={clearDraft}
+                    disabled={submitting}
+                  >
+                    清除草稿
+                  </Button>
+                </>
+              )}
             </div>
           </form>
         </Form>

@@ -27,7 +27,7 @@ const submitSchema = z
     grade: z.string().min(1),
     phone: z.string().min(6),
     email: z.string().email(),
-    statement: z.string().min(12),
+    statement: z.string().optional(),
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
     mode: z.enum(["individual", "team"]),
@@ -39,14 +39,6 @@ const submitSchema = z
           code: z.ZodIssueCode.custom,
           path: ["teamName"],
           message: "团队报名必须填写团队名称。",
-        });
-      }
-
-      if ((value.teamMembers?.length ?? 0) < 1) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["teamMembers"],
-          message: "团队报名至少填写 1 名队员信息。",
         });
       }
       return;
@@ -65,7 +57,6 @@ const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
   "比赛不存在。",
   "当前比赛不在报名阶段。",
   "报名模式与比赛配置不一致。",
-  "团队报名至少需要 2 人（含队长）。",
   "该比赛已存在一条活跃报名记录。",
   "登录会话已失效，请重新登录后重试。",
   "报名邮箱必须与当前登录账号一致。",

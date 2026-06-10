@@ -9,6 +9,7 @@ import {
   type SubmitApplicationInput,
   reviewApplication,
   submitApplication,
+  updateApplication,
 } from "@/server/repositories/application-repository";
 import {
   assertCanReviewApplications,
@@ -32,7 +33,10 @@ export async function submitApplicationService(input: SubmitApplicationInput) {
     grade: sanitizePlainText(input.grade, { allowNewline: false }),
     phone: sanitizePlainText(input.phone, { allowNewline: false }),
     email: sanitizePlainText(input.email, { allowNewline: false }),
-    statement: sanitizePlainText(input.statement),
+    statement: sanitizeOptionalText(input.statement, {
+      allowNewline: false,
+      emptyToNull: true,
+    }) ?? undefined,
     teamName:
       sanitizeOptionalText(input.teamName, {
         allowNewline: false,
@@ -50,6 +54,44 @@ export async function submitApplicationService(input: SubmitApplicationInput) {
   };
 
   return submitApplication(normalizedInput);
+}
+
+export async function updateApplicationService(
+  id: string,
+  input: SubmitApplicationInput,
+) {
+  const normalizedInput: SubmitApplicationInput = {
+    ...input,
+    applicantName: sanitizePlainText(input.applicantName, {
+      allowNewline: false,
+    }),
+    studentId: sanitizePlainText(input.studentId, { allowNewline: false }),
+    college: sanitizePlainText(input.college, { allowNewline: false }),
+    major: sanitizePlainText(input.major, { allowNewline: false }),
+    grade: sanitizePlainText(input.grade, { allowNewline: false }),
+    phone: sanitizePlainText(input.phone, { allowNewline: false }),
+    email: sanitizePlainText(input.email, { allowNewline: false }),
+    statement: sanitizeOptionalText(input.statement, {
+      allowNewline: false,
+      emptyToNull: true,
+    }) ?? undefined,
+    teamName:
+      sanitizeOptionalText(input.teamName, {
+        allowNewline: false,
+        emptyToNull: true,
+      }) ?? undefined,
+    teamMembers: input.teamMembers?.map((member) => ({
+      name: sanitizePlainText(member.name, { allowNewline: false }),
+      studentId: sanitizePlainText(member.studentId, { allowNewline: false }),
+      college: sanitizePlainText(member.college, { allowNewline: false }),
+      major: sanitizePlainText(member.major, { allowNewline: false }),
+      grade: sanitizePlainText(member.grade, { allowNewline: false }),
+      phone: sanitizePlainText(member.phone, { allowNewline: false }),
+      email: sanitizePlainText(member.email, { allowNewline: false }),
+    })),
+  };
+
+  return updateApplication(id, normalizedInput);
 }
 
 interface ReviewServiceInput {

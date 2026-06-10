@@ -94,7 +94,7 @@ export interface SubmitApplicationInput {
   grade: string;
   phone: string;
   email: string;
-  statement: string;
+  statement?: string;
   teamName?: string;
   teamMembers?: Array<{
     name: string;
@@ -276,7 +276,7 @@ async function ensureCompetitionFormVersion(
   createdBy: string,
 ) {
   const expectedApplyMode = mode === "team" ? "team" : "individual";
-  const expectedMaxTeamSize = mode === "team" ? Math.max(2, maxTeamSize) : 1;
+  const expectedMaxTeamSize = mode === "team" ? Math.max(1, maxTeamSize) : 1;
 
   let form = await tx.query.registrationForms.findFirst({
     where: eq(registrationForms.competitionId, competitionId),
@@ -960,9 +960,6 @@ export async function submitApplication(input: SubmitApplicationInput) {
 
     if (input.mode === "team") {
       const additionalTeamMemberCount = input.teamMembers?.length ?? 0;
-      if (additionalTeamMemberCount < 1) {
-        throw new Error("团队报名至少需要 2 人（含队长）。");
-      }
 
       const totalTeamSize = 1 + additionalTeamMemberCount;
       if (totalTeamSize > competitionMaxTeamSize) {
@@ -1173,6 +1170,385 @@ export async function submitApplication(input: SubmitApplicationInput) {
     throw new Error("报名已提交，但读取最新记录失败。");
   }
   return latest;
+}
+
+export interface ApplicationForEdit {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  applicantName: string;
+  studentNo: string | null;
+  college: string;
+  major: string;
+  grade: string;
+  phone: string | null;
+  email: string | null;
+  statement: string | null;
+  teamName: string | null;
+  mode: ApplicationRecord["mode"];
+  status: ApplicationRecord["status"];
+  teamMembers: Array<{
+    name: string;
+    studentId: string | null;
+    college: string | null;
+    major: string | null;
+    grade: string | null;
+    phone: string | null;
+    email: string | null;
+  }>;
+}
+
+export async function getApplicationForEdit(
+  id: string,
+  applicantUserId: string,
+): Promise<ApplicationForEdit | undefined> {
+  if (!isDatabaseConfigured()) return undefined;
+
+  const db = getDb();
+  const row = await db
+    .select({
+      registration: registrations,
+      competitionTitle: competitions.title,
+      applicant: {
+        name: users.name,
+        college: users.college,
+        major: users.major,
+        grade: users.grade,
+        studentNo: users.studentNo,
+        studentNoCiphertext: users.studentNoCiphertext,
+        email: users.email,
+        emailCiphertext: users.emailCiphertext,
+        phone: users.phone,
+        phoneCiphertext: users.phoneCiphertext,
+      },
+    })
+    .from(registrations)
+    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
+    .innerJoin(users, eq(registrations.applicantUserId, users.id))
+    .where(
+      and(
+        eq(registrations.registrationNo, id),
+        eq(registrations.applicantUserId, applicantUserId),
+      ),
+    )
+    .limit(1);
+
+  if (row.length === 0) return undefined;
+
+  const r = row[0];
+  const reg = r.registration;
+  const payload = reg.payloadJson as Record<string, unknown>;
+  const teamMembersPayload = payload.teamMembers as Array<Record<string, unknown>> | undefined;
+  const applicantSnapshot = reg.applicantSnapshotJson as Record<string, unknown> | undefined;
+
+  const email =
+    resolveSnapshotEmail(applicantSnapshot) ??
+    resolveStoredEmail({
+      email: r.applicant.email,
+      emailCiphertext: r.applicant.emailCiphertext,
+    });
+  const studentNo =
+    resolveSnapshotStudentNo(applicantSnapshot) ??
+    resolveStoredStudentNo({
+      studentNo: r.applicant.studentNo,
+      studentNoCiphertext: r.applicant.studentNoCiphertext,
+    });
+  const phone =
+    resolveSnapshotPhone(applicantSnapshot) ??
+    resolveStoredPhone({
+      phone: r.applicant.phone,
+      phoneCiphertext: r.applicant.phoneCiphertext,
+    });
+
+  // Get team members from registration_team_members table for decrypted data
+  const teamMembersFromDb = await db
+    .select()
+    .from(registrationTeamMembers)
+    .where(
+      and(
+        eq(registrationTeamMembers.registrationId, reg.id),
+        eq(registrationTeamMembers.isLeader, false),
+      ),
+    )
+    .orderBy(asc(registrationTeamMembers.sortOrder));
+
+  // Build team member list, preferring payload data for public fields and DB for private fields
+  const teamMembers: ApplicationForEdit["teamMembers"] = [];
+  const payloadMembers = Array.isArray(teamMembersPayload) ? teamMembersPayload : [];
+
+  for (const payloadMember of payloadMembers) {
+    const storedMember = teamMembersFromDb.find(
+      (m) => m.name === payloadMember.name,
+    );
+    teamMembers.push({
+      name: (payloadMember.name as string) ?? "",
+      studentId:
+        resolveStoredStudentNo({
+          studentNo: storedMember?.studentNo,
+          studentNoCiphertext: storedMember?.studentNoCiphertext,
+        }) ?? null,
+      college: (payloadMember.college as string) ?? null,
+      major: (payloadMember.major as string) ?? null,
+      grade: (payloadMember.grade as string) ?? null,
+      phone:
+        resolveStoredPhone({
+          phone: storedMember?.phone,
+          phoneCiphertext: storedMember?.phoneCiphertext,
+        }) ?? null,
+      email:
+        resolveStoredEmail({
+          email: storedMember?.email,
+          emailCiphertext: storedMember?.emailCiphertext,
+        }) ?? null,
+    });
+  }
+
+  return {
+    id: reg.registrationNo,
+    competitionId: reg.competitionId,
+    competitionTitle: r.competitionTitle,
+    applicantName: r.applicant.name,
+    studentNo,
+    college: r.applicant.college ?? "",
+    major: r.applicant.major ?? "",
+    grade: r.applicant.grade ?? "",
+    phone,
+    email,
+    statement: extractStatement(payload),
+    teamName: extractTeamName(payload),
+    mode: reg.applyMode,
+    status: reg.status,
+    teamMembers,
+  };
+}
+
+export async function updateApplication(
+  id: string,
+  input: SubmitApplicationInput,
+) {
+  if (!isDatabaseConfigured()) {
+    throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
+  }
+
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    const current = await tx.query.registrations.findFirst({
+      where: eq(registrations.registrationNo, id),
+    });
+    if (!current) {
+      throw new Error("报名记录不存在。");
+    }
+
+    if (!input.applicantUserId || current.applicantUserId !== input.applicantUserId) {
+      throw new Error("无权修改该报名记录。");
+    }
+
+    const EDITABLE_STATUSES: RegistrationStatus[] = ["submitted", "approved", "rejected"];
+    if (!EDITABLE_STATUSES.includes(current.status)) {
+      throw new Error("当前状态不允许修改报名信息。");
+    }
+
+    const competition = await tx.query.competitions.findFirst({
+      where: eq(competitions.id, input.competitionId),
+    });
+    if (!competition) {
+      throw new Error("比赛不存在。");
+    }
+
+    const competitionMaxTeamSize =
+      competition.maxTeamSize ?? (competition.registrationMode === "team" ? 5 : 1);
+
+    if (input.mode === "team") {
+      const additionalTeamMemberCount = input.teamMembers?.length ?? 0;
+      const totalTeamSize = 1 + additionalTeamMemberCount;
+      if (totalTeamSize > competitionMaxTeamSize) {
+        throw new Error(`队伍总人数不能超过 ${competitionMaxTeamSize} 人。`);
+      }
+    }
+
+    const applicant = await ensureApplicantUser(tx, input);
+    const now = new Date();
+    const newRevisionNo = current.revisionNo + 1;
+
+    const payload = {
+      applicantName: input.applicantName,
+      college: input.college,
+      major: input.major,
+      grade: input.grade,
+      statement: input.statement ?? null,
+      teamName: input.teamName ?? null,
+      sensitive: {
+        applicant: buildProtectedSnapshotFields({
+          email: input.email,
+          studentNo: input.studentId,
+          phone: input.phone,
+        }),
+        teamMembers: (input.teamMembers ?? []).map((member) => ({
+          name: member.name,
+          ...buildProtectedSnapshotFields({
+            email: member.email,
+            studentNo: member.studentId,
+            phone: member.phone,
+          }),
+        })),
+      },
+      teamMembers: (input.teamMembers ?? []).map((member) => ({
+        name: member.name,
+        college: member.college,
+        major: member.major,
+        grade: member.grade,
+      })),
+    } as Record<string, unknown>;
+
+    const applicantSnapshot = {
+      userId: applicant.id,
+      name: input.applicantName,
+      college: input.college,
+      major: input.major,
+      grade: input.grade,
+      capturedAt: now.toISOString(),
+      ...buildProtectedSnapshotFields({
+        email: input.email,
+        studentNo: input.studentId,
+        phone: input.phone,
+      }),
+    };
+
+    const leaderSnapshot = {
+      teamName: input.teamName ?? null,
+      isLeader: true,
+      name: input.applicantName,
+      college: input.college,
+      major: input.major,
+      grade: input.grade,
+      ...buildProtectedSnapshotFields({
+        email: input.email,
+        studentNo: input.studentId,
+        phone: input.phone,
+      }),
+    };
+
+    const teamSnapshot =
+      input.mode === "team"
+        ? [
+            leaderSnapshot,
+            ...(input.teamMembers ?? []).map((member) => ({
+              teamName: input.teamName ?? null,
+              isLeader: false,
+              name: member.name,
+              college: member.college,
+              major: member.major,
+              grade: member.grade,
+              ...buildProtectedSnapshotFields({
+                email: member.email,
+                studentNo: member.studentId,
+                phone: member.phone,
+              }),
+            })),
+          ]
+        : [];
+
+    // Update the registration record
+    await tx
+      .update(registrations)
+      .set({
+        payloadJson: payload,
+        applicantSnapshotJson: applicantSnapshot,
+        status: "submitted",
+        revisionNo: newRevisionNo,
+        submittedAt: now,
+        updatedAt: now,
+        latestReviewComment: "已更新报名信息，待审核。",
+      })
+      .where(eq(registrations.id, current.id));
+
+    // Delete existing team members and re-insert
+    if (current.applyMode === "team") {
+      await tx
+        .delete(registrationTeamMembers)
+        .where(eq(registrationTeamMembers.registrationId, current.id));
+    }
+
+    if (input.mode === "team") {
+      await tx.insert(registrationTeamMembers).values([
+        {
+          registrationId: current.id,
+          sortOrder: 0,
+          isLeader: true,
+          memberRole: "leader",
+          name: input.applicantName,
+          college: input.college,
+          major: input.major,
+          grade: input.grade,
+          memberPayloadJson: {
+            source: "registration_update",
+            ...buildProtectedSnapshotFields({
+              email: input.email,
+              studentNo: input.studentId,
+              phone: input.phone,
+            }),
+          },
+          ...buildProtectedTeamMemberFields({
+            email: input.email,
+            studentNo: input.studentId,
+            phone: input.phone,
+          }),
+        },
+        ...(input.teamMembers ?? []).map((member, index) => ({
+          registrationId: current.id,
+          sortOrder: index + 1,
+          isLeader: false,
+          memberRole: "member",
+          name: member.name,
+          college: member.college,
+          major: member.major,
+          grade: member.grade,
+          memberPayloadJson: {
+            source: "registration_update",
+            ...buildProtectedSnapshotFields({
+              email: member.email,
+              studentNo: member.studentId,
+              phone: member.phone,
+            }),
+          },
+          ...buildProtectedTeamMemberFields({
+            email: member.email,
+            studentNo: member.studentId,
+            phone: member.phone,
+          }),
+        })),
+      ]);
+    }
+
+    // Create revision snapshot
+    await tx.insert(registrationRevisions).values({
+      registrationId: current.id,
+      revisionNo: newRevisionNo,
+      actionType: "resubmit",
+      payloadSnapshotJson: payload,
+      teamSnapshotJson: teamSnapshot,
+      applicantSnapshotJson: applicantSnapshot,
+      formVersionId: current.formVersionId,
+      createdBy: applicant.id,
+    });
+
+    // Create audit log
+    await tx.insert(registrationAuditLogs).values({
+      registrationId: current.id,
+      fromStatus: current.status,
+      toStatus: "submitted",
+      action: "resubmit",
+      operatorUserId: applicant.id,
+      operatorRole: "student_user",
+      comment: "学生修改报名信息后重新提交。",
+    });
+  });
+
+  const refreshed = await getApplicationById(id);
+  if (!refreshed) {
+    throw new Error("报名已更新，但读取最新记录失败。");
+  }
+  return refreshed;
 }
 
 export async function reviewApplication(
