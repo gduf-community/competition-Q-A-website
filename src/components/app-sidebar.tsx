@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
@@ -36,6 +37,7 @@ interface SidebarUser {
   name: string;
   email: string;
   avatar: string;
+  role?: string;
 }
 
 const fallbackUser: SidebarUser = {
@@ -195,6 +197,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           name: payload.user.name?.trim() || fallbackUser.name,
           email: payload.user.email?.trim() || fallbackUser.email,
           avatar: payload.user.image ?? "",
+          role: payload.user.role,
         });
       } catch {
         // keep fallback user
@@ -227,9 +230,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {navGroups.map((group) => (
-          <NavMain key={group.label} label={group.label} items={group.items} />
-        ))}
+        {navGroups
+          .filter((group) => {
+            if (group.label === "安全中心") {
+              return canManageSecurityCenter({ role: user.role });
+            }
+            return true;
+          })
+          .map((group) => (
+            <NavMain key={group.label} label={group.label} items={group.items} />
+          ))}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} />
