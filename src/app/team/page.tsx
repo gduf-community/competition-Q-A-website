@@ -1,4 +1,4 @@
-import { Crown, Shield, Mail, MessageCircle } from "lucide-react";
+import { Crown, Shield, Mail, MessageCircle, Trophy } from "lucide-react";
 
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewNavbar } from "@/components/marketing/new-navbar";
@@ -13,7 +13,6 @@ const founders = [
     title: "创始人",
     role: "全站管理员 · 平台架构师",
     bio: "完成平台全栈开发，主导系统架构设计、前后端实现、数据库建模、安全防护与性能优化，推动平台技术方向与持续迭代。",
-    quote: "原天地之美，达万物之理",
     email: "19210109091@163.com",
     college: "量化投资工作室",
   },
@@ -25,17 +24,27 @@ const founders = [
     email: "topoxu@gduf.edu.cn",
     college: "大数据与人工智能学院",
   },
-];
-
-const admins = [
   {
     name: "林昭漫",
-    title: "管理员",
-    role: "内容编辑",
-    responsibility: "负责赛事数据管理与 FAQ 维护、平台功能测试与优化，以及全站内容质量把控。",
+    title: "平台共建者",
+    role: "内容编辑 · 测试与运维",
+    bio: "参与平台全流程建设，负责需求分析、产品测试、内容管理、赛事数据维护与 FAQ 体系搭建，推动平台从开发到上线的完整交付。",
     email: "15807670828@163.com",
     college: "大数据与人工智能学院",
   },
+];
+
+const competitionAdmins = [
+  { name: "梁至" },
+  { name: "郭庆" },
+  { name: "吕亦" },
+  { name: "王薇雅" },
+  { name: "罗润健" },
+];
+
+const securityAdmins = [
+  { name: "唐子皓" },
+  { name: "杨鸿鹏" },
 ];
 
 const joinContacts = [
@@ -188,30 +197,33 @@ export default async function TeamPage() {
 
             <div className="space-y-4">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <Trophy className="size-5 text-amber-600" />
+                比赛管理员
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {competitionAdmins.map((admin) => (
+                  <Card key={admin.name} className="border-border/70">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-semibold">{admin.name}</h3>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Shield className="size-5 text-indigo-600" />
-                管理员团队
+                安全管理员
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
-                {admins.map((admin) => (
-                  <Card key={admin.email} className="border-border/70">
-                    <CardContent className="p-5">
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-semibold">{admin.name}</h3>
-                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
-                            {admin.title}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {admin.role} · {admin.college}
-                        </p>
-                        <p className="text-sm leading-6 text-slate-600">
-                          {admin.responsibility}
-                        </p>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Mail className="size-3.5" />
-                          {admin.email}
-                        </div>
+                {securityAdmins.map((admin) => (
+                  <Card key={admin.name} className="border-border/70">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-semibold">{admin.name}</h3>
                       </div>
                     </CardContent>
                   </Card>

@@ -149,7 +149,7 @@ export function LoginForm1({
                               type="button"
                               tabIndex={-1}
                               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                              onClick={() => setShowPassword((v) => !v)}
+                              onMouseDown={(e) => { e.preventDefault(); setShowPassword((v) => !v); }}
                             >
                               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                             </button>

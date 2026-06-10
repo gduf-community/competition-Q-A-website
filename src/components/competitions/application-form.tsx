@@ -204,6 +204,36 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     toast.success("本地草稿已清除");
   };
 
+  const restoreDraft = () => {
+    const raw = getSafeStorageItem(draftStorageKey);
+    if (!raw) {
+      toast.error("没有可恢复的本地草稿");
+      return;
+    }
+
+    try {
+      const draft = JSON.parse(raw) as SafeApplicationDraft;
+      form.setValue("applicantName", draft.applicantName ?? "");
+      form.setValue("studentId", draft.studentId ?? "");
+      form.setValue("college", draft.college ?? "");
+      form.setValue("major", draft.major ?? "");
+      form.setValue("grade", draft.grade ?? "");
+      form.setValue("phone", draft.phone ?? "");
+      form.setValue("email", draft.email ?? "");
+      form.setValue("statement", draft.statement ?? "");
+      if (isTeamMode) {
+        form.setValue("teamName", draft.teamName ?? "");
+        if (draft.teamMembers && draft.teamMembers.length > 0) {
+          replaceTeamMembers(draft.teamMembers);
+        }
+      }
+      toast.success("已恢复本地草稿");
+    } catch {
+      removeSafeStorageItem(draftStorageKey);
+      toast.error("草稿数据异常，已清除");
+    }
+  };
+
   const onSubmit = async (values: ApplicationValues) => {
     if (isTeamMode && !values.teamName?.trim()) {
       form.setError("teamName", {
@@ -566,6 +596,14 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                     disabled={submitting}
                   >
                     暂存草稿
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={restoreDraft}
+                    disabled={submitting}
+                  >
+                    恢复草稿
                   </Button>
                   <Button
                     type="button"

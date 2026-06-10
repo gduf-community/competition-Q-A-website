@@ -47,7 +47,7 @@ const signupFormSchema = z
     college: z.string().trim().min(2, "请输入学院"),
     className: z.string().trim().min(2, "请输入班级"),
     grade: z.string().trim().min(1, "请输入年级"),
-    studentId: z.string().regex(/^\d{9}$/, "学号必须为 9 位数字"),
+    studentId: z.string().regex(/^[A-Za-z0-9]{6,12}$/, "学号格式不正确（6-12位字母或数字）"),
     email: z.string().trim().toLowerCase().email("请输入有效邮箱"),
     verificationCode: z.string().trim().regex(/^\d{6}$/, "请输入 6 位邮箱验证码"),
     password: z
@@ -211,7 +211,7 @@ export function SignupForm1({
                         <FormItem>
                           <FormLabel>学号</FormLabel>
                           <FormControl>
-                            <Input placeholder="9 位数字学号" maxLength={9} {...field} />
+                            <Input placeholder="请输入学号" maxLength={12} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -328,7 +328,7 @@ export function SignupForm1({
                               type="button"
                               tabIndex={-1}
                               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                              onClick={() => setShowPassword((v) => !v)}
+                              onMouseDown={(e) => { e.preventDefault(); setShowPassword((v) => !v); }}
                             >
                               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                             </button>
@@ -357,7 +357,7 @@ export function SignupForm1({
                               type="button"
                               tabIndex={-1}
                               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                              onClick={() => setShowConfirmPassword((v) => !v)}
+                              onMouseDown={(e) => { e.preventDefault(); setShowConfirmPassword((v) => !v); }}
                             >
                               {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                             </button>
