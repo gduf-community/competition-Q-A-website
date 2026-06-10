@@ -42,9 +42,13 @@ function normalizeText(value: string) {
 function parseWindowDates(window: string | undefined) {
   if (!window) return { start: "", end: "" };
   const parts = window.split(" to ");
+  function toInputDate(v: string) {
+    const s = v.replace(" ", "T");
+    return s === "TBD" || s === "-" ? "" : s;
+  }
   return {
-    start: parts[0] ?? "",
-    end: parts[1] ?? "",
+    start: toInputDate(parts[0] ?? ""),
+    end: toInputDate(parts[1] ?? ""),
   };
 }
 
@@ -277,6 +281,24 @@ export default function AdminCompetitionsPage() {
 
     if (formValues.registrationMode === "team" && formValues.maxTeamSize < 2) {
       toast.error("团队报名比赛的每队最大人数不能小于 2");
+      return;
+    }
+
+    if (
+      formValues.registrationStartAt &&
+      formValues.registrationEndAt &&
+      formValues.registrationStartAt >= formValues.registrationEndAt
+    ) {
+      toast.error("报名开始时间必须早于报名截止时间");
+      return;
+    }
+
+    if (
+      formValues.eventStartAt &&
+      formValues.eventEndAt &&
+      formValues.eventStartAt >= formValues.eventEndAt
+    ) {
+      toast.error("比赛开始时间必须早于比赛结束时间");
       return;
     }
 

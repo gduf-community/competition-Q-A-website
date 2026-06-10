@@ -14,14 +14,17 @@ import {
   competitions as competitionsTable,
   registrationForms,
 } from "@/lib/db/schema";
-import { formatAppDate } from "@/lib/date-time";
+import { formatAppDateTime } from "@/lib/date-time";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function buildWindow(startAt: Date | null | undefined, endAt: Date | null | undefined) {
   if (!startAt && !endAt) return "TBD";
-  return `${formatAppDate(startAt)} to ${formatAppDate(endAt)}`;
+  const start = formatAppDateTime(startAt, "");
+  const end = formatAppDateTime(endAt, "");
+  if (!start && !end) return "TBD";
+  return `${start || "TBD"} to ${end || "TBD"}`;
 }
 
 function resolveSortTimestampFromWindow(windowLabel: string) {

@@ -133,6 +133,25 @@ export async function POST(request: Request) {
       );
     }
 
+    const registrationStartAt = toDate(body.registrationStartAt);
+    const registrationEndAt = toDate(body.registrationEndAt);
+    const eventStartAt = toDate(body.eventStartAt);
+    const eventEndAt = toDate(body.eventEndAt);
+
+    if (registrationStartAt && registrationEndAt && registrationStartAt >= registrationEndAt) {
+      return NextResponse.json(
+        { message: "报名开始时间必须早于报名截止时间" },
+        { status: 400 },
+      );
+    }
+
+    if (eventStartAt && eventEndAt && eventStartAt >= eventEndAt) {
+      return NextResponse.json(
+        { message: "比赛开始时间必须早于比赛结束时间" },
+        { status: 400 },
+      );
+    }
+
     const normalizedMaxTeamSize =
       body.registrationMode === "team" ? body.maxTeamSize : 1;
     const sanitizedTimeline =
@@ -160,10 +179,10 @@ export async function POST(request: Request) {
       registrationMode: body.registrationMode,
       maxTeamSize: normalizedMaxTeamSize,
       status: body.status,
-      registrationStartAt: toDate(body.registrationStartAt),
-      registrationEndAt: toDate(body.registrationEndAt),
-      eventStartAt: toDate(body.eventStartAt),
-      eventEndAt: toDate(body.eventEndAt),
+      registrationStartAt,
+      registrationEndAt,
+      eventStartAt,
+      eventEndAt,
       location: sanitizeOptionalText(body.location, {
         allowNewline: false,
         emptyToNull: true,

@@ -162,6 +162,25 @@ export async function PATCH(
       );
     }
 
+    const registrationStartAt = toDateOrUndefined(body.registrationStartAt);
+    const registrationEndAt = toDateOrUndefined(body.registrationEndAt);
+    const eventStartAt = toDateOrUndefined(body.eventStartAt);
+    const eventEndAt = toDateOrUndefined(body.eventEndAt);
+
+    if (registrationStartAt instanceof Date && registrationEndAt instanceof Date && registrationStartAt >= registrationEndAt) {
+      return NextResponse.json(
+        { message: "报名开始时间必须早于报名截止时间" },
+        { status: 400 },
+      );
+    }
+
+    if (eventStartAt instanceof Date && eventEndAt instanceof Date && eventStartAt >= eventEndAt) {
+      return NextResponse.json(
+        { message: "比赛开始时间必须早于比赛结束时间" },
+        { status: 400 },
+      );
+    }
+
     const normalizedMaxTeamSize =
       nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
     const sanitizedTimeline = body.timeline?.map((item) => ({
@@ -201,10 +220,10 @@ export async function PATCH(
         body.maxTeamSize !== undefined || body.registrationMode !== undefined
           ? normalizedMaxTeamSize
           : undefined,
-      registrationStartAt: toDateOrUndefined(body.registrationStartAt),
-      registrationEndAt: toDateOrUndefined(body.registrationEndAt),
-      eventStartAt: toDateOrUndefined(body.eventStartAt),
-      eventEndAt: toDateOrUndefined(body.eventEndAt),
+      registrationStartAt,
+      registrationEndAt,
+      eventStartAt,
+      eventEndAt,
       location: normalizeOptionalText(body.location),
       coverLabel: normalizeOptionalText(body.coverLabel),
       description: sanitizeOptionalText(body.description, {

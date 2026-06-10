@@ -62,7 +62,7 @@ interface PagePermissions {
 interface EditFormState {
   status: UserStatus;
   roles: AssignableUserRole[];
-  competitionId: string;
+  competitionIds: string[];
 }
 
 const statusLabel: Record<UserStatus, string> = {
@@ -74,7 +74,7 @@ const statusLabel: Record<UserStatus, string> = {
 const defaultEditFormState: EditFormState = {
   status: "active",
   roles: ["student_user"],
-  competitionId: "",
+  competitionIds: [],
 };
 
 function formatExpiryLabel(value: string | null) {
@@ -184,9 +184,12 @@ export default function AdminUsersPage() {
       return;
     }
 
-    const competitionAssignment = user.roleAssignments.find(
-      (item) => item.role === "competition_admin" && item.scopeType === "competition",
-    );
+    const competitionIds = user.roleAssignments
+      .filter(
+        (item) => item.role === "competition_admin" && item.scopeType === "competition" && item.competitionId,
+      )
+      .map((item) => item.competitionId!)
+      .filter((id, index, arr) => arr.indexOf(id) === index);
 
     const roles = Array.from(
       new Set(
@@ -200,7 +203,7 @@ export default function AdminUsersPage() {
     setFormState({
       status: user.status,
       roles: roles.length > 0 ? roles : ["student_user"],
-      competitionId: competitionAssignment?.competitionId ?? "",
+      competitionIds,
     });
   }
 
@@ -218,8 +221,8 @@ export default function AdminUsersPage() {
       return {
         ...prev,
         roles: nextRoles.length > 0 ? nextRoles : ["student_user"],
-        competitionId:
-          checked || role !== "competition_admin" ? prev.competitionId : "",
+        competitionIds:
+          checked || role !== "competition_admin" ? prev.competitionIds : [],
       };
     });
   }
@@ -227,17 +230,27 @@ export default function AdminUsersPage() {
   async function submitEdit() {
     if (!editingUserId || !permissions.canManageRoles) return;
 
-    if (formState.roles.includes("competition_admin") && !formState.competitionId) {
-      toast.error("比赛管理员必须指定比赛作用域");
+    if (formState.roles.includes("competition_admin") && formState.competitionIds.length === 0) {
+      toast.error("比赛管理员必须至少指定一个比赛作用域");
       return;
     }
 
     setSubmitting(true);
     try {
-      const roleAssignments = formState.roles.map((role) => ({
-        role,
-        competitionId: role === "competition_admin" ? formState.competitionId : null,
-      }));
+      const roleAssignments: Array<{
+        role: AssignableUserRole;
+        competitionId: string | null;
+      }> = [];
+
+      for (const role of formState.roles) {
+        if (role === "competition_admin") {
+          for (const cid of formState.competitionIds) {
+            roleAssignments.push({ role, competitionId: cid });
+          }
+        } else {
+          roleAssignments.push({ role, competitionId: null });
+        }
+      }
 
       const response = await fetch(`/api/admin/users/${editingUserId}`, {
         method: "PATCH",
@@ -437,29 +450,41 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div className="space-y-2 md:col-span-2">
-                  <Label>比赛作用域</Label>
-                  <Select
-                    value={formState.competitionId || "__none__"}
-                    onValueChange={(value) =>
-                      setFormState((prev) => ({
-                        ...prev,
-                        competitionId: value === "__none__" ? "" : value,
-                      }))
-                    }
-                    disabled={!formState.roles.includes("competition_admin")}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="请选择比赛作用域" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">未指定</SelectItem>
-                      {competitions.map((item) => (
-                        <SelectItem key={item.id} value={item.id}>
-                          {item.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label>比赛作用域（可多选）</Label>
+                  <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3 max-h-60 overflow-y-auto rounded-xl border border-border/60 p-3">
+                    {competitions.length === 0 ? (
+                      <p className="text-sm text-muted-foreground col-span-full">暂无比赛数据</p>
+                    ) : (
+                      competitions.map((item) => {
+                        const checked = formState.competitionIds.includes(item.id);
+                        return (
+                          <label
+                            key={item.id}
+                            className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm transition-colors hover:bg-accent/50 ${
+                              checked ? "border-primary bg-primary/5" : "border-border/60"
+                            }`}
+                          >
+                            <Checkbox
+                              checked={checked}
+                              disabled={!formState.roles.includes("competition_admin")}
+                              onCheckedChange={(value) => {
+                                setFormState((prev) => ({
+                                  ...prev,
+                                  competitionIds: value
+                                    ? [...prev.competitionIds, item.id]
+                                    : prev.competitionIds.filter((id) => id !== item.id),
+                                }));
+                              }}
+                            />
+                            <span className="leading-tight">{item.title}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                  {formState.roles.includes("competition_admin") && formState.competitionIds.length === 0 ? (
+                    <p className="text-xs text-amber-600">请至少选择一个比赛</p>
+                  ) : null}
                 </div>
               </div>
 

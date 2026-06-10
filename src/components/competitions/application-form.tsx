@@ -58,8 +58,24 @@ interface ApplicationFormProps {
 }
 
 interface SafeApplicationDraft {
+  applicantName?: string;
+  studentId?: string;
+  college?: string;
+  major?: string;
+  grade?: string;
+  phone?: string;
+  email?: string;
   statement?: string;
   teamName?: string;
+  teamMembers?: Array<{
+    name: string;
+    studentId: string;
+    college: string;
+    major: string;
+    grade: string;
+    phone: string;
+    email: string;
+  }>;
   savedAt?: number;
 }
 
@@ -122,25 +138,39 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
 
     try {
       const draft = JSON.parse(raw) as SafeApplicationDraft;
-      form.setValue("statement", draft.statement ?? "", {
-        shouldDirty: true,
-      });
+      form.setValue("applicantName", draft.applicantName ?? "", { shouldDirty: true });
+      form.setValue("studentId", draft.studentId ?? "", { shouldDirty: true });
+      form.setValue("college", draft.college ?? "", { shouldDirty: true });
+      form.setValue("major", draft.major ?? "", { shouldDirty: true });
+      form.setValue("grade", draft.grade ?? "", { shouldDirty: true });
+      form.setValue("phone", draft.phone ?? "", { shouldDirty: true });
+      form.setValue("email", draft.email ?? "", { shouldDirty: true });
+      form.setValue("statement", draft.statement ?? "", { shouldDirty: true });
       if (isTeamMode) {
-        form.setValue("teamName", draft.teamName ?? "", {
-          shouldDirty: true,
-        });
+        form.setValue("teamName", draft.teamName ?? "", { shouldDirty: true });
+        if (draft.teamMembers && draft.teamMembers.length > 0) {
+          replaceTeamMembers(draft.teamMembers);
+        }
       }
-      toast.success("已恢复本地草稿（仅非敏感字段）");
+      toast.success("已恢复本地草稿");
     } catch {
       removeSafeStorageItem(draftStorageKey);
     }
-  }, [draftStorageKey, form, isTeamMode]);
+  }, [draftStorageKey, form, isTeamMode, replaceTeamMembers]);
 
   const saveDraft = () => {
     const current = form.getValues();
     const draft: SafeApplicationDraft = {
+      applicantName: current.applicantName,
+      studentId: current.studentId,
+      college: current.college,
+      major: current.major,
+      grade: current.grade,
+      phone: current.phone,
+      email: current.email,
       statement: current.statement,
-      teamName: isTeamMode ? current.teamName ?? "" : "",
+      teamName: isTeamMode ? current.teamName ?? "" : undefined,
+      teamMembers: isTeamMode ? current.teamMembers : undefined,
       savedAt: Date.now(),
     };
     const ok = setSafeStorageItem(
@@ -151,7 +181,7 @@ export function ApplicationForm({ competition }: ApplicationFormProps) {
       toast.error("当前浏览器不支持本地草稿暂存");
       return;
     }
-    toast.success("草稿已暂存（不含个人敏感信息）");
+    toast.success("草稿已暂存");
   };
 
   const clearDraft = () => {
