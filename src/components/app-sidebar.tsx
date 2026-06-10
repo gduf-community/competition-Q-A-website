@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import type { UserRole } from "@/lib/types";
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
@@ -37,7 +38,7 @@ interface SidebarUser {
   name: string;
   email: string;
   avatar: string;
-  role?: string;
+  role?: UserRole;
 }
 
 const fallbackUser: SidebarUser = {
@@ -198,7 +199,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           name: payload.user.name?.trim() || fallbackUser.name,
           email: payload.user.email?.trim() || fallbackUser.email,
           avatar: payload.user.image ?? "",
-          role: payload.user.role,
+          role: payload.user.role as UserRole | undefined,
         });
       } catch {
         // keep fallback user
