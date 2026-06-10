@@ -4,6 +4,7 @@ import { Award, Eye, EyeOff, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { HallOfFameApplyForm } from "@/components/profile/hall-of-fame-apply-form";
 
 interface DisplaySettings {
   publicShowAvatar: boolean;
@@ -12,7 +13,7 @@ interface DisplaySettings {
 }
 
 interface HallOfFameStatusCardProps {
-  entry: { tag: string; bio: string } | null;
+  entry: { tag: string; bio: string; status?: string } | null;
   userId: string;
   userName: string;
   displaySettings: DisplaySettings;
@@ -26,16 +27,40 @@ export function HallOfFameStatusCard({
 }: HallOfFameStatusCardProps) {
   if (!entry) {
     return (
-      <Card className="border-slate-200/70 bg-white/92">
+      <div className="space-y-6">
+        <Card className="border-slate-200/70 bg-white/92">
+          <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
+            <div className="flex size-14 items-center justify-center rounded-full bg-slate-100">
+              <Award className="size-7 text-slate-400" />
+            </div>
+            <h3 className="text-base font-semibold text-slate-700">
+              暂未入选名人堂
+            </h3>
+            <p className="max-w-md text-sm text-slate-500">
+              你可以申请加入名人堂，通过审核后即可在名人堂展示页面选择公开你的经验文章。
+            </p>
+          </CardContent>
+        </Card>
+        <HallOfFameApplyForm />
+      </div>
+    );
+  }
+
+  if (entry.status === "candidate") {
+    return (
+      <Card className="border-blue-200/60 bg-gradient-to-br from-blue-50/80 to-white">
         <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
-          <div className="flex size-14 items-center justify-center rounded-full bg-slate-100">
-            <Award className="size-7 text-slate-400" />
+          <div className="flex size-14 items-center justify-center rounded-full bg-blue-100">
+            <Award className="size-7 text-blue-500" />
           </div>
           <h3 className="text-base font-semibold text-slate-700">
-            暂未入选名人堂
+            申请审核中
           </h3>
+          <Badge className="rounded-full bg-blue-100 text-blue-800 hover:bg-blue-100">
+            {entry.tag}
+          </Badge>
           <p className="max-w-md text-sm text-slate-500">
-            名人堂成员由管理员根据竞赛成绩和贡献评选产生。继续参加竞赛、分享经验，有机会获得提名。
+            你的名人堂申请正在等待管理员审核，通过后将展示在首页名人堂区域。
           </p>
         </CardContent>
       </Card>

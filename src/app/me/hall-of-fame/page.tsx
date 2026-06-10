@@ -12,13 +12,17 @@ export default async function MyHallOfFamePage() {
 
   const profile = await getMeProfile(userId);
 
-  let entry: { tag: string; bio: string } | null = null;
+  let entry: { tag: string; bio: string; status?: string } | null = null;
 
   if (isDatabaseConfigured()) {
     try {
       const dbEntry = await getForUser(userId);
       if (dbEntry) {
-        entry = { tag: dbEntry.tag, bio: dbEntry.adminBio ?? dbEntry.bio };
+        entry = {
+          tag: dbEntry.tag,
+          bio: dbEntry.adminBio ?? dbEntry.bio,
+          status: dbEntry.status,
+        };
       }
     } catch {
       // fall through to mock

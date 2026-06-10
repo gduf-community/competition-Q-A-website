@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { User, FileSpreadsheet, Trophy, Award } from "lucide-react";
+import { User, FileSpreadsheet, Trophy, Award, BookOpen } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,6 +10,7 @@ const menuItems = [
   { href: "/me/profile", label: "我的信息", icon: User },
   { href: "/me/applications", label: "我的报名", icon: FileSpreadsheet },
   { href: "/me/achievements", label: "我的成果", icon: Award },
+  { href: "/me/experiences", label: "经验文章", icon: BookOpen },
   { href: "/me/hall-of-fame", label: "名人堂展示", icon: Trophy },
 ];
 

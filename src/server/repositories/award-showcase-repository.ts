@@ -136,3 +136,33 @@ export async function reviewAward(
     })
     .where(eq(awardCertificates.id, id));
 }
+
+export interface MyAwardRow {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  awardLevel: string | null;
+  imageUrl: string;
+  status: string;
+  reviewComment: string | null;
+  createdAt: string;
+}
+
+export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
+  const db = assertDb();
+  const rows = await db.query.awardCertificates.findMany({
+    where: eq(awardCertificates.userId, userId),
+    orderBy: desc(awardCertificates.createdAt),
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    competitionId: r.competitionId,
+    competitionTitle: r.competitionTitle,
+    awardLevel: r.awardLevel,
+    imageUrl: r.imageUrl,
+    status: r.status,
+    reviewComment: r.reviewComment,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
