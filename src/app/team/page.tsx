@@ -179,11 +179,6 @@ export default async function TeamPage() {
                         <p className="text-sm leading-6 text-slate-700">
                           {member.bio}
                         </p>
-                        {"quote" in member && (
-                          <p className="rounded-lg border-l-4 border-amber-300 bg-amber-50/70 px-4 py-2 text-sm leading-6 text-amber-900">
-                            &ldquo;{member.quote}&rdquo;
-                          </p>
-                        )}
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <Mail className="size-3.5" />
                           {member.email}
