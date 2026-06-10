@@ -8,6 +8,7 @@ const VALID_UPLOAD_SCOPES = [
   "competition",
   "avatar",
   "experience_cover",
+  "award",
 ] as const;
 
 const PRIVATE_SCOPES = new Set<string>(["registration", "avatar", "experience_cover"]);

@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save, Send, Upload } from "lucide-react";
+import { ArrowLeft, Save, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
@@ -21,17 +23,34 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+
+const AWARD_OPTIONS = [
+  { group: "国家级", options: ["国家级特等奖", "国家级一等奖", "国家级二等奖", "国家级三等奖", "国家级优秀奖"] },
+  { group: "广东省级", options: ["广东省特等奖", "广东省一等奖", "广东省二等奖", "广东省三等奖", "广东省优秀奖"] },
+  { group: "华南赛区", options: ["华南赛区特等奖", "华南赛区一等奖", "华南赛区二等奖", "华南赛区三等奖", "华南赛区优秀奖"] },
+];
 
 const postSchema = z.object({
   title: z.string().min(1, "标题不能为空").max(300),
   competitionTitle: z.string().max(300).default(""),
-  awardLevel: z.string().max(120).default(""),
+  awardLevel: z.string().max(500).default(""),
   content: z.string().default(""),
-  coverImage: z.string().nullable().optional(),
 });
 
 type PostFormValues = z.infer<typeof postSchema>;
+
+interface CompetitionOption {
+  id: string;
+  title: string;
+}
 
 interface ExperiencePostEditorProps {
   postId?: string;
@@ -40,7 +59,6 @@ interface ExperiencePostEditorProps {
     competitionTitle: string;
     awardLevel: string;
     content: string;
-    coverImage: string;
   };
 }
 
@@ -50,7 +68,8 @@ export function ExperiencePostEditor({
 }: ExperiencePostEditorProps) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
-  const [uploadingCover, setUploadingCover] = useState(false);
+  const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
+  const [selectedAwards, setSelectedAwards] = useState<string[]>([]);
   const isNew = !postId;
 
   const form = useForm<PostFormValues>({
@@ -61,7 +80,6 @@ export function ExperiencePostEditor({
       competitionTitle: "",
       awardLevel: "",
       content: "",
-      coverImage: "",
     },
   });
 
@@ -72,54 +90,40 @@ export function ExperiencePostEditor({
         competitionTitle: "",
         awardLevel: "",
         content: "",
-        coverImage: "",
       },
     );
+    if (defaultValues?.awardLevel) {
+      setSelectedAwards(defaultValues.awardLevel.split("、").filter(Boolean));
+    } else {
+      setSelectedAwards([]);
+    }
   }, [defaultValues, form]);
 
-  async function uploadCover(file: File) {
-    if (!file.name.toLowerCase().endsWith(".png")) {
-      throw new Error("仅支持上传 PNG 格式奖状图片");
-    }
+  useEffect(() => {
+    fetch("/api/competitions")
+      .then((res) => res.json())
+      .then((data: { competitions?: CompetitionOption[] }) => {
+        if (data.competitions) {
+          setCompetitions(data.competitions);
+        }
+      })
+      .catch(() => {
+        // silently fail, user can still type
+      });
+  }, []);
 
-    const formData = new FormData();
-    formData.set("scope", "experience_cover");
-    formData.append("files", file);
-
-    const response = await fetchWithCsrf("/api/uploads", {
-      method: "POST",
-      body: formData,
-    });
-    const payload = (await response.json()) as {
-      files?: Array<{ publicUrl: string }>;
-      message?: string;
-    };
-    if (!response.ok) {
-      throw new Error(payload.message ?? "上传奖状失败");
-    }
-    const url = payload.files?.[0]?.publicUrl;
-    if (!url) {
-      throw new Error("上传成功但未返回文件地址");
-    }
-    return url;
-  }
-
-  async function handleCoverFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    setUploadingCover(true);
-    try {
-      const coverUrl = await uploadCover(file);
-      form.setValue("coverImage", coverUrl, { shouldDirty: true, shouldValidate: true });
-      toast.success("奖状图片上传成功");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "上传奖状失败");
-    } finally {
-      setUploadingCover(false);
-      event.target.value = "";
-    }
-  }
+  const toggleAward = useCallback(
+    (award: string) => {
+      setSelectedAwards((prev) => {
+        const next = prev.includes(award)
+          ? prev.filter((a) => a !== award)
+          : [...prev, award];
+        form.setValue("awardLevel", next.join("、"), { shouldDirty: true });
+        return next;
+      });
+    },
+    [form],
+  );
 
   async function onSave(values: PostFormValues) {
     setSubmitting(true);
@@ -129,7 +133,7 @@ export function ExperiencePostEditor({
         competitionTitle: values.competitionTitle || null,
         awardLevel: values.awardLevel || null,
         content: values.content,
-        coverImage: values.coverImage || null,
+        coverImage: null,
       };
 
       const url = isNew
@@ -166,7 +170,7 @@ export function ExperiencePostEditor({
         competitionTitle: values.competitionTitle || null,
         awardLevel: values.awardLevel || null,
         content: values.content,
-        coverImage: values.coverImage || null,
+        coverImage: null,
       };
 
       let id = postId;
@@ -220,6 +224,8 @@ export function ExperiencePostEditor({
     }
   }
 
+  const isBusy = submitting;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
@@ -261,7 +267,25 @@ export function ExperiencePostEditor({
                   <FormItem>
                     <FormLabel>关联比赛</FormLabel>
                     <FormControl>
-                      <Input placeholder="如：全国大学生数学建模竞赛" {...field} />
+                      {competitions.length > 0 ? (
+                        <Select
+                          value={field.value}
+                          onValueChange={field.onChange}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="请选择比赛" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {competitions.map((comp) => (
+                              <SelectItem key={comp.id} value={comp.title}>
+                                {comp.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input placeholder="加载比赛中…" disabled />
+                      )}
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -270,61 +294,46 @@ export function ExperiencePostEditor({
               <FormField
                 control={form.control}
                 name="awardLevel"
-                render={({ field }) => (
+                render={() => (
                   <FormItem>
-                    <FormLabel>获奖等级</FormLabel>
+                    <FormLabel>获奖等级（可多选）</FormLabel>
                     <FormControl>
-                      <Input placeholder="如：国家级一等奖" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="coverImage"
-                render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
-                    <FormLabel>奖状图片（PNG）</FormLabel>
-                    <FormControl>
-                      <div className="space-y-3">
-                        {field.value ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={field.value}
-                            alt="奖状预览"
-                            className="max-h-56 rounded-lg border border-border/70 object-contain"
-                          />
-                        ) : null}
-                        <div className="flex flex-wrap items-center gap-3">
-                          <label className="inline-flex cursor-pointer items-center rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-accent">
-                            <Upload className="mr-1.5 size-4" />
-                            {uploadingCover ? "上传中..." : "上传 PNG 图片"}
-                            <input
-                              type="file"
-                              accept=".png,image/png"
-                              className="hidden"
-                              onChange={handleCoverFileChange}
-                              disabled={uploadingCover}
-                            />
-                          </label>
-                          {field.value ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => form.setValue("coverImage", "", { shouldDirty: true })}
-                            >
-                              清除图片
-                            </Button>
-                          ) : null}
-                        </div>
-                        <Input
-                          value={field.value ?? ""}
-                          readOnly
-                          placeholder="上传后将自动填充图片地址"
-                        />
+                      <div className="space-y-3 rounded-md border border-border p-3">
+                        {selectedAwards.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {selectedAwards.map((award) => (
+                              <Badge
+                                key={award}
+                                variant="secondary"
+                                className="cursor-pointer"
+                                onClick={() => toggleAward(award)}
+                              >
+                                {award} ✕
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {AWARD_OPTIONS.map((group) => (
+                          <div key={group.group} className="space-y-1">
+                            <p className="text-xs font-medium text-muted-foreground">
+                              {group.group}
+                            </p>
+                            <div className="flex flex-wrap gap-x-4 gap-y-1">
+                              {group.options.map((option) => (
+                                <label
+                                  key={option}
+                                  className="flex items-center gap-1.5 text-sm cursor-pointer"
+                                >
+                                  <Checkbox
+                                    checked={selectedAwards.includes(option)}
+                                    onCheckedChange={() => toggleAward(option)}
+                                  />
+                                  {option}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </FormControl>
                     <FormMessage />
@@ -363,7 +372,7 @@ export function ExperiencePostEditor({
             <Button
               type="button"
               variant="outline"
-              disabled={submitting || uploadingCover}
+              disabled={isBusy}
               onClick={form.handleSubmit(onSave)}
             >
               <Save className="mr-1 size-4" />
@@ -371,7 +380,7 @@ export function ExperiencePostEditor({
             </Button>
             <Button
               type="button"
-              disabled={submitting || uploadingCover}
+              disabled={isBusy}
               onClick={form.handleSubmit(onSaveAndSubmit)}
             >
               <Send className="mr-1 size-4" />

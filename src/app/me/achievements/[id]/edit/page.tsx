@@ -31,7 +31,6 @@ export default async function EditExperiencePostPage({
         competitionTitle: post.competitionTitle ?? "",
         awardLevel: post.awardLevel ?? "",
         content: post.content,
-        coverImage: post.coverImage ?? "",
       }}
     />
   );

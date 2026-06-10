@@ -96,6 +96,27 @@ export async function POST(request: Request) {
   } catch (error) {
     const csrfResponse = createCsrfErrorResponse(error);
     if (csrfResponse) return csrfResponse;
+
+    const rawMessage = error instanceof Error ? error.message : "";
+    if (rawMessage.includes("does not match extension")) {
+      return NextResponse.json(
+        { message: "文件格式不匹配，请确认上传的是 PNG 或 JPG 格式的图片，而非改后缀名的文件。" },
+        { status: 400 },
+      );
+    }
+    if (rawMessage.includes("not allowed")) {
+      return NextResponse.json(
+        { message: "仅支持 PNG 和 JPG 格式的图片。" },
+        { status: 400 },
+      );
+    }
+    if (rawMessage.includes("exceeds limit") || rawMessage.includes("Single file exceeds")) {
+      return NextResponse.json(
+        { message: "图片大小不能超过 5MB。" },
+        { status: 400 },
+      );
+    }
+
     console.error("[me/award-certificates] upload failed:", error);
     return NextResponse.json(
       { message: "奖状上传失败，请稍后重试。" },

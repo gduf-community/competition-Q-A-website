@@ -74,10 +74,12 @@ export function ApplicationStatusTimeline({
               <p className="font-medium">{application.reviewer}</p>
             </div>
           </div>
-          <div className="rounded-2xl border border-dashed border-border/70 bg-card/50 p-4">
-            <p className="text-muted-foreground">当前处理说明</p>
-            <p className="mt-2 leading-7">{application.note}</p>
-          </div>
+          {application.note ? (
+            <div className="rounded-2xl border border-dashed border-border/70 bg-card/50 p-4">
+              <p className="text-muted-foreground">处理备注</p>
+              <p className="mt-2 leading-7">{application.note}</p>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </Link>
