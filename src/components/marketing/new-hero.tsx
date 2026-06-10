@@ -5,12 +5,9 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  BellRing,
   CalendarRange,
-  Gauge,
   MapPin,
   Sparkles,
-  Trophy,
 } from "lucide-react";
 
 import { CompetitionStatusBadge } from "@/components/competitions/competition-status-badge";
@@ -143,24 +140,6 @@ export function NewHero({ featuredCompetitions, currentUser }: NewHeroProps) {
                   <Link href="/admin">进入管理台</Link>
                 </Button>
               )}
-            </div>
-
-            <div className="grid animate-appear gap-3 delay-500 sm:grid-cols-3">
-              {[
-                { icon: BellRing, label: "公告集中查看" },
-                { icon: Gauge, label: "报名进度可追踪" },
-                { icon: Trophy, label: "重点赛事优先呈现" },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 backdrop-blur"
-                >
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-primary/25 text-blue-100">
-                    <item.icon className="size-4" />
-                  </div>
-                  <span className="text-sm font-medium text-white/90">{item.label}</span>
-                </div>
-              ))}
             </div>
           </div>
 

@@ -1238,6 +1238,44 @@ export const authVerificationTokens = pgTable(
   }),
 );
 
+export const awardStatusEnum = pgEnum("award_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+export const awardCertificates = pgTable(
+  "award_certificate",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    competitionId: varchar("competition_id", { length: 64 }).notNull(),
+    competitionTitle: varchar("competition_title", { length: 300 }).notNull(),
+    awardLevel: varchar("award_level", { length: 120 }),
+    imageUrl: text("image_url").notNull(),
+    status: awardStatusEnum("status").notNull().default("pending"),
+    reviewerId: uuid("reviewer_id"),
+    reviewComment: text("review_comment"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    displayOrder: integer("display_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    userIdx: index("award_certificate_user_idx").on(table.userId),
+    competitionIdx: index("award_certificate_competition_idx").on(
+      table.competitionId,
+    ),
+    statusIdx: index("award_certificate_status_idx").on(table.status),
+  }),
+);
+
 export const authSchema = {
   usersTable: users,
   accountsTable: authAccounts,

@@ -11,6 +11,10 @@ import {
   type Competition,
 } from "@/lib/mock-data";
 
+import {
+  listVisibleAwards,
+  type AwardShowcaseRow,
+} from "./award-showcase-repository";
 import { listCompetitions } from "./competition-repository";
 import { listActive, type HallOfFameRow } from "./hall-of-fame-repository";
 import {
@@ -53,6 +57,7 @@ export interface HomepagePortalData {
   latestNotices: PublishedNoticeRecord[];
   resourceLibrary: HomepageResourceRecord[];
   hallOfFameEntries: HallOfFameRow[];
+  awardShowcaseEntries: AwardShowcaseRow[];
   featuredFaqs: HomepageFaqRecord[];
 }
 
@@ -200,16 +205,19 @@ async function getHomepageHallOfFame(): Promise<HallOfFameRow[]> {
 export async function getHomepagePortalData(): Promise<HomepagePortalData> {
   const competitions = await listCompetitions();
   const featuredCompetitions = getFeaturedCompetitions(competitions);
-  const [latestNotices, resourceLibrary] = await Promise.all([
-    listPublishedNotices(4),
-    listHomepageResources(6),
-  ]);
+  const [latestNotices, resourceLibrary, awardShowcaseEntries] =
+    await Promise.all([
+      listPublishedNotices(4),
+      listHomepageResources(6),
+      listVisibleAwards(12),
+    ]);
 
   return {
     featuredCompetitions,
     latestNotices,
     resourceLibrary,
     hallOfFameEntries: await getHomepageHallOfFame(),
+    awardShowcaseEntries,
     featuredFaqs: buildHomepageFaqs(featuredCompetitions, 5),
   };
 }

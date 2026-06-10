@@ -7,7 +7,7 @@ export interface UploadedFileMeta {
   mimeType: string;
 }
 
-export type UploadScope = "notice" | "competition" | "avatar" | "experience_cover";
+export type UploadScope = "notice" | "competition" | "avatar" | "experience_cover" | "award";
 
 export interface SaveUploadedFileInput {
   file: File;
