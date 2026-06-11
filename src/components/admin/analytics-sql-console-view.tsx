@@ -656,24 +656,24 @@ export function AnalyticsSqlConsoleView() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
-        <Card className="border-border/60">
-          <CardHeader>
-            <CardTitle>Schema Explorer</CardTitle>
-            <CardDescription>搜索可查询视图和字段，并一键加入结构化查询。</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
-              <Input
-                value={schemaSearch}
-                onChange={(event) => setSchemaSearch(event.target.value)}
-                placeholder="搜索表名 / 字段名 / 中文含义"
-                className="pl-9"
-              />
-            </div>
+      <Card className="border-border/60">
+        <CardHeader>
+          <CardTitle>数据表浏览器</CardTitle>
+          <CardDescription>搜索可查询视图和字段，并一键加入结构化查询。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
+            <Input
+              value={schemaSearch}
+              onChange={(event) => setSchemaSearch(event.target.value)}
+              placeholder="搜索表名 / 字段名 / 中文含义"
+              className="pl-9"
+            />
+          </div>
 
-            <ScrollArea className="h-[360px] rounded-lg border border-border/60">
+          <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
+            <ScrollArea className="h-[400px] rounded-lg border border-border/60">
               <div className="space-y-4 p-3">
                 {groupedTables.map(([category, categoryTables]) => (
                   <div key={category} className="space-y-2">
@@ -685,15 +685,14 @@ export function AnalyticsSqlConsoleView() {
                         key={table.tableName}
                         type="button"
                         onClick={() => handleSwitchTable(table.tableName)}
-                        className={`w-full rounded-lg border px-3 py-3 text-left transition ${
+                        className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
                           currentTable?.tableName === table.tableName
                             ? "border-primary bg-primary/5"
                             : "border-border/60 hover:bg-muted/40"
                         }`}
                       >
-                        <div className="font-medium">{table.label}</div>
-                        <div className="mt-1 text-xs text-muted-foreground">{table.tableName}</div>
-                        <div className="mt-2 text-xs text-muted-foreground">{table.description}</div>
+                        <div className="font-medium text-sm">{table.label}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{table.tableName}</div>
                       </button>
                     ))}
                   </div>
@@ -707,7 +706,7 @@ export function AnalyticsSqlConsoleView() {
                   <div className="font-medium">{currentTable.label}</div>
                   <div className="text-xs text-muted-foreground">{currentTable.description}</div>
                 </div>
-                <ScrollArea className="h-[420px] rounded-lg border border-border/60">
+                <ScrollArea className="h-[360px] rounded-lg border border-border/60">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -722,7 +721,6 @@ export function AnalyticsSqlConsoleView() {
                           <TableCell className="align-top">
                             <div className="font-medium">{field.label}</div>
                             <div className="text-xs text-muted-foreground">{field.fieldName}</div>
-                            <div className="mt-1 text-xs text-muted-foreground">{field.description}</div>
                           </TableCell>
                           <TableCell className="align-top">
                             <Badge variant="outline" className={permissionClassMap[field.permission]}>
@@ -771,16 +769,21 @@ export function AnalyticsSqlConsoleView() {
                   </Table>
                 </ScrollArea>
               </div>
-            ) : null}
-          </CardContent>
-        </Card>
+            ) : (
+              <div className="flex items-center justify-center rounded-lg border border-dashed border-border/60 p-8 text-sm text-muted-foreground">
+                从左侧选择一张表查看字段详情
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
-        <Card className="border-border/60">
-            <CardHeader>
-              <CardTitle>Structured SQL Editor</CardTitle>
-              <CardDescription>页面允许留空，最终以服务端校验与生成结果为准。</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
+      <Card className="border-border/60">
+        <CardHeader>
+          <CardTitle>结构化查询编辑器</CardTitle>
+          <CardDescription>页面允许留空，最终以服务端校验与生成结果为准。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="sql-from">FROM</Label>
                 <select
@@ -1381,7 +1384,7 @@ export function AnalyticsSqlConsoleView() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="sql-preview">SQL Preview</Label>
+                  <Label htmlFor="sql-preview">SQL 预览</Label>
                   <Button variant="ghost" size="sm" onClick={() => void copySql()}>
                     <Copy className="mr-2 size-4" />
                     复制 SQL
@@ -1428,13 +1431,12 @@ export function AnalyticsSqlConsoleView() {
                   重置
                 </Button>
               </div>
-            </CardContent>
-          </Card>
-      </div>
+        </CardContent>
+      </Card>
 
       <Card className="border-border/60">
         <CardHeader>
-          <CardTitle>Query Result</CardTitle>
+          <CardTitle>查询结果</CardTitle>
           <CardDescription>
             {queryResult
               ? `返回 ${queryResult.rowCount} 行，用时 ${queryResult.elapsedMs}ms${queryResult.truncated ? "，结果已按 LIMIT 截断" : ""}`

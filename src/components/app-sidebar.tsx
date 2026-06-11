@@ -62,6 +62,11 @@ const navGroups = [
         url: "/",
         icon: Home,
       },
+      {
+        title: "SQL 查询台",
+        url: "/admin/analytics/sql",
+        icon: Database,
+      },
     ],
   },
   {
@@ -96,11 +101,6 @@ const navGroups = [
         title: "风险预警",
         url: "/admin/analytics/risk",
         icon: ShieldCheck,
-      },
-      {
-        title: "SQL 查询台",
-        url: "/admin/analytics/sql",
-        icon: Database,
       },
     ],
   },
