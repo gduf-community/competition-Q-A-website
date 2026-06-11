@@ -55,9 +55,9 @@ export function HallOfFameApplyForm() {
   }
 
   return (
-    <Card className="border-slate-200/70 bg-white/92">
+    <Card>
       <CardContent className="space-y-4 p-6">
-        <h4 className="text-sm font-medium text-slate-700">
+        <h4 className="text-sm font-medium">
           申请加入名人堂
         </h4>
         <div className="grid gap-2">

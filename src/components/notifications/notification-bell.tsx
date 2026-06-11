@@ -96,7 +96,7 @@ export function NotificationBell() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+          className="relative"
           aria-label="通知"
         >
           <Bell className="size-5" />

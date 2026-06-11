@@ -45,7 +45,16 @@ const profileSchema = z.object({
   phone: z.string().max(64).default(""),
   nickname: z.string().max(100).default(""),
   gender: z.enum(["male", "female", "other", ""]).default(""),
-  birthday: z.string().default(""),
+  birthday: z
+    .string()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        return new Date(val) >= new Date("1900-01-01");
+      },
+      { message: "出生日期不能早于 1900 年" },
+    )
+    .default(""),
   publicBio: z.string().max(500).default(""),
   publicShowAvatar: z.boolean().default(true),
   publicShowCollegeMajor: z.boolean().default(true),
@@ -163,7 +172,7 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
                 name={data?.user.name ?? ""}
                 editable
               />
-              <h1 className="text-xl font-semibold text-slate-950">编辑个人资料</h1>
+              <h1 className="text-xl font-semibold">编辑个人资料</h1>
             </div>
             <div className="flex gap-2">
               <Button
@@ -246,7 +255,12 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
                   <FormItem>
                     <FormLabel>出生日期</FormLabel>
                     <FormControl>
-                      <Input type="date" {...field} />
+                      <Input
+                        type="date"
+                        min="1900-01-01"
+                        max={new Date().toISOString().split("T")[0]}
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -325,9 +339,9 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
                 <Input
                   value={data?.user.email ?? ""}
                   disabled
-                  className="bg-slate-50"
+                  className="bg-muted"
                 />
-                <p className="text-xs text-slate-400">邮箱不可修改</p>
+                <p className="text-xs text-muted-foreground">邮箱不可修改</p>
               </FormItem>
               <FormField
                 control={form.control}
@@ -367,8 +381,8 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
                   </FormItem>
                 )}
               />
-              <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-                <p className="text-sm font-medium text-slate-700">公开展示开关</p>
+              <div className="space-y-3 rounded-lg border p-4">
+                <p className="text-sm font-medium">公开展示开关</p>
                 <FormField
                   control={form.control}
                   name="publicShowAvatar"
@@ -437,7 +451,7 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
             name={data?.user.name ?? ""}
           />
           <div>
-            <h1 className="text-xl font-semibold text-slate-950">我的信息</h1>
+            <h1 className="text-xl font-semibold">我的信息</h1>
             {titles.length > 0 && (
               <div className="mt-1 flex items-center gap-2">
                 <UserTitleBadges titles={titles} />
@@ -458,30 +472,24 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
         <CardContent>
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-slate-400">姓名</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.name)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">姓名</dt>
+              <dd className="text-sm">{displayValue(data?.user.name)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">昵称</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.profile?.nickname)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">昵称</dt>
+              <dd className="text-sm">{displayValue(data?.profile?.nickname)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">性别</dt>
-              <dd className="text-sm text-slate-900">
+              <dt className="text-xs text-muted-foreground">性别</dt>
+              <dd className="text-sm">
                 {data?.profile?.gender
                   ? genderLabels[data.profile.gender]
                   : "未填写"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">出生日期</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.profile?.birthday)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">出生日期</dt>
+              <dd className="text-sm">{displayValue(data?.profile?.birthday)}</dd>
             </div>
           </dl>
         </CardContent>
@@ -494,28 +502,20 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
         <CardContent>
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-slate-400">学号</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.studentNo)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">学号</dt>
+              <dd className="text-sm">{displayValue(data?.user.studentNo)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">学院</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.college)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">学院</dt>
+              <dd className="text-sm">{displayValue(data?.user.college)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">专业</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.major)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">专业</dt>
+              <dd className="text-sm">{displayValue(data?.user.major)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">年级</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.grade)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">年级</dt>
+              <dd className="text-sm">{displayValue(data?.user.grade)}</dd>
             </div>
           </dl>
         </CardContent>
@@ -528,16 +528,12 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
         <CardContent>
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-slate-400">邮箱</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.email)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">邮箱</dt>
+              <dd className="text-sm">{displayValue(data?.user.email)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">手机号</dt>
-              <dd className="text-sm text-slate-900">
-                {displayValue(data?.user.phone)}
-              </dd>
+              <dt className="text-xs text-muted-foreground">手机号</dt>
+              <dd className="text-sm">{displayValue(data?.user.phone)}</dd>
             </div>
           </dl>
         </CardContent>
@@ -549,30 +545,30 @@ export function ProfileView({ initialData, titles }: ProfileViewProps) {
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <dt className="text-xs text-slate-400">个人简介</dt>
-            <dd className="mt-1 text-sm text-slate-900">
+            <dt className="text-xs text-muted-foreground">个人简介</dt>
+            <dd className="mt-1 text-sm">
               {displayValue(data?.profile?.publicBio)}
             </dd>
           </div>
-          <div className="space-y-2 rounded-lg border border-slate-200 p-4">
-            <p className="text-sm font-medium text-slate-700">公开展示开关</p>
+          <div className="space-y-2 rounded-lg border p-4">
+            <p className="text-sm font-medium">公开展示开关</p>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">公开展示头像</span>
-              <span className="text-slate-900">
+              <span>公开展示头像</span>
+              <span>
                 {data?.profile?.publicShowAvatar !== false ? "开启" : "关闭"}
               </span>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">公开展示学院与专业</span>
-              <span className="text-slate-900">
+              <span>公开展示学院与专业</span>
+              <span>
                 {data?.profile?.publicShowCollegeMajor !== false
                   ? "开启"
                   : "关闭"}
               </span>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">公开展示头衔</span>
-              <span className="text-slate-900">
+              <span>公开展示头衔</span>
+              <span>
                 {data?.profile?.publicShowTitles !== false ? "开启" : "关闭"}
               </span>
             </div>

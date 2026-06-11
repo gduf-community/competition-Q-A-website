@@ -28,7 +28,7 @@ export function UserTitleBadges({
         <Badge
           key={title.key}
           variant="outline"
-          className={colorMap[title.key] ?? "bg-slate-50 text-slate-700 border-slate-200"}
+          className={colorMap[title.key] ?? ""}
         >
           {title.name}
         </Badge>

@@ -243,7 +243,7 @@ export function ExperiencePostEditor({
             返回
           </Link>
         </Button>
-        <h1 className="text-xl font-semibold text-slate-950">
+        <h1 className="text-xl font-semibold">
           {isNew ? "新建经验文章" : "编辑经验文章"}
         </h1>
       </div>

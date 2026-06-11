@@ -95,7 +95,7 @@ export function CompetitionCard({
             <Button
               size="sm"
               disabled
-              className="cursor-not-allowed bg-slate-300 text-slate-600 hover:bg-slate-300"
+              className="cursor-not-allowed"
             >
               报名未开放
             </Button>
@@ -119,7 +119,7 @@ export function CompetitionCard({
             asChild
             size="sm"
             variant="outline"
-            className="border-slate-300 bg-white/85 text-slate-900 hover:bg-slate-50"
+            className=""
           >
             <Link href={`/competitions/${competition.id}`}>
               查看详情

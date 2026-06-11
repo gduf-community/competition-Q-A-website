@@ -1612,6 +1612,69 @@ export async function withdrawApplicationByApplicant(input: {
   return refreshed;
 }
 
+export async function cancelApplicationByApplicant(input: {
+  id: string;
+  applicantUserId: string;
+  comment?: string;
+}) {
+  if (!isDatabaseConfigured()) {
+    throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
+  }
+
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    const current = await tx.query.registrations.findFirst({
+      where: eq(registrations.registrationNo, input.id),
+    });
+    if (!current) {
+      throw new Error("报名记录不存在。");
+    }
+
+    if (current.applicantUserId !== input.applicantUserId) {
+      throw new Error("无权删除该报名记录。");
+    }
+
+    const allowedStatuses: RegistrationStatus[] = [
+      "draft",
+      "submitted",
+      "approved",
+      "rejected",
+      "withdrawn",
+    ];
+    if (!allowedStatuses.includes(current.status)) {
+      throw new Error("当前状态不允许删除报名。");
+    }
+
+    const now = new Date();
+    const comment = input.comment?.trim() || "学生主动删除报名。";
+
+    await tx
+      .update(registrations)
+      .set({
+        status: "cancelled",
+        latestReviewComment: comment,
+        updatedAt: now,
+      })
+      .where(eq(registrations.id, current.id));
+
+    await tx.insert(registrationAuditLogs).values({
+      registrationId: current.id,
+      fromStatus: current.status,
+      toStatus: "cancelled",
+      action: "cancel",
+      operatorUserId: input.applicantUserId,
+      operatorRole: "student_user",
+      comment,
+    });
+  });
+
+  const refreshed = await getApplicationById(input.id);
+  if (!refreshed) {
+    throw new Error("报名已删除，但读取最新记录失败。");
+  }
+  return refreshed;
+}
+
 export async function reviewApplication(
   id: string,
   toStatus: RegistrationStatus,

@@ -182,11 +182,11 @@ export const clubsData: ClubRecord[] = [
   },
   {
     id: "bricks-team",
-    name: "BRICKS战队",
-    shortName: "BRICKS",
+    name: "机器人工作室",
+    shortName: "机器人工作室",
     slogan: "以机甲竞技践行工程理想",
     description:
-      "广金首支深耕RoboMaster赛事的机器人战队，依托硬核技术打造竞技团队，专注培养综合型工程技术人才。征战RoboMaster机甲大师高校系列赛（RMU），汇聚全国百余所高校同台比拼。",
+      "广金首支深耕RoboMaster赛事的机器人战队BRICKS所属工作室，依托硬核技术打造竞技团队，专注培养综合型工程技术人才。BRICKS战队征战RoboMaster机甲大师高校系列赛（RMU），汇聚全国百余所高校同台比拼。",
     focusAreas: ["机械设计", "嵌入式开发", "视觉算法", "宣传运营"],
     flagshipActivities: [
       {
@@ -216,7 +216,12 @@ export const clubsData: ClubRecord[] = [
       {
         id: "blue-bridge",
         label: "蓝桥杯（电子赛）",
-        summary: "涵盖嵌入式、单片机等电子方向竞赛。",
+        summary: "涵盖嵌入式、单片机等电子方向竞赛，机器人工作室重点参与赛道。",
+      },
+      {
+        id: "other-mech-embedded-vision",
+        label: "机械/嵌入式/视觉算法相关竞赛",
+        summary: "持续关注并参与机械设计、嵌入式开发、视觉算法等方向的其他高水平赛事。",
       },
     ],
     advisorOrContact: {

@@ -66,7 +66,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-slate-900">经验文章</h2>
+        <h2 className="text-lg font-semibold">经验文章</h2>
         <Button size="sm" asChild>
           <Link href="/me/achievements/new">
             <Plus className="mr-1 size-4" />
@@ -76,9 +76,9 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
       </div>
 
       {posts.length === 0 ? (
-        <Card className="border-dashed border-slate-300 bg-white/86">
+        <Card className="border-dashed">
           <CardContent className="p-8 text-center">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               暂无经验文章，点击上方按钮开始撰写。
             </p>
           </CardContent>
@@ -91,19 +91,19 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
             return (
               <Card
                 key={post.id}
-                className="border-slate-200/70 bg-white/92"
+                className=""
               >
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2">
-                      <h3 className="truncate text-sm font-semibold text-slate-900">
+                      <h3 className="truncate text-sm font-semibold">
                         {post.title}
                       </h3>
                       <Badge variant={cfg.variant} className="shrink-0 text-xs">
                         {cfg.label}
                       </Badge>
                     </div>
-                    <div className="flex flex-wrap gap-2 text-xs text-slate-400">
+                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                       {post.competitionTitle && (
                         <span>{post.competitionTitle}</span>
                       )}
