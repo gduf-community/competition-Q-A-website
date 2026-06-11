@@ -117,6 +117,7 @@ export async function listVisibleAwards(limit = 8): Promise<AwardShowcaseRow[]> 
         competitionTitle: awardCertificates.competitionTitle,
         awardLevel: awardCertificates.awardLevel,
         imageThumbUrl: awardCertificates.imageThumbUrl,
+        imageUrl: awardCertificates.imageUrl,
       })
       .from(awardCertificates)
       .innerJoin(users, eq(users.id, awardCertificates.userId))
@@ -140,7 +141,7 @@ export async function listVisibleAwards(limit = 8): Promise<AwardShowcaseRow[]> 
         competitionId: row.competitionId,
         competitionTitle: row.competitionTitle,
         awardLevel: row.awardLevel,
-        imageUrl: normalizeAwardImageUrl(row.imageThumbUrl),
+        imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
       }))
       .filter((row) => row.imageUrl);
   } catch {
