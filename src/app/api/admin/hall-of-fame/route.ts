@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
 import { eq, or } from "drizzle-orm";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { isMissingRelationError } from "@/lib/db/errors";
@@ -19,7 +19,7 @@ import {
 } from "@/server/repositories/hall-of-fame-repository";
 
 const createSchema = z.object({
-  email: z.string().email("请输入有效邮箱地址"),
+  email: z.string().email("请输入有效邮箱地址。"),
   tag: z.string().min(1).max(120),
   bio: z.string().max(2000).optional(),
   adminBio: z.string().max(2000).nullable().optional(),
@@ -30,8 +30,8 @@ const createSchema = z.object({
 export async function GET() {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
-      return NextResponse.json({ message: "无权限访问" }, { status: 403 });
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
     const entries = await listAllAdmin();
@@ -41,7 +41,10 @@ export async function GET() {
       return NextResponse.json({ data: [] });
     }
     console.error("[admin/hall-of-fame:GET]", error);
-    return NextResponse.json({ message: "获取名人堂失败" }, { status: 500 });
+    return NextResponse.json(
+      { message: "获取名人堂列表失败。" },
+      { status: 500 },
+    );
   }
 }
 
@@ -51,7 +54,7 @@ export async function POST(request: Request) {
 
     const sessionUser = await getSessionUser();
     if (!sessionUser.id || !isAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "无权限访问" }, { status: 403 });
+      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
     const body = createSchema.parse(await request.json());
@@ -101,6 +104,6 @@ export async function POST(request: Request) {
       );
     }
     console.error("[admin/hall-of-fame:POST]", error);
-    return NextResponse.json({ message: "创建失败" }, { status: 500 });
+    return NextResponse.json({ message: "创建失败。" }, { status: 500 });
   }
 }

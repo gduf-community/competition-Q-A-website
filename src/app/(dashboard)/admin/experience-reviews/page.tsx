@@ -16,6 +16,7 @@ interface ExperiencePost {
   userName: string;
   userImage: string | null;
   title: string;
+  content: string;
   competitionTitle: string | null;
   awardLevel: string | null;
   status: string;
@@ -30,7 +31,10 @@ const statusLabels: Record<string, string> = {
   all: "全部",
 };
 
-const statusVariants: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
+const statusVariants: Record<
+  string,
+  "default" | "secondary" | "outline" | "destructive"
+> = {
   draft: "secondary",
   pending_review: "default",
   published: "outline",
@@ -48,6 +52,12 @@ const statusOptions: Array<{ value: string; label: string }> = [
 function getNameInitial(name: string) {
   const normalized = name.trim();
   return normalized ? normalized.charAt(0).toUpperCase() : "U";
+}
+
+function buildPreview(content: string) {
+  const plain = content.replace(/\s+/g, " ").trim();
+  if (!plain) return "未填写正文";
+  return plain.length > 120 ? `${plain.slice(0, 120)}...` : plain;
 }
 
 export default function AdminExperienceReviewsPage() {
@@ -150,7 +160,7 @@ export default function AdminExperienceReviewsPage() {
         <PageHeader
           eyebrow="经验文章审核"
           title="经验文章审核"
-          description="处理经验文章发布申请，维护内容质量和上线节奏。"
+          description="处理经验文章发布申请，审核时可直接查看学生提交的正文内容。"
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -168,7 +178,7 @@ export default function AdminExperienceReviewsPage() {
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">加载中…</p>
+          <p className="text-sm text-muted-foreground">加载中...</p>
         ) : posts.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -192,6 +202,9 @@ export default function AdminExperienceReviewsPage() {
                       {post.awardLevel ? ` · ${post.awardLevel}` : ""}
                       {" · "}
                       {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
+                    </p>
+                    <p className="line-clamp-2 text-sm text-slate-600">
+                      {buildPreview(post.content)}
                     </p>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Avatar className="size-6 border border-border/70">
@@ -231,6 +244,10 @@ export default function AdminExperienceReviewsPage() {
           }}
           postTitle={reviewTarget?.title ?? ""}
           postStatus={reviewTarget?.status ?? ""}
+          postAuthor={reviewTarget?.userName ?? ""}
+          competitionTitle={reviewTarget?.competitionTitle}
+          awardLevel={reviewTarget?.awardLevel}
+          content={reviewTarget?.content ?? ""}
           onAction={handleReview}
         />
       </div>

@@ -19,7 +19,7 @@ export function ClubsOverview({ clubs }: ClubsOverviewProps) {
                 <Badge variant="secondary" className="rounded-full">
                   {club.shortName}
                 </Badge>
-                <span className="text-xs text-muted-foreground">4 大社团</span>
+                <span className="text-xs text-muted-foreground">{clubs.length} 大社团</span>
               </div>
               <h3 className="mb-1 text-lg font-semibold text-foreground">{club.name}</h3>
               <p className="mb-3 text-sm text-muted-foreground">{club.slogan}</p>

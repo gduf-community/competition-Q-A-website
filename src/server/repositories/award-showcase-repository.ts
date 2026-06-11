@@ -1,8 +1,9 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { awardCertificates, users } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export type AwardStatus = "pending" | "approved" | "rejected";
 
@@ -30,6 +31,61 @@ export interface AwardForReviewRow {
   createdAt: string;
 }
 
+interface AwardReviewFilters {
+  status?: AwardStatus;
+  allowedCompetitionIds?: string[];
+}
+
+export interface MyAwardRow {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  awardLevel: string | null;
+  imageUrl: string;
+  status: string;
+  reviewComment: string | null;
+  createdAt: string;
+}
+
+function normalizeAwardImageUrl(value: string) {
+  return normalizeUploadPublicUrl(value) ?? value;
+}
+
+function assertDb() {
+  if (!isDatabaseConfigured()) {
+    throw new Error("数据库未配置。");
+  }
+  return getDb();
+}
+
+function toAwardForReviewRow(row: {
+  id: string;
+  userId: string;
+  userName: string | null;
+  userImage: string | null;
+  competitionId: string;
+  competitionTitle: string;
+  awardLevel: string | null;
+  imageUrl: string;
+  status: string;
+  reviewComment: string | null;
+  createdAt: Date;
+}): AwardForReviewRow {
+  return {
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName ?? "匿名",
+    userImage: row.userImage,
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    awardLevel: row.awardLevel,
+    imageUrl: normalizeAwardImageUrl(row.imageUrl),
+    status: row.status,
+    reviewComment: row.reviewComment,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 export async function listVisibleAwards(
   limit = 12,
 ): Promise<AwardShowcaseRow[]> {
@@ -55,34 +111,39 @@ export async function listVisibleAwards(
       .orderBy(asc(awardCertificates.displayOrder))
       .limit(limit);
 
-    return rows.map((r) => ({
-      id: r.id,
-      userId: r.userId,
-      userName: r.userName ?? "匿名",
-      competitionId: r.competitionId,
-      competitionTitle: r.competitionTitle,
-      awardLevel: r.awardLevel,
-      imageUrl: r.imageUrl,
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      userName: row.userName ?? "匿名",
+      competitionId: row.competitionId,
+      competitionTitle: row.competitionTitle,
+      awardLevel: row.awardLevel,
+      imageUrl: normalizeAwardImageUrl(row.imageUrl),
     }));
   } catch {
     return [];
   }
 }
 
-function assertDb() {
-  if (!isDatabaseConfigured()) {
-    throw new Error("数据库未配置。");
-  }
-  return getDb();
-}
-
 export async function listAwardsForReview(
-  statusFilter?: AwardStatus,
+  filters: AwardReviewFilters = {},
 ): Promise<AwardForReviewRow[]> {
+  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
+    return [];
+  }
+
   const db = assertDb();
-  const where = statusFilter
-    ? eq(awardCertificates.status, statusFilter)
-    : undefined;
+  const conditions = [];
+
+  if (filters.status) {
+    conditions.push(eq(awardCertificates.status, filters.status));
+  }
+
+  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length > 0) {
+    conditions.push(
+      inArray(awardCertificates.competitionId, filters.allowedCompetitionIds),
+    );
+  }
 
   const rows = await db
     .select({
@@ -100,22 +161,36 @@ export async function listAwardsForReview(
     })
     .from(awardCertificates)
     .innerJoin(users, eq(users.id, awardCertificates.userId))
-    .where(where)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(awardCertificates.createdAt));
 
-  return rows.map((r) => ({
-    id: r.id,
-    userId: r.userId,
-    userName: r.userName ?? "匿名",
-    userImage: r.userImage,
-    competitionId: r.competitionId,
-    competitionTitle: r.competitionTitle,
-    awardLevel: r.awardLevel,
-    imageUrl: r.imageUrl,
-    status: r.status,
-    reviewComment: r.reviewComment,
-    createdAt: r.createdAt.toISOString(),
-  }));
+  return rows.map(toAwardForReviewRow);
+}
+
+export async function getAwardForReviewById(
+  id: string,
+): Promise<AwardForReviewRow | null> {
+  const db = assertDb();
+  const rows = await db
+    .select({
+      id: awardCertificates.id,
+      userId: awardCertificates.userId,
+      userName: users.name,
+      userImage: users.image,
+      competitionId: awardCertificates.competitionId,
+      competitionTitle: awardCertificates.competitionTitle,
+      awardLevel: awardCertificates.awardLevel,
+      imageUrl: awardCertificates.imageUrl,
+      status: awardCertificates.status,
+      reviewComment: awardCertificates.reviewComment,
+      createdAt: awardCertificates.createdAt,
+    })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId))
+    .where(eq(awardCertificates.id, id))
+    .limit(1);
+
+  return rows[0] ? toAwardForReviewRow(rows[0]) : null;
 }
 
 export async function reviewAward(
@@ -125,7 +200,7 @@ export async function reviewAward(
   comment?: string,
 ): Promise<void> {
   const db = assertDb();
-  await db
+  const [row] = await db
     .update(awardCertificates)
     .set({
       status: action === "approve" ? "approved" : "rejected",
@@ -134,18 +209,12 @@ export async function reviewAward(
       reviewedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(awardCertificates.id, id));
-}
+    .where(eq(awardCertificates.id, id))
+    .returning({ id: awardCertificates.id });
 
-export interface MyAwardRow {
-  id: string;
-  competitionId: string;
-  competitionTitle: string;
-  awardLevel: string | null;
-  imageUrl: string;
-  status: string;
-  reviewComment: string | null;
-  createdAt: string;
+  if (!row) {
+    throw new Error("Award certificate not found.");
+  }
 }
 
 export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
@@ -155,14 +224,31 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
     orderBy: desc(awardCertificates.createdAt),
   });
 
-  return rows.map((r) => ({
-    id: r.id,
-    competitionId: r.competitionId,
-    competitionTitle: r.competitionTitle,
-    awardLevel: r.awardLevel,
-    imageUrl: r.imageUrl,
-    status: r.status,
-    reviewComment: r.reviewComment,
-    createdAt: r.createdAt.toISOString(),
+  return rows.map((row) => ({
+    id: row.id,
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    awardLevel: row.awardLevel,
+    imageUrl: normalizeAwardImageUrl(row.imageUrl),
+    status: row.status,
+    reviewComment: row.reviewComment,
+    createdAt: row.createdAt.toISOString(),
   }));
+}
+
+export async function deleteMyAward(userId: string, id: string): Promise<void> {
+  const db = assertDb();
+  const existing = await db.query.awardCertificates.findFirst({
+    where: eq(awardCertificates.id, id),
+  });
+
+  if (!existing) {
+    throw new Error("奖状记录不存在。");
+  }
+
+  if (existing.userId !== userId) {
+    throw new Error("无权操作该奖状记录。");
+  }
+
+  await db.delete(awardCertificates).where(eq(awardCertificates.id, id));
 }

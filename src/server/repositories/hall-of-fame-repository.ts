@@ -148,6 +148,23 @@ export async function deleteHallOfFameEntry(id: string): Promise<void> {
   }
 }
 
+export async function withdrawHallOfFameApplication(userId: string): Promise<void> {
+  const db = assertDb();
+  const row = await db.query.hallOfFameEntries.findFirst({
+    where: eq(hallOfFameEntries.userId, userId),
+  });
+
+  if (!row) {
+    throw new Error("名人堂申请不存在。");
+  }
+
+  if (row.status !== "candidate") {
+    throw new Error("仅待审核的名人堂申请可撤销。");
+  }
+
+  await db.delete(hallOfFameEntries).where(eq(hallOfFameEntries.id, row.id));
+}
+
 export async function listActive(): Promise<HallOfFameRow[]> {
   const db = assertDb();
   const rows = await db.query.hallOfFameEntries.findMany({

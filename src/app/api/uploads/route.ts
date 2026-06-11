@@ -20,11 +20,11 @@ import { canUserDownloadRegistrationAttachment } from "@/server/repositories/app
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
 
-const scopeSchema = z.enum(["notice", "competition", "avatar", "experience_cover"]);
+const scopeSchema = z.enum(["notice", "competition", "avatar"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
 const STORAGE_KEY_PATTERN =
-  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
-const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition"]);
+  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover|award)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition", "award"]);
 const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
 
 function resolveUploadErrorCode(error: unknown) {
@@ -94,7 +94,7 @@ function getPublicDownloadScopes() {
 
   const raw = process.env.UPLOAD_PUBLIC_DOWNLOAD_SCOPES;
   if (!raw) {
-    return new Set<string>();
+    return new Set<string>(["award"]);
   }
 
   const configured = raw
@@ -305,7 +305,7 @@ export async function POST(request: Request) {
           assertUploadAllowedForScope(scope, file.name, file.size);
         }
 
-        const userScopedUploads = scope === "avatar" || scope === "experience_cover";
+        const userScopedUploads = scope === "avatar";
         const storageBucket = userScopedUploads
           ? `user-${sessionUser.id}`
           : competitionId;

@@ -4,7 +4,6 @@ import { ArrowLeft, Award, Calendar } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { sanitizeHtml } from "@/lib/sanitize";
 import { getPublishedExperiencePost } from "@/server/repositories/profile-repository";
 
 interface ExperiencePostPageProps {
@@ -60,10 +59,9 @@ export default async function ExperiencePostPage({
 
       <Card className="border-slate-200/70 bg-white/92 shadow-sm">
         <CardContent className="p-6 sm:p-8">
-          <div
-            className="prose prose-slate max-w-none prose-headings:text-slate-900 prose-p:text-slate-700 prose-p:leading-7"
-            dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }}
-          />
+          <div className="whitespace-pre-wrap text-sm leading-7 text-slate-700">
+            {post.content}
+          </div>
         </CardContent>
       </Card>
     </div>

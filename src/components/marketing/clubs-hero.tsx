@@ -20,7 +20,7 @@ export function ClubsHero({ totalClubs }: ClubsHeroProps) {
               学院竞赛社团生态
             </div>
             <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-              四大社团聚力
+              五大社团聚力
               <span className="text-primary"> 助力</span>
               竞赛成长
             </h1>
@@ -49,7 +49,7 @@ export function ClubsHero({ totalClubs }: ClubsHeroProps) {
             </p>
             <p className="mt-1 text-sm text-muted-foreground">核心学生社团</p>
             <div className="mt-5 space-y-2 text-sm text-muted-foreground">
-              <p>覆盖量化投资、IT技术、人工智能与机器人四条主线。</p>
+              <p>覆盖量化投资、IT技术、人工智能、机器人竞技与算法竞赛五条主线。</p>
               <p>每学期以训练营与赛事项目为主节奏。</p>
             </div>
           </div>

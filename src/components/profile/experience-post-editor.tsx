@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Send } from "lucide-react";
-import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -33,10 +33,37 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 const AWARD_OPTIONS = [
-  { group: "国家级", options: ["国家级特等奖", "国家级一等奖", "国家级二等奖", "国家级三等奖", "国家级优秀奖"] },
-  { group: "广东省级", options: ["广东省特等奖", "广东省一等奖", "广东省二等奖", "广东省三等奖", "广东省优秀奖"] },
-  { group: "华南赛区", options: ["华南赛区特等奖", "华南赛区一等奖", "华南赛区二等奖", "华南赛区三等奖", "华南赛区优秀奖"] },
-];
+  {
+    group: "国家级",
+    options: [
+      "国家级特等奖",
+      "国家级一等奖",
+      "国家级二等奖",
+      "国家级三等奖",
+      "国家级优秀奖",
+    ],
+  },
+  {
+    group: "省级",
+    options: [
+      "省级特等奖",
+      "省级一等奖",
+      "省级二等奖",
+      "省级三等奖",
+      "省级优秀奖",
+    ],
+  },
+  {
+    group: "赛区级",
+    options: [
+      "赛区级特等奖",
+      "赛区级一等奖",
+      "赛区级二等奖",
+      "赛区级三等奖",
+      "赛区级优秀奖",
+    ],
+  },
+] as const;
 
 const postSchema = z.object({
   title: z.string().min(1, "标题不能为空").max(300),
@@ -62,70 +89,87 @@ interface ExperiencePostEditorProps {
   };
 }
 
+function buildFormDefaults(
+  defaultValues?: ExperiencePostEditorProps["defaultValues"],
+): PostFormValues {
+  return {
+    title: defaultValues?.title ?? "",
+    competitionTitle: defaultValues?.competitionTitle ?? "",
+    awardLevel: defaultValues?.awardLevel ?? "",
+    content: defaultValues?.content ?? "",
+  };
+}
+
 export function ExperiencePostEditor({
   postId,
   defaultValues,
 }: ExperiencePostEditorProps) {
   const router = useRouter();
-  const [submitting, setSubmitting] = useState(false);
-  const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
-  const [selectedAwards, setSelectedAwards] = useState<string[]>([]);
   const isNew = !postId;
+  const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<PostFormValues>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(postSchema) as any,
-    defaultValues: defaultValues ?? {
-      title: "",
-      competitionTitle: "",
-      awardLevel: "",
-      content: "",
-    },
+    defaultValues: buildFormDefaults(defaultValues),
   });
 
   useEffect(() => {
-    form.reset(
-      defaultValues ?? {
-        title: "",
-        competitionTitle: "",
-        awardLevel: "",
-        content: "",
-      },
-    );
-    if (defaultValues?.awardLevel) {
-      setSelectedAwards(defaultValues.awardLevel.split("、").filter(Boolean));
-    } else {
-      setSelectedAwards([]);
-    }
+    form.reset(buildFormDefaults(defaultValues));
   }, [defaultValues, form]);
 
   useEffect(() => {
+    let cancelled = false;
+
     fetch("/api/competitions")
       .then((res) => res.json())
       .then((data: { competitions?: CompetitionOption[] }) => {
-        if (data.competitions) {
+        if (!cancelled && data.competitions) {
           setCompetitions(data.competitions);
         }
       })
       .catch(() => {
-        // silently fail, user can still type
+        // ignore
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const awardLevelValue = useWatch({
+    control: form.control,
+    name: "awardLevel",
+  });
+
+  const selectedAwards = (
+    awardLevelValue
+      ? awardLevelValue
+          .split("、")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : []
+  ) as string[];
 
   const toggleAward = useCallback(
     (award: string) => {
-      setSelectedAwards((prev) => {
-        const next = prev.includes(award)
-          ? prev.filter((a) => a !== award)
-          : [...prev, award];
-        form.setValue("awardLevel", next.join("、"), { shouldDirty: true });
-        return next;
-      });
+      const current = form.getValues("awardLevel");
+      const currentList = current
+        ? current
+            .split("、")
+            .map((item) => item.trim())
+            .filter(Boolean)
+        : [];
+      const next = currentList.includes(award)
+        ? currentList.filter((item) => item !== award)
+        : [...currentList, award];
+      form.setValue("awardLevel", next.join("、"), { shouldDirty: true });
     },
     [form],
   );
 
-  async function onSave(values: PostFormValues) {
+  async function save(values: PostFormValues, submitAfterSave: boolean) {
     setSubmitting(true);
     try {
       const payload = {
@@ -133,44 +177,6 @@ export function ExperiencePostEditor({
         competitionTitle: values.competitionTitle || null,
         awardLevel: values.awardLevel || null,
         content: values.content,
-        coverImage: null,
-      };
-
-      const url = isNew
-        ? "/api/me/experience-posts"
-        : `/api/me/experience-posts/${postId}`;
-      const method = isNew ? "POST" : "PUT";
-
-      const res = await fetchWithCsrf(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "保存失败" }));
-        throw new Error(err.message);
-      }
-
-      toast.success(isNew ? "成果记录已创建" : "成果记录已保存");
-      router.push("/me/achievements");
-      router.refresh();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "保存失败");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function onSaveAndSubmit(values: PostFormValues) {
-    setSubmitting(true);
-    try {
-      const payload = {
-        title: values.title,
-        competitionTitle: values.competitionTitle || null,
-        awardLevel: values.awardLevel || null,
-        content: values.content,
-        coverImage: null,
       };
 
       let id = postId;
@@ -203,18 +209,22 @@ export function ExperiencePostEditor({
         }
       }
 
-      const submitRes = await fetchWithCsrf(
-        `/api/me/experience-posts/${id}/submit`,
-        { method: "POST" },
-      );
-      if (!submitRes.ok) {
-        const err = await submitRes
-          .json()
-          .catch(() => ({ message: "提交审核失败" }));
-        throw new Error(err.message);
+      if (submitAfterSave) {
+        const submitRes = await fetchWithCsrf(
+          `/api/me/experience-posts/${id}/submit`,
+          { method: "POST" },
+        );
+        if (!submitRes.ok) {
+          const err = await submitRes
+            .json()
+            .catch(() => ({ message: "提交审核失败" }));
+          throw new Error(err.message);
+        }
+        toast.success("文章已提交审核");
+      } else {
+        toast.success(isNew ? "文章已创建" : "文章已保存");
       }
 
-      toast.success("成果记录已提交审核");
       router.push("/me/achievements");
       router.refresh();
     } catch (error) {
@@ -223,8 +233,6 @@ export function ExperiencePostEditor({
       setSubmitting(false);
     }
   }
-
-  const isBusy = submitting;
 
   return (
     <div className="space-y-6">
@@ -236,7 +244,7 @@ export function ExperiencePostEditor({
           </Link>
         </Button>
         <h1 className="text-xl font-semibold text-slate-950">
-          {isNew ? "新建成果记录" : "编辑成果记录"}
+          {isNew ? "新建经验文章" : "编辑经验文章"}
         </h1>
       </div>
 
@@ -244,7 +252,7 @@ export function ExperiencePostEditor({
         <form className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">成果信息</CardTitle>
+              <CardTitle className="text-base">文章信息</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <FormField
@@ -254,12 +262,13 @@ export function ExperiencePostEditor({
                   <FormItem className="sm:col-span-2">
                     <FormLabel>标题</FormLabel>
                     <FormControl>
-                      <Input placeholder="成果标题" {...field} />
+                      <Input placeholder="请输入文章标题" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+
               <FormField
                 control={form.control}
                 name="competitionTitle"
@@ -276,21 +285,25 @@ export function ExperiencePostEditor({
                             <SelectValue placeholder="请选择比赛" />
                           </SelectTrigger>
                           <SelectContent>
-                            {competitions.map((comp) => (
-                              <SelectItem key={comp.id} value={comp.title}>
-                                {comp.title}
+                            {competitions.map((competition) => (
+                              <SelectItem
+                                key={competition.id}
+                                value={competition.title}
+                              >
+                                {competition.title}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       ) : (
-                        <Input placeholder="加载比赛中…" disabled />
+                        <Input placeholder="比赛列表加载中" disabled />
                       )}
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+
               <FormField
                 control={form.control}
                 name="awardLevel"
@@ -299,7 +312,7 @@ export function ExperiencePostEditor({
                     <FormLabel>获奖等级（可多选）</FormLabel>
                     <FormControl>
                       <div className="space-y-3 rounded-md border border-border p-3">
-                        {selectedAwards.length > 0 && (
+                        {selectedAwards.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {selectedAwards.map((award) => (
                               <Badge
@@ -308,11 +321,12 @@ export function ExperiencePostEditor({
                                 className="cursor-pointer"
                                 onClick={() => toggleAward(award)}
                               >
-                                {award} ✕
+                                {award} ×
                               </Badge>
                             ))}
                           </div>
-                        )}
+                        ) : null}
+
                         {AWARD_OPTIONS.map((group) => (
                           <div key={group.group} className="space-y-1">
                             <p className="text-xs font-medium text-muted-foreground">
@@ -322,7 +336,7 @@ export function ExperiencePostEditor({
                               {group.options.map((option) => (
                                 <label
                                   key={option}
-                                  className="flex items-center gap-1.5 text-sm cursor-pointer"
+                                  className="flex cursor-pointer items-center gap-1.5 text-sm"
                                 >
                                   <Checkbox
                                     checked={selectedAwards.includes(option)}
@@ -345,7 +359,7 @@ export function ExperiencePostEditor({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">成果说明</CardTitle>
+              <CardTitle className="text-base">文章正文</CardTitle>
             </CardHeader>
             <CardContent>
               <FormField
@@ -355,9 +369,9 @@ export function ExperiencePostEditor({
                   <FormItem>
                     <FormControl>
                       <Textarea
-                        placeholder="请填写成果说明、经验总结等内容（支持 HTML）。"
+                        placeholder="请填写文章正文，仅支持纯文本内容。"
                         rows={14}
-                        className="font-mono text-sm"
+                        className="text-sm"
                         {...field}
                       />
                     </FormControl>
@@ -372,16 +386,16 @@ export function ExperiencePostEditor({
             <Button
               type="button"
               variant="outline"
-              disabled={isBusy}
-              onClick={form.handleSubmit(onSave)}
+              disabled={submitting}
+              onClick={form.handleSubmit((values) => save(values, false))}
             >
               <Save className="mr-1 size-4" />
               {submitting ? "保存中..." : "保存草稿"}
             </Button>
             <Button
               type="button"
-              disabled={isBusy}
-              onClick={form.handleSubmit(onSaveAndSubmit)}
+              disabled={submitting}
+              onClick={form.handleSubmit((values) => save(values, true))}
             >
               <Send className="mr-1 size-4" />
               {submitting ? "提交中..." : "保存并提交审核"}

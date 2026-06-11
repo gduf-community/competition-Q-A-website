@@ -4,13 +4,12 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { createCsrfErrorResponse } from "@/lib/security/api-guard";
-import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
+  deleteExperiencePost,
   getMyExperiencePost,
   updateExperiencePost,
-  deleteExperiencePost,
 } from "@/server/repositories/experience-post-repository";
 
 const updateSchema = z.object({
@@ -19,7 +18,6 @@ const updateSchema = z.object({
   title: z.string().min(1).max(300).optional(),
   content: z.string().optional(),
   awardLevel: z.string().max(120).nullable().optional(),
-  coverImage: z.string().nullable().optional(),
 });
 
 interface RouteContext {
@@ -76,12 +74,8 @@ export async function PUT(request: Request, ctx: RouteContext) {
       content:
         body.content === undefined
           ? undefined
-          : sanitizeRichTextHtml(body.content),
+          : sanitizePlainText(body.content),
       awardLevel: sanitizeOptionalText(body.awardLevel, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-      coverImage: sanitizeOptionalText(body.coverImage, {
         allowNewline: false,
         emptyToNull: true,
       }),
@@ -103,7 +97,8 @@ export async function PUT(request: Request, ctx: RouteContext) {
       );
     }
     const message = error instanceof Error ? error.message : "更新失败。";
-    const status = message.includes("不存在") ? 404 : message.includes("可编辑") ? 400 : 500;
+    const status =
+      message.includes("不存在") ? 404 : message.includes("可编辑") ? 400 : 500;
     console.error("[me/experience-posts/[id]:PUT]", error);
     return NextResponse.json({ message }, { status });
   }
@@ -132,7 +127,8 @@ export async function DELETE(request: Request, ctx: RouteContext) {
       );
     }
     const message = error instanceof Error ? error.message : "删除失败。";
-    const status = message.includes("不存在") ? 404 : message.includes("下线") ? 400 : 500;
+    const status =
+      message.includes("不存在") ? 404 : message.includes("下线") ? 400 : 500;
     console.error("[me/experience-posts/[id]:DELETE]", error);
     return NextResponse.json({ message }, { status });
   }

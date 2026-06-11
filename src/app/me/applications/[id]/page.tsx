@@ -1,20 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import {
-  Ban,
-  CheckCircle2,
-  ChevronLeft,
-  Clock3,
-  FileWarning,
-  RotateCcw,
-  Users,
-  User,
-} from "lucide-react";
+import { ArrowLeft, User, Users } from "lucide-react";
 
+import { ApplicationWithdrawButton } from "@/components/competitions/application-withdraw-button";
+import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader } from "@/components/shared/page-header";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   getApplicationDetailForReview,
@@ -26,12 +18,30 @@ interface PageProps {
 }
 
 const statusMeta: Record<string, { label: string; colorClass: string }> = {
-  draft: { label: "草稿", colorClass: "border-slate-200 bg-slate-50 text-slate-600" },
-  submitted: { label: "待审核", colorClass: "border-sky-200 bg-sky-50 text-sky-700" },
-  approved: { label: "审核通过", colorClass: "border-emerald-200 bg-emerald-50 text-emerald-700" },
-  rejected: { label: "审核驳回", colorClass: "border-rose-200 bg-rose-50 text-rose-700" },
-  withdrawn: { label: "已撤回", colorClass: "border-amber-200 bg-amber-50 text-amber-700" },
-  cancelled: { label: "已取消", colorClass: "border-slate-200 bg-slate-100 text-slate-500" },
+  draft: {
+    label: "草稿",
+    colorClass: "border-slate-200 bg-slate-50 text-slate-600",
+  },
+  submitted: {
+    label: "待审核",
+    colorClass: "border-sky-200 bg-sky-50 text-sky-700",
+  },
+  approved: {
+    label: "审核通过",
+    colorClass: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  },
+  rejected: {
+    label: "审核驳回",
+    colorClass: "border-rose-200 bg-rose-50 text-rose-700",
+  },
+  withdrawn: {
+    label: "已撤回",
+    colorClass: "border-amber-200 bg-amber-50 text-amber-700",
+  },
+  cancelled: {
+    label: "已取消",
+    colorClass: "border-slate-200 bg-slate-100 text-slate-500",
+  },
 };
 
 const actionLabel: Record<string, string> = {
@@ -63,22 +73,26 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
 
   const logs = await listRegistrationAuditLogsByApplicationIds([id]);
   const modeLabel = application.mode === "team" ? "团队报名" : "个人报名";
+  const canWithdraw = ["submitted", "approved", "rejected"].includes(
+    application.status,
+  );
 
   return (
     <div className="space-y-8">
       <div className="flex items-center gap-4">
         <Button variant="outline" size="sm" asChild>
           <Link href="/me/applications">
-            <ChevronLeft className="mr-1 size-4" />
+            <ArrowLeft className="mr-1 size-4" />
             返回
           </Link>
         </Button>
-        {["submitted", "approved", "rejected"].includes(application.status) ? (
-          <Button variant="default" size="sm" asChild>
-            <Link href={`/me/applications/${id}/edit`}>
-              修改报名
-            </Link>
-          </Button>
+        {canWithdraw ? (
+          <>
+            <Button variant="default" size="sm" asChild>
+              <Link href={`/me/applications/${id}/edit`}>修改报名</Link>
+            </Button>
+            <ApplicationWithdrawButton applicationId={id} />
+          </>
         ) : null}
         <PageHeader
           eyebrow="报名详情"

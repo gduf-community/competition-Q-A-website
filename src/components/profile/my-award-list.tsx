@@ -3,9 +3,11 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Plus, ImageIcon } from "lucide-react";
+import { ImageIcon, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,11 +20,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
 
 const statusConfig: Record<
   string,
-  { label: string; variant: "default" | "secondary" | "outline" | "destructive" }
+  {
+    label: string;
+    variant: "default" | "secondary" | "outline" | "destructive";
+  }
 > = {
   pending: { label: "待审核", variant: "default" },
   approved: { label: "已通过", variant: "outline" },
@@ -37,6 +41,7 @@ export function MyAwardList({ awards }: MyAwardListProps) {
   const router = useRouter();
   const [showUpload, setShowUpload] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState({
     competitionId: "",
@@ -86,12 +91,31 @@ export function MyAwardList({ awards }: MyAwardListProps) {
     }
   }
 
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    try {
+      const res = await fetchWithCsrf(`/api/me/award-certificates/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "撤销失败" }));
+        throw new Error(err.message);
+      }
+
+      toast.success("奖状记录已撤销");
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "撤销失败");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          共 {awards.length} 份奖状
-        </p>
+        <p className="text-sm text-muted-foreground">共 {awards.length} 份奖状</p>
         <Button size="sm" onClick={() => setShowUpload(true)}>
           <Plus className="mr-1 size-4" />
           上传奖状
@@ -104,7 +128,7 @@ export function MyAwardList({ awards }: MyAwardListProps) {
             <ImageIcon className="size-10 text-muted-foreground/40" />
             <p className="text-sm font-medium">暂无奖状</p>
             <p className="text-xs text-muted-foreground">
-              报名审核通过后，可在此上传获奖证书
+              报名审核通过后，可在这里上传获奖证书。
             </p>
           </CardContent>
         </Card>
@@ -112,6 +136,7 @@ export function MyAwardList({ awards }: MyAwardListProps) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {awards.map((award) => {
             const config = statusConfig[award.status] ?? statusConfig.pending;
+            const isDeleting = deletingId === award.id;
             return (
               <Card key={award.id} className="overflow-hidden">
                 <div className="relative aspect-[4/3]">
@@ -133,14 +158,24 @@ export function MyAwardList({ awards }: MyAwardListProps) {
                   {award.awardLevel && (
                     <p className="text-xs text-primary">{award.awardLevel}</p>
                   )}
-                  {award.status === "rejected" && award.reviewComment && (
-                    <p className="text-xs text-destructive">
-                      驳回原因：{award.reviewComment}
+                  {award.reviewComment && (
+                    <p className="text-xs text-slate-500">
+                      审核备注：{award.reviewComment}
                     </p>
                   )}
                   <p className="text-xs text-muted-foreground">
                     {new Date(award.createdAt).toLocaleDateString("zh-CN")}
                   </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    disabled={isDeleting}
+                    onClick={() => void handleDelete(award.id)}
+                  >
+                    <Trash2 className="mr-1 size-3.5" />
+                    {isDeleting ? "撤销中..." : "撤销奖状"}
+                  </Button>
                 </CardContent>
               </Card>
             );
@@ -206,7 +241,7 @@ export function MyAwardList({ awards }: MyAwardListProps) {
               取消
             </Button>
             <Button onClick={handleUpload} disabled={uploading}>
-              {uploading ? "上传中…" : "提交"}
+              {uploading ? "上传中..." : "提交"}
             </Button>
           </DialogFooter>
         </DialogContent>

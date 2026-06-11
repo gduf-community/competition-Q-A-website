@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Award, Eye, EyeOff, ExternalLink } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { HallOfFameApplyForm } from "@/components/profile/hall-of-fame-apply-form";
+import { HallOfFameWithdrawButton } from "@/components/profile/hall-of-fame-withdraw-button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 
 interface DisplaySettings {
   publicShowAvatar: boolean;
@@ -37,7 +38,7 @@ export function HallOfFameStatusCard({
               暂未入选名人堂
             </h3>
             <p className="max-w-md text-sm text-slate-500">
-              你可以申请加入名人堂，通过审核后即可在名人堂展示页面选择公开你的经验文章。
+              你可以先提交个人标签和简介，审核通过后会进入名人堂公开展示。
             </p>
           </CardContent>
         </Card>
@@ -53,15 +54,19 @@ export function HallOfFameStatusCard({
           <div className="flex size-14 items-center justify-center rounded-full bg-blue-100">
             <Award className="size-7 text-blue-500" />
           </div>
-          <h3 className="text-base font-semibold text-slate-700">
-            申请审核中
-          </h3>
+          <h3 className="text-base font-semibold text-slate-700">申请审核中</h3>
           <Badge className="rounded-full bg-blue-100 text-blue-800 hover:bg-blue-100">
             {entry.tag}
           </Badge>
           <p className="max-w-md text-sm text-slate-500">
-            你的名人堂申请正在等待管理员审核，通过后将展示在首页名人堂区域。
+            你的名人堂申请正在等待管理员审核，审核通过后会展示在前台名人堂页面。
           </p>
+          {entry.bio ? (
+            <p className="max-w-md whitespace-pre-wrap text-sm leading-6 text-slate-600">
+              {entry.bio}
+            </p>
+          ) : null}
+          <HallOfFameWithdrawButton />
         </CardContent>
       </Card>
     );
@@ -89,7 +94,7 @@ export function HallOfFameStatusCard({
                 {entry.tag}
               </Badge>
             </div>
-            <p className="text-sm leading-relaxed text-slate-600">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
               {entry.bio}
             </p>
           </div>
@@ -108,7 +113,7 @@ export function HallOfFameStatusCard({
             公开展示设置摘要
           </h4>
           <p className="mb-4 text-xs text-slate-400">
-            以下开关可在「我的信息」页面修改
+            以下开关可在“我的信息”页面修改。
           </p>
           <div className="space-y-2">
             {settingItems.map((item) => (

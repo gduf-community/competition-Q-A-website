@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -18,6 +18,8 @@ interface AwardReviewDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   awardTitle: string;
+  awardLevel?: string | null;
+  applicantName: string;
   imageUrl: string;
   onAction: (action: "approve" | "reject", comment: string) => Promise<void>;
 }
@@ -26,6 +28,8 @@ export function AwardReviewDialog({
   open,
   onOpenChange,
   awardTitle,
+  awardLevel,
+  applicantName,
   imageUrl,
   onAction,
 }: AwardReviewDialogProps) {
@@ -56,7 +60,13 @@ export function AwardReviewDialog({
           <DialogTitle>审核奖状</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-4">
-          <p className="text-sm font-medium">{awardTitle}</p>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-slate-900">{awardTitle}</p>
+            <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+              <span>提交人：{applicantName}</span>
+              {awardLevel ? <span>获奖等级：{awardLevel}</span> : null}
+            </div>
+          </div>
           {imageUrl && (
             <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border">
               <Image

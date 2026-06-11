@@ -13,7 +13,7 @@ interface HomeClubPreviewProps {
 }
 
 export function HomeClubPreview({ clubs }: HomeClubPreviewProps) {
-  const previewClubs = clubs.slice(0, 4);
+  const previewClubs = clubs.slice(0, 5);
 
   return (
     <section id="clubs-preview" className="py-16 sm:py-20">
@@ -25,7 +25,7 @@ export function HomeClubPreview({ clubs }: HomeClubPreviewProps) {
                 社团生态
               </p>
               <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                四大社团聚力 助力竞赛成长
+                五大社团聚力 助力竞赛成长
               </h2>
               <p className="text-base leading-relaxed text-muted-foreground">
                 参考社团培养方向，规划参赛之路。

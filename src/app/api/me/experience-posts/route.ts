@@ -4,12 +4,11 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { createCsrfErrorResponse } from "@/lib/security/api-guard";
-import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
-  listMyExperiencePosts,
   createExperiencePost,
+  listMyExperiencePosts,
 } from "@/server/repositories/experience-post-repository";
 
 const createSchema = z.object({
@@ -18,7 +17,6 @@ const createSchema = z.object({
   title: z.string().min(1, "标题不能为空").max(300),
   content: z.string().optional(),
   awardLevel: z.string().max(120).nullable().optional(),
-  coverImage: z.string().nullable().optional(),
 });
 
 export async function GET() {
@@ -57,12 +55,8 @@ export async function POST(request: Request) {
         emptyToNull: true,
       }),
       title: sanitizePlainText(body.title, { allowNewline: false }),
-      content: sanitizeRichTextHtml(body.content ?? ""),
+      content: sanitizePlainText(body.content ?? ""),
       awardLevel: sanitizeOptionalText(body.awardLevel, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-      coverImage: sanitizeOptionalText(body.coverImage, {
         allowNewline: false,
         emptyToNull: true,
       }),

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -9,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -18,6 +18,10 @@ interface ExperienceReviewDialogProps {
   onOpenChange: (open: boolean) => void;
   postTitle: string;
   postStatus: string;
+  postAuthor: string;
+  competitionTitle?: string | null;
+  awardLevel?: string | null;
+  content: string;
   onAction: (
     action: "approve" | "reject" | "offline",
     comment: string,
@@ -29,6 +33,10 @@ export function ExperienceReviewDialog({
   onOpenChange,
   postTitle,
   postStatus,
+  postAuthor,
+  competitionTitle,
+  awardLevel,
+  content,
   onAction,
 }: ExperienceReviewDialogProps) {
   const [comment, setComment] = useState("");
@@ -53,12 +61,29 @@ export function ExperienceReviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>审核文章</DialogTitle>
+          <DialogTitle>审核经验文章</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-4">
-          <p className="text-sm font-medium">{postTitle}</p>
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-900">{postTitle}</p>
+            <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+              <span>作者：{postAuthor}</span>
+              {competitionTitle ? <span>比赛：{competitionTitle}</span> : null}
+              {awardLevel ? <span>获奖：{awardLevel}</span> : null}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-muted/20 p-4">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
+              文章正文
+            </p>
+            <div className="max-h-80 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-slate-700">
+              {content || "未填写正文"}
+            </div>
+          </div>
+
           <div className="grid gap-2">
             <Label htmlFor="comment">审核意见</Label>
             <Textarea

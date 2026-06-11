@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Plus, Pencil, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
-import { PageHeader } from "@/components/shared/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   HallOfFameEditDialog,
   type HallOfFameFormData,
 } from "@/components/admin/hall-of-fame-edit-dialog";
+import { PageHeader } from "@/components/shared/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 
 interface HallOfFameEntry {
   id: string;
@@ -26,7 +26,7 @@ interface HallOfFameEntry {
 }
 
 const statusLabels: Record<string, string> = {
-  candidate: "候选",
+  candidate: "候选中",
   active: "展示中",
   hidden: "隐藏",
 };
@@ -98,8 +98,8 @@ export default function AdminHallOfFamePage() {
       setEditing(null);
       setLoading(true);
       try {
-        const data = await fetchEntriesData();
-        setEntries(data);
+        const nextData = await fetchEntriesData();
+        setEntries(nextData);
       } catch {
         toast.error("获取名人堂列表失败");
       } finally {
@@ -111,24 +111,24 @@ export default function AdminHallOfFamePage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("确定删除此名人堂条目？")) return;
+    if (!confirm("确定隐藏此名人堂条目？")) return;
     try {
       const res = await fetch(`/api/admin/hall-of-fame/${id}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error();
-      toast.success("已删除");
+      toast.success("已隐藏");
       setLoading(true);
       try {
-        const data = await fetchEntriesData();
-        setEntries(data);
+        const nextData = await fetchEntriesData();
+        setEntries(nextData);
       } catch {
         toast.error("获取名人堂列表失败");
       } finally {
         setLoading(false);
       }
     } catch {
-      toast.error("删除失败");
+      toast.error("操作失败");
     }
   }
 
@@ -138,7 +138,7 @@ export default function AdminHallOfFamePage() {
         <PageHeader
           eyebrow="名人堂管理"
           title="名人堂管理"
-          description="维护名人堂成员展示状态、标签与排序，保障前台展示内容准确。"
+          description="维护名人堂成员展示状态，并直接查看学生提交的标签、简介与管理员简介。"
           actions={
             <Button
               size="sm"
@@ -154,7 +154,7 @@ export default function AdminHallOfFamePage() {
         />
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">加载中…</p>
+          <p className="text-sm text-muted-foreground">加载中...</p>
         ) : entries.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -165,18 +165,26 @@ export default function AdminHallOfFamePage() {
           <div className="space-y-3">
             {entries.map((entry) => (
               <Card key={entry.id}>
-                <CardContent className="flex items-center justify-between gap-4 p-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
+                <CardContent className="flex items-start justify-between gap-4 p-4">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{entry.userName}</span>
                       <Badge variant={statusVariants[entry.status] ?? "secondary"}>
                         {statusLabels[entry.status] ?? entry.status}
                       </Badge>
                       <Badge variant="outline">{entry.tag}</Badge>
                     </div>
-                    <p className="truncate text-sm text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       {entry.college ?? "未填写学院"} · 排序: {entry.displayOrder}
                     </p>
+                    <div className="space-y-1 text-sm">
+                      <p className="whitespace-pre-wrap text-slate-700">
+                        学生简介：{entry.bio || "未填写"}
+                      </p>
+                      <p className="whitespace-pre-wrap text-slate-500">
+                        管理员简介：{entry.adminBio || "未填写"}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex gap-1.5">
                     <Button
@@ -196,7 +204,7 @@ export default function AdminHallOfFamePage() {
                       onClick={() => handleDelete(entry.id)}
                     >
                       <Trash2 className="mr-1 size-3.5" />
-                      删除
+                      隐藏
                     </Button>
                   </div>
                 </CardContent>

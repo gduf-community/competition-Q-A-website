@@ -125,7 +125,7 @@ export default function AdminAwardReviewsPage() {
         <PageHeader
           eyebrow="奖状审核"
           title="奖状审核"
-          description="审核学生上传的获奖证书，通过后展示在首页奖状作品墙。"
+          description="审核学生上传的获奖证书，并同时查看其填写的比赛与获奖信息。"
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -143,7 +143,7 @@ export default function AdminAwardReviewsPage() {
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">加载中…</p>
+          <p className="text-sm text-muted-foreground">加载中...</p>
         ) : awards.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -168,15 +168,14 @@ export default function AdminAwardReviewsPage() {
                     <span className="truncate text-sm font-medium">
                       {award.competitionTitle}
                     </span>
-                    <Badge
-                      variant={statusVariants[award.status] ?? "secondary"}
-                    >
+                    <Badge variant={statusVariants[award.status] ?? "secondary"}>
                       {statusLabels[award.status] ?? award.status}
                     </Badge>
                   </div>
-                  {award.awardLevel && (
-                    <p className="text-xs text-primary">{award.awardLevel}</p>
-                  )}
+                  <div className="space-y-1 text-xs text-slate-600">
+                    <p>比赛 ID：{award.competitionId}</p>
+                    {award.awardLevel ? <p>获奖等级：{award.awardLevel}</p> : null}
+                  </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Avatar className="size-5 border border-border/70">
                       <AvatarImage
@@ -192,6 +191,11 @@ export default function AdminAwardReviewsPage() {
                       {new Date(award.createdAt).toLocaleDateString("zh-CN")}
                     </span>
                   </div>
+                  {award.reviewComment ? (
+                    <p className="line-clamp-2 text-xs text-slate-500">
+                      审核备注：{award.reviewComment}
+                    </p>
+                  ) : null}
                   {award.status === "pending" && (
                     <Button
                       variant="outline"
@@ -215,6 +219,8 @@ export default function AdminAwardReviewsPage() {
             if (!open) setReviewTarget(null);
           }}
           awardTitle={reviewTarget?.competitionTitle ?? ""}
+          awardLevel={reviewTarget?.awardLevel}
+          applicantName={reviewTarget?.userName ?? ""}
           imageUrl={reviewTarget?.imageUrl ?? ""}
           onAction={handleReview}
         />

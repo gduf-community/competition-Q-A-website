@@ -4,10 +4,11 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
-import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
-  getForUser,
   createHallOfFameEntry,
+  getForUser,
+  withdrawHallOfFameApplication,
 } from "@/server/repositories/hall-of-fame-repository";
 
 const applySchema = z.object({
@@ -25,10 +26,7 @@ export async function POST(request: Request) {
     }
 
     if (!isDatabaseConfigured()) {
-      return NextResponse.json(
-        { message: "数据库未配置。" },
-        { status: 503 },
-      );
+      return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
     }
 
     const existing = await getForUser(sessionUser.id);
@@ -40,14 +38,11 @@ export async function POST(request: Request) {
     }
 
     const body = applySchema.parse(await request.json());
-    const sanitizedBio =
-      sanitizeOptionalText(body.bio, { emptyToNull: true }) ?? "";
-
     const entry = await createHallOfFameEntry(
       {
         userId: sessionUser.id,
-        tag: body.tag,
-        bio: sanitizedBio,
+        tag: sanitizePlainText(body.tag, { allowNewline: false }),
+        bio: sanitizeOptionalText(body.bio, { emptyToNull: true }) ?? "",
         status: "candidate",
       },
       sessionUser.id,
@@ -56,10 +51,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: entry.id, status: entry.status });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const message = error.issues.map((e) => e.message).join("；");
+      const message = error.issues.map((issue) => issue.message).join("；");
       return NextResponse.json({ message }, { status: 400 });
     }
     console.error("[me/hall-of-fame:POST]", error);
     return NextResponse.json({ message: "申请失败。" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    assertSameOrigin(request);
+
+    const sessionUser = await getSessionUser();
+    if (!sessionUser.id) {
+      return NextResponse.json({ message: "请先登录。" }, { status: 401 });
+    }
+
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
+    }
+
+    await withdrawHallOfFameApplication(sessionUser.id);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "撤销申请失败。";
+    const status =
+      message.includes("不存在") ? 404 : message.includes("仅待审核") ? 400 : 500;
+    console.error("[me/hall-of-fame:DELETE]", error);
+    return NextResponse.json({ message }, { status });
   }
 }

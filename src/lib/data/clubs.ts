@@ -46,7 +46,7 @@ export const clubsData: ClubRecord[] = [
         id: "quant-competition",
         title: "竞赛集训",
         when: "赛事周期内",
-        note: "深耕数模国赛、美赛、大湾区杯金融数模赛、蓝桥杯、程序设计竞赛、中国高校计算机大赛、人工智能创意赛等国省级赛事。",
+        note: "深耕数模国赛、美赛、大湾区杯金融数模赛等国省级赛事。",
       },
       {
         id: "quant-project",
@@ -59,6 +59,12 @@ export const clubsData: ClubRecord[] = [
         title: "Kaggle/QuantConnect 特训",
         when: "假期及周末",
         note: "征战Kaggle、QuantConnect、阿里云天池等国际量化与AI赛事。",
+      },
+      {
+        id: "quant-math-seminar",
+        title: "数学研讨班",
+        when: "每周开展",
+        note: "组织数学建模与量化分析相关的研讨学习，夯实数学基础，提升建模能力。",
       },
     ],
     relatedCompetitions: [
@@ -74,9 +80,9 @@ export const clubsData: ClubRecord[] = [
       },
     ],
     advisorOrContact: {
-      advisor: "专业导师团队",
-      studentLead: "待更新",
-      email: "quant@college.example",
+      advisor: "徐鹏程",
+      studentLead: "李同学",
+      email: "84025375@qq.com",
     },
     joinGuide: "关注每学期招新通知，欢迎对量化、AI、数学建模感兴趣的同学加入。",
     coverImage: "/images/clubs/quant-club.jpg",
@@ -106,9 +112,9 @@ export const clubsData: ClubRecord[] = [
     ],
     relatedCompetitions: [
       {
-        id: "programming",
-        label: "程序设计竞赛",
-        summary: "提供算法训练与技术交流支持。",
+        id: "software-design",
+        label: "软件设计大赛",
+        summary: "创意与技术的舞台，激发创新思维，提升编程能力。",
       },
       {
         id: "innovation-it",
@@ -117,8 +123,8 @@ export const clubsData: ClubRecord[] = [
       },
     ],
     advisorOrContact: {
-      advisor: "待更新",
-      studentLead: "待更新",
+      advisor: "钟培权",
+      studentLead: "郑博诚",
       email: "java-tribe@college.example",
     },
     joinGuide: "欢迎所有对IT技术感兴趣的同学加入，关注每学期招新信息。",
@@ -131,8 +137,8 @@ export const clubsData: ClubRecord[] = [
     shortName: "AI工作室",
     slogan: "深耕本地大模型，打造AI学习实践平台",
     description:
-      "专注本地化AI大模型研发，搭建技术交流阵地，帮助同学们系统学习人工智能相关知识与实操技能。",
-    focusAreas: ["AI大模型本地化部署", "知识库搭建", "工作流开发", "RAG技术应用"],
+      "围绕大模型本地化部署、AI应用开发、知识库搭建与智能体实践，搭建面向技术学习、项目实训、竞赛支持和经验交流的实践平台。",
+    focusAreas: ["智能体开发", "工作流自动化", "大模型应用", "本地化部署", "知识库搭建"],
     flagshipActivities: [
       {
         id: "ai-local-dev",
@@ -144,7 +150,13 @@ export const clubsData: ClubRecord[] = [
         id: "ai-dify",
         title: "Dify平台实践",
         when: "定期开展",
-        note: "借助Dify等平台搭建知识库与业务工作流。",
+        note: "借助Dify等低代码平台，学习知识库搭建、业务工作流设计与智能体开发，帮助零基础同学完成AI应用入门实践。",
+      },
+      {
+        id: "ai-math-tutor",
+        title: "数学出题智能体搭建实训",
+        when: "暑期开展",
+        note: "围绕数学出题智能体项目，采用VibeCoding协作开发方式，带领新成员从知识库构建到智能体设计完成一次真实AI应用开发实践。",
       },
     ],
     relatedCompetitions: [
@@ -160,8 +172,8 @@ export const clubsData: ClubRecord[] = [
       },
     ],
     advisorOrContact: {
-      advisor: "待更新",
-      studentLead: "待更新",
+      advisor: "徐鹏程",
+      studentLead: "林同学",
       email: "ai-studio@college.example",
     },
     joinGuide: "对AI技术感兴趣的同学均可报名，关注学期招新通知。",
@@ -175,7 +187,7 @@ export const clubsData: ClubRecord[] = [
     slogan: "以机甲竞技践行工程理想",
     description:
       "广金首支深耕RoboMaster赛事的机器人战队，依托硬核技术打造竞技团队，专注培养综合型工程技术人才。征战RoboMaster机甲大师高校系列赛（RMU），汇聚全国百余所高校同台比拼。",
-    focusAreas: ["机械设计", "电控开发", "视觉算法", "宣传运营"],
+    focusAreas: ["机械设计", "嵌入式开发", "视觉算法", "宣传运营"],
     flagshipActivities: [
       {
         id: "bricks-rm",
@@ -197,18 +209,66 @@ export const clubsData: ClubRecord[] = [
         summary: "教育部A类学科竞赛，国内顶尖大学生机器人赛事。",
       },
       {
-        id: "robot-tech",
-        label: "机器人技术赛",
-        summary: "覆盖机械、电控、视觉算法综合方向。",
+        id: "electronic-design",
+        label: "全国大学生电子设计竞赛",
+        summary: "覆盖嵌入式系统、电路设计与算法综合方向。",
+      },
+      {
+        id: "blue-bridge",
+        label: "蓝桥杯（电子赛）",
+        summary: "涵盖嵌入式、单片机等电子方向竞赛。",
       },
     ],
     advisorOrContact: {
-      advisor: "待更新",
-      studentLead: "待更新",
-      email: "bricks@college.example",
+      advisor: "徐鹏程",
+      studentLead: "李同学",
+      email: "1619907038@qq.com",
     },
-    joinGuide: "欢迎机械、电控、视觉算法、宣传运营各方向同学加入，详情关注招新公告。",
+    joinGuide: "欢迎机械、嵌入式、视觉算法、宣传运营各方向同学加入，详情关注招新公告。",
     coverImage: "/images/clubs/bricks-team.jpg",
     themeColor: "from-rose-500/20 to-red-500/10",
+  },
+  {
+    id: "acm-team",
+    name: "ACM集训队",
+    shortName: "ACM",
+    slogan: "算法为剑，代码为盾",
+    description:
+      "以算法为刃，用代码锤炼实战能力。主打ICPC/CCPC等高水平算法竞赛，依托系统化训练体系与学长指导，常态化开展算法训练与模拟赛，帮助同学们扎实掌握数据结构与算法知识，锤炼编程思维与问题解决能力，备战算法赛事，与全国高校同台竞技。",
+    focusAreas: ["ICPC/CCPC", "算法竞赛", "数据结构", "团队协作", "程序设计"],
+    flagshipActivities: [
+      {
+        id: "acm-training",
+        title: "组队模拟赛与周度训练",
+        when: "每周进行",
+        note: "开展团队模拟赛与周度练习，锤炼快速解题与团队协作能力，适配竞赛节奏。",
+      },
+      {
+        id: "acm-competition",
+        title: "高水平算法赛事",
+        when: "赛事周期内",
+        note: "围绕ACM-ICPC、CCPC、天梯赛等高水平算法赛事，与全国高校同台比拼。",
+      },
+    ],
+    relatedCompetitions: [
+      {
+        id: "acm-icpc",
+        label: "ACM-ICPC/CCPC",
+        summary: "高水平程序设计赛事，考验团队协作与快速编程解题能力。",
+      },
+      {
+        id: "ladder",
+        label: "团体程序设计天梯赛",
+        summary: "全国性算法练习赛事，助力选手稳步提升解题能力与代码水平。",
+      },
+    ],
+    advisorOrContact: {
+      advisor: "万德焕",
+      studentLead: "郭同学",
+      email: "acm@college.example",
+    },
+    joinGuide: "欢迎对ACM-ICPC/CCPC比赛等算法比赛感兴趣的同学加入，关注每学期招新信息。",
+    coverImage: "/images/clubs/acm-team.jpg",
+    themeColor: "from-emerald-500/20 to-green-500/10",
   },
 ];

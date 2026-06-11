@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 
+import {
+  hasGlobalDashboardScope,
+  isAdminRole,
+} from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
-import { canAccessDashboard } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import {
   listAwardsForReview,
@@ -11,8 +14,8 @@ import {
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
-      return NextResponse.json({ message: "无权限。" }, { status: 403 });
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -23,13 +26,22 @@ export async function GET(request: Request) {
         ? statusParam
         : undefined;
 
-    const awards = await listAwardsForReview(statusFilter);
+    const awards = await listAwardsForReview({
+      status: statusFilter,
+      allowedCompetitionIds: hasGlobalDashboardScope(sessionUser)
+        ? undefined
+        : sessionUser.scopedCompetitionIds,
+    });
+
     return NextResponse.json({ data: awards });
   } catch (error) {
     if (isMissingRelationError(error)) {
       return NextResponse.json({ data: [] });
     }
     console.error("[admin/award-certificates:GET]", error);
-    return NextResponse.json({ message: "获取奖状列表失败。" }, { status: 500 });
+    return NextResponse.json(
+      { message: "获取奖状列表失败。" },
+      { status: 500 },
+    );
   }
 }

@@ -1,16 +1,18 @@
 import { NextResponse } from "next/server";
 
+import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
-import { canAccessDashboard } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
-import { listForReview } from "@/server/repositories/experience-post-repository";
-import type { ExperiencePostStatus } from "@/server/repositories/experience-post-repository";
+import {
+  listForReview,
+  type ExperiencePostStatus,
+} from "@/server/repositories/experience-post-repository";
 
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
-      return NextResponse.json({ message: "无权限。" }, { status: 403 });
+    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -33,6 +35,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ data: [] });
     }
     console.error("[admin/experience-posts:GET]", error);
-    return NextResponse.json({ message: "获取文章列表失败。" }, { status: 500 });
+    return NextResponse.json(
+      { message: "获取文章列表失败。" },
+      { status: 500 },
+    );
   }
 }
