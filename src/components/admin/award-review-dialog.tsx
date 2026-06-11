@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 
+import { DirectUploadImage } from "@/components/shared/direct-upload-image";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,14 +68,12 @@ export function AwardReviewDialog({
             </div>
           </div>
           {imageUrl && (
-            <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border">
-              <Image
-                src={imageUrl}
-                alt={awardTitle}
-                fill
-                className="object-contain"
-              />
-            </div>
+            <DirectUploadImage
+              src={imageUrl}
+              alt={awardTitle}
+              className="aspect-[4/3] overflow-hidden rounded-lg border border-border"
+              imgClassName="object-contain bg-black/5"
+            />
           )}
           <div className="grid gap-2">
             <Label htmlFor="award-comment">审核意见</Label>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ImageIcon, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +8,7 @@ import { toast } from "sonner";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
 import { CompetitionPicker } from "@/components/competitions/competition-picker";
+import { DirectUploadImage } from "@/components/shared/direct-upload-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -141,15 +141,12 @@ export function MyAwardList({ awards }: MyAwardListProps) {
             const isDeleting = deletingId === award.id;
             return (
               <Card key={award.id} className="overflow-hidden">
-                <div className="relative aspect-[4/3]">
-                  <Image
-                    src={award.imageUrl}
-                    alt={award.competitionTitle}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  />
-                </div>
+                <DirectUploadImage
+                  src={award.imageUrl}
+                  alt={award.competitionTitle}
+                  className="aspect-[4/3]"
+                  imgClassName="object-cover"
+                />
                 <CardContent className="space-y-2 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-medium">

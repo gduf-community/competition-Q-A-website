@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import Image from "next/image";
 import {
   motion,
   useInView,
@@ -12,6 +11,7 @@ import {
 import { Award } from "lucide-react";
 
 import type { AwardShowcaseRow } from "@/server/repositories/award-showcase-repository";
+import { DirectUploadImage } from "@/components/shared/direct-upload-image";
 
 interface AwardWallProps {
   awards: AwardShowcaseRow[];
@@ -45,12 +45,11 @@ function AwardCard({
       className="group relative overflow-hidden rounded-xl border border-border/50 bg-background/80 backdrop-blur-sm transition-shadow hover:shadow-lg hover:shadow-primary/5"
     >
       <div className="relative aspect-[4/3] overflow-hidden">
-        <Image
+        <DirectUploadImage
           src={award.imageUrl}
           alt={award.competitionTitle}
-          fill
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          className="size-full"
+          imgClassName="object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
       </div>

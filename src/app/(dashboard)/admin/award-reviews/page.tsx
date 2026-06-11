@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import { toast } from "sonner";
 
 import { AwardReviewDialog } from "@/components/admin/award-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
+import { DirectUploadImage } from "@/components/shared/direct-upload-image";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -154,15 +154,12 @@ export default function AdminAwardReviewsPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {awards.map((award) => (
               <Card key={award.id} className="overflow-hidden">
-                <div className="relative aspect-[4/3]">
-                  <Image
-                    src={award.imageUrl}
-                    alt={award.competitionTitle}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  />
-                </div>
+                <DirectUploadImage
+                  src={award.imageUrl}
+                  alt={award.competitionTitle}
+                  className="aspect-[4/3]"
+                  imgClassName="object-cover"
+                />
                 <CardContent className="space-y-3 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-medium">
