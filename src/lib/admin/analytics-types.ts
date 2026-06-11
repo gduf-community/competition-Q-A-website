@@ -4,7 +4,8 @@ export type AdminAnalyticsTabKey =
   | "funnel"
   | "users"
   | "notifications"
-  | "risk";
+  | "risk"
+  | "sql";
 
 export interface AdminAnalyticsDistributionItem {
   label: string;
