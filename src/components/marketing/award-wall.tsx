@@ -26,11 +26,15 @@ function AwardWallImage({ src, alt }: { src: string; alt: string }) {
     );
   }
 
+  const isDynamicUploadRoute =
+    src.startsWith("/api/uploads?") || src.includes("/api/uploads?");
+
   return (
     <Image
       src={src}
       alt={alt}
       fill
+      unoptimized={isDynamicUploadRoute}
       loading="lazy"
       quality={70}
       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
