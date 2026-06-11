@@ -18,10 +18,19 @@ function getBaseName(fileName: string) {
 }
 
 function buildVariantFile(baseName: string, suffix: string, bytes: Buffer) {
-  return new File([bytes], `${baseName}-${suffix}.webp`, {
+  return {
+    name: `${baseName}-${suffix}.webp`,
     type: "image/webp",
     lastModified: Date.now(),
-  });
+    size: bytes.length,
+    arrayBuffer: () =>
+      Promise.resolve(
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength,
+        ),
+      ),
+  } as File;
 }
 
 export async function saveAwardImageVariants(
