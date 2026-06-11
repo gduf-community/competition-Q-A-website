@@ -67,14 +67,14 @@ export function AwardReviewDialog({
               {awardLevel ? <span>获奖等级：{awardLevel}</span> : null}
             </div>
           </div>
-          {imageUrl && (
+          {imageUrl ? (
             <DirectUploadImage
               src={imageUrl}
               alt={awardTitle}
               className="aspect-[4/3] overflow-hidden rounded-lg border border-border"
               imgClassName="object-contain bg-black/5"
             />
-          )}
+          ) : null}
           <div className="grid gap-2">
             <Label htmlFor="award-comment">审核意见</Label>
             <Textarea

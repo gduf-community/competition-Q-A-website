@@ -4,6 +4,7 @@ type FileSignatureKind =
   | "pdf"
   | "png"
   | "jpeg"
+  | "webp"
   | "zip"
   | "rar"
   | "seven_zip"
@@ -14,6 +15,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
   ".doc": "application/msword",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".xls": "application/vnd.ms-excel",
@@ -30,6 +32,7 @@ const EXPECTED_SIGNATURES_BY_EXTENSION: Record<string, FileSignatureKind[]> = {
   ".png": ["png"],
   ".jpg": ["jpeg"],
   ".jpeg": ["jpeg"],
+  ".webp": ["webp"],
   ".doc": ["ole"],
   ".xls": ["ole"],
   ".ppt": ["ole"],
@@ -57,6 +60,16 @@ export function detectFileSignatureKind(bytes: Uint8Array): FileSignatureKind | 
   if (startsWithBytes(bytes, [0x25, 0x50, 0x44, 0x46])) return "pdf";
   if (startsWithBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
   if (startsWithBytes(bytes, [0xff, 0xd8, 0xff])) return "jpeg";
+  if (
+    bytes.length >= 12 &&
+    startsWithBytes(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "webp";
+  }
   if (
     startsWithBytes(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
     startsWithBytes(bytes, [0x50, 0x4b, 0x05, 0x06]) ||
@@ -106,6 +119,7 @@ export function resolveMimeTypeFromBytes(
   if (detected === "pdf") return "application/pdf";
   if (detected === "png") return "image/png";
   if (detected === "jpeg") return "image/jpeg";
+  if (detected === "webp") return "image/webp";
   if (detected === "zip") {
     if (ext === ".docx") return MIME_BY_EXTENSION[".docx"];
     if (ext === ".xlsx") return MIME_BY_EXTENSION[".xlsx"];

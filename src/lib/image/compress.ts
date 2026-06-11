@@ -27,11 +27,12 @@ export async function compressImage(
   }
 
   if (file.size > IMAGE_LIMITS.maxOriginalSizeMB * 1024 * 1024) {
-    throw new Error(`图片过大，请上传 ${IMAGE_LIMITS.maxOriginalSizeMB}MB 以内的图片`);
+    throw new Error(
+      `图片过大，请上传 ${IMAGE_LIMITS.maxOriginalSizeMB}MB 以内的图片`,
+    );
   }
 
   const bitmap = await createImageBitmap(file);
-
   const originalWidth = bitmap.width;
   const originalHeight = bitmap.height;
   const originalPixels = originalWidth * originalHeight;
@@ -65,16 +66,13 @@ export async function compressImage(
 
   let quality = startQuality;
   let blob = await canvasToBlob(canvas, mimeType, quality);
-
   const targetBytes = targetSizeKB * 1024;
 
-  // 逐级降低质量直到满足目标大小
   while (blob.size > targetBytes && quality > minQuality) {
     quality = Math.max(minQuality, quality - 0.07);
     blob = await canvasToBlob(canvas, mimeType, quality);
   }
 
-  // 用压缩后的 blob 创建 objectURL 做预览，而不是原图
   const ext = mimeType === "image/webp" ? "webp" : "jpg";
   const basename = file.name.replace(/\.[^.]+$/, "");
 
@@ -92,8 +90,11 @@ function canvasToBlob(
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
-        if (!blob) reject(new Error("图片压缩失败"));
-        else resolve(blob);
+        if (!blob) {
+          reject(new Error("图片压缩失败"));
+          return;
+        }
+        resolve(blob);
       },
       type,
       quality,

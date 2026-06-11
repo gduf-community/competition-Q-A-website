@@ -9,9 +9,9 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
-import { uploadFilesService } from "@/server/services/upload-service";
+import { saveAwardImageVariants } from "@/server/services/award-image-service";
 
-const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg"];
+const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
 
 const awardUploadSchema = z.object({
@@ -29,28 +29,16 @@ function mapUploadError(error: unknown) {
       return { status: 400, message: "请选择奖状图片。" };
     }
     if (error.message === "AWARD_FILE_TYPE_INVALID") {
-      return { status: 400, message: "仅支持 PNG 和 JPG 格式的图片。" };
+      return { status: 400, message: "仅支持 PNG、JPG、JPEG 或 WebP 格式的图片。" };
     }
     if (error.message === "AWARD_FILE_TOO_LARGE") {
       return { status: 400, message: "奖状图片不能超过 5MB。" };
     }
     if (error.message === "COMPETITION_NOT_FOUND") {
-      return { status: 404, message: "比赛不存在，请确认比赛 ID 是否正确。" };
-    }
-    if (error.message.includes("does not match extension")) {
       return {
-        status: 400,
-        message: "文件扩展名与真实格式不一致，请上传 PNG 或 JPG 图片。",
+        status: 404,
+        message: "比赛不存在，请确认比赛 ID 是否正确。",
       };
-    }
-    if (error.message.includes("not allowed")) {
-      return { status: 400, message: "仅支持 PNG 和 JPG 格式的图片。" };
-    }
-    if (
-      error.message.includes("exceeds limit") ||
-      error.message.includes("Single file exceeds")
-    ) {
-      return { status: 400, message: "奖状图片不能超过 5MB。" };
     }
   }
 
@@ -107,16 +95,11 @@ export async function POST(request: Request) {
         throw new Error("COMPETITION_NOT_FOUND");
       }
 
-      const uploaded = await uploadFilesService({
-        files: [file],
-        scope: "award",
+      const variants = await saveAwardImageVariants({
+        bytes: Buffer.from(await file.arrayBuffer()),
         competitionId: body.competitionId,
+        fileName: file.name,
       });
-
-      const storageKey = uploaded[0]?.storageKey;
-      if (!storageKey) {
-        throw new Error("UPLOAD_STORAGE_KEY_MISSING");
-      }
 
       const db = getDb();
       const [row] = await db
@@ -130,7 +113,9 @@ export async function POST(request: Request) {
               allowNewline: false,
               emptyToNull: true,
             }) ?? null,
-          imageUrl: storageKey,
+          imageUrl: variants.imageUrl,
+          imageThumbUrl: variants.imageThumbUrl,
+          imageLargeUrl: variants.imageLargeUrl,
         })
         .returning({ id: awardCertificates.id });
 
@@ -147,7 +132,7 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         id: row.id,
-        url: buildUploadPublicUrlFromKey(storageKey),
+        url: buildUploadPublicUrlFromKey(variants.imageUrl),
       });
     },
   );

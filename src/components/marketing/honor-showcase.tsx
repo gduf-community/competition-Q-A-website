@@ -13,7 +13,10 @@ interface HonorShowcaseProps {
   hallOfFameEntries: HallOfFameRow[];
 }
 
-export function HonorShowcase({ awards, hallOfFameEntries }: HonorShowcaseProps) {
+export function HonorShowcase({
+  awards,
+  hallOfFameEntries,
+}: HonorShowcaseProps) {
   const hasContent = awards.length > 0 || hallOfFameEntries.length > 0;
 
   if (!hasContent) return null;
@@ -31,7 +34,7 @@ export function HonorShowcase({ awards, hallOfFameEntries }: HonorShowcaseProps)
                 荣誉展示
               </h2>
               <p className="text-base leading-relaxed text-muted-foreground">
-                从奖项成果到优秀参赛者，记录学院竞赛成长轨迹。
+                从获奖证书到优秀参赛者，集中展示学院竞赛成果与成长轨迹。
               </p>
             </div>
           </div>
@@ -40,7 +43,7 @@ export function HonorShowcase({ awards, hallOfFameEntries }: HonorShowcaseProps)
         <DashedLine className="mb-10" />
 
         <div className="space-y-12">
-          {awards.length > 0 && (
+          {awards.length > 0 ? (
             <FadeInOnScroll direction="up" delay={0.1}>
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-foreground">
@@ -49,7 +52,7 @@ export function HonorShowcase({ awards, hallOfFameEntries }: HonorShowcaseProps)
                 <AwardWall awards={awards} />
               </div>
             </FadeInOnScroll>
-          )}
+          ) : null}
 
           <HallOfFameCompact entries={hallOfFameEntries} />
         </div>

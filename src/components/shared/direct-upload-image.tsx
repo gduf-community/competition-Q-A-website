@@ -36,11 +36,13 @@ export function DirectUploadImage({
 
   return (
     <div className={className}>
-      {/* next/image 对当前上传下载链路不稳定，这里直接用浏览器请求原图。 */}
+      {/* 后台与个人中心仍保留原生 img 的重试能力，但展示地址应始终指向压缩后的图片。 */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={buildRetrySrc(src, retryToken)}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         className={cn("size-full", imgClassName)}
         onError={() => {
           if (retryToken === 0) {

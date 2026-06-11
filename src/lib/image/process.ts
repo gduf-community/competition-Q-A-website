@@ -1,5 +1,5 @@
-import sharp from "sharp";
 import { fileTypeFromBuffer } from "file-type";
+import sharp from "sharp";
 
 import { ALLOWED_IMAGE_MIME, COMPRESSION_SIZES } from "./config";
 
@@ -17,7 +17,9 @@ export interface ProcessedImageResult {
   };
 }
 
-export async function processUploadedImage(input: Buffer): Promise<ProcessedImageResult> {
+export async function processUploadedImage(
+  input: Buffer,
+): Promise<ProcessedImageResult> {
   const type = await fileTypeFromBuffer(input);
   if (!type || !ALLOWED_IMAGE_MIME.has(type.mime)) {
     throw new Error("不支持的图片格式");
@@ -39,7 +41,10 @@ export async function processUploadedImage(input: Buffer): Promise<ProcessedImag
 
   const [thumb, medium, large] = await Promise.all([
     processSize(input, COMPRESSION_SIZES.thumb, { fit: "cover", quality: 72 }),
-    processSize(input, COMPRESSION_SIZES.medium, { fit: "inside", quality: 78 }),
+    processSize(input, COMPRESSION_SIZES.medium, {
+      fit: "inside",
+      quality: 78,
+    }),
     processSize(input, COMPRESSION_SIZES.large, { fit: "inside", quality: 82 }),
   ]);
 

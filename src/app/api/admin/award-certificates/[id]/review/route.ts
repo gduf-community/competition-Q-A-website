@@ -32,7 +32,10 @@ function mapReviewError(error: unknown) {
     return { status: 400, message: "请求体格式不正确。" };
   }
 
-  if (error instanceof Error && error.message === "Award certificate not found.") {
+  if (
+    error instanceof Error &&
+    error.message === "Award certificate not found."
+  ) {
     return { status: 404, message: "奖状记录不存在。" };
   }
 
@@ -83,7 +86,10 @@ export async function POST(request: Request, ctx: RouteContext) {
         !hasGlobalDashboardScope(sessionUser) &&
         !sessionUser.scopedCompetitionIds.includes(award.competitionId)
       ) {
-        return NextResponse.json({ message: "无权审核该比赛奖状。" }, { status: 403 });
+        return NextResponse.json(
+          { message: "无权审核该比赛奖状。" },
+          { status: 403 },
+        );
       }
 
       const body = reviewSchema.parse(await guardedRequest.json());

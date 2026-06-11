@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRef } from "react";
 import {
   motion,
@@ -11,10 +12,31 @@ import {
 import { Award } from "lucide-react";
 
 import type { AwardShowcaseRow } from "@/server/repositories/award-showcase-repository";
-import { DirectUploadImage } from "@/components/shared/direct-upload-image";
 
 interface AwardWallProps {
   awards: AwardShowcaseRow[];
+}
+
+function AwardWallImage({ src, alt }: { src: string; alt: string }) {
+  if (!src) {
+    return (
+      <div className="flex size-full items-center justify-center bg-muted/40 px-4 text-center text-xs text-muted-foreground">
+        奖状图片暂不可用
+      </div>
+    );
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      loading="lazy"
+      quality={70}
+      sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+      className="object-cover transition-transform duration-500 group-hover:scale-105"
+    />
+  );
 }
 
 function AwardCard({
@@ -45,21 +67,16 @@ function AwardCard({
       className="group relative overflow-hidden rounded-xl border border-border/50 bg-background/80 backdrop-blur-sm transition-shadow hover:shadow-lg hover:shadow-primary/5"
     >
       <div className="relative aspect-[4/3] overflow-hidden">
-        <DirectUploadImage
-          src={award.imageUrl}
-          alt={award.competitionTitle}
-          className="size-full"
-          imgClassName="object-cover transition-transform duration-500 group-hover:scale-105"
-        />
+        <AwardWallImage src={award.imageUrl} alt={award.competitionTitle} />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
       </div>
       <div className="space-y-1 p-3">
-        <p className="text-sm font-medium text-foreground line-clamp-1">
+        <p className="line-clamp-1 text-sm font-medium text-foreground">
           {award.competitionTitle}
         </p>
-        {award.awardLevel && (
+        {award.awardLevel ? (
           <p className="text-xs text-primary">{award.awardLevel}</p>
-        )}
+        ) : null}
         <p className="text-xs text-muted-foreground">{award.userName}</p>
       </div>
     </motion.div>
@@ -82,11 +99,9 @@ export function AwardWall({ awards }: AwardWallProps) {
     return (
       <div className="rounded-xl border border-dashed border-border p-8 text-center">
         <Award className="mx-auto size-8 text-muted-foreground/50" />
-        <p className="mt-3 text-sm font-medium text-foreground">
-          奖状作品墙准备中
-        </p>
+        <p className="mt-3 text-sm font-medium text-foreground">奖状作品墙准备中</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          获奖证书上传后将在此展示
+          管理台选中的优秀奖状会展示在这里
         </p>
       </div>
     );
@@ -95,11 +110,7 @@ export function AwardWall({ awards }: AwardWallProps) {
   return (
     <div ref={containerRef} className="relative">
       <motion.div
-        style={
-          prefersReducedMotion
-            ? undefined
-            : { y: gridY, scale: gridScale }
-        }
+        style={prefersReducedMotion ? undefined : { y: gridY, scale: gridScale }}
         className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
       >
         {awards.map((award, index) => (

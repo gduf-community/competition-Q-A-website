@@ -14,6 +14,7 @@ const DEFAULT_ALLOWED_EXTENSIONS = [
   ".png",
   ".jpg",
   ".jpeg",
+  ".webp",
 ];
 
 const DEFAULT_ALLOWED_EXTENSION_SET = new Set(DEFAULT_ALLOWED_EXTENSIONS);
@@ -33,6 +34,7 @@ const ALLOWED_EXTENSIONS_BY_SCOPE: Record<UploadScope, string[]> = {
     ".png",
     ".jpg",
     ".jpeg",
+    ".webp",
   ],
   competition: [
     ".pdf",
@@ -51,7 +53,7 @@ const ALLOWED_EXTENSIONS_BY_SCOPE: Record<UploadScope, string[]> = {
   ],
   avatar: [".png", ".jpg", ".jpeg"],
   experience_cover: [".png"],
-  award: [".png", ".jpg", ".jpeg"],
+  award: [".png", ".jpg", ".jpeg", ".webp"],
 };
 
 export const MAX_SINGLE_FILE_SIZE_BYTES =

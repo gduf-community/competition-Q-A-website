@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
         hostname: 'images.unsplash.com',
       },
     ],
+    qualities: [60, 70, 75, 80],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
     formats: ['image/webp', 'image/avif'],
   },
 

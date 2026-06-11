@@ -40,9 +40,7 @@ export default async function HomePage() {
           featuredCompetitions={homepageData.featuredCompetitions}
           currentUser={currentUser}
         />
-        <NewFeatured
-          competitions={homepageData.featuredCompetitions.slice(0, 3)}
-        />
+        <NewFeatured competitions={homepageData.featuredCompetitions.slice(0, 3)} />
         <HonorShowcase
           awards={homepageData.awardShowcaseEntries}
           hallOfFameEntries={homepageData.hallOfFameEntries}

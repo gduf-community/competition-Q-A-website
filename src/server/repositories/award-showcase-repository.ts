@@ -26,8 +26,11 @@ export interface AwardForReviewRow {
   competitionTitle: string;
   awardLevel: string | null;
   imageUrl: string;
+  imageLargeUrl: string | null;
   status: string;
+  showOnHomepage: boolean;
   reviewComment: string | null;
+  displayOrder: number;
   createdAt: string;
 }
 
@@ -42,12 +45,16 @@ export interface MyAwardRow {
   competitionTitle: string;
   awardLevel: string | null;
   imageUrl: string;
+  imageLargeUrl: string | null;
   status: string;
+  showOnHomepage: boolean;
   reviewComment: string | null;
+  displayOrder: number;
   createdAt: string;
 }
 
-function normalizeAwardImageUrl(value: string) {
+function normalizeAwardImageUrl(value?: string | null) {
+  if (!value) return "";
   return normalizeUploadPublicUrl(value) ?? value;
 }
 
@@ -67,8 +74,11 @@ function toAwardForReviewRow(row: {
   competitionTitle: string;
   awardLevel: string | null;
   imageUrl: string;
+  imageLargeUrl: string | null;
   status: string;
+  showOnHomepage: boolean;
   reviewComment: string | null;
+  displayOrder: number;
   createdAt: Date;
 }): AwardForReviewRow {
   return {
@@ -80,15 +90,18 @@ function toAwardForReviewRow(row: {
     competitionTitle: row.competitionTitle,
     awardLevel: row.awardLevel,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
+    imageLargeUrl: row.imageLargeUrl
+      ? normalizeAwardImageUrl(row.imageLargeUrl)
+      : null,
     status: row.status,
+    showOnHomepage: row.showOnHomepage,
     reviewComment: row.reviewComment,
+    displayOrder: row.displayOrder,
     createdAt: row.createdAt.toISOString(),
   };
 }
 
-export async function listVisibleAwards(
-  limit = 12,
-): Promise<AwardShowcaseRow[]> {
+export async function listVisibleAwards(limit = 8): Promise<AwardShowcaseRow[]> {
   if (!isDatabaseConfigured()) {
     return [];
   }
@@ -103,23 +116,33 @@ export async function listVisibleAwards(
         competitionId: awardCertificates.competitionId,
         competitionTitle: awardCertificates.competitionTitle,
         awardLevel: awardCertificates.awardLevel,
-        imageUrl: awardCertificates.imageUrl,
+        imageThumbUrl: awardCertificates.imageThumbUrl,
       })
       .from(awardCertificates)
       .innerJoin(users, eq(users.id, awardCertificates.userId))
-      .where(eq(awardCertificates.status, "approved"))
-      .orderBy(asc(awardCertificates.displayOrder))
+      .where(
+        and(
+          eq(awardCertificates.status, "approved"),
+          eq(awardCertificates.showOnHomepage, true),
+        ),
+      )
+      .orderBy(
+        asc(awardCertificates.displayOrder),
+        desc(awardCertificates.createdAt),
+      )
       .limit(limit);
 
-    return rows.map((row) => ({
-      id: row.id,
-      userId: row.userId,
-      userName: row.userName ?? "匿名",
-      competitionId: row.competitionId,
-      competitionTitle: row.competitionTitle,
-      awardLevel: row.awardLevel,
-      imageUrl: normalizeAwardImageUrl(row.imageUrl),
-    }));
+    return rows
+      .map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        userName: row.userName ?? "匿名",
+        competitionId: row.competitionId,
+        competitionTitle: row.competitionTitle,
+        awardLevel: row.awardLevel,
+        imageUrl: normalizeAwardImageUrl(row.imageThumbUrl),
+      }))
+      .filter((row) => row.imageUrl);
   } catch {
     return [];
   }
@@ -128,7 +151,10 @@ export async function listVisibleAwards(
 export async function listAwardsForReview(
   filters: AwardReviewFilters = {},
 ): Promise<AwardForReviewRow[]> {
-  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
+  if (
+    filters.allowedCompetitionIds &&
+    filters.allowedCompetitionIds.length === 0
+  ) {
     return [];
   }
 
@@ -139,7 +165,10 @@ export async function listAwardsForReview(
     conditions.push(eq(awardCertificates.status, filters.status));
   }
 
-  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length > 0) {
+  if (
+    filters.allowedCompetitionIds &&
+    filters.allowedCompetitionIds.length > 0
+  ) {
     conditions.push(
       inArray(awardCertificates.competitionId, filters.allowedCompetitionIds),
     );
@@ -155,8 +184,11 @@ export async function listAwardsForReview(
       competitionTitle: awardCertificates.competitionTitle,
       awardLevel: awardCertificates.awardLevel,
       imageUrl: awardCertificates.imageUrl,
+      imageLargeUrl: awardCertificates.imageLargeUrl,
       status: awardCertificates.status,
+      showOnHomepage: awardCertificates.showOnHomepage,
       reviewComment: awardCertificates.reviewComment,
+      displayOrder: awardCertificates.displayOrder,
       createdAt: awardCertificates.createdAt,
     })
     .from(awardCertificates)
@@ -181,8 +213,11 @@ export async function getAwardForReviewById(
       competitionTitle: awardCertificates.competitionTitle,
       awardLevel: awardCertificates.awardLevel,
       imageUrl: awardCertificates.imageUrl,
+      imageLargeUrl: awardCertificates.imageLargeUrl,
       status: awardCertificates.status,
+      showOnHomepage: awardCertificates.showOnHomepage,
       reviewComment: awardCertificates.reviewComment,
+      displayOrder: awardCertificates.displayOrder,
       createdAt: awardCertificates.createdAt,
     })
     .from(awardCertificates)
@@ -200,15 +235,21 @@ export async function reviewAward(
   comment?: string,
 ): Promise<void> {
   const db = assertDb();
+  const updates: Partial<typeof awardCertificates.$inferInsert> = {
+    status: action === "approve" ? "approved" : "rejected",
+    reviewerId,
+    reviewComment: comment ?? null,
+    reviewedAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  if (action === "reject") {
+    updates.showOnHomepage = false;
+  }
+
   const [row] = await db
     .update(awardCertificates)
-    .set({
-      status: action === "approve" ? "approved" : "rejected",
-      reviewerId,
-      reviewComment: comment ?? null,
-      reviewedAt: new Date(),
-      updatedAt: new Date(),
-    })
+    .set(updates)
     .where(eq(awardCertificates.id, id))
     .returning({ id: awardCertificates.id });
 
@@ -230,10 +271,47 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
     competitionTitle: row.competitionTitle,
     awardLevel: row.awardLevel,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
+    imageLargeUrl: row.imageLargeUrl
+      ? normalizeAwardImageUrl(row.imageLargeUrl)
+      : null,
     status: row.status,
+    showOnHomepage: row.showOnHomepage,
     reviewComment: row.reviewComment,
+    displayOrder: row.displayOrder,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+export async function updateAwardHomepageShowcase(
+  id: string,
+  input: { showOnHomepage: boolean; displayOrder: number },
+): Promise<void> {
+  const db = assertDb();
+  const [existing] = await db
+    .select({
+      id: awardCertificates.id,
+      status: awardCertificates.status,
+    })
+    .from(awardCertificates)
+    .where(eq(awardCertificates.id, id))
+    .limit(1);
+
+  if (!existing) {
+    throw new Error("Award certificate not found.");
+  }
+
+  if (existing.status !== "approved" && input.showOnHomepage) {
+    throw new Error("Only approved awards can be shown on homepage.");
+  }
+
+  await db
+    .update(awardCertificates)
+    .set({
+      showOnHomepage: input.showOnHomepage,
+      displayOrder: input.displayOrder,
+      updatedAt: new Date(),
+    })
+    .where(eq(awardCertificates.id, id));
 }
 
 export async function deleteMyAward(userId: string, id: string): Promise<void> {

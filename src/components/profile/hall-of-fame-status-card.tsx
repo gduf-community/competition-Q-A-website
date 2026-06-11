@@ -300,7 +300,7 @@ export function HallOfFameStatusCard({
             公开展示设置摘要
           </h4>
           <p className="mb-4 text-xs text-muted-foreground">
-            以下开关可在"我的信息"页面修改。
+            以下开关可在“我的信息”页面修改。
           </p>
           <div className="space-y-2">
             {settingItems.map((item) => (

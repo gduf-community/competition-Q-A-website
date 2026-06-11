@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import { ImageIcon, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { fetchWithCsrf } from "@/lib/security/csrf-client";
-import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
 import { CompetitionPicker } from "@/components/competitions/competition-picker";
 import { DirectUploadImage } from "@/components/shared/direct-upload-image";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +19,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { compressImage } from "@/lib/image";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
 
 const statusConfig: Record<
   string,
@@ -63,10 +64,16 @@ export function MyAwardList({ awards }: MyAwardListProps) {
 
     setUploading(true);
     try {
+      const compressedFile = await compressImage(file, {
+        maxWidth: 1600,
+        maxHeight: 1600,
+        targetSizeKB: 600,
+        mimeType: "image/webp",
+      });
+
       const body = new FormData();
-      body.append("file", file);
+      body.append("file", compressedFile);
       body.append("competitionId", competition.id);
-      body.append("competitionTitle", competition.title);
       if (awardLevel) {
         body.append("awardLevel", awardLevel);
       }
@@ -85,6 +92,9 @@ export function MyAwardList({ awards }: MyAwardListProps) {
       setShowUpload(false);
       setCompetition(null);
       setAwardLevel("");
+      if (fileRef.current) {
+        fileRef.current.value = "";
+      }
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "上传失败");
@@ -130,7 +140,7 @@ export function MyAwardList({ awards }: MyAwardListProps) {
             <ImageIcon className="size-10 text-muted-foreground/40" />
             <p className="text-sm font-medium">暂无奖状</p>
             <p className="text-xs text-muted-foreground">
-              报名审核通过后，可在这里上传获奖证书。
+              比赛报名成功后，可在这里补充获奖证书。
             </p>
           </CardContent>
         </Card>
@@ -154,17 +164,22 @@ export function MyAwardList({ awards }: MyAwardListProps) {
                     </span>
                     <Badge variant={config.variant}>{config.label}</Badge>
                   </div>
-                  {award.awardLevel && (
+                  {award.awardLevel ? (
                     <p className="text-xs text-primary">{award.awardLevel}</p>
-                  )}
-                  {award.reviewComment && (
+                  ) : null}
+                  {award.reviewComment ? (
                     <p className="text-xs text-slate-500">
                       审核备注：{award.reviewComment}
                     </p>
-                  )}
+                  ) : null}
                   <p className="text-xs text-muted-foreground">
                     {new Date(award.createdAt).toLocaleDateString("zh-CN")}
                   </p>
+                  {award.status === "approved" ? (
+                    <p className="text-xs text-muted-foreground">
+                      是否展示到首页作品墙由管理员单独决定。
+                    </p>
+                  ) : null}
                   <Button
                     variant="outline"
                     size="sm"
@@ -201,17 +216,19 @@ export function MyAwardList({ awards }: MyAwardListProps) {
               <Input
                 id="award-level"
                 value={awardLevel}
-                onChange={(e) => setAwardLevel(e.target.value)}
+                onChange={(event) => setAwardLevel(event.target.value)}
                 placeholder="如：国家级一等奖"
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="award-file">奖状图片（PNG/JPG，≤5MB）</Label>
+              <Label htmlFor="award-file">
+                奖状图片（PNG/JPG/WebP，≤5MB，上传前会自动压缩）
+              </Label>
               <Input
                 id="award-file"
                 ref={fileRef}
                 type="file"
-                accept="image/png,image/jpeg,image/jpg"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
               />
             </div>
           </div>

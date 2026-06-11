@@ -1255,7 +1255,10 @@ export const awardCertificates = pgTable(
     competitionTitle: varchar("competition_title", { length: 300 }).notNull(),
     awardLevel: varchar("award_level", { length: 120 }),
     imageUrl: text("image_url").notNull(),
+    imageThumbUrl: text("image_thumb_url"),
+    imageLargeUrl: text("image_large_url"),
     status: awardStatusEnum("status").notNull().default("pending"),
+    showOnHomepage: boolean("show_on_homepage").default(false).notNull(),
     reviewerId: uuid("reviewer_id"),
     reviewComment: text("review_comment"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
@@ -1273,6 +1276,12 @@ export const awardCertificates = pgTable(
       table.competitionId,
     ),
     statusIdx: index("award_certificate_status_idx").on(table.status),
+    homepageShowcaseIdx: index("award_certificate_homepage_showcase_idx").on(
+      table.status,
+      table.showOnHomepage,
+      table.displayOrder,
+      table.createdAt,
+    ),
   }),
 );
 

@@ -1,0 +1,109 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+import {
+  hasGlobalDashboardScope,
+  isAdminRole,
+} from "@/lib/auth/authorization";
+import { isMissingRelationError } from "@/lib/db/errors";
+import { reportEvent } from "@/lib/server/observability";
+import { withApiGuard } from "@/lib/security/api-guard";
+import {
+  getAwardForReviewById,
+  updateAwardHomepageShowcase,
+} from "@/server/repositories/award-showcase-repository";
+
+const updateAwardShowcaseSchema = z.object({
+  showOnHomepage: z.boolean(),
+  displayOrder: z.number().int().min(0).max(999),
+});
+
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
+
+function mapUpdateError(error: unknown) {
+  if (error instanceof z.ZodError) {
+    return { status: 400, message: "首页展示参数不合法。" };
+  }
+
+  if (error instanceof SyntaxError) {
+    return { status: 400, message: "请求体格式不正确。" };
+  }
+
+  if (error instanceof Error) {
+    if (error.message === "Award certificate not found.") {
+      return { status: 404, message: "奖状记录不存在。" };
+    }
+    if (error.message === "Only approved awards can be shown on homepage.") {
+      return { status: 400, message: "只有审核通过的奖状才能展示到首页。" };
+    }
+  }
+
+  if (isMissingRelationError(error)) {
+    return {
+      status: 503,
+      message: "奖状功能尚未初始化，请先执行数据库迁移。",
+    };
+  }
+
+  return { status: 500, message: "更新首页展示状态失败，请稍后重试。" };
+}
+
+export async function PATCH(request: Request, ctx: RouteContext) {
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:award-certificates:update",
+      auth: true,
+      permission(sessionUser) {
+        if (!isAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
+      },
+      onError(error) {
+        const mapped = mapUpdateError(error);
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const { id } = await ctx.params;
+      const award = await getAwardForReviewById(id);
+
+      if (!award) {
+        return NextResponse.json({ message: "奖状记录不存在。" }, { status: 404 });
+      }
+
+      if (
+        !hasGlobalDashboardScope(sessionUser) &&
+        !sessionUser.scopedCompetitionIds.includes(award.competitionId)
+      ) {
+        return NextResponse.json(
+          { message: "无权管理该比赛奖状的首页展示状态。" },
+          { status: 403 },
+        );
+      }
+
+      const body = updateAwardShowcaseSchema.parse(await guardedRequest.json());
+
+      await updateAwardHomepageShowcase(id, body);
+      await reportEvent({
+        userId: sessionUser.id!,
+        eventType: "update_award_homepage_showcase",
+        targetType: "award_certificate",
+        targetId: id,
+        sourcePage: `/api/admin/award-certificates/${id}`,
+        metadata: {
+          competitionId: award.competitionId,
+          showOnHomepage: body.showOnHomepage,
+          displayOrder: body.displayOrder,
+        },
+      });
+
+      return NextResponse.json({ success: true });
+    },
+  );
+}
