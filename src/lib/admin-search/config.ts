@@ -1,13 +1,6 @@
-import { sql } from "drizzle-orm";
-import { getDb } from "@/lib/db/client";
-import {
-  users,
-  questions,
-  competitionNotices,
-  eventLogs,
-  accessLog,
-} from "@/lib/db/schema";
 import type { SessionUser } from "@/lib/auth/session";
+import type { UserRole } from "@/lib/types";
+import { isSuperAdminRole } from "@/lib/auth/authorization";
 
 // ============================================================
 // 搜索目标配置
@@ -29,7 +22,7 @@ export interface ExactFieldConfig {
 export interface SearchTargetConfig {
   table: string;
   label: string;
-  allowedRoles: string[];
+  allowedRoles: UserRole[];
   basePermissions: string[];
   selectFields: string[];
   fuzzyFields: FuzzyFieldConfig[];
@@ -210,7 +203,7 @@ export const adminSearchConfig: Record<string, SearchTargetConfig> = {
 export function assertAllowedTarget(target: string): SearchTargetConfig {
   const config = adminSearchConfig[target];
   if (!config) {
-    throw new Error(`无效的搜索目标: ${target}`);
+    throw new Error("Invalid search target.");
   }
   return config;
 }
@@ -219,12 +212,11 @@ export function assertTargetAccess(
   config: SearchTargetConfig,
   user: SessionUser,
 ): void {
-  const hasAccess = config.allowedRoles.some((role) => user.role === role || user.roles?.includes(role as any));
-  if (!hasAccess) {
-    // 再检查全能角色
-    if (!["super_admin", "temporary_admin"].includes(user.role)) {
-      throw new Error("无权访问该搜索目标");
-    }
+  const hasAccess = config.allowedRoles.some(
+    (role) => user.role === role || user.roles?.includes(role),
+  );
+  if (!hasAccess && !isSuperAdminRole(user)) {
+    throw new Error("Forbidden.");
   }
 }
 

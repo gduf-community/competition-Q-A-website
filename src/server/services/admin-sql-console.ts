@@ -20,6 +20,7 @@ import type { UserRole } from "@/lib/types";
 import type {
   SqlConsoleFieldSchema,
   SqlConsoleFieldType,
+  SqlConsoleJoinClause,
   SqlConsoleQueryDraft,
   SqlConsoleQueryResult,
   SqlConsoleSchemaPayload,
@@ -60,12 +61,28 @@ type FieldExpression =
       type: SqlConsoleFieldType;
     };
 
+interface PreparedJoin {
+  type: "left" | "inner";
+  table: SqlConsoleTableSchema;
+  on: string;
+  sourceField: SqlConsoleFieldSchema;
+  targetField: SqlConsoleFieldSchema;
+}
+
+interface QueryScope {
+  tables: SqlConsoleTableSchema[];
+  tableMap: Map<string, SqlConsoleTableSchema>;
+}
+
 interface PreparedQuery {
   table: SqlConsoleTableSchema;
+  joins: PreparedJoin[];
+  scope: QueryScope;
   select: FieldExpression[];
   from: string;
   where: SqlConsoleWhereCondition[];
   groupBy: SqlConsoleFieldSchema[];
+  having: SqlConsoleWhereCondition[];
   orderBy: Array<{
     field: string;
     direction: "asc" | "desc";
@@ -112,6 +129,7 @@ const sqlConsoleTables: SqlConsoleTableSchema[] = [
     fields: [
       createField("analytics_competitions", "competition_id", "比赛ID", "string", "匿名化比赛标识。", {
         permission: "masked",
+        allowedIn: ["select", "where", "groupBy", "orderBy", "join"],
       }),
       createField("analytics_competitions", "slug", "比赛Slug", "string", "比赛路由标识。"),
       createField("analytics_competitions", "title", "比赛名称", "string", "比赛标题。"),
@@ -149,6 +167,7 @@ const sqlConsoleTables: SqlConsoleTableSchema[] = [
       createField("analytics_registration_summary", "registration_no", "报名编号", "string", "业务报名编号。"),
       createField("analytics_registration_summary", "competition_id", "比赛ID", "string", "匿名化比赛标识。", {
         permission: "masked",
+        allowedIn: ["select", "where", "groupBy", "orderBy", "join"],
       }),
       createField("analytics_registration_summary", "competition_title", "比赛名称", "string", "报名所属比赛。"),
       createField("analytics_registration_summary", "college", "学院", "string", "申请人学院。"),
@@ -177,6 +196,7 @@ const sqlConsoleTables: SqlConsoleTableSchema[] = [
       }),
       createField("analytics_notice_summary", "competition_id", "比赛ID", "string", "匿名化比赛标识。", {
         permission: "masked",
+        allowedIn: ["select", "where", "groupBy", "orderBy", "join"],
       }),
       createField("analytics_notice_summary", "competition_title", "比赛名称", "string", "通知关联比赛。"),
       createField("analytics_notice_summary", "title", "通知标题", "string", "通知标题。"),
@@ -207,6 +227,7 @@ const sqlConsoleTables: SqlConsoleTableSchema[] = [
       }),
       createField("analytics_qa_summary", "competition_id", "比赛ID", "string", "匿名化比赛标识。", {
         permission: "masked",
+        allowedIn: ["select", "where", "groupBy", "orderBy", "join"],
       }),
       createField("analytics_qa_summary", "competition_title", "比赛名称", "string", "问题所属比赛。"),
       createField("analytics_qa_summary", "question_status", "问题状态", "string", "open/closed/hidden。"),
@@ -376,6 +397,45 @@ const sqlConsoleRoleTables: Record<UserRole, string[]> = {
     "analytics_event_summary",
   ],
 };
+
+const sqlConsoleJoinRelations = [
+  {
+    leftTable: "analytics_competitions",
+    leftField: "competition_id",
+    rightTable: "analytics_registration_summary",
+    rightField: "competition_id",
+  },
+  {
+    leftTable: "analytics_competitions",
+    leftField: "competition_id",
+    rightTable: "analytics_notice_summary",
+    rightField: "competition_id",
+  },
+  {
+    leftTable: "analytics_competitions",
+    leftField: "competition_id",
+    rightTable: "analytics_qa_summary",
+    rightField: "competition_id",
+  },
+  {
+    leftTable: "analytics_registration_summary",
+    leftField: "competition_id",
+    rightTable: "analytics_notice_summary",
+    rightField: "competition_id",
+  },
+  {
+    leftTable: "analytics_registration_summary",
+    leftField: "competition_id",
+    rightTable: "analytics_qa_summary",
+    rightField: "competition_id",
+  },
+  {
+    leftTable: "analytics_notice_summary",
+    leftField: "competition_id",
+    rightTable: "analytics_qa_summary",
+    rightField: "competition_id",
+  },
+] as const;
 
 function normalizeDateLike(value: string | null | undefined) {
   if (!value) return null;
@@ -736,9 +796,21 @@ async function loadSecurityAccessSummary() {
   return [...accessRows, ...eventRows, ...alertRows];
 }
 
-function findField(table: SqlConsoleTableSchema, fieldRef: string) {
-  const [tableName, fieldName] = fieldRef.split(".");
-  if (!tableName || !fieldName || tableName !== table.tableName) {
+function createQueryScope(tables: SqlConsoleTableSchema[]): QueryScope {
+  const uniqueTables = [...new Map(tables.map((table) => [table.tableName, table])).values()];
+  return {
+    tables: uniqueTables,
+    tableMap: new Map(uniqueTables.map((table) => [table.tableName, table] as const)),
+  };
+}
+
+function findField(scope: QueryScope, fieldNameRef: string) {
+  const [tableName, fieldName] = fieldNameRef.split(".");
+  if (!tableName || !fieldName) {
+    return null;
+  }
+  const table = scope.tableMap.get(tableName);
+  if (!table) {
     return null;
   }
   return table.fields.find((field) => field.fieldName === fieldName) ?? null;
@@ -749,15 +821,15 @@ function fieldRef(field: SqlConsoleFieldSchema) {
 }
 
 function fieldOutputKey(field: SqlConsoleFieldSchema) {
-  return field.fieldName;
+  return `${field.tableName}__${field.fieldName}`;
 }
 
 function parseSelectExpression(
-  table: SqlConsoleTableSchema,
+  scope: QueryScope,
   rawExpression: string,
 ): FieldExpression | null {
   const expression = rawExpression.trim();
-  const plainField = findField(table, expression);
+  const plainField = findField(scope, expression);
   if (plainField) {
     return {
       kind: "field",
@@ -785,7 +857,7 @@ function parseSelectExpression(
     /^count\(\s*distinct\s+([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s*\)\s+as\s+([a-z_][a-z0-9_]*)$/i,
   );
   if (countDistinctMatch) {
-    const field = findField(table, countDistinctMatch[1]);
+    const field = findField(scope, countDistinctMatch[1]);
     if (!field) return null;
     return {
       kind: "aggregate",
@@ -802,14 +874,12 @@ function parseSelectExpression(
     /^(sum|avg|min|max)\(\s*([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s*\)\s+as\s+([a-z_][a-z0-9_]*)$/i,
   );
   if (simpleAggregateMatch) {
-    const field = findField(table, simpleAggregateMatch[2]);
+    const field = findField(scope, simpleAggregateMatch[2]);
     if (!field) return null;
-    const aggregate = simpleAggregateMatch[1].toLowerCase() as FieldExpression extends {
-      kind: "aggregate";
-      aggregate: infer T;
-    }
-      ? Extract<T, "sum" | "avg" | "min" | "max">
-      : never;
+    const aggregate = simpleAggregateMatch[1].toLowerCase() as Extract<
+      FieldExpression extends { kind: "aggregate"; aggregate: infer T } ? T : never,
+      "sum" | "avg" | "min" | "max"
+    >;
     return {
       kind: "aggregate",
       aggregate,
@@ -834,8 +904,8 @@ function quoteValue(value: unknown) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-function buildWhereSql(where: SqlConsoleWhereCondition[]) {
-  return where
+function buildConditionSql(conditions: SqlConsoleWhereCondition[]) {
+  return conditions
     .map((item, index) => {
       const prefix = index === 0 ? "" : `${item.logic ?? "AND"} `;
       const operator = item.operator.toLowerCase();
@@ -863,15 +933,36 @@ function getAccessibleTable(sessionUser: SessionUser, tableName: string) {
   return visibleTableNames.has(tableName) ? table : null;
 }
 
+function normalizeJoinClause(join: SqlConsoleJoinClause): SqlConsoleJoinClause {
+  return {
+    type: join.type === "inner" ? "inner" : "left",
+    table: join.table.trim(),
+    on: join.on.trim(),
+  };
+}
+
+function normalizeCondition(condition: SqlConsoleWhereCondition): SqlConsoleWhereCondition {
+  return {
+    ...condition,
+    field: condition.field.trim(),
+    logic: condition.logic ?? "AND",
+  };
+}
+
 function normalizeQueryDraft(query: SqlConsoleQueryDraft): SqlConsoleQueryDraft {
   return {
     select: query.select.map((item) => item.trim()).filter(Boolean),
     from: query.from?.trim() || null,
-    joins: query.joins ?? [],
-    where: query.where ?? [],
+    joins: (query.joins ?? []).map(normalizeJoinClause).filter((item) => item.table && item.on),
+    where: (query.where ?? []).map(normalizeCondition).filter((item) => item.field),
     groupBy: (query.groupBy ?? []).map((item) => item.trim()).filter(Boolean),
-    having: (query.having ?? []).map((item) => item.trim()).filter(Boolean),
-    orderBy: query.orderBy ?? [],
+    having: (query.having ?? []).map(normalizeCondition).filter((item) => item.field),
+    orderBy: (query.orderBy ?? [])
+      .map((item) => ({
+        field: item.field.trim(),
+        direction: (item.direction === "asc" ? "asc" : "desc") as "asc" | "desc",
+      }))
+      .filter((item) => item.field),
     limit: coerceLimit(query.limit),
   };
 }
@@ -885,14 +976,7 @@ function buildValidationError(sql: string, errors: string[], warnings: string[])
   };
 }
 
-function validateWhereCondition(table: SqlConsoleTableSchema, condition: SqlConsoleWhereCondition) {
-  const field = findField(table, condition.field);
-  if (!field) {
-    return `字段 ${condition.field} 不在白名单中。`;
-  }
-  if (!field.allowedIn.includes("where")) {
-    return `字段 ${condition.field} 不允许用于 WHERE。`;
-  }
+function validateConditionValue(condition: SqlConsoleWhereCondition) {
   if (condition.operator === "between" && condition.secondValue === undefined) {
     return `字段 ${condition.field} 的 between 条件缺少第二个值。`;
   }
@@ -900,6 +984,31 @@ function validateWhereCondition(table: SqlConsoleTableSchema, condition: SqlCons
     return `字段 ${condition.field} 的 ${condition.operator} 条件必须提供数组值。`;
   }
   return null;
+}
+
+function validateScopedCondition(
+  scope: QueryScope,
+  condition: SqlConsoleWhereCondition,
+  clause: "where" | "groupBy" | "join",
+) {
+  const field = findField(scope, condition.field);
+  if (!field) {
+    return `字段 ${condition.field} 不在白名单中。`;
+  }
+  if (!field.allowedIn.includes(clause)) {
+    return `字段 ${condition.field} 不允许用于 ${clause.toUpperCase()}。`;
+  }
+  return validateConditionValue(condition);
+}
+
+function validateHavingCondition(
+  condition: SqlConsoleWhereCondition,
+  allowedKeys: Set<string>,
+) {
+  if (!allowedKeys.has(condition.field)) {
+    return `字段 ${condition.field} 不允许用于 HAVING。HAVING 仅支持聚合别名或 GROUP BY 字段。`;
+  }
+  return validateConditionValue(condition);
 }
 
 function comparePrimitive(left: PrimitiveValue, right: PrimitiveValue) {
@@ -928,9 +1037,63 @@ function valueForDistinct(value: PrimitiveValue) {
   return value == null ? "__NULL__" : String(value);
 }
 
+function evaluateCondition(row: Record<string, unknown>, condition: SqlConsoleWhereCondition) {
+  const leftValue = (row[condition.field] as PrimitiveValue | undefined) ?? null;
+  switch (condition.operator) {
+    case "=":
+      return leftValue === (condition.value ?? null);
+    case "!=":
+      return leftValue !== (condition.value ?? null);
+    case ">":
+      return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) > 0;
+    case ">=":
+      return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) >= 0;
+    case "<":
+      return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) < 0;
+    case "<=":
+      return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) <= 0;
+    case "like":
+      return String(leftValue ?? "").toLowerCase().includes(String(condition.value ?? "").toLowerCase());
+    case "in":
+      return Array.isArray(condition.value) && condition.value.includes(leftValue as never);
+    case "not in":
+      return Array.isArray(condition.value) && !condition.value.includes(leftValue as never);
+    case "between":
+      return (
+        comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) >= 0 &&
+        comparePrimitive(leftValue, (condition.secondValue as PrimitiveValue) ?? null) <= 0
+      );
+    case "is null":
+      return leftValue == null;
+    case "is not null":
+      return leftValue != null;
+    default:
+      return false;
+  }
+}
+
+function applyConditions<T extends Record<string, unknown>>(
+  rows: T[],
+  conditions: SqlConsoleWhereCondition[],
+) {
+  if (conditions.length === 0) {
+    return rows;
+  }
+
+  return rows.filter((row) =>
+    conditions.reduce<boolean | null>((matched, condition, index) => {
+      const current = evaluateCondition(row, condition);
+      if (index === 0 || matched === null) {
+        return current;
+      }
+      return (condition.logic ?? "AND") === "OR" ? matched || current : matched && current;
+    }, null) ?? false,
+  );
+}
+
 function projectExpression(row: DataRow, expression: FieldExpression) {
   if (expression.kind === "field") {
-    return row[expression.field.fieldName] ?? null;
+    return row[fieldRef(expression.field)] ?? null;
   }
   return null;
 }
@@ -945,7 +1108,7 @@ function aggregateExpression(rows: DataRow[], expression: FieldExpression) {
   }
 
   const values = expression.field
-    ? rows.map((row) => row[expression.field!.fieldName] ?? null)
+    ? rows.map((row) => row[fieldRef(expression.field!)] ?? null)
     : [];
 
   if (expression.aggregate === "count_distinct") {
@@ -984,61 +1147,114 @@ function aggregateExpression(rows: DataRow[], expression: FieldExpression) {
   return null;
 }
 
-function applyWhere(rows: DataRow[], where: SqlConsoleWhereCondition[]) {
-  if (where.length === 0) {
-    return rows;
-  }
-
-  const evaluate = (row: DataRow, condition: SqlConsoleWhereCondition) => {
-    const fieldKey = condition.field.split(".")[1]!;
-    const leftValue = row[fieldKey] ?? null;
-    switch (condition.operator) {
-      case "=":
-        return leftValue === (condition.value ?? null);
-      case "!=":
-        return leftValue !== (condition.value ?? null);
-      case ">":
-        return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) > 0;
-      case ">=":
-        return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) >= 0;
-      case "<":
-        return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) < 0;
-      case "<=":
-        return comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) <= 0;
-      case "like":
-        return String(leftValue ?? "").toLowerCase().includes(String(condition.value ?? "").toLowerCase());
-      case "in":
-        return Array.isArray(condition.value) && condition.value.includes(leftValue as never);
-      case "not in":
-        return Array.isArray(condition.value) && !condition.value.includes(leftValue as never);
-      case "between":
-        return (
-          comparePrimitive(leftValue, (condition.value as PrimitiveValue) ?? null) >= 0 &&
-          comparePrimitive(leftValue, (condition.secondValue as PrimitiveValue) ?? null) <= 0
-        );
-      case "is null":
-        return leftValue == null;
-      case "is not null":
-        return leftValue != null;
-      default:
-        return false;
-    }
-  };
-
-  return rows.filter((row) =>
-    where.reduce<boolean | null>((matched, condition, index) => {
-      const current = evaluate(row, condition);
-      if (index === 0 || matched === null) {
-        return current;
-      }
-      return (condition.logic ?? "AND") === "OR" ? matched || current : matched && current;
-    }, null) ?? false,
+function isAllowedJoinRelation(leftField: SqlConsoleFieldSchema, rightField: SqlConsoleFieldSchema) {
+  return sqlConsoleJoinRelations.some(
+    (relation) =>
+      (relation.leftTable === leftField.tableName &&
+        relation.leftField === leftField.fieldName &&
+        relation.rightTable === rightField.tableName &&
+        relation.rightField === rightField.fieldName) ||
+      (relation.leftTable === rightField.tableName &&
+        relation.leftField === rightField.fieldName &&
+        relation.rightTable === leftField.tableName &&
+        relation.rightField === leftField.fieldName),
   );
 }
 
+function parseJoinOnExpression(on: string) {
+  const match = on.match(
+    /^([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s*=\s*([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)$/i,
+  );
+  if (!match) {
+    return null;
+  }
+  return {
+    left: match[1],
+    right: match[2],
+  };
+}
+
+function prepareJoinClauses(
+  sessionUser: SessionUser,
+  baseTable: SqlConsoleTableSchema,
+  joins: SqlConsoleJoinClause[],
+  errors: string[],
+) {
+  const scopeTables = [baseTable];
+  const joinedTableNames = new Set([baseTable.tableName]);
+  const preparedJoins: PreparedJoin[] = [];
+
+  for (const join of joins) {
+    if (joinedTableNames.has(join.table)) {
+      errors.push(`JOIN 表 ${join.table} 重复出现。`);
+      continue;
+    }
+
+    const joinTable = getAccessibleTable(sessionUser, join.table);
+    if (!joinTable) {
+      errors.push(`当前角色无权访问 JOIN 表 ${join.table}。`);
+      continue;
+    }
+
+    const parsedOn = parseJoinOnExpression(join.on);
+    if (!parsedOn) {
+      errors.push(`JOIN ${join.table} 的 ON 条件仅支持 table.field = table.field 形式。`);
+      continue;
+    }
+
+    const currentScope = createQueryScope([...scopeTables, joinTable]);
+    const leftField = findField(currentScope, parsedOn.left);
+    const rightField = findField(currentScope, parsedOn.right);
+    if (!leftField || !rightField) {
+      errors.push(`JOIN ${join.table} 的 ON 条件引用了未授权字段。`);
+      continue;
+    }
+
+    const leftIsJoinTable = leftField.tableName === joinTable.tableName;
+    const rightIsJoinTable = rightField.tableName === joinTable.tableName;
+    if (leftIsJoinTable === rightIsJoinTable) {
+      errors.push(`JOIN ${join.table} 的 ON 条件必须一侧来自已选表，另一侧来自 JOIN 表。`);
+      continue;
+    }
+
+    const sourceField = leftIsJoinTable ? rightField : leftField;
+    const targetField = leftIsJoinTable ? leftField : rightField;
+    if (!sourceField.allowedIn.includes("join") || !targetField.allowedIn.includes("join")) {
+      errors.push(`JOIN ${join.table} 的关联字段未开放 JOIN 能力。`);
+      continue;
+    }
+
+    if (!isAllowedJoinRelation(sourceField, targetField)) {
+      errors.push(
+        `JOIN ${join.table} 仅允许白名单关联，当前不支持 ${fieldRef(sourceField)} = ${fieldRef(targetField)}。`,
+      );
+      continue;
+    }
+
+    preparedJoins.push({
+      type: join.type,
+      table: joinTable,
+      on: `${fieldRef(sourceField)} = ${fieldRef(targetField)}`,
+      sourceField,
+      targetField,
+    });
+    scopeTables.push(joinTable);
+    joinedTableNames.add(joinTable.tableName);
+  }
+
+  return {
+    joins: preparedJoins,
+    scope: createQueryScope(scopeTables),
+  };
+}
+
 function buildSqlFromPreparedQuery(query: PreparedQuery) {
-  const whereSql = buildWhereSql(query.where);
+  const joinSql = query.joins
+    .map((join) => `${join.type.toUpperCase()} JOIN ${join.table.tableName} ON ${join.on}`)
+    .join("\n");
+  const whereSql = buildConditionSql(query.where);
   const groupBySql = query.groupBy.map((field) => fieldRef(field)).join(", ");
+  const havingSql = buildConditionSql(query.having);
   const orderBySql = query.orderBy
     .map((item) => `${item.field} ${item.direction.toUpperCase()}`)
     .join(", ");
@@ -1046,8 +1262,10 @@ function buildSqlFromPreparedQuery(query: PreparedQuery) {
   return [
     `SELECT ${query.select.map((item) => item.sql).join(", ")}`,
     `FROM ${query.from}`,
+    joinSql,
     whereSql ? `WHERE ${whereSql}` : "",
     groupBySql ? `GROUP BY ${groupBySql}` : "",
+    havingSql ? `HAVING ${havingSql}` : "",
     orderBySql ? `ORDER BY ${orderBySql}` : "",
     `LIMIT ${query.limit}`,
   ]
@@ -1072,12 +1290,8 @@ function prepareSqlConsoleQuery(
     return buildValidationError("", [`当前角色无权访问 ${query.from}。`], []);
   }
 
-  if (query.joins.length > 0) {
-    errors.push("当前版本暂不支持 JOIN 查询。");
-  }
-  if (query.having.length > 0) {
-    errors.push("当前版本暂不支持 HAVING 条件。");
-  }
+  const joinResult = prepareJoinClauses(sessionUser, table, query.joins, errors);
+  const scope = joinResult.scope;
 
   const selectTokens =
     query.select.length > 0
@@ -1087,7 +1301,7 @@ function prepareSqlConsoleQuery(
         : table.defaultSelect;
 
   const parsedSelect = selectTokens
-    .map((token) => parseSelectExpression(table, token))
+    .map((token) => parseSelectExpression(scope, token))
     .filter((item): item is FieldExpression => Boolean(item));
 
   if (parsedSelect.length !== selectTokens.length) {
@@ -1101,11 +1315,17 @@ function prepareSqlConsoleQuery(
   }
 
   const groupByFields = query.groupBy
-    .map((token) => findField(table, token))
+    .map((token) => findField(scope, token))
     .filter((item): item is SqlConsoleFieldSchema => Boolean(item));
 
   if (groupByFields.length !== query.groupBy.length) {
     errors.push("GROUP BY 中存在不受支持的字段。");
+  }
+
+  for (const field of groupByFields) {
+    if (!field.allowedIn.includes("groupBy")) {
+      errors.push(`字段 ${fieldRef(field)} 不允许用于 GROUP BY。`);
+    }
   }
 
   const hasAggregate = parsedSelect.some((item) => item.kind === "aggregate");
@@ -1119,7 +1339,7 @@ function prepareSqlConsoleQuery(
   }
 
   for (const condition of query.where) {
-    const error = validateWhereCondition(table, condition);
+    const error = validateScopedCondition(scope, condition, "where");
     if (error) {
       errors.push(error);
     }
@@ -1133,27 +1353,50 @@ function prepareSqlConsoleQuery(
     }
   }
 
+  const havingAllowedKeys = new Set<string>();
+  for (const field of groupByFields) {
+    havingAllowedKeys.add(fieldRef(field));
+  }
+  for (const expression of parsedSelect) {
+    if (expression.kind === "aggregate") {
+      havingAllowedKeys.add(expression.key);
+    }
+  }
+
+  if (query.having.length > 0 && !hasAggregate && groupByFields.length === 0) {
+    errors.push("HAVING 只能用于聚合查询或 GROUP BY 查询。");
+  }
+  for (const condition of query.having) {
+    const error = validateHavingCondition(condition, havingAllowedKeys);
+    if (error) {
+      errors.push(error);
+    }
+  }
+
   const normalizedOrderBy = query.orderBy
     .map((item) => {
       const outputKey =
         outputKeyMap.get(item.field) ??
-        (item.field.includes(".") ? item.field.split(".")[1] : item.field);
+        (query.groupBy.includes(item.field) ? item.field : null);
+      if (!outputKey) {
+        errors.push(`ORDER BY 字段 ${item.field} 不在结果列或 GROUP BY 范围内。`);
+        return null;
+      }
       return {
         field: item.field,
         direction: item.direction,
         outputKey,
       };
     })
-    .filter((item) => {
-      const allowed =
-        outputKeyMap.has(item.field) ||
-        query.groupBy.includes(item.field) ||
-        parsedSelect.some((expression) => expression.key === item.outputKey);
-      if (!allowed) {
-        errors.push(`ORDER BY 字段 ${item.field} 不在结果列或白名单范围内。`);
-      }
-      return allowed;
-    });
+    .filter(
+      (
+        item,
+      ): item is {
+        field: string;
+        direction: "asc" | "desc";
+        outputKey: string;
+      } => Boolean(item),
+    );
 
   if (query.limit > MAX_SQL_CONSOLE_LIMIT) {
     warnings.push(`LIMIT 已被收敛到 ${MAX_SQL_CONSOLE_LIMIT}。`);
@@ -1164,10 +1407,13 @@ function prepareSqlConsoleQuery(
 
   const preparedQuery: PreparedQuery = {
     table,
+    joins: joinResult.joins,
+    scope,
     select: parsedSelect,
     from: table.tableName,
     where: query.where,
     groupBy: groupByFields,
+    having: query.having,
     orderBy: normalizedOrderBy,
     limit: query.limit,
     sql: "",
@@ -1204,9 +1450,17 @@ function sortRows<T extends Record<string, unknown>>(
   });
 }
 
+function pickVisibleRow(row: Record<string, unknown>, select: FieldExpression[]) {
+  const result: Record<string, unknown> = {};
+  for (const expression of select) {
+    result[expression.key] = row[expression.key] ?? null;
+  }
+  return result;
+}
+
 function projectRows(rows: DataRow[], preparedQuery: PreparedQuery) {
   const hasAggregate = preparedQuery.select.some((item) => item.kind === "aggregate");
-  const groupKeys = preparedQuery.groupBy.map((item) => item.fieldName);
+  const groupKeys = preparedQuery.groupBy.map((item) => fieldRef(item));
 
   if (hasAggregate || groupKeys.length > 0) {
     const groups = new Map<string, DataRow[]>();
@@ -1214,7 +1468,7 @@ function projectRows(rows: DataRow[], preparedQuery: PreparedQuery) {
       const key =
         groupKeys.length === 0
           ? "__all__"
-          : JSON.stringify(groupKeys.map((field) => row[field] ?? null));
+          : JSON.stringify(groupKeys.map((groupKey) => row[groupKey] ?? null));
       const bucket = groups.get(key) ?? [];
       bucket.push(row);
       groups.set(key, bucket);
@@ -1222,6 +1476,9 @@ function projectRows(rows: DataRow[], preparedQuery: PreparedQuery) {
 
     const groupedRows = [...groups.values()].map<Record<string, unknown>>((groupRows) => {
       const result: Record<string, unknown> = {};
+      for (const field of preparedQuery.groupBy) {
+        result[fieldRef(field)] = groupRows[0]?.[fieldRef(field)] ?? null;
+      }
       for (const expression of preparedQuery.select) {
         result[expression.key] =
           expression.kind === "field"
@@ -1230,7 +1487,10 @@ function projectRows(rows: DataRow[], preparedQuery: PreparedQuery) {
       }
       return result;
     });
-    return sortRows(groupedRows, preparedQuery.orderBy);
+
+    const filteredRows = applyConditions(groupedRows, preparedQuery.having);
+    const sortedRows = sortRows(filteredRows, preparedQuery.orderBy);
+    return sortedRows.map((row) => pickVisibleRow(row, preparedQuery.select));
   }
 
   const projected = rows.map<Record<string, unknown>>((row) => {
@@ -1242,6 +1502,54 @@ function projectRows(rows: DataRow[], preparedQuery: PreparedQuery) {
   });
 
   return sortRows(projected, preparedQuery.orderBy);
+}
+
+function qualifyRow(tableName: string, row: DataRow) {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [`${tableName}.${key}`, value]),
+  ) as DataRow;
+}
+
+async function loadQualifiedTableRows(
+  tableName: string,
+  context: SqlConsoleContext,
+) {
+  const loader = sqlConsoleLoaders[tableName];
+  if (!loader) {
+    throw new Error(`未找到 ${tableName} 的安全数据加载器。`);
+  }
+  const rows = await loader(context);
+  return rows.map((row) => qualifyRow(tableName, row));
+}
+
+function applyJoin(rows: DataRow[], joinRows: DataRow[], join: PreparedJoin) {
+  const joinIndex = new Map<string, DataRow[]>();
+  for (const row of joinRows) {
+    const key = valueForDistinct(row[fieldRef(join.targetField)] ?? null);
+    const bucket = joinIndex.get(key) ?? [];
+    bucket.push(row);
+    joinIndex.set(key, bucket);
+  }
+
+  const nextRows: DataRow[] = [];
+  for (const row of rows) {
+    const key = valueForDistinct(row[fieldRef(join.sourceField)] ?? null);
+    const matches = joinIndex.get(key) ?? [];
+    if (matches.length === 0) {
+      if (join.type === "left") {
+        nextRows.push(row);
+      }
+      continue;
+    }
+    for (const match of matches) {
+      nextRows.push({
+        ...row,
+        ...match,
+      });
+    }
+  }
+
+  return nextRows;
 }
 
 export async function getSqlConsoleSchema(sessionUser: SessionUser): Promise<SqlConsoleSchemaPayload> {
@@ -1279,14 +1587,16 @@ export async function runSqlConsoleQuery(
     throw new Error(prepared.errors[0] ?? "查询不合法。");
   }
 
-  const loader = sqlConsoleLoaders[prepared.table.tableName];
-  if (!loader) {
-    throw new Error(`未找到 ${prepared.table.tableName} 的安全数据加载器。`);
+  const startedAt = Date.now();
+  const context = buildSqlConsoleContext(sessionUser);
+  let rows = await loadQualifiedTableRows(prepared.table.tableName, context);
+
+  for (const join of prepared.joins) {
+    const joinRows = await loadQualifiedTableRows(join.table.tableName, context);
+    rows = applyJoin(rows, joinRows, join);
   }
 
-  const startedAt = Date.now();
-  const rows = await loader(buildSqlConsoleContext(sessionUser));
-  const filteredRows = applyWhere(rows, prepared.where);
+  const filteredRows = applyConditions(rows, prepared.where);
   const projectedRows = projectRows(filteredRows, prepared);
   const limitedRows = projectedRows.slice(0, prepared.limit);
   const truncated = projectedRows.length > prepared.limit;

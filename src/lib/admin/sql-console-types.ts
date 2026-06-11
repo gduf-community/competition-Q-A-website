@@ -83,7 +83,7 @@ export interface SqlConsoleQueryDraft {
   joins: SqlConsoleJoinClause[];
   where: SqlConsoleWhereCondition[];
   groupBy: string[];
-  having: string[];
+  having: SqlConsoleWhereCondition[];
   orderBy: SqlConsoleOrderByClause[];
   limit: number;
 }

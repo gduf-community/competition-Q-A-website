@@ -61,13 +61,13 @@ const analyticsTabs: Array<{
   label: string;
   href: string;
 }> = [
+  { key: "sql", label: "SQL 查询台", href: "/admin/analytics/sql" },
   { key: "overview", label: "总览", href: "/admin/analytics" },
   { key: "competitions", label: "赛事分析", href: "/admin/analytics/competitions" },
   { key: "funnel", label: "转化漏斗", href: "/admin/analytics/funnel" },
   { key: "users", label: "用户分析", href: "/admin/analytics/users" },
   { key: "notifications", label: "通知分析", href: "/admin/analytics/notifications" },
   { key: "risk", label: "风险预警", href: "/admin/analytics/risk" },
-  { key: "sql", label: "SQL 查询台", href: "/admin/analytics/sql" },
 ];
 
 const statusLabelMap: Record<string, string> = {

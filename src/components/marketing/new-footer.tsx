@@ -49,6 +49,7 @@ export function NewFooter() {
             <div className="flex flex-col gap-2 text-sm text-muted-foreground">
               <span>学院竞赛办公室</span>
               <span>邮箱：241615220@m.gduf.edu.cn</span>
+              <span>问题反馈qq群：861503609</span>
               <span>工作日：09:00 - 17:30</span>
             </div>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
@@ -102,14 +102,10 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   const isTeamMode = competition.registrationMode === "team";
   const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
   const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
-  const initialDataRef = useRef(initialData);
 
   const defaultValues = useMemo<ApplicationValues>(
-    () => {
-      if (initialDataRef.current) {
-        return initialDataRef.current;
-      }
-      return {
+    () =>
+      initialData ?? {
         applicantName: "",
         studentId: "",
         college: "",
@@ -120,9 +116,8 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
         teamName: "",
         statement: "",
         teamMembers: [],
-      };
-    },
-    [isTeamMode],
+      },
+    [initialData],
   );
 
   const form = useForm<ApplicationValues>({

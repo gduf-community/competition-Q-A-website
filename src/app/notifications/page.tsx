@@ -9,15 +9,6 @@ import { auth } from "@/lib/auth/auth";
 import { reportEvent } from "@/lib/server/observability";
 import { listPublishedNotices } from "@/server/repositories/notice-repository";
 
-function toPlainText(content: string) {
-  return content
-    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 export default async function NotificationsPage() {
   const [session, publishedNotices] = await Promise.all([
     auth(),
