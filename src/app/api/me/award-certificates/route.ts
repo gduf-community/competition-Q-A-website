@@ -15,7 +15,7 @@ const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg"];
 const MAX_SIZE = 5 * 1024 * 1024;
 
 const awardUploadSchema = z.object({
-  competitionId: z.string().uuid("请提供有效的比赛 ID。"),
+  competitionId: z.string().min(1, "请提供比赛 ID。"),
   awardLevel: z.string().trim().max(120).optional(),
 });
 
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       }
 
       const body = awardUploadSchema.parse({
-        competitionId: formData.get("competitionId"),
+        competitionId: String(formData.get("competitionId") ?? ""),
         awardLevel:
           typeof formData.get("awardLevel") === "string"
             ? formData.get("awardLevel")

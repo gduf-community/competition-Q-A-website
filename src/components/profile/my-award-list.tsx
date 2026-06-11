@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
+import { CompetitionPicker } from "@/components/competitions/competition-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,11 +44,11 @@ export function MyAwardList({ awards }: MyAwardListProps) {
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [formData, setFormData] = useState({
-    competitionId: "",
-    competitionTitle: "",
-    awardLevel: "",
-  });
+  const [competition, setCompetition] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [awardLevel, setAwardLevel] = useState("");
 
   async function handleUpload() {
     const file = fileRef.current?.files?.[0];
@@ -55,8 +56,8 @@ export function MyAwardList({ awards }: MyAwardListProps) {
       toast.error("请选择奖状图片");
       return;
     }
-    if (!formData.competitionId || !formData.competitionTitle) {
-      toast.error("请填写比赛信息");
+    if (!competition) {
+      toast.error("请选择比赛");
       return;
     }
 
@@ -64,10 +65,10 @@ export function MyAwardList({ awards }: MyAwardListProps) {
     try {
       const body = new FormData();
       body.append("file", file);
-      body.append("competitionId", formData.competitionId);
-      body.append("competitionTitle", formData.competitionTitle);
-      if (formData.awardLevel) {
-        body.append("awardLevel", formData.awardLevel);
+      body.append("competitionId", competition.id);
+      body.append("competitionTitle", competition.title);
+      if (awardLevel) {
+        body.append("awardLevel", awardLevel);
       }
 
       const res = await fetch("/api/me/award-certificates", {
@@ -82,7 +83,8 @@ export function MyAwardList({ awards }: MyAwardListProps) {
 
       toast.success("奖状已上传，等待管理员审核");
       setShowUpload(false);
-      setFormData({ competitionId: "", competitionTitle: "", awardLevel: "" });
+      setCompetition(null);
+      setAwardLevel("");
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "上传失败");
@@ -190,35 +192,19 @@ export function MyAwardList({ awards }: MyAwardListProps) {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="grid gap-2">
-              <Label htmlFor="award-competition-title">比赛名称</Label>
-              <Input
-                id="award-competition-title"
-                value={formData.competitionTitle}
-                onChange={(e) =>
-                  setFormData((d) => ({ ...d, competitionTitle: e.target.value }))
-                }
-                placeholder="如：2026 全国大学生数学建模竞赛"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="award-competition-id">比赛 ID</Label>
-              <Input
-                id="award-competition-id"
-                value={formData.competitionId}
-                onChange={(e) =>
-                  setFormData((d) => ({ ...d, competitionId: e.target.value }))
-                }
-                placeholder="比赛唯一标识"
+              <Label htmlFor="award-competition">比赛</Label>
+              <CompetitionPicker
+                value={competition}
+                onChange={setCompetition}
+                placeholder="请选择比赛"
               />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="award-level">获奖等级（选填）</Label>
               <Input
                 id="award-level"
-                value={formData.awardLevel}
-                onChange={(e) =>
-                  setFormData((d) => ({ ...d, awardLevel: e.target.value }))
-                }
+                value={awardLevel}
+                onChange={(e) => setAwardLevel(e.target.value)}
                 placeholder="如：国家级一等奖"
               />
             </div>
