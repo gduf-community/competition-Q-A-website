@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb, type Database } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
@@ -550,13 +550,9 @@ export async function updateCompetition(
 export async function deleteCompetition(id: string) {
   assertDbConfigured();
   const db = getDb();
-  const archived = await db
-    .update(competitionsTable)
-    .set({
-      status: "archived",
-      updatedAt: new Date(),
-    })
-    .where(and(eq(competitionsTable.id, id)))
+  const deleted = await db
+    .delete(competitionsTable)
+    .where(eq(competitionsTable.id, id))
     .returning({ id: competitionsTable.id });
-  return archived.length > 0;
+  return deleted.length > 0;
 }

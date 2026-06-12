@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import {
-  canAccessDashboard,
-  hasGlobalDashboardScope,
-  isAdminRole,
-} from "@/lib/auth/authorization";
+import { canAccessDashboard, hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
+import { getSessionUser } from "@/lib/auth/session";
 import { competitionRecognitionValues } from "@/lib/competition-recognition";
 import { competitionStatusValues } from "@/lib/competition-status";
-import { getSessionUser } from "@/lib/auth/session";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { reportEvent } from "@/lib/server/observability";
+import { withApiGuard } from "@/lib/security/api-guard";
 import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
@@ -103,6 +100,37 @@ function normalizeOptionalExternalUrl(
   return parsed.toString();
 }
 
+function mapCreateCompetitionError(error: unknown) {
+  if (error instanceof z.ZodError) {
+    return { status: 400, message: "比赛参数不合法。" };
+  }
+
+  if (error instanceof SyntaxError) {
+    return { status: 400, message: "请求体格式不正确。" };
+  }
+
+  if (error instanceof Error) {
+    if (error.message.startsWith("Invalid date:")) {
+      return { status: 400, message: "日期格式不合法。" };
+    }
+
+    if (
+      error.message.includes("不能小于 2") ||
+      error.message.includes("必须早于") ||
+      error.message.includes("格式不合法") ||
+      error.message.includes("仅支持 http/https")
+    ) {
+      return { status: 400, message: error.message };
+    }
+
+    if (error.message.startsWith("当前角色")) {
+      return { status: 403, message: error.message };
+    }
+  }
+
+  return { status: 500, message: "创建比赛失败，请稍后重试。" };
+}
+
 export async function GET() {
   const sessionUser = await getSessionUser();
   if (!canAccessDashboard(sessionUser)) {
@@ -120,122 +148,151 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  try {
-    assertSameOrigin(request);
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:competitions:create",
+      auth: true,
+      permission(sessionUser) {
+        if (!isAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
 
-    const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-    }
+        assertCanManageCompetitions({
+          role: sessionUser.role,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+        });
+      },
+      rateLimit: {
+        namespace: "api:admin:competitions:create",
+        limit: 10,
+        windowMs: 60_000,
+        message: "创建操作过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapCreateCompetitionError(error);
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const body = createSchema.parse(await guardedRequest.json());
+      if (body.registrationMode === "team" && body.maxTeamSize < 2) {
+        return NextResponse.json(
+          { message: "团队报名比赛的每队人数不能小于 2" },
+          { status: 400 },
+        );
+      }
 
-    assertCanManageCompetitions({
-      role: sessionUser.role,
-      scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-    });
+      const registrationStartAt = toDate(body.registrationStartAt);
+      const registrationEndAt = toDate(body.registrationEndAt);
+      const eventStartAt = toDate(body.eventStartAt);
+      const eventEndAt = toDate(body.eventEndAt);
 
-    const body = createSchema.parse(await request.json());
-    if (body.registrationMode === "team" && body.maxTeamSize < 2) {
-      return NextResponse.json(
-        { message: "团队报名比赛的每队人数不能小于 2" },
-        { status: 400 },
-      );
-    }
+      if (
+        registrationStartAt &&
+        registrationEndAt &&
+        registrationStartAt >= registrationEndAt
+      ) {
+        return NextResponse.json(
+          { message: "报名开始时间必须早于报名截止时间" },
+          { status: 400 },
+        );
+      }
 
-    const registrationStartAt = toDate(body.registrationStartAt);
-    const registrationEndAt = toDate(body.registrationEndAt);
-    const eventStartAt = toDate(body.eventStartAt);
-    const eventEndAt = toDate(body.eventEndAt);
+      if (eventStartAt && eventEndAt && eventStartAt >= eventEndAt) {
+        return NextResponse.json(
+          { message: "比赛开始时间必须早于比赛结束时间" },
+          { status: 400 },
+        );
+      }
 
-    if (registrationStartAt && registrationEndAt && registrationStartAt >= registrationEndAt) {
-      return NextResponse.json(
-        { message: "报名开始时间必须早于报名截止时间" },
-        { status: 400 },
-      );
-    }
+      const normalizedMaxTeamSize =
+        body.registrationMode === "team" ? body.maxTeamSize : 1;
+      const sanitizedDescription =
+        body.description === undefined
+          ? undefined
+          : sanitizeRichTextHtml(body.description);
+      const sanitizedTimeline =
+        body.timeline?.map((item) => ({
+          label: sanitizePlainText(item.label, { allowNewline: false }),
+          date: sanitizePlainText(item.date, { allowNewline: false }),
+          description: sanitizePlainText(item.description),
+        })) ?? [];
+      const sanitizedFaqs =
+        body.faqs?.map((item) => ({
+          question: sanitizePlainText(item.question, { allowNewline: false }),
+          answer: sanitizePlainText(item.answer),
+        })) ?? [];
 
-    if (eventStartAt && eventEndAt && eventStartAt >= eventEndAt) {
-      return NextResponse.json(
-        { message: "比赛开始时间必须早于比赛结束时间" },
-        { status: 400 },
-      );
-    }
-
-    const normalizedMaxTeamSize =
-      body.registrationMode === "team" ? body.maxTeamSize : 1;
-    const sanitizedDescription =
-      body.description === undefined
-        ? undefined
-        : sanitizeRichTextHtml(body.description);
-    const sanitizedTimeline =
-      body.timeline?.map((item) => ({
-        label: sanitizePlainText(item.label, { allowNewline: false }),
-        date: sanitizePlainText(item.date, { allowNewline: false }),
-        description: sanitizePlainText(item.description),
-      })) ?? [];
-    const sanitizedFaqs =
-      body.faqs?.map((item) => ({
-        question: sanitizePlainText(item.question, { allowNewline: false }),
-        answer: sanitizePlainText(item.answer),
-      })) ?? [];
-
-    const competition = await createCompetition({
-      slug:
-        sanitizeOptionalText(body.slug, {
+      const competition = await createCompetition({
+        slug:
+          sanitizeOptionalText(body.slug, {
+            allowNewline: false,
+            emptyToNull: true,
+          }) ?? undefined,
+        title: sanitizePlainText(body.title, { allowNewline: false }),
+        category: sanitizePlainText(body.category, { allowNewline: false }),
+        competitionYear: body.competitionYear,
+        recognition: body.recognition,
+        summary: sanitizePlainText(body.summary, { allowNewline: false }),
+        department: sanitizePlainText(body.department, { allowNewline: false }),
+        registrationMode: body.registrationMode,
+        maxTeamSize: normalizedMaxTeamSize,
+        status: body.status,
+        registrationStartAt,
+        registrationEndAt,
+        eventStartAt,
+        eventEndAt,
+        location: sanitizeOptionalText(body.location, {
           allowNewline: false,
           emptyToNull: true,
-        }) ?? undefined,
-      title: sanitizePlainText(body.title, { allowNewline: false }),
-      category: sanitizePlainText(body.category, { allowNewline: false }),
-      competitionYear: body.competitionYear,
-      recognition: body.recognition,
-      summary: sanitizePlainText(body.summary, { allowNewline: false }),
-      department: sanitizePlainText(body.department, { allowNewline: false }),
-      registrationMode: body.registrationMode,
-      maxTeamSize: normalizedMaxTeamSize,
-      status: body.status,
-      registrationStartAt,
-      registrationEndAt,
-      eventStartAt,
-      eventEndAt,
-      location: sanitizeOptionalText(body.location, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-      coverLabel: sanitizeOptionalText(body.coverLabel, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-      description:
-        sanitizedDescription === undefined
-          ? undefined
-          : extractPlainTextFromHtml(sanitizedDescription).length === 0
-            ? null
-            : sanitizedDescription,
-      highlights:
-        sanitizeTextArray(body.highlights, { allowNewline: false }) ?? [],
-      timeline: sanitizedTimeline,
-      relatedQuestions:
-        sanitizeTextArray(body.relatedQuestions, { allowNewline: false }) ?? [],
-      faqs: sanitizedFaqs,
-      attachments:
-        sanitizeTextArray(body.attachments, { allowNewline: false }) ?? [],
-      officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
-      wechatArticleUrl: normalizeOptionalExternalUrl(
-        body.wechatArticleUrl,
-        "微信公众号文章链接",
-      ),
-      ctaType: body.ctaType,
-      ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-      createdBy: sessionUser.id,
-    });
+        }),
+        coverLabel: sanitizeOptionalText(body.coverLabel, {
+          allowNewline: false,
+          emptyToNull: true,
+        }),
+        description:
+          sanitizedDescription === undefined
+            ? undefined
+            : extractPlainTextFromHtml(sanitizedDescription).length === 0
+              ? null
+              : sanitizedDescription,
+        highlights:
+          sanitizeTextArray(body.highlights, { allowNewline: false }) ?? [],
+        timeline: sanitizedTimeline,
+        relatedQuestions:
+          sanitizeTextArray(body.relatedQuestions, { allowNewline: false }) ?? [],
+        faqs: sanitizedFaqs,
+        attachments:
+          sanitizeTextArray(body.attachments, { allowNewline: false }) ?? [],
+        officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
+        wechatArticleUrl: normalizeOptionalExternalUrl(
+          body.wechatArticleUrl,
+          "微信公众号文章链接",
+        ),
+        ctaType: body.ctaType,
+        ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
+          allowNewline: false,
+          emptyToNull: true,
+        }),
+        createdBy: sessionUser.id,
+      });
 
-    return NextResponse.json({ competition }, { status: 201 });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to create competition.";
-    return NextResponse.json({ message }, { status: 400 });
-  }
+      await reportEvent({
+        userId: sessionUser.id!,
+        eventType: "admin.competition.created",
+        targetType: "competition",
+        targetId: competition.id,
+        sourcePage: "/api/admin/competitions",
+        metadata: {
+          status: competition.status,
+        },
+      });
+
+      return NextResponse.json({ competition }, { status: 201 });
+    },
+  );
 }

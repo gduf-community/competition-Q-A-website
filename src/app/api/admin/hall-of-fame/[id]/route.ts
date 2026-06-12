@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { withApiGuard } from "@/lib/security/api-guard";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -25,6 +25,33 @@ const updateSchema = z.object({
 
 interface RouteContext {
   params: Promise<{ id: string }>;
+}
+
+function mapHallOfFameMutationError(
+  error: unknown,
+  fallbackMessage: string,
+) {
+  if (error instanceof z.ZodError) {
+    const message = error.issues.map((issue) => issue.message).join("；");
+    return { status: 400, message };
+  }
+
+  if (error instanceof SyntaxError) {
+    return { status: 400, message: "请求体格式不正确。" };
+  }
+
+  if (isMissingRelationError(error)) {
+    return {
+      status: 503,
+      message: "名人堂功能尚未初始化，请先执行数据库迁移。",
+    };
+  }
+
+  if (error instanceof Error && error.message === "Hall of fame entry not found.") {
+    return { status: 404, message: "条目不存在。" };
+  }
+
+  return { status: 500, message: fallbackMessage };
 }
 
 export async function GET(_request: Request, ctx: RouteContext) {
@@ -54,83 +81,96 @@ export async function GET(_request: Request, ctx: RouteContext) {
 }
 
 export async function PUT(request: Request, ctx: RouteContext) {
-  try {
-    assertSameOrigin(request);
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:hall-of-fame:update",
+      auth: true,
+      permission(sessionUser) {
+        if (!isSuperAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
+      },
+      rateLimit: {
+        namespace: "api:admin:hall-of-fame:update",
+        limit: 20,
+        windowMs: 60_000,
+        message: "更新操作过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapHallOfFameMutationError(error, "更新失败。");
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest }) => {
+      const { id } = await ctx.params;
+      const body = updateSchema.parse(await guardedRequest.json());
+      const existing = await getOneAdmin(id);
+      if (!existing) {
+        return NextResponse.json({ message: "条目不存在。" }, { status: 404 });
+      }
 
-    const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
-    }
+      const nextStatus = body.status ?? existing.status;
+      const nextTag =
+        body.tag === undefined
+          ? existing.tag
+          : sanitizePlainText(body.tag, { allowNewline: false });
 
-    const { id } = await ctx.params;
-    const body = updateSchema.parse(await request.json());
-    const existing = await getOneAdmin(id);
-    if (!existing) {
-      return NextResponse.json({ message: "条目不存在。" }, { status: 404 });
-    }
+      if (nextStatus !== "invited" && !nextTag.trim()) {
+        return NextResponse.json(
+          { message: "非邀请状态必须填写名人堂标签。" },
+          { status: 400 },
+        );
+      }
 
-    const nextStatus = body.status ?? existing.status;
-    const nextTag =
-      body.tag === undefined
-        ? existing.tag
-        : sanitizePlainText(body.tag, { allowNewline: false });
+      const entry = await updateHallOfFameEntry(id, {
+        tag: nextTag,
+        bio:
+          body.bio === undefined ? undefined : sanitizePlainText(body.bio),
+        adminBio: sanitizeOptionalText(body.adminBio, {
+          emptyToNull: true,
+        }),
+        status: nextStatus,
+        displayOrder: body.displayOrder,
+      });
 
-    if (nextStatus !== "invited" && !nextTag.trim()) {
-      return NextResponse.json(
-        { message: "非邀请状态必须填写名人堂标签。" },
-        { status: 400 },
-      );
-    }
-
-    const entry = await updateHallOfFameEntry(id, {
-      tag: nextTag,
-      bio:
-        body.bio === undefined ? undefined : sanitizePlainText(body.bio),
-      adminBio: sanitizeOptionalText(body.adminBio, {
-        emptyToNull: true,
-      }),
-      status: nextStatus,
-      displayOrder: body.displayOrder,
-    });
-
-    return NextResponse.json({ data: entry });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const message = error.issues.map((issue) => issue.message).join("；");
-      return NextResponse.json({ message }, { status: 400 });
-    }
-    if (isMissingRelationError(error)) {
-      return NextResponse.json(
-        { message: "名人堂功能尚未初始化，请先执行数据库迁移。" },
-        { status: 503 },
-      );
-    }
-    const message = error instanceof Error ? error.message : "更新失败。";
-    console.error("[admin/hall-of-fame/[id]:PUT]", error);
-    return NextResponse.json({ message }, { status: 500 });
-  }
+      return NextResponse.json({ data: entry });
+    },
+  );
 }
 
 export async function DELETE(request: Request, ctx: RouteContext) {
-  try {
-    assertSameOrigin(request);
-
-    const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
-    }
-
-    const { id } = await ctx.params;
-    await deleteHallOfFameEntry(id);
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    if (isMissingRelationError(error)) {
-      return NextResponse.json(
-        { message: "名人堂功能尚未初始化，请先执行数据库迁移。" },
-        { status: 503 },
-      );
-    }
-    console.error("[admin/hall-of-fame/[id]:DELETE]", error);
-    return NextResponse.json({ message: "删除失败。" }, { status: 500 });
-  }
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:hall-of-fame:delete",
+      auth: true,
+      permission(sessionUser) {
+        if (!isSuperAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
+      },
+      rateLimit: {
+        namespace: "api:admin:hall-of-fame:delete",
+        limit: 10,
+        windowMs: 60_000,
+        message: "删除操作过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapHallOfFameMutationError(error, "删除失败。");
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async () => {
+      const { id } = await ctx.params;
+      await deleteHallOfFameEntry(id);
+      return NextResponse.json({ success: true });
+    },
+  );
 }

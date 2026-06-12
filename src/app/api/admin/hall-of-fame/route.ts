@@ -7,8 +7,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { users } from "@/lib/db/schema";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { hashEmailLookup } from "@/lib/security/personal-data";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -26,6 +26,26 @@ const createSchema = z.object({
   status: z.enum(["invited", "candidate", "active"]).optional(),
   displayOrder: z.number().int().optional(),
 });
+
+function mapCreateError(error: unknown) {
+  if (error instanceof z.ZodError) {
+    const message = error.issues.map((issue) => issue.message).join("；");
+    return { status: 400, message };
+  }
+
+  if (error instanceof SyntaxError) {
+    return { status: 400, message: "请求体格式不正确。" };
+  }
+
+  if (isMissingRelationError(error)) {
+    return {
+      status: 503,
+      message: "名人堂功能尚未初始化，请先执行数据库迁移。",
+    };
+  }
+
+  return { status: 500, message: "创建失败。" };
+}
 
 export async function GET() {
   try {
@@ -49,68 +69,73 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  try {
-    assertSameOrigin(request);
-
-    const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
-    }
-
-    const body = createSchema.parse(await request.json());
-    const nextStatus = body.status ?? "invited";
-    if (nextStatus !== "invited" && !body.tag.trim()) {
-      return NextResponse.json(
-        { message: "非邀请状态必须填写名人堂标签。" },
-        { status: 400 },
-      );
-    }
-
-    const db = getDb();
-    const userRow = await db.query.users.findFirst({
-      where: or(
-        eq(users.emailHash, hashEmailLookup(body.email)),
-        eq(users.email, body.email),
-      ),
-    });
-
-    if (!userRow) {
-      return NextResponse.json(
-        { message: "未找到对应用户，请确认该邮箱已完成注册。" },
-        { status: 404 },
-      );
-    }
-
-    const entry = await createHallOfFameEntry(
-      {
-        userId: userRow.id,
-        tag: sanitizePlainText(body.tag, { allowNewline: false }),
-        bio:
-          sanitizeOptionalText(body.bio, {
-            emptyToNull: true,
-          }) ?? undefined,
-        adminBio: sanitizeOptionalText(body.adminBio, {
-          emptyToNull: true,
-        }),
-        status: nextStatus,
-        displayOrder: body.displayOrder,
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:hall-of-fame:create",
+      auth: true,
+      permission(sessionUser) {
+        if (!isSuperAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
       },
-      sessionUser.id,
-    );
+      rateLimit: {
+        namespace: "api:admin:hall-of-fame:create",
+        limit: 10,
+        windowMs: 60_000,
+        message: "创建操作过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapCreateError(error);
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const body = createSchema.parse(await guardedRequest.json());
+      const nextStatus = body.status ?? "invited";
+      if (nextStatus !== "invited" && !body.tag.trim()) {
+        return NextResponse.json(
+          { message: "非邀请状态必须填写名人堂标签。" },
+          { status: 400 },
+        );
+      }
 
-    return NextResponse.json({ data: entry }, { status: 201 });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const message = error.issues.map((issue) => issue.message).join("；");
-      return NextResponse.json({ message }, { status: 400 });
-    }
-    if (isMissingRelationError(error)) {
-      return NextResponse.json(
-        { message: "名人堂功能尚未初始化，请先执行数据库迁移。" },
-        { status: 503 },
+      const db = getDb();
+      const userRow = await db.query.users.findFirst({
+        where: or(
+          eq(users.emailHash, hashEmailLookup(body.email)),
+          eq(users.email, body.email),
+        ),
+      });
+
+      if (!userRow) {
+        return NextResponse.json(
+          { message: "未找到对应用户，请确认该邮箱已完成注册。" },
+          { status: 404 },
+        );
+      }
+
+      const entry = await createHallOfFameEntry(
+        {
+          userId: userRow.id,
+          tag: sanitizePlainText(body.tag, { allowNewline: false }),
+          bio:
+            sanitizeOptionalText(body.bio, {
+              emptyToNull: true,
+            }) ?? undefined,
+          adminBio: sanitizeOptionalText(body.adminBio, {
+            emptyToNull: true,
+          }),
+          status: nextStatus,
+          displayOrder: body.displayOrder,
+        },
+        sessionUser.id!,
       );
-    }
-    console.error("[admin/hall-of-fame:POST]", error);
-    return NextResponse.json({ message: "创建失败。" }, { status: 500 });
-  }
+
+      return NextResponse.json({ data: entry }, { status: 201 });
+    },
+  );
 }

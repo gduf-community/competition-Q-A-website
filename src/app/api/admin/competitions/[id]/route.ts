@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import { getSessionUser } from "@/lib/auth/session";
 import { competitionRecognitionValues } from "@/lib/competition-recognition";
 import { competitionStatusValues } from "@/lib/competition-status";
-import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { withApiGuard } from "@/lib/security/api-guard";
 import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
@@ -104,263 +104,347 @@ function normalizeOptionalExternalUrl(
   return parsed.toString();
 }
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
+function mapCompetitionMutationError(
+  error: unknown,
+  fallbackMessage: string,
 ) {
-  const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser)) {
-    return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+  if (error instanceof z.ZodError) {
+    return { status: 400, message: "比赛参数不合法。" };
   }
 
-  const { id } = await params;
-  const competition = await getCompetitionById(id);
-  if (!competition) {
-    return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+  if (error instanceof SyntaxError) {
+    return { status: 400, message: "请求体格式不正确。" };
   }
 
+  if (error instanceof Error) {
+    if (error.message === "Competition not found.") {
+      return { status: 404, message: error.message };
+    }
+
+    if (error.message.startsWith("Invalid date:")) {
+      return { status: 400, message: "日期格式不合法。" };
+    }
+
+    if (error.message.startsWith("当前角色")) {
+      return { status: 403, message: error.message };
+    }
+
+    if (
+      error.message.includes("不能小于 2") ||
+      error.message.includes("必须早于") ||
+      error.message.includes("格式不合法") ||
+      error.message.includes("仅支持 http/https")
+    ) {
+      return { status: 400, message: error.message };
+    }
+  }
+
+  return { status: 500, message: fallbackMessage };
+}
+
+function assertCompetitionScope(
+  sessionUser: Awaited<ReturnType<typeof getSessionUser>>,
+  competitionId: string,
+) {
   assertCanManageCompetitions(
     {
       role: sessionUser.role,
       scopedCompetitionIds: sessionUser.scopedCompetitionIds,
     },
-    id,
+    competitionId,
   );
+}
 
-  return NextResponse.json({ competition });
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const sessionUser = await getSessionUser();
+    if (!canAccessDashboard(sessionUser)) {
+      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const competition = await getCompetitionById(id);
+    if (!competition) {
+      return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+    }
+
+    assertCompetitionScope(sessionUser, id);
+    return NextResponse.json({ competition });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("当前角色")) {
+      return NextResponse.json({ message: error.message }, { status: 403 });
+    }
+    return NextResponse.json(
+      { message: "Failed to load competition." },
+      { status: 500 },
+    );
+  }
 }
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  try {
-    assertSameOrigin(request);
-
-    const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-    }
-
-    const { id } = await params;
-    const current = await getCompetitionById(id);
-    if (!current) {
-      return NextResponse.json({ message: "Competition not found." }, { status: 404 });
-    }
-
-    assertCanManageCompetitions(
-      {
-        role: sessionUser.role,
-        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:competitions:update",
+      auth: true,
+      permission(sessionUser) {
+        if (!isAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
       },
-      id,
-    );
+      rateLimit: {
+        namespace: "api:admin:competitions:update",
+        limit: 30,
+        windowMs: 60_000,
+        message: "更新操作过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapCompetitionMutationError(
+          error,
+          "Failed to update competition.",
+        );
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const { id } = await params;
+      const current = await getCompetitionById(id);
+      if (!current) {
+        return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+      }
 
-    const body = updateSchema.parse(await request.json());
-    const nextRegistrationMode = body.registrationMode ?? current.registrationMode;
-    const currentMaxTeamSize =
-      current.maxTeamSize ?? (current.registrationMode === "team" ? 5 : 1);
-    const requestedMaxTeamSize = body.maxTeamSize ?? currentMaxTeamSize;
+      assertCompetitionScope(sessionUser, id);
 
-    if (nextRegistrationMode === "team" && requestedMaxTeamSize < 2) {
-      return NextResponse.json(
-        { message: "团队报名比赛的每队人数不能小于 2" },
-        { status: 400 },
-      );
-    }
+      const body = updateSchema.parse(await guardedRequest.json());
+      const nextRegistrationMode = body.registrationMode ?? current.registrationMode;
+      const currentMaxTeamSize =
+        current.maxTeamSize ?? (current.registrationMode === "team" ? 5 : 1);
+      const requestedMaxTeamSize = body.maxTeamSize ?? currentMaxTeamSize;
 
-    const registrationStartAt = toDateOrUndefined(body.registrationStartAt);
-    const registrationEndAt = toDateOrUndefined(body.registrationEndAt);
-    const eventStartAt = toDateOrUndefined(body.eventStartAt);
-    const eventEndAt = toDateOrUndefined(body.eventEndAt);
+      if (nextRegistrationMode === "team" && requestedMaxTeamSize < 2) {
+        return NextResponse.json(
+          { message: "团队报名比赛的每队人数不能小于 2" },
+          { status: 400 },
+        );
+      }
 
-    if (registrationStartAt instanceof Date && registrationEndAt instanceof Date && registrationStartAt >= registrationEndAt) {
-      return NextResponse.json(
-        { message: "报名开始时间必须早于报名截止时间" },
-        { status: 400 },
-      );
-    }
+      const registrationStartAt = toDateOrUndefined(body.registrationStartAt);
+      const registrationEndAt = toDateOrUndefined(body.registrationEndAt);
+      const eventStartAt = toDateOrUndefined(body.eventStartAt);
+      const eventEndAt = toDateOrUndefined(body.eventEndAt);
 
-    if (eventStartAt instanceof Date && eventEndAt instanceof Date && eventStartAt >= eventEndAt) {
-      return NextResponse.json(
-        { message: "比赛开始时间必须早于比赛结束时间" },
-        { status: 400 },
-      );
-    }
+      if (
+        registrationStartAt instanceof Date &&
+        registrationEndAt instanceof Date &&
+        registrationStartAt >= registrationEndAt
+      ) {
+        return NextResponse.json(
+          { message: "报名开始时间必须早于报名截止时间" },
+          { status: 400 },
+        );
+      }
 
-    const normalizedMaxTeamSize =
-      nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
-    const sanitizedDescription =
-      body.description === undefined
-        ? undefined
-        : sanitizeRichTextHtml(body.description);
-    const sanitizedTimeline = body.timeline?.map((item) => ({
-      label: sanitizePlainText(item.label, { allowNewline: false }),
-      date: sanitizePlainText(item.date, { allowNewline: false }),
-      description: sanitizePlainText(item.description),
-    }));
-    const sanitizedFaqs = body.faqs?.map((item) => ({
-      question: sanitizePlainText(item.question, { allowNewline: false }),
-      answer: sanitizePlainText(item.answer),
-    }));
+      if (
+        eventStartAt instanceof Date &&
+        eventEndAt instanceof Date &&
+        eventStartAt >= eventEndAt
+      ) {
+        return NextResponse.json(
+          { message: "比赛开始时间必须早于比赛结束时间" },
+          { status: 400 },
+        );
+      }
 
-    const updatePayload = {
-      slug:
-        sanitizeOptionalText(body.slug, {
+      const normalizedMaxTeamSize =
+        nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
+      const sanitizedDescription =
+        body.description === undefined
+          ? undefined
+          : sanitizeRichTextHtml(body.description);
+      const sanitizedTimeline = body.timeline?.map((item) => ({
+        label: sanitizePlainText(item.label, { allowNewline: false }),
+        date: sanitizePlainText(item.date, { allowNewline: false }),
+        description: sanitizePlainText(item.description),
+      }));
+      const sanitizedFaqs = body.faqs?.map((item) => ({
+        question: sanitizePlainText(item.question, { allowNewline: false }),
+        answer: sanitizePlainText(item.answer),
+      }));
+
+      const updatePayload = {
+        slug:
+          sanitizeOptionalText(body.slug, {
+            allowNewline: false,
+            emptyToNull: true,
+          }) ?? undefined,
+        title:
+          body.title === undefined
+            ? undefined
+            : sanitizePlainText(body.title, { allowNewline: false }),
+        category:
+          body.category === undefined
+            ? undefined
+            : sanitizePlainText(body.category, { allowNewline: false }),
+        competitionYear: body.competitionYear,
+        recognition: body.recognition,
+        summary:
+          body.summary === undefined
+            ? undefined
+            : sanitizePlainText(body.summary, { allowNewline: false }),
+        department:
+          body.department === undefined
+            ? undefined
+            : sanitizePlainText(body.department, { allowNewline: false }),
+        registrationMode: body.registrationMode,
+        maxTeamSize:
+          body.maxTeamSize !== undefined || body.registrationMode !== undefined
+            ? normalizedMaxTeamSize
+            : undefined,
+        registrationStartAt,
+        registrationEndAt,
+        eventStartAt,
+        eventEndAt,
+        location: normalizeOptionalText(body.location),
+        coverLabel: normalizeOptionalText(body.coverLabel),
+        description:
+          sanitizedDescription === undefined
+            ? undefined
+            : extractPlainTextFromHtml(sanitizedDescription).length === 0
+              ? null
+              : sanitizedDescription,
+        highlights:
+          body.highlights === undefined
+            ? undefined
+            : sanitizeTextArray(body.highlights, { allowNewline: false }),
+        timeline: sanitizedTimeline,
+        relatedQuestions:
+          body.relatedQuestions === undefined
+            ? undefined
+            : sanitizeTextArray(body.relatedQuestions, { allowNewline: false }),
+        faqs: sanitizedFaqs,
+        attachments:
+          body.attachments === undefined
+            ? undefined
+            : sanitizeTextArray(body.attachments, { allowNewline: false }),
+        officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
+        wechatArticleUrl: normalizeOptionalExternalUrl(
+          body.wechatArticleUrl,
+          "微信公众号文章链接",
+        ),
+        ctaType: body.ctaType,
+        ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
           allowNewline: false,
           emptyToNull: true,
-        }) ?? undefined,
-      title:
-        body.title === undefined
-          ? undefined
-          : sanitizePlainText(body.title, { allowNewline: false }),
-      category:
-        body.category === undefined
-          ? undefined
-          : sanitizePlainText(body.category, { allowNewline: false }),
-      competitionYear: body.competitionYear,
-      recognition: body.recognition,
-      summary:
-        body.summary === undefined
-          ? undefined
-          : sanitizePlainText(body.summary, { allowNewline: false }),
-      department:
-        body.department === undefined
-          ? undefined
-          : sanitizePlainText(body.department, { allowNewline: false }),
-      registrationMode: body.registrationMode,
-      maxTeamSize:
-        body.maxTeamSize !== undefined || body.registrationMode !== undefined
-          ? normalizedMaxTeamSize
-          : undefined,
-      registrationStartAt,
-      registrationEndAt,
-      eventStartAt,
-      eventEndAt,
-      location: normalizeOptionalText(body.location),
-      coverLabel: normalizeOptionalText(body.coverLabel),
-      description:
-        sanitizedDescription === undefined
-          ? undefined
-          : extractPlainTextFromHtml(sanitizedDescription).length === 0
-            ? null
-            : sanitizedDescription,
-      highlights:
-        body.highlights === undefined
-          ? undefined
-          : sanitizeTextArray(body.highlights, { allowNewline: false }),
-      timeline: sanitizedTimeline,
-      relatedQuestions:
-        body.relatedQuestions === undefined
-          ? undefined
-          : sanitizeTextArray(body.relatedQuestions, { allowNewline: false }),
-      faqs: sanitizedFaqs,
-      attachments:
-        body.attachments === undefined
-          ? undefined
-          : sanitizeTextArray(body.attachments, { allowNewline: false }),
-      officialUrl: normalizeOptionalExternalUrl(body.officialUrl, "官网链接"),
-      wechatArticleUrl: normalizeOptionalExternalUrl(
-        body.wechatArticleUrl,
-        "微信公众号文章链接",
-      ),
-      ctaType: body.ctaType,
-      ctaLabelOverride: sanitizeOptionalText(body.ctaLabelOverride, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-    };
+        }),
+      };
 
-    const hasUpdateFields = Object.values(updatePayload).some(
-      (value) => value !== undefined,
-    );
+      const hasUpdateFields = Object.values(updatePayload).some(
+        (value) => value !== undefined,
+      );
 
-    if (hasUpdateFields) {
-      await updateCompetition(id, updatePayload);
-    }
+      if (hasUpdateFields) {
+        await updateCompetition(id, updatePayload);
+      }
 
-    if (body.status && body.status !== current.status) {
-      await changeCompetitionStatusService({
-        competitionId: id,
-        toStatus: body.status,
-        reason:
-          body.statusReason === undefined
-            ? "Status updated by admin."
-            : sanitizePlainText(body.statusReason),
-        operator: {
-          userId: sessionUser.id,
-          role: sessionUser.role,
-          scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+      if (body.status && body.status !== current.status) {
+        await changeCompetitionStatusService({
+          competitionId: id,
+          toStatus: body.status,
+          reason:
+            body.statusReason === undefined
+              ? "Status updated by admin."
+              : sanitizePlainText(body.statusReason),
+          operator: {
+            userId: sessionUser.id!,
+            role: sessionUser.role,
+            scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+          },
+        });
+      }
+
+      await reportEvent({
+        userId: sessionUser.id ?? null,
+        eventType: "admin.competition.updated",
+        targetType: "competition",
+        targetId: id,
+        sourcePage: "/api/admin/competitions/[id]",
+        referrer: guardedRequest.headers.get("referer"),
+        metadata: {
+          method: guardedRequest.method,
+          fromStatus: current.status,
+          toStatus: body.status ?? current.status,
         },
       });
-    }
 
-    await reportEvent({
-      userId: sessionUser.id ?? null,
-      eventType: "admin.competition.updated",
-      targetType: "competition",
-      targetId: id,
-      sourcePage: "/api/admin/competitions/[id]",
-      referrer: request.headers.get("referer"),
-      metadata: {
-        method: request.method,
-        fromStatus: current.status,
-        toStatus: body.status ?? current.status,
-      },
-    });
-
-    const refreshed = await getCompetitionById(id);
-    return NextResponse.json({ competition: refreshed });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to update competition.";
-    return NextResponse.json({ message }, { status: 400 });
-  }
+      const refreshed = await getCompetitionById(id);
+      return NextResponse.json({ competition: refreshed });
+    },
+  );
 }
 
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  try {
-    assertSameOrigin(request);
-
-    const sessionUser = await getSessionUser();
-    if (!isAdminRole(sessionUser)) {
-      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-    }
-
-    const { id } = await params;
-    assertCanManageCompetitions(
-      {
-        role: sessionUser.role,
-        scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:competitions:delete",
+      auth: true,
+      permission(sessionUser) {
+        if (!isAdminRole(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
       },
-      id,
-    );
-
-    const deleted = await deleteCompetition(id);
-    if (!deleted) {
-      return NextResponse.json({ message: "Competition not found." }, { status: 404 });
-    }
-
-    await reportEvent({
-      userId: sessionUser.id ?? null,
-      eventType: "admin.competition.updated",
-      targetType: "competition",
-      targetId: id,
-      sourcePage: "/api/admin/competitions/[id]",
-      referrer: request.headers.get("referer"),
-      metadata: {
-        method: request.method,
-        action: "archive",
+      rateLimit: {
+        namespace: "api:admin:competitions:delete",
+        limit: 10,
+        windowMs: 60_000,
+        message: "删除操作过于频繁，请稍后再试。",
       },
-    });
+      onError(error) {
+        const mapped = mapCompetitionMutationError(
+          error,
+          "Failed to delete competition.",
+        );
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const { id } = await params;
+      assertCompetitionScope(sessionUser, id);
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to delete competition.";
-    return NextResponse.json({ message }, { status: 400 });
-  }
+      const deleted = await deleteCompetition(id);
+      if (!deleted) {
+        return NextResponse.json({ message: "Competition not found." }, { status: 404 });
+      }
+
+      await reportEvent({
+        userId: sessionUser.id ?? null,
+        eventType: "admin.competition.updated",
+        targetType: "competition",
+        targetId: id,
+        sourcePage: "/api/admin/competitions/[id]",
+        referrer: guardedRequest.headers.get("referer"),
+        metadata: {
+          method: guardedRequest.method,
+          action: "archive",
+        },
+      });
+
+      return NextResponse.json({ success: true });
+    },
+  );
 }

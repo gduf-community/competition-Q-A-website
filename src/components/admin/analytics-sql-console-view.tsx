@@ -658,8 +658,8 @@ export function AnalyticsSqlConsoleView() {
     <div className="space-y-4">
       <Card className="border-border/60">
         <CardHeader>
-          <CardTitle>数据表浏览器</CardTitle>
-          <CardDescription>搜索可查询视图和字段，并一键加入结构化查询。</CardDescription>
+          <CardTitle>视图浏览器</CardTitle>
+          <CardDescription>搜索可查询视图编号、字段编号和中文含义，并一键加入结构化查询。</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative">
@@ -667,7 +667,7 @@ export function AnalyticsSqlConsoleView() {
             <Input
               value={schemaSearch}
               onChange={(event) => setSchemaSearch(event.target.value)}
-              placeholder="搜索表名 / 字段名 / 中文含义"
+              placeholder="搜索视图编号 / 字段编号 / 中文含义"
               className="pl-9"
             />
           </div>

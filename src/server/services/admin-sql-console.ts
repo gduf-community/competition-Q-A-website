@@ -93,6 +93,15 @@ interface PreparedQuery {
   warnings: string[];
 }
 
+interface SqlConsolePublicCatalog {
+  publicTables: SqlConsoleTableSchema[];
+  internalToPublicTableName: Map<string, string>;
+  publicToInternalTableName: Map<string, string>;
+  internalToPublicFieldRef: Map<string, string>;
+  publicToInternalFieldRef: Map<string, string>;
+  internalToPublicOutputKey: Map<string, string>;
+}
+
 function createField(
   tableName: string,
   fieldName: string,
@@ -460,6 +469,182 @@ function extractWindowDates(label: string | undefined) {
 
 function hashStableKey(input: string) {
   return createHash("sha256").update(input).digest("hex").slice(0, 16);
+}
+
+function escapeRegExp(input: string) {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function replaceMappedTokens(
+  input: string,
+  mapping: Map<string, string>,
+  pattern: RegExp,
+) {
+  return input.replace(pattern, (matched) => mapping.get(matched) ?? matched);
+}
+
+function replaceFieldRefsInText(
+  input: string,
+  mapping: Map<string, string>,
+) {
+  return replaceMappedTokens(
+    input,
+    mapping,
+    /\b[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\b/gi,
+  );
+}
+
+function replaceTableNamesInText(
+  input: string,
+  mapping: Map<string, string>,
+) {
+  let output = input;
+  const entries = [...mapping.entries()].sort((left, right) => right[0].length - left[0].length);
+  for (const [source, target] of entries) {
+    output = output.replace(new RegExp(`\\b${escapeRegExp(source)}\\b`, "g"), target);
+  }
+  return output;
+}
+
+function buildSqlConsolePublicCatalog(): SqlConsolePublicCatalog {
+  const internalToPublicTableName = new Map<string, string>();
+  const publicToInternalTableName = new Map<string, string>();
+  const internalToPublicFieldRef = new Map<string, string>();
+  const publicToInternalFieldRef = new Map<string, string>();
+  const internalToPublicOutputKey = new Map<string, string>();
+
+  for (const table of sqlConsoleTables) {
+    const publicTableName = `view_${hashStableKey(table.tableName).slice(0, 8)}`;
+    internalToPublicTableName.set(table.tableName, publicTableName);
+    publicToInternalTableName.set(publicTableName, table.tableName);
+
+    for (const field of table.fields) {
+      const internalRef = `${table.tableName}.${field.fieldName}`;
+      const publicFieldName = `col_${hashStableKey(internalRef).slice(0, 10)}`;
+      const publicRef = `${publicTableName}.${publicFieldName}`;
+      internalToPublicFieldRef.set(internalRef, publicRef);
+      publicToInternalFieldRef.set(publicRef, internalRef);
+      internalToPublicOutputKey.set(
+        `${table.tableName}__${field.fieldName}`,
+        `out_${hashStableKey(`${table.tableName}__${field.fieldName}`).slice(0, 12)}`,
+      );
+    }
+  }
+
+  const publicTables = sqlConsoleTables.map<SqlConsoleTableSchema>((table) => {
+    const publicTableName = internalToPublicTableName.get(table.tableName) ?? table.tableName;
+
+    return {
+      ...table,
+      tableName: publicTableName,
+      fields: table.fields.map((field) => {
+        const publicRef =
+          internalToPublicFieldRef.get(`${field.tableName}.${field.fieldName}`) ??
+          `${publicTableName}.${field.fieldName}`;
+        const [, publicFieldName = field.fieldName] = publicRef.split(".");
+        return {
+          ...field,
+          tableName: publicTableName,
+          fieldName: publicFieldName,
+        };
+      }),
+      defaultSelect: table.defaultSelect.map((expression) =>
+        replaceFieldRefsInText(expression, internalToPublicFieldRef),
+      ),
+      defaultOrderBy: table.defaultOrderBy?.map((item) => ({
+        ...item,
+        field: internalToPublicFieldRef.get(item.field) ?? item.field,
+      })),
+    };
+  });
+
+  return {
+    publicTables,
+    internalToPublicTableName,
+    publicToInternalTableName,
+    internalToPublicFieldRef,
+    publicToInternalFieldRef,
+    internalToPublicOutputKey,
+  };
+}
+
+const sqlConsolePublicCatalog = buildSqlConsolePublicCatalog();
+
+function toPublicSqlConsoleText(input: string) {
+  return replaceTableNamesInText(
+    replaceFieldRefsInText(input, sqlConsolePublicCatalog.internalToPublicFieldRef),
+    sqlConsolePublicCatalog.internalToPublicTableName,
+  );
+}
+
+function toInternalSqlConsoleText(input: string) {
+  return replaceTableNamesInText(
+    replaceFieldRefsInText(input, sqlConsolePublicCatalog.publicToInternalFieldRef),
+    sqlConsolePublicCatalog.publicToInternalTableName,
+  );
+}
+
+function toInternalSqlConsoleQueryDraft(
+  queryDraft: SqlConsoleQueryDraft,
+): SqlConsoleQueryDraft {
+  return {
+    ...queryDraft,
+    select: queryDraft.select.map((item) => toInternalSqlConsoleText(item)),
+    from: queryDraft.from
+      ? sqlConsolePublicCatalog.publicToInternalTableName.get(queryDraft.from) ?? queryDraft.from
+      : null,
+    joins: queryDraft.joins.map((join) => ({
+      ...join,
+      table: sqlConsolePublicCatalog.publicToInternalTableName.get(join.table) ?? join.table,
+      on: toInternalSqlConsoleText(join.on),
+    })),
+    where: queryDraft.where.map((condition) => ({
+      ...condition,
+      field: sqlConsolePublicCatalog.publicToInternalFieldRef.get(condition.field) ?? condition.field,
+    })),
+    groupBy: queryDraft.groupBy.map(
+      (field) => sqlConsolePublicCatalog.publicToInternalFieldRef.get(field) ?? field,
+    ),
+    having: queryDraft.having.map((condition) => ({
+      ...condition,
+      field: sqlConsolePublicCatalog.publicToInternalFieldRef.get(condition.field) ?? condition.field,
+    })),
+    orderBy: queryDraft.orderBy.map((item) => ({
+      ...item,
+      field: sqlConsolePublicCatalog.publicToInternalFieldRef.get(item.field) ?? item.field,
+    })),
+  };
+}
+
+function toPublicSqlConsoleValidationResult(
+  result: SqlConsoleValidationResult,
+): SqlConsoleValidationResult {
+  return {
+    ...result,
+    sql: toPublicSqlConsoleText(result.sql),
+    warnings: result.warnings.map((warning) => toPublicSqlConsoleText(warning)),
+    errors: result.errors.map((error) => toPublicSqlConsoleText(error)),
+  };
+}
+
+function toPublicSqlConsoleQueryResult(
+  result: SqlConsoleQueryResult,
+): SqlConsoleQueryResult {
+  return {
+    ...result,
+    columns: result.columns.map((column) => ({
+      ...column,
+      key: sqlConsolePublicCatalog.internalToPublicOutputKey.get(column.key) ?? column.key,
+    })),
+    rows: result.rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [
+          sqlConsolePublicCatalog.internalToPublicOutputKey.get(key) ?? key,
+          value,
+        ]),
+      ),
+    ),
+  };
 }
 
 function coerceLimit(input: number) {
@@ -1553,7 +1738,15 @@ function applyJoin(rows: DataRow[], joinRows: DataRow[], join: PreparedJoin) {
 }
 
 export async function getSqlConsoleSchema(sessionUser: SessionUser): Promise<SqlConsoleSchemaPayload> {
-  const tables = getVisibleTables(sessionUser);
+  const visibleInternalTableNames = new Set(
+    getVisibleTables(sessionUser).map((item) => item.tableName),
+  );
+  const tables = sqlConsolePublicCatalog.publicTables.filter((table) => {
+    const internalTableName =
+      sqlConsolePublicCatalog.publicToInternalTableName.get(table.tableName) ??
+      table.tableName;
+    return visibleInternalTableNames.has(internalTableName);
+  });
   return {
     tables,
     roleTables: tables.map((item) => item.tableName),
@@ -1565,24 +1758,30 @@ export async function validateSqlConsoleQuery(
   sessionUser: SessionUser,
   queryDraft: SqlConsoleQueryDraft,
 ): Promise<SqlConsoleValidationResult> {
-  const prepared = prepareSqlConsoleQuery(sessionUser, queryDraft);
+  const prepared = prepareSqlConsoleQuery(
+    sessionUser,
+    queryDraft,
+  );
   if ("valid" in prepared) {
-    return prepared;
+    return toPublicSqlConsoleValidationResult(prepared);
   }
 
-  return {
+  return toPublicSqlConsoleValidationResult({
     valid: true,
     sql: prepared.sql,
     warnings: prepared.warnings,
     errors: [],
-  };
+  });
 }
 
-export async function runSqlConsoleQuery(
+async function runSqlConsoleQueryInternal(
   sessionUser: SessionUser,
   queryDraft: SqlConsoleQueryDraft,
 ): Promise<SqlConsoleQueryResult> {
-  const prepared = prepareSqlConsoleQuery(sessionUser, queryDraft);
+  const prepared = prepareSqlConsoleQuery(
+    sessionUser,
+    toInternalSqlConsoleQueryDraft(queryDraft),
+  );
   if ("valid" in prepared) {
     throw new Error(prepared.errors[0] ?? "查询不合法。");
   }
@@ -1612,6 +1811,21 @@ export async function runSqlConsoleQuery(
     elapsedMs: Date.now() - startedAt,
     truncated,
   };
+}
+
+export async function runSqlConsoleQuery(
+  sessionUser: SessionUser,
+  queryDraft: SqlConsoleQueryDraft,
+): Promise<SqlConsoleQueryResult> {
+  const internalDraft = toInternalSqlConsoleQueryDraft(queryDraft);
+  const validation = prepareSqlConsoleQuery(sessionUser, internalDraft);
+  if ("valid" in validation) {
+    const publicValidation = toPublicSqlConsoleValidationResult(validation);
+    throw new Error(publicValidation.errors[0] ?? "查询不合法。");
+  }
+
+  const result = await runSqlConsoleQueryInternal(sessionUser, internalDraft);
+  return toPublicSqlConsoleQueryResult(result);
 }
 
 export { DEFAULT_SQL_CONSOLE_LIMIT, MAX_SQL_CONSOLE_LIMIT };

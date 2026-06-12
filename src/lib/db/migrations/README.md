@@ -1,6 +1,7 @@
 # Migrations
 
 当前仓库已包含以下 SQL 迁移：
+
 - `0000_init.sql`：初始化核心表与枚举
 - `0001_add_qa.sql`：问答模块基础表
 - `0002_add_user_profile.sql`：个人中心扩展资料表
@@ -10,13 +11,25 @@
 - `0006_optimize_competition_queries.sql`：比赛查询优化索引
 - `0007_add_competition_cta_and_notice_meta.sql`：比赛 CTA 与通知元数据字段
 - `0008_add_user_class_and_competition_team_size.sql`：新增用户班级字段与比赛队伍人数上限字段
+- `0008_allow_global_notice_without_competition.sql`：允许全站通知不绑定单个比赛
 - `0009_add_observability_logs.sql`：新增事件埋点与 API 报错日志表
-- `0010_add_security_center.sql`：新增安全中心事件/告警/动作/回执表
+- `0010_add_security_center.sql`：新增安全中心事件、告警、动作、回执表
 - `0011_add_security_situation.sql`：新增态势感知访问日志、IP 白名单、访问策略表
-- `0012_add_previous_recording_status.sql`：为 `competition_status` 枚举新增 `previous_recording` 值
+- `0012_add_previous_recording_status.sql`：为 `competition_status` 枚举新增 `previous_recording`
+- `0013_add_security_admin_role.sql`：新增 `security_admin` 角色
+- `0014_expand_admin_roles.sql`：扩展后台角色、作用域与到期时间
 - `0015_encrypt_sensitive_fields.sql`：为用户与报名成员补充敏感字段哈希/密文字段
-- `0021_add_hall_of_fame_invited_status.sql`：为名人堂状态枚举新增 `invited`，支持超级管理员邀请后再填报
+- `0016_add_award_showcase.sql`：新增奖状展示相关表
+- `0017_add_admin_search.sql`：新增后台搜索能力
+- `0018_award_showcase_image_variants.sql`：新增奖状图片变体字段
+- `0019_add_competition_year_and_recognition.sql`：新增比赛年份与认定字段
+- `0020_add_rich_text_storage_keys.sql`：新增富文本资源存储 key
+- `0020_add_school_and_national_recognition.sql`：新增校级/国家级认定字段
+- `0021_add_hall_of_fame_invited_status.sql`：为名人堂状态枚举新增 `invited`
 
 说明：
+
 - 当前仓库以手写 SQL 迁移为主，并保持与 `src/lib/db/schema/index.ts` 对齐。
+- 仓库历史上存在重复编号文件名，如 `0008_*` 与 `0020_*`；它们都是有效迁移文件，不能因为编号重复而省略维护。
+- 截至当前，服务器迁移状态请以 `docs/服务器迁移说明.md` 为准；如果新增 SQL，必须同步更新这两处文档。
 - 若在本地具备完整权限，可运行 `npm run db:generate` 生成/校对 drizzle 产物。
