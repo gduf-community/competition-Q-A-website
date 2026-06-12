@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { Paperclip, Plus, Trash2 } from "lucide-react";
+import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminDataTable } from "@/components/admin/admin-data-table";
@@ -10,6 +10,7 @@ import { CompetitionStatusBadge } from "@/components/competitions/competition-st
 import { PageHeader } from "@/components/shared/page-header";
 import { RichTextField } from "@/components/forms/rich-text-field";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,6 +91,7 @@ interface CompetitionFormValues {
   coverLabel: string;
   description: string;
   highlights: string[];
+  subTracks: string[];
   timeline: TimelineItem[];
   relatedQuestions: string[];
   faqs: FaqItem[];
@@ -119,6 +121,7 @@ const defaultFormValues: CompetitionFormValues = {
   coverLabel: "",
   description: "",
   highlights: [],
+  subTracks: [],
   timeline: [],
   relatedQuestions: [],
   faqs: [],
@@ -167,6 +170,7 @@ export default function AdminCompetitionsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formValues, setFormValues] = useState<CompetitionFormValues>(defaultFormValues);
+  const [subTrackInput, setSubTrackInput] = useState("");
 
   async function loadCompetitions() {
     try {
@@ -199,6 +203,7 @@ export default function AdminCompetitionsPage() {
   function startCreate() {
     setEditingId(null);
     setFormValues(defaultFormValues);
+    setSubTrackInput("");
     setShowForm(true);
   }
 
@@ -229,11 +234,13 @@ export default function AdminCompetitionsPage() {
       coverLabel: item.coverLabel ?? "",
       description: item.description ?? "",
       highlights: item.highlights ?? [],
+      subTracks: item.subTracks ?? [],
       timeline: item.timeline ?? [],
       relatedQuestions: item.relatedQuestions ?? [],
       faqs: item.faqs ?? [],
       attachments: item.attachments ?? [],
     });
+    setSubTrackInput("");
     setShowForm(true);
   }
 
@@ -241,6 +248,23 @@ export default function AdminCompetitionsPage() {
     setShowForm(false);
     setEditingId(null);
     setFormValues(defaultFormValues);
+    setSubTrackInput("");
+  }
+
+  function commitSubTrackInput() {
+    const nextValue = normalizeText(subTrackInput);
+    if (!nextValue) return;
+
+    setFormValues((current) => {
+      if (current.subTracks.includes(nextValue)) {
+        return current;
+      }
+      return {
+        ...current,
+        subTracks: [...current.subTracks, nextValue],
+      };
+    });
+    setSubTrackInput("");
   }
 
   function buildSubmitBody() {
@@ -267,13 +291,14 @@ export default function AdminCompetitionsPage() {
       location: normalizeText(formValues.location) || undefined,
       coverLabel: normalizeText(formValues.coverLabel) || undefined,
       description: normalizeText(formValues.description) || undefined,
-      highlights: formValues.highlights.filter(Boolean),
+      highlights: formValues.highlights.map(normalizeText).filter(Boolean),
+      subTracks: formValues.subTracks.map(normalizeText).filter(Boolean),
       timeline: formValues.timeline.filter(
         (t) => t.label.trim() && t.date.trim() && t.description.trim(),
       ),
-      relatedQuestions: formValues.relatedQuestions.filter(Boolean),
+      relatedQuestions: formValues.relatedQuestions.map(normalizeText).filter(Boolean),
       faqs: formValues.faqs.filter((f) => f.question.trim() && f.answer.trim()),
-      attachments: formValues.attachments.filter(Boolean),
+      attachments: formValues.attachments.map(normalizeText).filter(Boolean),
     };
   }
 
@@ -647,6 +672,55 @@ export default function AdminCompetitionsPage() {
                   }}
                   disabled={formValues.registrationMode !== "team"}
                 />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="c-sub-track-input">子赛道</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="c-sub-track-input"
+                    value={subTrackInput}
+                    placeholder="输入子赛道后按回车添加，如：视觉导航"
+                    onChange={(e) => setSubTrackInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commitSubTrackInput();
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="outline" onClick={commitSubTrackInput}>
+                    添加
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  支持按回车逐个添加。未配置子赛道时，报名页默认不展示选择项。
+                </p>
+                {formValues.subTracks.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {formValues.subTracks.map((item) => (
+                      <Badge
+                        key={item}
+                        variant="secondary"
+                        className="flex items-center gap-1 rounded-full px-3 py-1"
+                      >
+                        <span>{item}</span>
+                        <button
+                          type="button"
+                          className="rounded-full p-0.5 text-muted-foreground transition hover:text-foreground"
+                          onClick={() =>
+                            setFormValues((current) => ({
+                              ...current,
+                              subTracks: current.subTracks.filter((track) => track !== item),
+                            }))
+                          }
+                          aria-label={`删除子赛道 ${item}`}
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
               </div>
               <div className="space-y-2">
                 <Label>报名入口类型</Label>

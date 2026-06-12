@@ -19,13 +19,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+
+const NO_SUB_TRACK_VALUE = "__none__";
 
 const teamMemberSchema = z.object({
   name: z.string().min(2, "请输入队员姓名"),
@@ -45,6 +55,7 @@ const applicationSchema = z.object({
   grade: z.string().min(1, "请输入年级"),
   phone: z.string().min(6, "请输入有效手机号"),
   email: z.string().email("请输入有效邮箱地址"),
+  selectedSubTrack: z.string().optional(),
   teamName: z.string().optional(),
   statement: z.string().optional(),
   teamMembers: z.array(teamMemberSchema),
@@ -67,6 +78,7 @@ interface SafeApplicationDraft {
   grade?: string;
   phone?: string;
   email?: string;
+  selectedSubTrack?: string;
   statement?: string;
   teamName?: string;
   teamMembers?: Array<{
@@ -113,6 +125,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
         grade: "",
         phone: "",
         email: "",
+        selectedSubTrack: "",
         teamName: "",
         statement: "",
         teamMembers: [],
@@ -155,6 +168,13 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       form.setValue("grade", draft.grade ?? "", { shouldDirty: true });
       form.setValue("phone", draft.phone ?? "", { shouldDirty: true });
       form.setValue("email", draft.email ?? "", { shouldDirty: true });
+      form.setValue(
+        "selectedSubTrack",
+        competition.subTracks.includes(draft.selectedSubTrack ?? "")
+          ? (draft.selectedSubTrack ?? "")
+          : "",
+        { shouldDirty: true },
+      );
       form.setValue("statement", draft.statement ?? "", { shouldDirty: true });
       if (isTeamMode) {
         form.setValue("teamName", draft.teamName ?? "", { shouldDirty: true });
@@ -166,7 +186,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     } catch {
       removeSafeStorageItem(draftStorageKey);
     }
-  }, [draftStorageKey, form, isTeamMode, replaceTeamMembers, isEditMode]);
+  }, [competition.subTracks, draftStorageKey, form, isTeamMode, replaceTeamMembers, isEditMode]);
 
   const saveDraft = () => {
     const current = form.getValues();
@@ -178,6 +198,10 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       grade: current.grade,
       phone: current.phone,
       email: current.email,
+      selectedSubTrack:
+        competition.subTracks.includes(current.selectedSubTrack ?? "")
+          ? (current.selectedSubTrack ?? "")
+          : undefined,
       statement: current.statement,
       teamName: isTeamMode ? current.teamName ?? "" : undefined,
       teamMembers: isTeamMode ? current.teamMembers : undefined,
@@ -215,6 +239,12 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       form.setValue("grade", draft.grade ?? "");
       form.setValue("phone", draft.phone ?? "");
       form.setValue("email", draft.email ?? "");
+      form.setValue(
+        "selectedSubTrack",
+        competition.subTracks.includes(draft.selectedSubTrack ?? "")
+          ? (draft.selectedSubTrack ?? "")
+          : "",
+      );
       form.setValue("statement", draft.statement ?? "");
       if (isTeamMode) {
         form.setValue("teamName", draft.teamName ?? "");
@@ -228,6 +258,13 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       toast.error("草稿数据异常，已清除");
     }
   };
+
+  useEffect(() => {
+    const selectedSubTrack = form.getValues("selectedSubTrack") ?? "";
+    if (selectedSubTrack && !competition.subTracks.includes(selectedSubTrack)) {
+      form.setValue("selectedSubTrack", "");
+    }
+  }, [competition.subTracks, form]);
 
   const onSubmit = async (values: ApplicationValues) => {
     if (isTeamMode && !values.teamName?.trim()) {
@@ -243,6 +280,11 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       });
       return;
     }
+
+    const normalizedSelectedSubTrack = values.selectedSubTrack?.trim() ?? "";
+    const selectedSubTrack = competition.subTracks.includes(normalizedSelectedSubTrack)
+      ? normalizedSelectedSubTrack
+      : undefined;
 
     setSubmitting(true);
     try {
@@ -263,6 +305,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           grade: values.grade,
           phone: values.phone,
           email: values.email,
+          selectedSubTrack,
           statement: values.statement,
           teamName: isTeamMode ? values.teamName?.trim() ?? "" : undefined,
           teamMembers: isTeamMode ? values.teamMembers : [],
@@ -395,6 +438,41 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   </FormItem>
                 )}
               />
+              {competition.subTracks.length > 0 ? (
+                <FormField
+                  control={form.control}
+                  name="selectedSubTrack"
+                  render={({ field }) => (
+                    <FormItem className="md:col-span-2">
+                      <FormLabel>子赛道</FormLabel>
+                      <Select
+                        value={field.value?.trim() ? field.value : NO_SUB_TRACK_VALUE}
+                        onValueChange={(value) =>
+                          field.onChange(value === NO_SUB_TRACK_VALUE ? "" : value)
+                        }
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="请选择子赛道（可选）" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value={NO_SUB_TRACK_VALUE}>暂不选择子赛道</SelectItem>
+                          {competition.subTracks.map((track) => (
+                            <SelectItem key={track} value={track}>
+                              {track}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        当前比赛支持多个子赛道；不选择时会按默认通用报名处理。
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : null}
             </div>
 
             {isTeamMode ? (

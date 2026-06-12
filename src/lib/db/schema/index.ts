@@ -203,6 +203,10 @@ export const competitions = pgTable(
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
       .notNull(),
+    subTracksJson: jsonb("sub_tracks_json")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
     timelineJson: jsonb("timeline_json")
       .$type<Array<{ label: string; date: string; description: string }>>()
       .default(sql`'[]'::jsonb`)

@@ -12,11 +12,12 @@ import {
   sanitizeOptionalText,
   sanitizePlainText,
 } from "@/lib/security/text-sanitize";
+import { getCompetitionById } from "@/server/repositories/competition-repository";
 import { createExperiencePost } from "@/server/repositories/experience-post-repository";
 
 const inviteSchema = z.object({
   email: z.string().email("请输入有效邮箱地址。"),
-  competitionTitle: z.string().max(300).optional(),
+  competitionId: z.string().uuid("请选择有效的比赛。"),
   awardLevel: z.string().max(120).optional(),
   title: z
     .string()
@@ -28,7 +29,7 @@ const inviteSchema = z.object({
 
 function mapInviteError(error: unknown) {
   if (error instanceof z.ZodError) {
-    const message = error.issues.map((issue) => issue.message).join("；");
+    const message = error.issues.map((issue) => issue.message).join("，");
     return { status: 400, message };
   }
 
@@ -89,11 +90,17 @@ export async function POST(request: Request) {
         );
       }
 
+      const competition = await getCompetitionById(body.competitionId);
+      if (!competition) {
+        return NextResponse.json(
+          { message: "关联比赛不存在。" },
+          { status: 404 },
+        );
+      }
+
       const post = await createExperiencePost(userRow.id, {
-        competitionTitle: sanitizeOptionalText(body.competitionTitle, {
-          allowNewline: false,
-          emptyToNull: true,
-        }),
+        competitionId: competition.id,
+        competitionTitle: competition.title,
         title: sanitizePlainText(body.title, { allowNewline: false }),
         awardLevel: sanitizeOptionalText(body.awardLevel, {
           allowNewline: false,

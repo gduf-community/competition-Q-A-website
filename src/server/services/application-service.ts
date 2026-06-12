@@ -33,6 +33,11 @@ export async function submitApplicationService(input: SubmitApplicationInput) {
     grade: sanitizePlainText(input.grade, { allowNewline: false }),
     phone: sanitizePlainText(input.phone, { allowNewline: false }),
     email: sanitizePlainText(input.email, { allowNewline: false }),
+    selectedSubTrack:
+      sanitizeOptionalText(input.selectedSubTrack, {
+        allowNewline: false,
+        emptyToNull: true,
+      }) ?? undefined,
     statement: sanitizeOptionalText(input.statement, {
       allowNewline: false,
       emptyToNull: true,
@@ -71,6 +76,11 @@ export async function updateApplicationService(
     grade: sanitizePlainText(input.grade, { allowNewline: false }),
     phone: sanitizePlainText(input.phone, { allowNewline: false }),
     email: sanitizePlainText(input.email, { allowNewline: false }),
+    selectedSubTrack:
+      sanitizeOptionalText(input.selectedSubTrack, {
+        allowNewline: false,
+        emptyToNull: true,
+      }) ?? undefined,
     statement: sanitizeOptionalText(input.statement, {
       allowNewline: false,
       emptyToNull: true,

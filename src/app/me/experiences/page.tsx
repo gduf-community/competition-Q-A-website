@@ -7,7 +7,6 @@ import {
   listMyExperiencePosts,
   type ExperiencePostRow,
 } from "@/server/repositories/experience-post-repository";
-import { getShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
 
 export default async function MyExperiencesPage() {
   const sessionUser = await getSessionUser();
@@ -33,19 +32,17 @@ export default async function MyExperiencesPage() {
   try {
     posts = await listMyExperiencePosts(userId);
   } catch {
-    // table may not exist yet
+    // Table may not exist yet.
   }
-
-  const invitation = await getShowcaseInvitationForUser(userId).catch(() => null);
 
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="个人中心"
         title="经验文章"
-        description="经验文章与成果分开管理，且需超级管理员邀请后才能填写。"
+        description="经验文章与成果分开管理。文章只能由超级管理员发起邀请并绑定比赛，个人可继续编辑、提交、撤回或删除自己的文章。"
       />
-      <ExperiencePostList posts={posts} canContribute={Boolean(invitation)} />
+      <ExperiencePostList posts={posts} />
     </div>
   );
 }

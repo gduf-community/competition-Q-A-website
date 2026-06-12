@@ -6,17 +6,17 @@ import { isMissingRelationError } from "@/lib/db/errors";
 import { createCsrfErrorResponse } from "@/lib/security/api-guard";
 import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
-import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
+import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+} from "@/lib/security/text-sanitize";
 import {
   deleteExperiencePost,
   getMyExperiencePost,
   updateExperiencePost,
 } from "@/server/repositories/experience-post-repository";
-import { assertShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
 
 const updateSchema = z.object({
-  competitionId: z.string().max(64).nullable().optional(),
-  competitionTitle: z.string().max(300).nullable().optional(),
   title: z.string().min(1).max(300).optional(),
   content: z.string().optional(),
   awardLevel: z.string().max(120).nullable().optional(),
@@ -59,19 +59,9 @@ export async function PUT(request: Request, ctx: RouteContext) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });
     }
 
-    await assertShowcaseInvitationForUser(sessionUser.id);
-
     const { id } = await ctx.params;
     const body = updateSchema.parse(await request.json());
     const post = await updateExperiencePost(sessionUser.id, id, {
-      competitionId: sanitizeOptionalText(body.competitionId, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
-      competitionTitle: sanitizeOptionalText(body.competitionTitle, {
-        allowNewline: false,
-        emptyToNull: true,
-      }),
       title:
         body.title === undefined
           ? undefined
@@ -92,7 +82,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
       return csrfResponse;
     }
     if (error instanceof z.ZodError) {
-      const message = error.issues.map((issue) => issue.message).join("；");
+      const message = error.issues.map((issue) => issue.message).join("，");
       return NextResponse.json({ message }, { status: 400 });
     }
     if (isMissingRelationError(error)) {
@@ -104,11 +94,9 @@ export async function PUT(request: Request, ctx: RouteContext) {
     const message = error instanceof Error ? error.message : "更新失败。";
     const status = message.includes("文章不存在")
       ? 404
-      : message.includes("超级管理员邀请")
-        ? 403
-        : message.includes("可编辑")
-          ? 400
-          : 500;
+      : message.includes("可编辑")
+        ? 400
+        : 500;
     console.error("[me/experience-posts/[id]:PUT]", error);
     return NextResponse.json({ message }, { status });
   }
@@ -137,8 +125,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
       );
     }
     const message = error instanceof Error ? error.message : "删除失败。";
-    const status =
-      message.includes("文章不存在") ? 404 : message.includes("下线") ? 400 : 500;
+    const status = message.includes("文章不存在") ? 404 : 500;
     console.error("[me/experience-posts/[id]:DELETE]", error);
     return NextResponse.json({ message }, { status });
   }

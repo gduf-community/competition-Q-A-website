@@ -154,6 +154,17 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
         </Card>
       ) : null}
 
+      {application.selectedSubTrack ? (
+        <Card className="border-border/70">
+          <CardHeader>
+            <CardTitle>所选子赛道</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="font-medium">{application.selectedSubTrack}</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {application.mode === "team" ? (
         <Card className="border-border/70">
           <CardHeader>

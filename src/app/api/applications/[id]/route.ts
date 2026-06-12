@@ -32,6 +32,7 @@ const updateSchema = z
     grade: z.string().min(1),
     phone: z.string().min(6),
     email: z.string().email(),
+    selectedSubTrack: z.string().max(120).optional(),
     statement: z.string().optional(),
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
@@ -63,6 +64,7 @@ const SAFE_UPDATE_ERROR_MESSAGES = new Set([
   "报名记录不存在。",
   "无权修改该报名记录。",
   "当前状态不允许修改报名信息。",
+  "所选子赛道不存在。",
   "登录会话已失效，请重新登录后重试。",
   "报名邮箱必须与当前登录账号一致。",
 ]);

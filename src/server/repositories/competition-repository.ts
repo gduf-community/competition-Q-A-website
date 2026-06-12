@@ -113,6 +113,7 @@ function buildCompetition({
     coverLabel: row.coverLabel ?? "Competition",
     description: descriptionHtml,
     highlights: row.highlightsJson ?? [],
+    subTracks: row.subTracksJson ?? [],
     timeline: row.timelineJson ?? [],
     faqs,
     attachments,
@@ -143,6 +144,7 @@ export interface CompetitionWriteInput {
   coverLabel?: string | null;
   description?: string | null;
   highlights?: string[];
+  subTracks?: string[];
   timeline?: Array<{ label: string; date: string; description: string }>;
   relatedQuestions?: string[];
   faqs?: Array<{ question: string; answer: string }>;
@@ -325,6 +327,7 @@ export async function createCompetition(input: CompetitionWriteInput) {
       coverLabel: input.coverLabel ?? null,
       description: null,
       highlightsJson: input.highlights ?? [],
+      subTracksJson: input.subTracks ?? [],
       timelineJson: input.timeline ?? [],
       relatedQuestionsJson: input.relatedQuestions ?? [],
       officialUrl: input.officialUrl ?? null,
@@ -438,6 +441,7 @@ export async function updateCompetition(
   if (input.location !== undefined) values.location = input.location;
   if (input.coverLabel !== undefined) values.coverLabel = input.coverLabel;
   if (input.highlights !== undefined) values.highlightsJson = input.highlights;
+  if (input.subTracks !== undefined) values.subTracksJson = input.subTracks;
   if (input.timeline !== undefined) values.timelineJson = input.timeline;
   if (input.relatedQuestions !== undefined) {
     values.relatedQuestionsJson = input.relatedQuestions;

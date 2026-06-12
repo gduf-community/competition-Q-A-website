@@ -30,6 +30,7 @@ interface ApplicationDetail {
   status: ApplicationRecord["status"];
   reviewer: string;
   note: string;
+  selectedSubTrack: string | null;
   statement: string | null;
   teamName: string | null;
   teamMembers: Array<{
@@ -175,6 +176,13 @@ export function ApplicationReviewDialog({
             <p className="text-xs text-muted-foreground">加载报名详情中...</p>
           ) : detail ? (
             <>
+              {detail.selectedSubTrack ? (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
+                  <p className="text-muted-foreground">所选子赛道</p>
+                  <p className="font-medium">{detail.selectedSubTrack}</p>
+                </div>
+              ) : null}
+
               {detail.teamName && (
                 <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
                   <p className="text-muted-foreground">团队名称</p>

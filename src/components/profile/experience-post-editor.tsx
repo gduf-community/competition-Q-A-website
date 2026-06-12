@@ -24,13 +24,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 const AWARD_OPTIONS = [
   {
@@ -74,14 +67,9 @@ const postSchema = z.object({
 
 type PostFormValues = z.infer<typeof postSchema>;
 
-interface CompetitionOption {
-  id: string;
-  title: string;
-}
-
 interface ExperiencePostEditorProps {
-  postId?: string;
-  defaultValues?: {
+  postId: string;
+  defaultValues: {
     title: string;
     competitionTitle: string;
     awardLevel: string;
@@ -90,13 +78,13 @@ interface ExperiencePostEditorProps {
 }
 
 function buildFormDefaults(
-  defaultValues?: ExperiencePostEditorProps["defaultValues"],
+  defaultValues: ExperiencePostEditorProps["defaultValues"],
 ): PostFormValues {
   return {
-    title: defaultValues?.title ?? "",
-    competitionTitle: defaultValues?.competitionTitle ?? "",
-    awardLevel: defaultValues?.awardLevel ?? "",
-    content: defaultValues?.content ?? "",
+    title: defaultValues.title,
+    competitionTitle: defaultValues.competitionTitle,
+    awardLevel: defaultValues.awardLevel,
+    content: defaultValues.content,
   };
 }
 
@@ -105,8 +93,6 @@ export function ExperiencePostEditor({
   defaultValues,
 }: ExperiencePostEditorProps) {
   const router = useRouter();
-  const isNew = !postId;
-  const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<PostFormValues>({
@@ -118,25 +104,6 @@ export function ExperiencePostEditor({
   useEffect(() => {
     form.reset(buildFormDefaults(defaultValues));
   }, [defaultValues, form]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    fetch("/api/competitions")
-      .then((res) => res.json())
-      .then((data: { competitions?: CompetitionOption[] }) => {
-        if (!cancelled && data.competitions) {
-          setCompetitions(data.competitions);
-        }
-      })
-      .catch(() => {
-        // ignore
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const awardLevelValue = useWatch({
     control: form.control,
@@ -174,44 +141,25 @@ export function ExperiencePostEditor({
     try {
       const payload = {
         title: values.title,
-        competitionTitle: values.competitionTitle || null,
         awardLevel: values.awardLevel || null,
         content: values.content,
       };
 
-      let id = postId;
-
-      if (isNew) {
-        const createRes = await fetchWithCsrf("/api/me/experience-posts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!createRes.ok) {
-          const err = await createRes
-            .json()
-            .catch(() => ({ message: "创建失败" }));
-          throw new Error(err.message);
-        }
-        const { data } = await createRes.json();
-        id = data.id;
-      } else {
-        const updateRes = await fetchWithCsrf(`/api/me/experience-posts/${postId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!updateRes.ok) {
-          const err = await updateRes
-            .json()
-            .catch(() => ({ message: "保存失败" }));
-          throw new Error(err.message);
-        }
+      const updateRes = await fetchWithCsrf(`/api/me/experience-posts/${postId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!updateRes.ok) {
+        const err = await updateRes
+          .json()
+          .catch(() => ({ message: "保存失败" }));
+        throw new Error(err.message);
       }
 
       if (submitAfterSave) {
         const submitRes = await fetchWithCsrf(
-          `/api/me/experience-posts/${id}/submit`,
+          `/api/me/experience-posts/${postId}/submit`,
           { method: "POST" },
         );
         if (!submitRes.ok) {
@@ -222,7 +170,7 @@ export function ExperiencePostEditor({
         }
         toast.success("文章已提交审核");
       } else {
-        toast.success(isNew ? "文章已创建" : "文章已保存");
+        toast.success("文章已保存");
       }
 
       router.push("/me/experiences");
@@ -243,9 +191,7 @@ export function ExperiencePostEditor({
             返回
           </Link>
         </Button>
-        <h1 className="text-xl font-semibold">
-          {isNew ? "新建经验文章" : "编辑经验文章"}
-        </h1>
+        <h1 className="text-xl font-semibold">编辑经验文章</h1>
       </div>
 
       <Form {...form}>
@@ -276,29 +222,11 @@ export function ExperiencePostEditor({
                   <FormItem>
                     <FormLabel>关联比赛</FormLabel>
                     <FormControl>
-                      {competitions.length > 0 ? (
-                        <Select
-                          value={field.value}
-                          onValueChange={field.onChange}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="请选择比赛" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {competitions.map((competition) => (
-                              <SelectItem
-                                key={competition.id}
-                                value={competition.title}
-                              >
-                                {competition.title}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <Input placeholder="比赛列表加载中" disabled />
-                      )}
+                      <Input {...field} disabled />
                     </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      关联比赛由超级管理员在邀请时指定，个人不可修改。
+                    </p>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -369,13 +297,13 @@ export function ExperiencePostEditor({
                   <FormItem>
                     <FormControl>
                       <RichTextField
-                        placeholder="请填写文章正文，仅支持纯文本内容。"
+                        placeholder="请填写文章正文。"
                         id="experience-content"
                         label="文章正文"
-                        description="复用通知富文本样板，支持段落、列表、链接和空行。"
+                        description="支持段落、列表、链接和空行。保存或再次提交后仍需管理员审核。"
                         value={field.value}
                         onChange={field.onChange}
-                        editorKey={postId ?? "new-experience"}
+                        editorKey={postId}
                       />
                     </FormControl>
                     <FormMessage />

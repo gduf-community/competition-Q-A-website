@@ -42,6 +42,7 @@ export const competitions: Competition[] = [
     description:
       "平台第一阶段重点承接此类有明确报名窗口、材料要求和审核链路的比赛。学生需要在截止日前提交组队信息、方向偏好与基础能力说明。",
     highlights: ["3 人组队报名", "院内训练营支持", "提供历史资料包"],
+    subTracks: ["优化建模", "统计建模", "机器学习建模"],
     timeline: [
       {
         label: "报名开启",
@@ -93,6 +94,7 @@ export const competitions: Competition[] = [
     description:
       "本赛事更强调作品展示与项目管理，需要后台支持项目摘要收集、阶段审核与附件补交。",
     highlights: ["支持项目摘要上传", "阶段性答辩", "作品展示专区"],
+    subTracks: ["视觉导航", "路径规划", "人机交互"],
     timeline: [
       {
         label: "报名预告",
@@ -144,6 +146,7 @@ export const competitions: Competition[] = [
     description:
       "此类正在进行中的比赛更适合作为门户和通知展示的重点案例，报名入口关闭后，前台仍然需要承接集训通知、答疑与附件分发。",
     highlights: ["个人报名", "赛前集训", "题单与讲评同步更新"],
+    subTracks: [],
     timeline: [
       {
         label: "校赛报名结束",
@@ -191,6 +194,7 @@ export const competitions: Competition[] = [
     description:
       "已结束的比赛仍需要保留归档资料、复盘通知和常见问题，支持学生参考往届内容。",
     highlights: ["往届资料归档", "评审反馈复盘", "案例模板下载"],
+    subTracks: ["市场策略", "财务建模", "运营优化"],
     timeline: [
       {
         label: "赛事结束",

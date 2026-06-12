@@ -55,6 +55,7 @@ const updateSchema = z.object({
   coverLabel: z.string().optional(),
   description: z.string().optional(),
   highlights: z.array(z.string()).optional(),
+  subTracks: z.array(z.string()).optional(),
   timeline: z.array(timelineSchema).optional(),
   relatedQuestions: z.array(z.string()).optional(),
   faqs: z.array(faqSchema).optional(),
@@ -325,6 +326,10 @@ export async function PATCH(
           body.highlights === undefined
             ? undefined
             : sanitizeTextArray(body.highlights, { allowNewline: false }),
+        subTracks:
+          body.subTracks === undefined
+            ? undefined
+            : sanitizeTextArray(body.subTracks, { allowNewline: false }),
         timeline: sanitizedTimeline,
         relatedQuestions:
           body.relatedQuestions === undefined

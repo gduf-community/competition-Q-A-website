@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { Pencil, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
@@ -23,14 +23,10 @@ const statusConfig: Record<
 };
 
 interface ExperiencePostListProps {
-  canContribute: boolean;
   posts: ExperiencePostRow[];
 }
 
-export function ExperiencePostList({
-  canContribute,
-  posts,
-}: ExperiencePostListProps) {
+export function ExperiencePostList({ posts }: ExperiencePostListProps) {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
 
@@ -67,32 +63,18 @@ export function ExperiencePostList({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">经验文章</h2>
-          {!canContribute ? (
-            <p className="text-sm text-muted-foreground">
-              需要超级管理员发出邀请后，才能填写经验文章。
-            </p>
-          ) : null}
-        </div>
-        {canContribute ? (
-          <Button size="sm" asChild>
-            <Link href="/me/experiences/new">
-              <Plus className="mr-1 size-4" />
-              新建文章
-            </Link>
-          </Button>
-        ) : null}
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">经验文章</h2>
+        <p className="text-sm text-muted-foreground">
+          经验文章需由超级管理员邀请并绑定比赛后才会出现在这里。个人不能自行新建，但可以编辑、提交、撤回和删除自己的文章。
+        </p>
       </div>
 
       {posts.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              {canContribute
-                ? "暂无经验文章，点击上方按钮开始撰写。"
-                : "当前未开放经验文章填报，请等待超级管理员邀请。"}
+              当前暂无受邀文章。超级管理员发出邀请后，会自动生成一篇待填写草稿。
             </p>
           </CardContent>
         </Card>
@@ -126,50 +108,46 @@ export function ExperiencePostList({
                       </p>
                     ) : null}
                   </div>
-                  {canContribute ? (
-                    <div className="flex shrink-0 gap-1.5">
-                      {(post.status === "draft" || post.status === "offline") && (
-                        <>
-                          <Button variant="outline" size="sm" asChild>
-                            <Link href={`/me/experiences/${post.id}/edit`}>
-                              <Pencil className="mr-1 size-3.5" />
-                              编辑
-                            </Link>
-                          </Button>
-                          {post.status === "draft" ? (
-                            <Button
-                              size="sm"
-                              disabled={isLoading}
-                              onClick={() => handleAction(post.id, "submit")}
-                            >
-                              <Send className="mr-1 size-3.5" />
-                              提交审核
-                            </Button>
-                          ) : null}
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            disabled={isLoading}
-                            onClick={() => handleAction(post.id, "delete")}
-                          >
-                            <Trash2 className="mr-1 size-3.5" />
-                            删除
-                          </Button>
-                        </>
-                      )}
-                      {post.status !== "draft" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isLoading}
-                          onClick={() => handleAction(post.id, "withdraw")}
-                        >
-                          <Undo2 className="mr-1 size-3.5" />
-                          撤回
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
+                  <div className="flex shrink-0 flex-wrap gap-1.5">
+                    {(post.status === "draft" || post.status === "offline") && (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/me/experiences/${post.id}/edit`}>
+                          <Pencil className="mr-1 size-3.5" />
+                          编辑
+                        </Link>
+                      </Button>
+                    )}
+                    {post.status === "draft" ? (
+                      <Button
+                        size="sm"
+                        disabled={isLoading}
+                        onClick={() => handleAction(post.id, "submit")}
+                      >
+                        <Send className="mr-1 size-3.5" />
+                        提交审核
+                      </Button>
+                    ) : null}
+                    {post.status !== "draft" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isLoading}
+                        onClick={() => handleAction(post.id, "withdraw")}
+                      >
+                        <Undo2 className="mr-1 size-3.5" />
+                        撤回
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={isLoading}
+                      onClick={() => handleAction(post.id, "delete")}
+                    >
+                      <Trash2 className="mr-1 size-3.5" />
+                      删除
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             );

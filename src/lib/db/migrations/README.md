@@ -26,6 +26,7 @@
 - `0020_add_rich_text_storage_keys.sql`：新增富文本资源存储 key
 - `0020_add_school_and_national_recognition.sql`：新增校级/国家级认定字段
 - `0021_add_hall_of_fame_invited_status.sql`：为名人堂状态枚举新增 `invited`
+- `0022_add_competition_sub_tracks.sql`：为比赛增加子赛道数组字段
 
 说明：
 

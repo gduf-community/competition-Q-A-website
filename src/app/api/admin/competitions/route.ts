@@ -52,6 +52,7 @@ const createSchema = z.object({
   coverLabel: z.string().trim().optional(),
   description: z.string().trim().optional(),
   highlights: z.array(z.string()).optional(),
+  subTracks: z.array(z.string()).optional(),
   timeline: z.array(timelineSchema).optional(),
   relatedQuestions: z.array(z.string()).optional(),
   faqs: z.array(faqSchema).optional(),
@@ -262,6 +263,8 @@ export async function POST(request: Request) {
               : sanitizedDescription,
         highlights:
           sanitizeTextArray(body.highlights, { allowNewline: false }) ?? [],
+        subTracks:
+          sanitizeTextArray(body.subTracks, { allowNewline: false }) ?? [],
         timeline: sanitizedTimeline,
         relatedQuestions:
           sanitizeTextArray(body.relatedQuestions, { allowNewline: false }) ?? [],

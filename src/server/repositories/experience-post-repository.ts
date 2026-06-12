@@ -60,8 +60,6 @@ export interface CreateExperiencePostInput {
 }
 
 export interface UpdateExperiencePostInput {
-  competitionId?: string | null;
-  competitionTitle?: string | null;
   title?: string;
   content?: string;
   awardLevel?: string | null;
@@ -176,10 +174,6 @@ export async function updateExperiencePost(
 
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (input.title !== undefined) updates.title = input.title;
-  if (input.competitionId !== undefined)
-    updates.competitionId = input.competitionId;
-  if (input.competitionTitle !== undefined)
-    updates.competitionTitle = input.competitionTitle;
   if (input.awardLevel !== undefined) updates.awardLevel = input.awardLevel;
   if (input.coverImage !== undefined) updates.coverImage = input.coverImage;
   if (input.content !== undefined) {

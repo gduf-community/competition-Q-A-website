@@ -48,6 +48,7 @@ export interface Competition {
   coverLabel: string;
   description: string;
   highlights: string[];
+  subTracks: string[];
   timeline: Array<{
     label: string;
     date: string;

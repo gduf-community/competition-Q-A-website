@@ -94,6 +94,7 @@ export interface SubmitApplicationInput {
   grade: string;
   phone: string;
   email: string;
+  selectedSubTrack?: string;
   statement?: string;
   teamName?: string;
   teamMembers?: Array<{
@@ -114,6 +115,7 @@ export interface ApplicationExportRecord extends ApplicationRecord {
   email: string | null;
   lastReviewedAt: string;
   revisionNo: number;
+  selectedSubTrack: string | null;
   statement: string | null;
   teamMembers: string | null;
 }
@@ -590,6 +592,11 @@ function extractStatement(payload: Record<string, unknown>) {
   return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
 }
 
+function extractSelectedSubTrack(payload: Record<string, unknown>) {
+  const raw = payload.selectedSubTrack;
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+}
+
 interface TeamMemberPayload {
   name?: unknown;
 }
@@ -621,6 +628,7 @@ export interface ApplicationDetailForReview {
   status: ApplicationRecord["status"];
   reviewer: string;
   note: string;
+  selectedSubTrack: string | null;
   statement: string | null;
   teamName: string | null;
   teamMembers: Array<{
@@ -638,7 +646,13 @@ export async function getApplicationDetailForReview(
   if (!application) return undefined;
 
   if (!isDatabaseConfigured()) {
-    return { ...application, statement: null, teamName: null, teamMembers: [] };
+    return {
+      ...application,
+      selectedSubTrack: null,
+      statement: null,
+      teamName: null,
+      teamMembers: [],
+    };
   }
 
   const db = getDb();
@@ -667,6 +681,7 @@ export async function getApplicationDetailForReview(
 
   return {
     ...application,
+    selectedSubTrack: extractSelectedSubTrack(payload),
     statement: extractStatement(payload),
     teamName: extractTeamName(payload),
     teamMembers: memberList,
@@ -729,6 +744,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       email: null,
       lastReviewedAt: "-",
       revisionNo: 0,
+      selectedSubTrack: null,
       statement: null,
       teamMembers: null,
     }));
@@ -850,6 +866,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       reviewer: row.reviewerName ?? "待分配",
       note: row.latestReviewComment ?? defaultNoteByStatus(row.status),
       revisionNo: row.revisionNo,
+      selectedSubTrack: extractSelectedSubTrack(payload),
       statement: extractStatement(payload),
       teamMembers: extractTeamMemberNames(payload),
     };
@@ -956,6 +973,14 @@ export async function submitApplication(input: SubmitApplicationInput) {
       throw new Error("报名模式与比赛配置不一致。");
     }
 
+    const availableSubTracks = competition.subTracksJson ?? [];
+    if (
+      input.selectedSubTrack &&
+      !availableSubTracks.includes(input.selectedSubTrack)
+    ) {
+      throw new Error("所选子赛道不存在。");
+    }
+
     const competitionMaxTeamSize =
       competition.maxTeamSize ?? (competition.registrationMode === "team" ? 5 : 1);
 
@@ -996,6 +1021,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
       college: input.college,
       major: input.major,
       grade: input.grade,
+      selectedSubTrack: input.selectedSubTrack ?? null,
       statement: input.statement,
       teamName: input.teamName ?? null,
       sensitive: {
@@ -1184,6 +1210,7 @@ export interface ApplicationForEdit {
   grade: string;
   phone: string | null;
   email: string | null;
+  selectedSubTrack: string | null;
   statement: string | null;
   teamName: string | null;
   mode: ApplicationRecord["mode"];
@@ -1315,6 +1342,7 @@ export async function getApplicationForEdit(
     grade: r.applicant.grade ?? "",
     phone,
     email,
+    selectedSubTrack: extractSelectedSubTrack(payload),
     statement: extractStatement(payload),
     teamName: extractTeamName(payload),
     mode: reg.applyMode,
@@ -1356,6 +1384,14 @@ export async function updateApplication(
       throw new Error("比赛不存在。");
     }
 
+    const availableSubTracks = competition.subTracksJson ?? [];
+    if (
+      input.selectedSubTrack &&
+      !availableSubTracks.includes(input.selectedSubTrack)
+    ) {
+      throw new Error("所选子赛道不存在。");
+    }
+
     const competitionMaxTeamSize =
       competition.maxTeamSize ?? (competition.registrationMode === "team" ? 5 : 1);
 
@@ -1376,6 +1412,7 @@ export async function updateApplication(
       college: input.college,
       major: input.major,
       grade: input.grade,
+      selectedSubTrack: input.selectedSubTrack ?? null,
       statement: input.statement ?? null,
       teamName: input.teamName ?? null,
       sensitive: {

@@ -91,6 +91,7 @@ export default async function ApplicationEditPage({ params }: PageProps) {
               grade: application.grade,
               phone: application.phone ?? "",
               email: application.email ?? "",
+              selectedSubTrack: application.selectedSubTrack ?? "",
               teamName: application.teamName ?? "",
               statement: application.statement ?? "",
               teamMembers: application.teamMembers.map((m) => ({

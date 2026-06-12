@@ -164,6 +164,7 @@ async function seedCompetitionData() {
       coverLabel: competition.coverLabel,
       description: competition.description,
       highlightsJson: competition.highlights,
+      subTracksJson: competition.subTracks,
       timelineJson: competition.timeline,
       relatedQuestionsJson: competition.relatedQuestions,
     });
