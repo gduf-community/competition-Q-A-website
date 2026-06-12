@@ -6,6 +6,7 @@ import {
   hasGlobalDashboardScope,
   isAdminRole,
 } from "@/lib/auth/authorization";
+import { competitionRecognitionValues } from "@/lib/competition-recognition";
 import { competitionStatusValues } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
@@ -35,6 +36,8 @@ const createSchema = z.object({
   slug: z.string().trim().min(1).optional(),
   title: z.string().trim().min(2),
   category: z.string().trim().min(1),
+  competitionYear: z.number().int().min(2000).max(2100),
+  recognition: z.enum(competitionRecognitionValues),
   summary: z.string().trim().min(1),
   department: z.string().trim().min(1),
   registrationMode: z.enum(["individual", "team"]),
@@ -174,6 +177,8 @@ export async function POST(request: Request) {
         }) ?? undefined,
       title: sanitizePlainText(body.title, { allowNewline: false }),
       category: sanitizePlainText(body.category, { allowNewline: false }),
+      competitionYear: body.competitionYear,
+      recognition: body.recognition,
       summary: sanitizePlainText(body.summary, { allowNewline: false }),
       department: sanitizePlainText(body.department, { allowNewline: false }),
       registrationMode: body.registrationMode,

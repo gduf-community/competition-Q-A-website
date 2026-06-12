@@ -120,8 +120,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "撤销申请失败。";
-    const status =
-      message.includes("不存在") ? 404 : message.includes("仅待审核") ? 400 : 500;
+    const status = message.includes("不存在") ? 404 : 500;
     console.error("[me/hall-of-fame:DELETE]", error);
     return NextResponse.json({ message }, { status });
   }

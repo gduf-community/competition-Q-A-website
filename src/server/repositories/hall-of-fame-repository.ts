@@ -158,10 +158,6 @@ export async function withdrawHallOfFameApplication(userId: string): Promise<voi
     throw new Error("名人堂申请不存在。");
   }
 
-  if (row.status !== "candidate") {
-    throw new Error("仅待审核的名人堂申请可撤销。");
-  }
-
   await db.delete(hallOfFameEntries).where(eq(hallOfFameEntries.id, row.id));
 }
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Send, Undo2, CloudOff, Trash2 } from "lucide-react";
+import { Plus, Pencil, Send, Undo2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
@@ -32,7 +32,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
 
   async function handleAction(
     postId: string,
-    action: "submit" | "withdraw" | "offline" | "delete",
+    action: "submit" | "withdraw" | "delete",
   ) {
     setLoading(postId);
     try {
@@ -51,9 +51,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
           ? "已提交审核"
           : action === "withdraw"
             ? "已撤回"
-            : action === "offline"
-              ? "已下线"
-              : "已删除",
+            : "已删除",
       );
       router.refresh();
     } catch (error) {
@@ -154,7 +152,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
                         </Button>
                       </>
                     )}
-                    {post.status === "pending_review" && (
+                    {post.status !== "draft" && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -163,17 +161,6 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
                       >
                         <Undo2 className="mr-1 size-3.5" />
                         撤回
-                      </Button>
-                    )}
-                    {post.status === "published" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isLoading}
-                        onClick={() => handleAction(post.id, "offline")}
-                      >
-                        <CloudOff className="mr-1 size-3.5" />
-                        下线
                       </Button>
                     )}
                   </div>

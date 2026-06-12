@@ -1640,6 +1640,7 @@ export async function cancelApplicationByApplicant(input: {
       "approved",
       "rejected",
       "withdrawn",
+      "cancelled",
     ];
     if (!allowedStatuses.includes(current.status)) {
       throw new Error("当前状态不允许删除报名。");

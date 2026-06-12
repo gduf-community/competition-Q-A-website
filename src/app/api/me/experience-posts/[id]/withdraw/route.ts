@@ -33,7 +33,7 @@ export async function POST(request: Request, ctx: RouteContext) {
       );
     }
     const message = error instanceof Error ? error.message : "撤回失败。";
-    const status = message.includes("不存在") ? 404 : message.includes("待审核") ? 400 : 500;
+    const status = message.includes("不存在") ? 404 : 500;
     console.error("[me/experience-posts/[id]/withdraw]", error);
     return NextResponse.json({ message }, { status });
   }

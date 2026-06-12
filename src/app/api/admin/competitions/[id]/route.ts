@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { canAccessDashboard, isAdminRole } from "@/lib/auth/authorization";
+import { competitionRecognitionValues } from "@/lib/competition-recognition";
 import { competitionStatusValues } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
@@ -34,6 +35,8 @@ const updateSchema = z.object({
   slug: z.string().trim().min(1).optional(),
   title: z.string().trim().min(2).optional(),
   category: z.string().trim().min(1).optional(),
+  competitionYear: z.number().int().min(2000).max(2100).optional(),
+  recognition: z.enum(competitionRecognitionValues).optional(),
   summary: z.string().trim().min(1).optional(),
   department: z.string().trim().min(1).optional(),
   registrationMode: z.enum(["individual", "team"]).optional(),
@@ -207,6 +210,8 @@ export async function PATCH(
         body.category === undefined
           ? undefined
           : sanitizePlainText(body.category, { allowNewline: false }),
+      competitionYear: body.competitionYear,
+      recognition: body.recognition,
       summary:
         body.summary === undefined
           ? undefined

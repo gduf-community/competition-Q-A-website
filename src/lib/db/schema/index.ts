@@ -52,6 +52,12 @@ export const competitionCtaTypeEnum = pgEnum("competition_cta_type", [
   "internal_only",
 ]);
 
+export const competitionRecognitionEnum = pgEnum("competition_recognition", [
+  "school_listed",
+  "national_listed",
+  "unlisted",
+]);
+
 export const registrationModeEnum = pgEnum("registration_mode", [
   "individual",
   "team",
@@ -173,6 +179,10 @@ export const competitions = pgTable(
     slug: varchar("slug", { length: 128 }).notNull(),
     title: varchar("title", { length: 255 }).notNull(),
     category: varchar("category", { length: 120 }).notNull(),
+    competitionYear: integer("competition_year").default(2026).notNull(),
+    recognition: competitionRecognitionEnum("recognition")
+      .default("unlisted")
+      .notNull(),
     status: competitionStatusEnum("status").default("draft").notNull(),
     summary: text("summary").notNull(),
     department: varchar("department", { length: 120 }).notNull(),

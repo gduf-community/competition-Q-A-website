@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { CompetitionRecognitionBadge } from "./competition-recognition-badge";
 import { CompetitionStatusBadge } from "./competition-status-badge";
 
 interface CompetitionCardProps {
@@ -52,7 +53,10 @@ export function CompetitionCard({
               {competition.title}
             </CardTitle>
           </div>
-          <CompetitionStatusBadge status={competition.status} />
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <CompetitionStatusBadge status={competition.status} />
+            <CompetitionRecognitionBadge recognition={competition.recognition} />
+          </div>
         </div>
       </CardHeader>
 
@@ -78,6 +82,9 @@ export function CompetitionCard({
 
       <CardFooter className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border/60">
         <div className="flex items-center gap-2">
+          <span className="rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+            {competition.competitionYear} 年
+          </span>
           <span className="text-sm text-muted-foreground">{competition.department}</span>
           {competition.wechatArticleUrl && (
             <a

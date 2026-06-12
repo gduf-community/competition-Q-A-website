@@ -24,6 +24,7 @@ export default function CompetitionsPage() {
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<CompetitionStatus | "all">("all");
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -58,16 +59,32 @@ export default function CompetitionsPage() {
     };
   }, []);
 
+  const availableYears = useMemo(() => {
+    return Array.from(new Set(competitions.map((competition) => competition.competitionYear)))
+      .sort((a, b) => b - a);
+  }, [competitions]);
+
+  const effectiveSelectedYear = useMemo(() => {
+    if (availableYears.length === 0) return null;
+    if (selectedYear !== null && availableYears.includes(selectedYear)) {
+      return selectedYear;
+    }
+    return availableYears[0];
+  }, [availableYears, selectedYear]);
+
   const filteredCompetitions = useMemo(() => {
     return competitions
       .filter((competition) => {
+        const matchesYear =
+          effectiveSelectedYear === null ||
+          competition.competitionYear === effectiveSelectedYear;
         const matchesKeyword =
           !keyword ||
           competition.title.includes(keyword) ||
           competition.category.includes(keyword) ||
           competition.department.includes(keyword);
         const matchesStatus = status === "all" || competition.status === status;
-        return matchesKeyword && matchesStatus;
+        return matchesYear && matchesKeyword && matchesStatus;
       })
       .sort((a, b) => {
         const delta =
@@ -75,7 +92,7 @@ export default function CompetitionsPage() {
         if (delta !== 0) return delta;
         return a.title.localeCompare(b.title, "zh-CN");
       });
-  }, [competitions, keyword, status]);
+  }, [competitions, effectiveSelectedYear, keyword, status]);
 
   return (
     <div className="relative min-h-screen bg-background">
@@ -86,8 +103,33 @@ export default function CompetitionsPage() {
             <PageHeader
               eyebrow="Competitions"
               title="比赛列表"
-              description="按报名状态、分类和归属学院快速浏览比赛入口。"
+              description="先按年份切换，再按报名状态、分类和归属学院快速浏览比赛入口。"
             />
+            {availableYears.length > 0 ? (
+              <div className="flex flex-wrap gap-3 border-t border-border/70 pt-6">
+                {availableYears.map((year) => {
+                  const count = competitions.filter(
+                    (competition) => competition.competitionYear === year,
+                  ).length;
+                  const isActive = effectiveSelectedYear === year;
+                  return (
+                    <button
+                      key={year}
+                      type="button"
+                      onClick={() => setSelectedYear(year)}
+                      className={`rounded-full border px-4 py-2 text-sm transition-colors ${
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-foreground hover:border-primary/40"
+                      }`}
+                    >
+                      {year} 年
+                      <span className="ml-2 text-xs opacity-80">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <CompetitionFilterBar
               keyword={keyword}
               status={status}

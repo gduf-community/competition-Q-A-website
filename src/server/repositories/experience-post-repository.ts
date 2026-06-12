@@ -193,8 +193,8 @@ export async function withdrawExperiencePost(
   const db = assertDb();
   const existing = await getMyExperiencePost(userId, postId);
   if (!existing) throw new Error("文章不存在。");
-  if (existing.status !== "pending_review") {
-    throw new Error("仅待审核状态可撤回。");
+  if (existing.status === "draft") {
+    return;
   }
   await db
     .update(experiencePosts)
@@ -229,9 +229,6 @@ export async function deleteExperiencePost(
   const db = assertDb();
   const existing = await getMyExperiencePost(userId, postId);
   if (!existing) throw new Error("文章不存在。");
-  if (existing.status === "published") {
-    throw new Error("已发布的文章请先下线再删除。");
-  }
   await db
     .delete(experiencePosts)
     .where(

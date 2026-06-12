@@ -61,6 +61,7 @@ export default function AdminAwardReviewsPage() {
   const [statusFilter, setStatusFilter] = useState("pending");
   const [reviewTarget, setReviewTarget] = useState<AwardCertificate | null>(null);
   const [savingShowcaseId, setSavingShowcaseId] = useState<string | null>(null);
+  const [deletingAwardId, setDeletingAwardId] = useState<string | null>(null);
 
   async function fetchAwards(status: string): Promise<AwardCertificate[]> {
     const params = status !== "all" ? `?status=${status}` : "";
@@ -166,6 +167,27 @@ export default function AdminAwardReviewsPage() {
     }
   }
 
+  async function handleDeleteAward(award: AwardCertificate) {
+    setDeletingAwardId(award.id);
+    try {
+      const res = await fetchWithCsrf(`/api/admin/award-certificates/${award.id}`, {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "撤回失败" }));
+        throw new Error(err.message);
+      }
+
+      toast.success("奖状已撤回");
+      await refreshAwards();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "撤回失败");
+    } finally {
+      setDeletingAwardId(null);
+    }
+  }
+
   return (
     <div className="px-4 lg:px-6">
       <div className="space-y-8">
@@ -202,6 +224,7 @@ export default function AdminAwardReviewsPage() {
             {awards.map((award) => {
               const isApproved = award.status === "approved";
               const isSavingShowcase = savingShowcaseId === award.id;
+              const isDeletingAward = deletingAwardId === award.id;
 
               return (
                 <Card key={award.id} className="overflow-hidden">
@@ -295,15 +318,36 @@ export default function AdminAwardReviewsPage() {
                     ) : null}
 
                     {award.status === "pending" ? (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => setReviewTarget(award)}
+                        >
+                          审核
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="flex-1"
+                          disabled={isDeletingAward}
+                          onClick={() => void handleDeleteAward(award)}
+                        >
+                          {isDeletingAward ? "撤回中..." : "撤回"}
+                        </Button>
+                      </div>
+                    ) : (
                       <Button
-                        variant="outline"
+                        variant="destructive"
                         size="sm"
                         className="w-full"
-                        onClick={() => setReviewTarget(award)}
-                      >
-                        审核
-                      </Button>
-                    ) : null}
+                        disabled={isDeletingAward}
+                        onClick={() => void handleDeleteAward(award)}
+                        >
+                          {isDeletingAward ? "撤回中..." : "撤回奖状"}
+                        </Button>
+                    )}
                   </CardContent>
                 </Card>
               );

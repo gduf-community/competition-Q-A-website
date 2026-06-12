@@ -15,6 +15,7 @@ import {
   registrationForms,
 } from "@/lib/db/schema";
 import { formatAppDateTime } from "@/lib/date-time";
+import type { CompetitionRecognition } from "@/lib/types";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,6 +74,8 @@ function buildCompetition({
     id: row.id,
     title: row.title,
     category: row.category,
+    competitionYear: row.competitionYear,
+    recognition: row.recognition,
     status: row.status,
     summary: row.summary,
     department: row.department,
@@ -100,6 +103,8 @@ export interface CompetitionWriteInput {
   slug?: string;
   title: string;
   category: string;
+  competitionYear: number;
+  recognition: CompetitionRecognition;
   summary: string;
   department: string;
   registrationMode: RegistrationMode;
@@ -273,6 +278,8 @@ export async function createCompetition(input: CompetitionWriteInput) {
       slug: effectiveSlug,
       title: input.title,
       category: input.category,
+      competitionYear: input.competitionYear,
+      recognition: input.recognition,
       status: input.status ?? "draft",
       summary: input.summary,
       department: input.department,
@@ -355,6 +362,10 @@ export async function updateCompetition(
   if (input.slug !== undefined) values.slug = input.slug;
   if (input.title !== undefined) values.title = input.title;
   if (input.category !== undefined) values.category = input.category;
+  if (input.competitionYear !== undefined) {
+    values.competitionYear = input.competitionYear;
+  }
+  if (input.recognition !== undefined) values.recognition = input.recognition;
   if (input.summary !== undefined) values.summary = input.summary;
   if (input.department !== undefined) values.department = input.department;
   if (input.registrationMode !== undefined) {

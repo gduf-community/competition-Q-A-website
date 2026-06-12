@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, User, Users } from "lucide-react";
 
+import { ApplicationCancelButton } from "@/components/competitions/application-cancel-button";
 import { ApplicationWithdrawButton } from "@/components/competitions/application-withdraw-button";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +77,9 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
   const canWithdraw = ["submitted", "approved", "rejected"].includes(
     application.status,
   );
+  const cancelLabel = ["withdrawn", "cancelled"].includes(application.status)
+    ? "撤销记录"
+    : "取消报名";
 
   return (
     <div className="space-y-8">
@@ -94,6 +98,7 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
             <ApplicationWithdrawButton applicationId={id} />
           </>
         ) : null}
+        <ApplicationCancelButton applicationId={id} label={cancelLabel} />
         <PageHeader
           eyebrow="报名详情"
           title={application.competitionTitle}

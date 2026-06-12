@@ -331,3 +331,16 @@ export async function deleteMyAward(userId: string, id: string): Promise<void> {
 
   await db.delete(awardCertificates).where(eq(awardCertificates.id, id));
 }
+
+export async function deleteAwardById(id: string): Promise<void> {
+  const db = assertDb();
+  const existing = await db.query.awardCertificates.findFirst({
+    where: eq(awardCertificates.id, id),
+  });
+
+  if (!existing) {
+    throw new Error("Award certificate not found.");
+  }
+
+  await db.delete(awardCertificates).where(eq(awardCertificates.id, id));
+}

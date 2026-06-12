@@ -85,7 +85,12 @@ export function CompetitionPicker({
       >
         <Command>
           <CommandInput placeholder="搜索比赛..." />
-          <CommandList>
+          <CommandList
+            className="max-h-80 overscroll-contain"
+            onWheelCapture={(event) => {
+              event.stopPropagation();
+            }}
+          >
             {loading ? (
               <div className="py-6 text-center text-sm text-muted-foreground">
                 加载中...

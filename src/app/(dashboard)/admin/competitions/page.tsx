@@ -22,6 +22,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type {
   Competition,
+  CompetitionRecognition,
   CompetitionCtaType,
   CompetitionStatus,
   RegistrationMode,
@@ -68,6 +69,8 @@ interface FaqItem {
 interface CompetitionFormValues {
   title: string;
   category: string;
+  competitionYear: number;
+  recognition: CompetitionRecognition;
   summary: string;
   department: string;
   registrationMode: RegistrationMode;
@@ -96,6 +99,8 @@ interface CompetitionFormValues {
 const defaultFormValues: CompetitionFormValues = {
   title: "",
   category: "",
+  competitionYear: 2026,
+  recognition: "unlisted",
   summary: "",
   department: "",
   registrationMode: "individual",
@@ -204,6 +209,8 @@ export default function AdminCompetitionsPage() {
     setFormValues({
       title: item.title,
       category: item.category,
+      competitionYear: item.competitionYear,
+      recognition: item.recognition,
       summary: item.summary,
       department: item.department,
       registrationMode: item.registrationMode,
@@ -240,6 +247,8 @@ export default function AdminCompetitionsPage() {
     return {
       title: normalizeText(formValues.title),
       category: normalizeText(formValues.category),
+      competitionYear: formValues.competitionYear,
+      recognition: formValues.recognition,
       summary: normalizeText(formValues.summary),
       department: normalizeText(formValues.department),
       registrationMode: formValues.registrationMode,
@@ -272,10 +281,16 @@ export default function AdminCompetitionsPage() {
     if (
       !formValues.title.trim() ||
       !formValues.category.trim() ||
+      !Number.isInteger(formValues.competitionYear) ||
       !formValues.summary.trim() ||
       !formValues.department.trim()
     ) {
       toast.error("请填写所有必填字段");
+      return;
+    }
+
+    if (formValues.competitionYear < 2000 || formValues.competitionYear > 2100) {
+      toast.error("所属年份需在 2000 到 2100 之间");
       return;
     }
 
@@ -353,9 +368,23 @@ export default function AdminCompetitionsPage() {
       cell: ({ row }) => (
         <div className="space-y-1">
           <div className="font-medium">{row.original.title}</div>
-          <div className="text-xs text-muted-foreground">{row.original.category}</div>
+          <div className="text-xs text-muted-foreground">
+            {row.original.competitionYear} 年 · {row.original.category}
+          </div>
         </div>
       ),
+    },
+    {
+      accessorKey: "recognition",
+      header: "认可标签",
+      cell: ({ row }) => {
+        const recognitionLabelMap: Record<CompetitionRecognition, string> = {
+          school_listed: "校内名单",
+          national_listed: "全国名单",
+          unlisted: "计划外",
+        };
+        return recognitionLabelMap[row.original.recognition];
+      },
     },
     {
       accessorKey: "status",
@@ -438,6 +467,41 @@ export default function AdminCompetitionsPage() {
                   value={formValues.category}
                   onChange={(e) => setFormValues((p) => ({ ...p, category: e.target.value }))}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="c-year">所属年份 *</Label>
+                <Input
+                  id="c-year"
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  value={formValues.competitionYear}
+                  onChange={(e) =>
+                    setFormValues((p) => ({
+                      ...p,
+                      competitionYear: Number(e.target.value || 2026),
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>认可标签 *</Label>
+                <Select
+                  value={formValues.recognition}
+                  onValueChange={(v) =>
+                    setFormValues((p) => ({
+                      ...p,
+                      recognition: v as CompetitionRecognition,
+                    }))
+                  }
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="school_listed">校内名单</SelectItem>
+                    <SelectItem value="national_listed">全国名单</SelectItem>
+                    <SelectItem value="unlisted">计划外</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="c-department">主办院系 *</Label>

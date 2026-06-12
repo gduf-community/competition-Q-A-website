@@ -185,7 +185,30 @@ export function HallOfFameStatusCard({
   userName,
   displaySettings,
 }: HallOfFameStatusCardProps) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  async function handleWithdraw() {
+    setWithdrawing(true);
+    try {
+      const res = await fetch("/api/me/hall-of-fame", {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "撤回失败" }));
+        throw new Error(err.message);
+      }
+
+      toast.success("名人堂内容已撤回");
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "撤回失败");
+    } finally {
+      setWithdrawing(false);
+    }
+  }
 
   if (!entry) {
     return (
@@ -247,6 +270,14 @@ export function HallOfFameStatusCard({
                 {entry.bio}
               </p>
             ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={withdrawing}
+              onClick={() => void handleWithdraw()}
+            >
+              {withdrawing ? "撤回中..." : "撤回申请"}
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -289,6 +320,14 @@ export function HallOfFameStatusCard({
                 <ExternalLink className="mr-1 size-4" />
                 查看公开页
               </Link>
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={withdrawing}
+              onClick={() => void handleWithdraw()}
+            >
+              {withdrawing ? "撤回中..." : "撤回展示"}
             </Button>
           </div>
         </CardContent>

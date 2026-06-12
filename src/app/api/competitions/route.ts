@@ -10,6 +10,8 @@ function toPublicCompetitionPayload(
     id: competition.id,
     title: competition.title,
     category: competition.category,
+    competitionYear: competition.competitionYear,
+    recognition: competition.recognition,
     status: competition.status,
     summary: competition.summary,
     department: competition.department,

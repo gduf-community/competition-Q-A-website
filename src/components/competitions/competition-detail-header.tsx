@@ -10,6 +10,7 @@ import {
 import type { Competition } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { CompetitionRecognitionBadge } from "./competition-recognition-badge";
 import { CompetitionStatusBadge } from "./competition-status-badge";
 
 interface CompetitionDetailHeaderProps {
@@ -61,6 +62,10 @@ export function CompetitionDetailHeader({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <CompetitionStatusBadge status={competition.status} />
+            <CompetitionRecognitionBadge recognition={competition.recognition} />
+            <span className="rounded-full border border-border/70 bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground">
+              {competition.competitionYear} 年
+            </span>
             <span className="text-xs font-semibold tracking-[0.22em] text-muted-foreground uppercase">
               {competition.category}
             </span>

@@ -1,6 +1,9 @@
 import { competitionStatusValues } from "@/lib/competition-status";
+import { competitionRecognitionValues } from "@/lib/competition-recognition";
 
 export type CompetitionStatus = (typeof competitionStatusValues)[number];
+export type CompetitionRecognition =
+  (typeof competitionRecognitionValues)[number];
 
 export type RegistrationMode = "individual" | "team";
 
@@ -32,6 +35,8 @@ export interface Competition {
   id: string;
   title: string;
   category: string;
+  competitionYear: number;
+  recognition: CompetitionRecognition;
   status: CompetitionStatus;
   summary: string;
   department: string;
