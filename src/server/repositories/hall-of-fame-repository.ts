@@ -141,11 +141,7 @@ export async function updateHallOfFameEntry(
 export async function deleteHallOfFameEntry(id: string): Promise<void> {
   const db = assertDb();
   const [row] = await db
-    .update(hallOfFameEntries)
-    .set({
-      status: "hidden",
-      updatedAt: new Date(),
-    })
+    .delete(hallOfFameEntries)
     .where(eq(hallOfFameEntries.id, id))
     .returning({ id: hallOfFameEntries.id });
 

@@ -10,7 +10,6 @@ import {
   createExperiencePost,
   listMyExperiencePosts,
 } from "@/server/repositories/experience-post-repository";
-import { assertShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
 
 const createSchema = z.object({
   competitionId: z.string().max(64).nullable().optional(),
@@ -46,8 +45,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });
     }
 
-    await assertShowcaseInvitationForUser(sessionUser.id);
-
     const body = createSchema.parse(await request.json());
     const post = await createExperiencePost(sessionUser.id, {
       competitionId: sanitizeOptionalText(body.competitionId, {
@@ -82,8 +79,7 @@ export async function POST(request: Request) {
       );
     }
     const message = error instanceof Error ? error.message : "创建文章失败。";
-    const status = message.includes("仅受超级管理员邀请") ? 403 : 500;
     console.error("[me/experience-posts:POST]", error);
-    return NextResponse.json({ message }, { status });
+    return NextResponse.json({ message }, { status: 500 });
   }
 }

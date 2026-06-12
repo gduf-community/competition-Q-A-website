@@ -148,7 +148,6 @@ export function HallOfFameEditDialog({
                   <SelectItem value="invited">已邀请</SelectItem>
                   <SelectItem value="candidate">待审核</SelectItem>
                   <SelectItem value="active">展示中</SelectItem>
-                  <SelectItem value="hidden">隐藏</SelectItem>
                 </SelectContent>
               </Select>
             </div>

@@ -19,7 +19,7 @@ const updateSchema = z.object({
   tag: z.string().max(120).optional(),
   bio: z.string().max(2000).optional(),
   adminBio: z.string().max(2000).nullable().optional(),
-  status: z.enum(["invited", "candidate", "active", "hidden"]).optional(),
+  status: z.enum(["invited", "candidate", "active"]).optional(),
   displayOrder: z.number().int().optional(),
 });
 

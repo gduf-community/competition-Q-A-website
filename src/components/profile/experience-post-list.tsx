@@ -23,13 +23,11 @@ const statusConfig: Record<
 };
 
 interface ExperiencePostListProps {
-  canContribute: boolean;
   posts: ExperiencePostRow[];
 }
 
 export function ExperiencePostList({
   posts,
-  canContribute,
 }: ExperiencePostListProps) {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
@@ -70,29 +68,20 @@ export function ExperiencePostList({
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">经验文章</h2>
-          {!canContribute ? (
-            <p className="text-sm text-muted-foreground">
-              需由超级管理员发出名人堂邀请后，才能撰写和提交经验文章。
-            </p>
-          ) : null}
         </div>
-        {canContribute ? (
-          <Button size="sm" asChild>
-            <Link href="/me/achievements/new">
-              <Plus className="mr-1 size-4" />
-              新建文章
-            </Link>
-          </Button>
-        ) : null}
+        <Button size="sm" asChild>
+          <Link href="/me/achievements/new">
+            <Plus className="mr-1 size-4" />
+            新建文章
+          </Link>
+        </Button>
       </div>
 
       {posts.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              {canContribute
-                ? "暂无经验文章，点击上方按钮开始撰写。"
-                : "当前未开放经验文章填报，请等待超级管理员邀请。"}
+              暂无经验文章，点击上方按钮开始撰写。
             </p>
           </CardContent>
         </Card>
@@ -126,8 +115,7 @@ export function ExperiencePostList({
                       </p>
                     ) : null}
                   </div>
-                  {canContribute ? (
-                    <div className="flex shrink-0 gap-1.5">
+                  <div className="flex shrink-0 gap-1.5">
                       {(post.status === "draft" || post.status === "offline") && (
                         <>
                           <Button variant="outline" size="sm" asChild>
@@ -169,7 +157,6 @@ export function ExperiencePostList({
                         </Button>
                       ) : null}
                     </div>
-                  ) : null}
                 </CardContent>
               </Card>
             );

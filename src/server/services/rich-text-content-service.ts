@@ -99,5 +99,13 @@ export async function resolveRichTextContent(
     }
   }
 
-  return buildFallbackRichTextHtml(input.fallbackPlainText);
+  const text = (input.fallbackPlainText ?? "").trim();
+  if (!text) return "";
+
+  if (/<[a-z][\s\S]*>/i.test(text)) {
+    const sanitized = sanitizeRichTextHtml(text);
+    if (sanitized) return sanitized;
+  }
+
+  return buildFallbackRichTextHtml(text);
 }

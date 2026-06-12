@@ -29,7 +29,7 @@ const statusLabels: Record<HallOfFameEntry["status"], string> = {
   invited: "已邀请",
   candidate: "待审核",
   active: "展示中",
-  hidden: "隐藏",
+  hidden: "已隐藏",
 };
 
 const statusVariants: Record<
@@ -118,7 +118,7 @@ export default function AdminHallOfFamePage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("确定隐藏该名人堂条目吗？")) return;
+    if (!confirm("确定删除该名人堂条目吗？")) return;
     try {
       const res = await fetch(`/api/admin/hall-of-fame/${id}`, {
         method: "DELETE",
@@ -127,7 +127,7 @@ export default function AdminHallOfFamePage() {
         const err = await res.json().catch(() => ({ message: "操作失败" }));
         throw new Error(err.message);
       }
-      toast.success("已隐藏");
+      toast.success("已删除");
       await reloadEntries();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
@@ -206,7 +206,7 @@ export default function AdminHallOfFamePage() {
                       onClick={() => handleDelete(entry.id)}
                     >
                       <Trash2 className="mr-1 size-3.5" />
-                      隐藏
+                      删除
                     </Button>
                   </div>
                 </CardContent>
