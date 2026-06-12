@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -21,22 +21,26 @@ interface HallOfFameEntry {
   tag: string;
   bio: string;
   adminBio: string | null;
-  status: string;
+  status: "invited" | "candidate" | "active" | "hidden";
   displayOrder: number;
 }
 
-const statusLabels: Record<string, string> = {
-  candidate: "候选中",
+const statusLabels: Record<HallOfFameEntry["status"], string> = {
+  invited: "已邀请",
+  candidate: "待审核",
   active: "展示中",
   hidden: "隐藏",
 };
 
-const statusVariants: Record<string, "default" | "secondary" | "destructive"> =
-  {
-    candidate: "secondary",
-    active: "default",
-    hidden: "destructive",
-  };
+const statusVariants: Record<
+  HallOfFameEntry["status"],
+  "default" | "secondary" | "destructive"
+> = {
+  invited: "secondary",
+  candidate: "secondary",
+  active: "default",
+  hidden: "destructive",
+};
 
 export default function AdminHallOfFamePage() {
   const [entries, setEntries] = useState<HallOfFameEntry[]>([]);
@@ -72,11 +76,22 @@ export default function AdminHallOfFamePage() {
     };
 
     void run();
-
     return () => {
       cancelled = true;
     };
   }, []);
+
+  async function reloadEntries() {
+    setLoading(true);
+    try {
+      const nextData = await fetchEntriesData();
+      setEntries(nextData);
+    } catch {
+      toast.error("获取名人堂列表失败");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSave(data: HallOfFameFormData) {
     try {
@@ -93,42 +108,29 @@ export default function AdminHallOfFamePage() {
         const err = await res.json().catch(() => ({ message: "操作失败" }));
         throw new Error(err.message);
       }
-      toast.success(editing ? "已更新" : "已创建");
+      toast.success(editing ? "已更新" : "邀请已发送");
       setDialogOpen(false);
       setEditing(null);
-      setLoading(true);
-      try {
-        const nextData = await fetchEntriesData();
-        setEntries(nextData);
-      } catch {
-        toast.error("获取名人堂列表失败");
-      } finally {
-        setLoading(false);
-      }
+      await reloadEntries();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
     }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("确定隐藏此名人堂条目？")) return;
+    if (!confirm("确定隐藏该名人堂条目吗？")) return;
     try {
       const res = await fetch(`/api/admin/hall-of-fame/${id}`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error();
-      toast.success("已隐藏");
-      setLoading(true);
-      try {
-        const nextData = await fetchEntriesData();
-        setEntries(nextData);
-      } catch {
-        toast.error("获取名人堂列表失败");
-      } finally {
-        setLoading(false);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "操作失败" }));
+        throw new Error(err.message);
       }
-    } catch {
-      toast.error("操作失败");
+      toast.success("已隐藏");
+      await reloadEntries();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "操作失败");
     }
   }
 
@@ -136,9 +138,9 @@ export default function AdminHallOfFamePage() {
     <div className="px-4 lg:px-6">
       <div className="space-y-8">
         <PageHeader
-          eyebrow="名人堂管理"
+          eyebrow="名人堂邀请与审核"
           title="名人堂管理"
-          description="维护名人堂成员展示状态，并直接查看学生提交的标签、简介与管理员简介。"
+          description="仅超级管理员可发送邀请、审核资料和维护名人堂展示状态。"
           actions={
             <Button
               size="sm"
@@ -148,7 +150,7 @@ export default function AdminHallOfFamePage() {
               }}
             >
               <Plus className="mr-1 size-4" />
-              添加成员
+              发送邀请
             </Button>
           }
         />
@@ -169,20 +171,20 @@ export default function AdminHallOfFamePage() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{entry.userName}</span>
-                      <Badge variant={statusVariants[entry.status] ?? "secondary"}>
-                        {statusLabels[entry.status] ?? entry.status}
+                      <Badge variant={statusVariants[entry.status]}>
+                        {statusLabels[entry.status]}
                       </Badge>
-                      <Badge variant="outline">{entry.tag}</Badge>
+                      {entry.tag ? <Badge variant="outline">{entry.tag}</Badge> : null}
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {entry.college ?? "未填写学院"} · 排序: {entry.displayOrder}
+                      {entry.college ?? "未填写学院"} · 排序：{entry.displayOrder}
                     </p>
                     <div className="space-y-1 text-sm">
                       <p className="whitespace-pre-wrap text-slate-700">
                         学生简介：{entry.bio || "未填写"}
                       </p>
                       <p className="whitespace-pre-wrap text-slate-500">
-                        管理员简介：{entry.adminBio || "未填写"}
+                        管理员备注：{entry.adminBio || "未填写"}
                       </p>
                     </div>
                   </div>
@@ -227,7 +229,7 @@ export default function AdminHallOfFamePage() {
                   tag: editing.tag,
                   bio: editing.bio,
                   adminBio: editing.adminBio ?? "",
-                  status: editing.status as "candidate" | "active" | "hidden",
+                  status: editing.status,
                   displayOrder: editing.displayOrder,
                 }
               : undefined

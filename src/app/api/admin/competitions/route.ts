@@ -11,6 +11,10 @@ import { competitionStatusValues } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
+  extractPlainTextFromHtml,
+  sanitizeRichTextHtml,
+} from "@/lib/security/html-sanitize";
+import {
   sanitizeOptionalText,
   sanitizePlainText,
   sanitizeTextArray,
@@ -157,6 +161,10 @@ export async function POST(request: Request) {
 
     const normalizedMaxTeamSize =
       body.registrationMode === "team" ? body.maxTeamSize : 1;
+    const sanitizedDescription =
+      body.description === undefined
+        ? undefined
+        : sanitizeRichTextHtml(body.description);
     const sanitizedTimeline =
       body.timeline?.map((item) => ({
         label: sanitizePlainText(item.label, { allowNewline: false }),
@@ -196,9 +204,12 @@ export async function POST(request: Request) {
         allowNewline: false,
         emptyToNull: true,
       }),
-      description: sanitizeOptionalText(body.description, {
-        emptyToNull: true,
-      }),
+      description:
+        sanitizedDescription === undefined
+          ? undefined
+          : extractPlainTextFromHtml(sanitizedDescription).length === 0
+            ? null
+            : sanitizedDescription,
       highlights:
         sanitizeTextArray(body.highlights, { allowNewline: false }) ?? [],
       timeline: sanitizedTimeline,

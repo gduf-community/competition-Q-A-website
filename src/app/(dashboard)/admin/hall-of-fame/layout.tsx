@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 
 export default async function HallOfFameAdminLayout({
@@ -14,7 +14,7 @@ export default async function HallOfFameAdminLayout({
     redirect("/sign-in?callbackUrl=/admin/hall-of-fame");
   }
 
-  if (!isAdminRole(sessionUser)) {
+  if (!isSuperAdminRole(sessionUser)) {
     redirect("/admin");
   }
 

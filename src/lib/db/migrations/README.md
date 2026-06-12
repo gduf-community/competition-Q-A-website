@@ -15,6 +15,7 @@
 - `0011_add_security_situation.sql`：新增态势感知访问日志、IP 白名单、访问策略表
 - `0012_add_previous_recording_status.sql`：为 `competition_status` 枚举新增 `previous_recording` 值
 - `0015_encrypt_sensitive_fields.sql`：为用户与报名成员补充敏感字段哈希/密文字段
+- `0021_add_hall_of_fame_invited_status.sql`：为名人堂状态枚举新增 `invited`，支持超级管理员邀请后再填报
 
 说明：
 - 当前仓库以手写 SQL 迁移为主，并保持与 `src/lib/db/schema/index.ts` 对齐。

@@ -5,6 +5,10 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { experiencePosts, users } from "@/lib/db/schema";
 import { experiencePosts as mockExperience } from "@/lib/mock-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
+import {
+  resolveRichTextContent,
+  storeRichTextContent,
+} from "@/server/services/rich-text-content-service";
 
 export type ExperiencePostStatus =
   | "draft"
@@ -64,14 +68,17 @@ export interface UpdateExperiencePostInput {
   coverImage?: string | null;
 }
 
-function toRow(r: typeof experiencePosts.$inferSelect): ExperiencePostRow {
+async function toRow(r: typeof experiencePosts.$inferSelect): Promise<ExperiencePostRow> {
   return {
     id: r.id,
     userId: r.userId,
     competitionId: r.competitionId,
     competitionTitle: r.competitionTitle,
     title: r.title,
-    content: r.content,
+    content: await resolveRichTextContent({
+      storageKey: r.contentStorageKey,
+      fallbackPlainText: r.content,
+    }),
     awardLevel: r.awardLevel,
     coverImage: r.coverImage,
     status: r.status,
@@ -97,7 +104,7 @@ export async function listMyExperiencePosts(
     where: eq(experiencePosts.userId, userId),
     orderBy: desc(experiencePosts.updatedAt),
   });
-  return rows.map(toRow);
+  return Promise.all(rows.map((row) => toRow(row)));
 }
 
 export async function getMyExperiencePost(
@@ -126,12 +133,31 @@ export async function createExperiencePost(
       competitionId: input.competitionId ?? null,
       competitionTitle: input.competitionTitle ?? null,
       title: input.title,
-      content: input.content ?? "",
+      content: "",
       awardLevel: input.awardLevel ?? null,
       coverImage: input.coverImage ?? null,
     })
     .returning();
-  return toRow(row);
+  if (!row) { /*
+    throw new Error("鏂囩珷鍒涘缓澶辫触銆?);
+  }
+*/    throw new Error("Failed to create experience post.");
+  }
+  const storedContent = await storeRichTextContent({
+    entityType: "experience_post",
+    entityId: row.id,
+    fieldName: "content",
+    html: input.content ?? "",
+  });
+  await db
+    .update(experiencePosts)
+    .set({
+      content: storedContent.plainText,
+      contentStorageKey: storedContent.storageKey,
+      updatedAt: new Date(),
+    })
+    .where(eq(experiencePosts.id, row.id));
+  return (await getMyExperiencePost(userId, row.id))!;
 }
 
 // PLACEHOLDER_REMAINING_FUNCTIONS
@@ -150,13 +176,22 @@ export async function updateExperiencePost(
 
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (input.title !== undefined) updates.title = input.title;
-  if (input.content !== undefined) updates.content = input.content;
   if (input.competitionId !== undefined)
     updates.competitionId = input.competitionId;
   if (input.competitionTitle !== undefined)
     updates.competitionTitle = input.competitionTitle;
   if (input.awardLevel !== undefined) updates.awardLevel = input.awardLevel;
   if (input.coverImage !== undefined) updates.coverImage = input.coverImage;
+  if (input.content !== undefined) {
+    const storedContent = await storeRichTextContent({
+      entityType: "experience_post",
+      entityId: postId,
+      fieldName: "content",
+      html: input.content,
+    });
+    updates.content = storedContent.plainText;
+    updates.contentStorageKey = storedContent.storageKey;
+  }
 
   const [row] = await db
     .update(experiencePosts)
@@ -165,6 +200,11 @@ export async function updateExperiencePost(
       and(eq(experiencePosts.id, postId), eq(experiencePosts.userId, userId)),
     )
     .returning();
+  if (!row) { /*
+    throw new Error("鏂囩珷鏇存柊澶辫触銆?);
+  }
+*/    throw new Error("Failed to update experience post.");
+  }
   return toRow(row);
 }
 
@@ -247,7 +287,7 @@ export async function getPublishedPostsForUser(
     ),
     orderBy: desc(experiencePosts.publishedAt),
   });
-  return rows.map(toRow);
+  return Promise.all(rows.map((row) => toRow(row)));
 }
 
 export async function getPublishedPostById(
@@ -307,10 +347,12 @@ export async function listPublishedPostsByCompetition(
     .orderBy(desc(experiencePosts.publishedAt), desc(experiencePosts.createdAt))
     .limit(limit);
 
-  return rows.map(({ post, userName }) => ({
+  const hydratedPosts = await Promise.all(rows.map(({ post }) => toRow(post)));
+
+  return hydratedPosts.map((post, index) => ({
     id: post.id,
     userId: post.userId,
-    userName,
+    userName: rows[index]!.userName,
     competitionId: post.competitionId,
     competitionTitle: post.competitionTitle,
     title: post.title,
@@ -343,10 +385,12 @@ export async function listForReview(
     .where(where)
     .orderBy(desc(experiencePosts.updatedAt));
 
-  return rows.map((row) => ({
-    ...toRow(row.post),
-    userName: row.userName,
-    userImage: normalizeUploadPublicUrl(row.userImage),
+  const hydratedPosts = await Promise.all(rows.map((row) => toRow(row.post)));
+
+  return hydratedPosts.map((post, index) => ({
+    ...post,
+    userName: rows[index]!.userName,
+    userImage: normalizeUploadPublicUrl(rows[index]!.userImage),
   }));
 }
 

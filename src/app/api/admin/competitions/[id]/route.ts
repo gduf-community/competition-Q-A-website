@@ -8,6 +8,10 @@ import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import {
+  extractPlainTextFromHtml,
+  sanitizeRichTextHtml,
+} from "@/lib/security/html-sanitize";
+import {
   sanitizeOptionalText,
   sanitizePlainText,
   sanitizeTextArray,
@@ -186,6 +190,10 @@ export async function PATCH(
 
     const normalizedMaxTeamSize =
       nextRegistrationMode === "team" ? requestedMaxTeamSize : 1;
+    const sanitizedDescription =
+      body.description === undefined
+        ? undefined
+        : sanitizeRichTextHtml(body.description);
     const sanitizedTimeline = body.timeline?.map((item) => ({
       label: sanitizePlainText(item.label, { allowNewline: false }),
       date: sanitizePlainText(item.date, { allowNewline: false }),
@@ -231,9 +239,12 @@ export async function PATCH(
       eventEndAt,
       location: normalizeOptionalText(body.location),
       coverLabel: normalizeOptionalText(body.coverLabel),
-      description: sanitizeOptionalText(body.description, {
-        emptyToNull: true,
-      }),
+      description:
+        sanitizedDescription === undefined
+          ? undefined
+          : extractPlainTextFromHtml(sanitizedDescription).length === 0
+            ? null
+            : sanitizedDescription,
       highlights:
         body.highlights === undefined
           ? undefined

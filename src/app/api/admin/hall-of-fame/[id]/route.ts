@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
@@ -16,10 +16,10 @@ import {
 } from "@/server/repositories/hall-of-fame-repository";
 
 const updateSchema = z.object({
-  tag: z.string().min(1).max(120).optional(),
+  tag: z.string().max(120).optional(),
   bio: z.string().max(2000).optional(),
   adminBio: z.string().max(2000).nullable().optional(),
-  status: z.enum(["candidate", "active", "hidden"]).optional(),
+  status: z.enum(["invited", "candidate", "active", "hidden"]).optional(),
   displayOrder: z.number().int().optional(),
 });
 
@@ -30,7 +30,7 @@ interface RouteContext {
 export async function GET(_request: Request, ctx: RouteContext) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
@@ -58,25 +58,38 @@ export async function PUT(request: Request, ctx: RouteContext) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
     const { id } = await ctx.params;
     const body = updateSchema.parse(await request.json());
+    const existing = await getOneAdmin(id);
+    if (!existing) {
+      return NextResponse.json({ message: "条目不存在。" }, { status: 404 });
+    }
+
+    const nextStatus = body.status ?? existing.status;
+    const nextTag =
+      body.tag === undefined
+        ? existing.tag
+        : sanitizePlainText(body.tag, { allowNewline: false });
+
+    if (nextStatus !== "invited" && !nextTag.trim()) {
+      return NextResponse.json(
+        { message: "非邀请状态必须填写名人堂标签。" },
+        { status: 400 },
+      );
+    }
+
     const entry = await updateHallOfFameEntry(id, {
-      tag:
-        body.tag === undefined
-          ? undefined
-          : sanitizePlainText(body.tag, { allowNewline: false }),
+      tag: nextTag,
       bio:
-        body.bio === undefined
-          ? undefined
-          : sanitizePlainText(body.bio),
+        body.bio === undefined ? undefined : sanitizePlainText(body.bio),
       adminBio: sanitizeOptionalText(body.adminBio, {
         emptyToNull: true,
       }),
-      status: body.status,
+      status: nextStatus,
       displayOrder: body.displayOrder,
     });
 
@@ -103,7 +116,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     assertSameOrigin(request);
 
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 

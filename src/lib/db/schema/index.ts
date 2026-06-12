@@ -55,6 +55,7 @@ export const competitionCtaTypeEnum = pgEnum("competition_cta_type", [
 export const competitionRecognitionEnum = pgEnum("competition_recognition", [
   "school_listed",
   "national_listed",
+  "school_and_national",
   "unlisted",
 ]);
 
@@ -197,6 +198,7 @@ export const competitions = pgTable(
     location: varchar("location", { length: 255 }),
     coverLabel: varchar("cover_label", { length: 120 }),
     description: text("description"),
+    descriptionStorageKey: varchar("description_storage_key", { length: 512 }),
     highlightsJson: jsonb("highlights_json")
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
@@ -298,6 +300,7 @@ export const competitionNotices = pgTable(
     }),
     title: varchar("title", { length: 255 }).notNull(),
     content: text("content").notNull(),
+    contentStorageKey: varchar("content_storage_key", { length: 512 }),
     status: noticeStatusEnum("status").default("draft").notNull(),
     priority: noticePriorityEnum("priority").default("normal").notNull(),
     deliveryScope: noticeDeliveryScopeEnum("delivery_scope")
@@ -1142,6 +1145,7 @@ export const experiencePosts = pgTable(
     competitionTitle: varchar("competition_title", { length: 300 }),
     title: varchar("title", { length: 300 }).notNull(),
     content: text("content").notNull().default(""),
+    contentStorageKey: varchar("content_storage_key", { length: 512 }),
     awardLevel: varchar("award_level", { length: 120 }),
     coverImage: text("cover_image"),
     status: experiencePostStatusEnum("status").notNull().default("draft"),
@@ -1163,6 +1167,7 @@ export const experiencePosts = pgTable(
 );
 
 export const hallOfFameStatusEnum = pgEnum("hall_of_fame_status", [
+  "invited",
   "candidate",
   "active",
   "hidden",

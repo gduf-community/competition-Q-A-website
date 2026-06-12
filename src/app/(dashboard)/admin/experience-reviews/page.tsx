@@ -55,7 +55,10 @@ function getNameInitial(name: string) {
 }
 
 function buildPreview(content: string) {
-  const plain = content.replace(/\s+/g, " ").trim();
+  const plain = content
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!plain) return "未填写正文";
   return plain.length > 120 ? `${plain.slice(0, 120)}...` : plain;
 }

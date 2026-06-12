@@ -8,6 +8,10 @@ import {
 } from "@/lib/mock-data";
 import { competitionNotices, competitions } from "@/lib/db/schema";
 import { formatAppDateTime } from "@/lib/date-time";
+import {
+  resolveRichTextContent,
+  storeRichTextContent,
+} from "@/server/services/rich-text-content-service";
 
 const WRITE_DISABLED_MESSAGE =
   "当前未配置数据库，写操作已禁用。请先配置 DATABASE_URL。";
@@ -33,6 +37,18 @@ function mapMockNotice(notice: NoticeRecord): AdminNoticeRecord {
   return { ...notice };
 }
 
+async function hydrateNoticeContent<T extends { content: string; contentStorageKey: string | null }>(
+  row: T,
+) {
+  return {
+    ...row,
+    content: await resolveRichTextContent({
+      storageKey: row.contentStorageKey,
+      fallbackPlainText: row.content,
+    }),
+  };
+}
+
 export async function listNotices() {
   if (!isDatabaseConfigured()) {
     return mockNotices.map(mapMockNotice);
@@ -45,6 +61,7 @@ export async function listNotices() {
       competitionId: competitionNotices.competitionId,
       title: competitionNotices.title,
       content: competitionNotices.content,
+      contentStorageKey: competitionNotices.contentStorageKey,
       status: competitionNotices.status,
       priority: competitionNotices.priority,
       deliveryScope: competitionNotices.deliveryScope,
@@ -58,7 +75,9 @@ export async function listNotices() {
     .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
     .orderBy(desc(competitionNotices.updatedAt));
 
-  return rows.map<AdminNoticeRecord>((row) => ({
+  const hydrated = await Promise.all(rows.map((row) => hydrateNoticeContent(row)));
+
+  return hydrated.map<AdminNoticeRecord>((row) => ({
     id: row.id,
     competitionId: row.competitionId,
     title: row.title,
@@ -105,6 +124,7 @@ export async function listPublishedNotices(limit = 4) {
       competitionId: competitionNotices.competitionId,
       title: competitionNotices.title,
       content: competitionNotices.content,
+      contentStorageKey: competitionNotices.contentStorageKey,
       priority: competitionNotices.priority,
       deliveryScope: competitionNotices.deliveryScope,
       allowPopup: competitionNotices.allowPopup,
@@ -119,7 +139,9 @@ export async function listPublishedNotices(limit = 4) {
     .orderBy(desc(competitionNotices.updatedAt))
     .limit(limit);
 
-  return rows.map<PublishedNoticeRecord>((row) => ({
+  const hydrated = await Promise.all(rows.map((row) => hydrateNoticeContent(row)));
+
+  return hydrated.map<PublishedNoticeRecord>((row) => ({
     id: row.id,
     competitionId: row.competitionId,
     competitionTitle: row.competitionTitle,
@@ -159,7 +181,7 @@ export async function createNotice(input: NoticeWriteInput) {
     .values({
       competitionId: input.competitionId,
       title: input.title,
-      content: input.content,
+      content: "",
       status: input.status,
       deliveryScope: input.competitionId ? "competition" : "global",
       publishedAt: input.status === "published" ? new Date() : null,
@@ -172,6 +194,21 @@ export async function createNotice(input: NoticeWriteInput) {
   if (!next) {
     throw new Error("Failed to create notice.");
   }
+
+  const storedContent = await storeRichTextContent({
+    entityType: "notice",
+    entityId: next.id,
+    fieldName: "content",
+    html: input.content,
+  });
+  await db
+    .update(competitionNotices)
+    .set({
+      content: storedContent.plainText,
+      contentStorageKey: storedContent.storageKey,
+      updatedAt: new Date(),
+    })
+    .where(eq(competitionNotices.id, next.id));
 
   return (await getNoticeById(next.id))!;
 }
@@ -190,6 +227,16 @@ export async function updateNotice(id: string, input: NoticeUpdateInput) {
   }
 
   const db = getDb();
+  const contentUpdate =
+    input.content === undefined
+      ? null
+      : await storeRichTextContent({
+          entityType: "notice",
+          entityId: id,
+          fieldName: "content",
+          html: input.content,
+        });
+
   const updated = await db
     .update(competitionNotices)
     .set({
@@ -201,7 +248,9 @@ export async function updateNotice(id: string, input: NoticeUpdateInput) {
             ? "competition"
             : "global",
       title: input.title,
-      content: input.content,
+      content: contentUpdate?.plainText ?? input.content,
+      contentStorageKey:
+        contentUpdate === null ? undefined : contentUpdate.storageKey,
       status: input.status,
       publishedAt:
         input.status === "published"

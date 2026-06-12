@@ -16,6 +16,10 @@ import {
 } from "@/lib/db/schema";
 import { formatAppDateTime } from "@/lib/date-time";
 import type { CompetitionRecognition } from "@/lib/types";
+import {
+  resolveRichTextContent,
+  storeRichTextContent,
+} from "@/server/services/rich-text-content-service";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -63,12 +67,14 @@ interface BuildCompetitionOptions {
   row: CompetitionRow;
   faqs: Array<{ question: string; answer: string }>;
   attachments: string[];
+  descriptionHtml: string;
 }
 
 function buildCompetition({
   row,
   faqs,
   attachments,
+  descriptionHtml,
 }: BuildCompetitionOptions): Competition {
   return {
     id: row.id,
@@ -86,7 +92,7 @@ function buildCompetition({
     eventWindow: buildWindow(row.eventStartAt, row.eventEndAt),
     location: row.location ?? "TBD",
     coverLabel: row.coverLabel ?? "Competition",
-    description: row.description ?? row.summary,
+    description: descriptionHtml,
     highlights: row.highlightsJson ?? [],
     timeline: row.timelineJson ?? [],
     faqs,
@@ -160,6 +166,13 @@ async function listAttachmentRows(db: Database, competitionId: string) {
     .orderBy(desc(competitionAttachments.createdAt));
 }
 
+async function resolveCompetitionDescription(row: CompetitionRow) {
+  return resolveRichTextContent({
+    storageKey: row.descriptionStorageKey,
+    fallbackPlainText: row.description ?? row.summary,
+  });
+}
+
 export async function listCompetitions() {
   if (!isDatabaseConfigured()) {
     return [...mockCompetitions].sort((a, b) => {
@@ -186,6 +199,9 @@ export async function listCompetitions() {
   }
 
   const competitionIds = competitionRows.map((item) => item.id);
+  const descriptionHtmlList = await Promise.all(
+    competitionRows.map((row) => resolveCompetitionDescription(row)),
+  );
 
   const [faqRows, attachmentRows] = await Promise.all([
     db
@@ -221,11 +237,12 @@ export async function listCompetitions() {
     attachmentMap.set(row.competitionId, list);
   }
 
-  return competitionRows.map((row) =>
+  return competitionRows.map((row, index) =>
     buildCompetition({
       row,
       faqs: faqMap.get(row.id) ?? [],
       attachments: attachmentMap.get(row.id) ?? [],
+      descriptionHtml: descriptionHtmlList[index] ?? "",
     }),
   );
 }
@@ -256,6 +273,7 @@ export async function getCompetitionById(id: string) {
     row,
     faqs: faqRows,
     attachments: attachmentRows.map((item) => item.name),
+    descriptionHtml: await resolveCompetitionDescription(row),
   });
 }
 
@@ -292,7 +310,7 @@ export async function createCompetition(input: CompetitionWriteInput) {
       eventEndAt: input.eventEndAt ?? null,
       location: input.location ?? null,
       coverLabel: input.coverLabel ?? null,
-      description: input.description ?? null,
+      description: null,
       highlightsJson: input.highlights ?? [],
       timelineJson: input.timeline ?? [],
       relatedQuestionsJson: input.relatedQuestions ?? [],
@@ -307,6 +325,23 @@ export async function createCompetition(input: CompetitionWriteInput) {
   const created = inserted[0];
   if (!created) {
     throw new Error("Failed to create competition.");
+  }
+
+  if (input.description !== undefined && input.description !== null) {
+    const storedDescription = await storeRichTextContent({
+      entityType: "competition",
+      entityId: created.id,
+      fieldName: "description",
+      html: input.description,
+    });
+    await db
+      .update(competitionsTable)
+      .set({
+        description: storedDescription.plainText || null,
+        descriptionStorageKey: storedDescription.storageKey,
+        updatedAt: new Date(),
+      })
+      .where(eq(competitionsTable.id, created.id));
   }
 
   if (input.faqs && input.faqs.length > 0) {
@@ -389,7 +424,6 @@ export async function updateCompetition(
   if (input.eventEndAt !== undefined) values.eventEndAt = input.eventEndAt;
   if (input.location !== undefined) values.location = input.location;
   if (input.coverLabel !== undefined) values.coverLabel = input.coverLabel;
-  if (input.description !== undefined) values.description = input.description;
   if (input.highlights !== undefined) values.highlightsJson = input.highlights;
   if (input.timeline !== undefined) values.timelineJson = input.timeline;
   if (input.relatedQuestions !== undefined) {
@@ -402,6 +436,20 @@ export async function updateCompetition(
   if (input.ctaType !== undefined) values.ctaType = input.ctaType;
   if (input.ctaLabelOverride !== undefined) {
     values.ctaLabelOverride = input.ctaLabelOverride;
+  }
+
+  const descriptionUpdate =
+    input.description === undefined
+      ? null
+      : await storeRichTextContent({
+          entityType: "competition",
+          entityId: id,
+          fieldName: "description",
+          html: input.description,
+        });
+  if (descriptionUpdate) {
+    values.description = descriptionUpdate.plainText || null;
+    values.descriptionStorageKey = descriptionUpdate.storageKey;
   }
 
   const updated = await db

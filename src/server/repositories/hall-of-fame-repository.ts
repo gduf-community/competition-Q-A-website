@@ -5,7 +5,7 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { hallOfFameEntries, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export type HallOfFameStatus = "candidate" | "active" | "hidden";
+export type HallOfFameStatus = "invited" | "candidate" | "active" | "hidden";
 
 export interface HallOfFameRow {
   id: string;
@@ -45,6 +45,12 @@ function assertDb() {
   }
   return getDb();
 }
+
+const showcaseInvitationStatuses = new Set<HallOfFameStatus>([
+  "invited",
+  "candidate",
+  "active",
+]);
 
 async function enrichRow(
   row: typeof hallOfFameEntries.$inferSelect,
@@ -98,7 +104,7 @@ export async function createHallOfFameEntry(
       tag: input.tag,
       bio: input.bio ?? "",
       adminBio: input.adminBio ?? null,
-      status: input.status ?? "candidate",
+      status: input.status ?? "invited",
       displayOrder: input.displayOrder ?? 0,
       createdBy: createdBy ?? null,
     })
@@ -178,4 +184,26 @@ export async function getForUser(
     where: eq(hallOfFameEntries.userId, userId),
   });
   return row ? enrichRow(row) : null;
+}
+
+export function canContributeShowcase(status?: HallOfFameStatus | null) {
+  return Boolean(status && showcaseInvitationStatuses.has(status));
+}
+
+export async function getShowcaseInvitationForUser(
+  userId: string,
+): Promise<HallOfFameRow | null> {
+  const row = await getForUser(userId);
+  if (!row) {
+    return null;
+  }
+  return canContributeShowcase(row.status) ? row : null;
+}
+
+export async function assertShowcaseInvitationForUser(userId: string) {
+  const row = await getShowcaseInvitationForUser(userId);
+  if (!row) {
+    throw new Error("仅受超级管理员邀请的用户可填写名人堂与经验文章。");
+  }
+  return row;
 }

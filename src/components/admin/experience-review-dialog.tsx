@@ -79,7 +79,7 @@ export function ExperienceReviewDialog({
             <p className="mb-2 text-xs font-medium text-muted-foreground">
               文章正文
             </p>
-            <div className="max-h-80 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-slate-700">
+            <div className="max-h-80 overflow-y-auto">
               {content || "未填写正文"}
             </div>
           </div>

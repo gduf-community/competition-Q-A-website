@@ -10,6 +10,7 @@ import {
 import type { Competition } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { RichTextContent } from "@/components/shared/rich-text-content";
 import { CompetitionRecognitionBadge } from "./competition-recognition-badge";
 import { CompetitionStatusBadge } from "./competition-status-badge";
 
@@ -74,9 +75,10 @@ export function CompetitionDetailHeader({
             <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
               {competition.title}
             </h1>
-            <p className="max-w-3xl text-sm leading-7 text-muted-foreground sm:text-base">
-              {competition.description}
-            </p>
+            <RichTextContent
+              html={competition.description}
+              className="max-w-3xl text-sm sm:text-base [&_p]:text-current"
+            />
           </div>
           <div className="flex flex-wrap gap-3">
             {!isRegistrationOpen ? (

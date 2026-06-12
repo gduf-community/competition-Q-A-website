@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RichTextField } from "@/components/forms/rich-text-field";
 import {
   Form,
   FormControl,
@@ -30,7 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 
 const AWARD_OPTIONS = [
   {
@@ -368,11 +368,14 @@ export function ExperiencePostEditor({
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Textarea
+                      <RichTextField
                         placeholder="请填写文章正文，仅支持纯文本内容。"
-                        rows={14}
-                        className="text-sm"
-                        {...field}
+                        id="experience-content"
+                        label="文章正文"
+                        description="复用通知富文本样板，支持段落、列表、链接和空行。"
+                        value={field.value}
+                        onChange={field.onChange}
+                        editorKey={postId ?? "new-experience"}
                       />
                     </FormControl>
                     <FormMessage />

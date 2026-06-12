@@ -54,6 +54,7 @@ const ALLOWED_EXTENSIONS_BY_SCOPE: Record<UploadScope, string[]> = {
   avatar: [".png", ".jpg", ".jpeg"],
   experience_cover: [".png"],
   award: [".png", ".jpg", ".jpeg", ".webp"],
+  rich_text: [".html"],
 };
 
 export const MAX_SINGLE_FILE_SIZE_BYTES =

@@ -1,12 +1,13 @@
+import { EmptyState } from "@/components/shared/empty-state";
+import { PageHeader } from "@/components/shared/page-header";
+import { ExperiencePostList } from "@/components/profile/experience-post-list";
 import { getSessionUser } from "@/lib/auth/session";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import {
   listMyExperiencePosts,
   type ExperiencePostRow,
 } from "@/server/repositories/experience-post-repository";
-import { PageHeader } from "@/components/shared/page-header";
-import { ExperiencePostList } from "@/components/profile/experience-post-list";
-import { EmptyState } from "@/components/shared/empty-state";
+import { getShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
 
 export default async function MyExperiencesPage() {
   const sessionUser = await getSessionUser();
@@ -18,11 +19,11 @@ export default async function MyExperiencesPage() {
         <PageHeader
           eyebrow="个人中心"
           title="经验文章"
-          description="撰写并管理竞赛经验分享文章"
+          description="撰写并管理竞赛经验分享文章。"
         />
         <EmptyState
           title="数据库未配置"
-          description="经验文章功能需要数据库支持，请联系管理员配置。"
+          description="经验文章功能需要数据库支持，请联系管理员完成配置。"
         />
       </div>
     );
@@ -35,14 +36,16 @@ export default async function MyExperiencesPage() {
     // table may not exist yet
   }
 
+  const invitation = await getShowcaseInvitationForUser(userId).catch(() => null);
+
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="个人中心"
         title="经验文章"
-        description="撰写并管理竞赛经验分享文章，发布后可在名人堂中展示。"
+        description="经验文章需在受邀后填写，并由超级管理员审核发布。"
       />
-      <ExperiencePostList posts={posts} />
+      <ExperiencePostList posts={posts} canContribute={Boolean(invitation)} />
     </div>
   );
 }

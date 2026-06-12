@@ -4,6 +4,7 @@ import { ArrowLeft, Award, Calendar } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { RichTextContent } from "@/components/shared/rich-text-content";
 import { getPublishedExperiencePost } from "@/server/repositories/profile-repository";
 
 interface ExperiencePostPageProps {
@@ -59,9 +60,10 @@ export default async function ExperiencePostPage({
 
       <Card className="border-slate-200/70 bg-white/92 shadow-sm">
         <CardContent className="p-6 sm:p-8">
-          <div className="whitespace-pre-wrap text-sm leading-7 text-slate-700">
-            {post.content}
-          </div>
+          <RichTextContent
+            html={post.content}
+            className="text-sm leading-7 text-slate-700"
+          />
         </CardContent>
       </Card>
     </div>

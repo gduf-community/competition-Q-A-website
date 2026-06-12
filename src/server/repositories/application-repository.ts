@@ -707,7 +707,8 @@ export async function listApplicationsByApplicant(applicantName: string) {
 }
 
 export async function listApplicationsByApplicantUserId(applicantUserId: string) {
-  return queryApplications({ applicantUserId });
+  const rows = await queryApplications({ applicantUserId });
+  return rows.filter((item) => item.status !== "cancelled");
 }
 
 export async function getApplicationById(id: string) {

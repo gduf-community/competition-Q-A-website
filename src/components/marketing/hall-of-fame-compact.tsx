@@ -28,7 +28,10 @@ function PersonCardCompact({ entry }: { entry: HallOfFameRow }) {
           <h4 className="text-sm font-medium text-foreground">
             {entry.userName}
           </h4>
-          <Badge variant="secondary" className="rounded-full text-[10px]">
+          <Badge
+            variant="secondary"
+            className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-full text-[10px]"
+          >
             {entry.tag}
           </Badge>
         </div>

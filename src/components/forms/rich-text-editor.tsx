@@ -18,6 +18,7 @@ import {
 } from "@/lib/security/html-sanitize";
 
 interface RichTextEditorProps {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -30,6 +31,7 @@ function normalizeHtml(value: string) {
 }
 
 export function RichTextEditor({
+  id,
   value,
   onChange,
   placeholder = "请输入内容",
@@ -185,6 +187,7 @@ export function RichTextEditor({
         </Button>
       </div>
       <div
+        id={id}
         ref={editorRef}
         contentEditable
         suppressContentEditableWarning

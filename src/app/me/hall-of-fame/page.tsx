@@ -1,10 +1,10 @@
+import { HallOfFameStatusCard } from "@/components/profile/hall-of-fame-status-card";
+import { PageHeader } from "@/components/shared/page-header";
 import { getSessionUser } from "@/lib/auth/session";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { hallOfFameEntries as mockHallOfFame } from "@/lib/mock-data";
 import { getForUser } from "@/server/repositories/hall-of-fame-repository";
 import { getMeProfile } from "@/server/repositories/me-profile-repository";
-import { PageHeader } from "@/components/shared/page-header";
-import { HallOfFameStatusCard } from "@/components/profile/hall-of-fame-status-card";
 
 export default async function MyHallOfFamePage() {
   const sessionUser = await getSessionUser();
@@ -20,7 +20,7 @@ export default async function MyHallOfFamePage() {
       if (dbEntry) {
         entry = {
           tag: dbEntry.tag,
-          bio: dbEntry.adminBio ?? dbEntry.bio,
+          bio: dbEntry.status === "active" ? dbEntry.adminBio ?? dbEntry.bio : dbEntry.bio,
           status: dbEntry.status,
         };
       }
@@ -30,9 +30,13 @@ export default async function MyHallOfFamePage() {
   }
 
   if (!entry) {
-    const mockEntry = mockHallOfFame.find((e) => e.userId === userId);
+    const mockEntry = mockHallOfFame.find((item) => item.userId === userId);
     if (mockEntry) {
-      entry = { tag: mockEntry.tag, bio: mockEntry.bio };
+      entry = {
+        tag: mockEntry.tag,
+        bio: mockEntry.bio,
+        status: "active",
+      };
     }
   }
 
@@ -47,7 +51,7 @@ export default async function MyHallOfFamePage() {
       <PageHeader
         eyebrow="个人中心"
         title="名人堂展示"
-        description="查看入选状态、公开页预览与展示设置"
+        description="名人堂资料需由超级管理员邀请后填写，并由超级管理员审核。"
       />
       <HallOfFameStatusCard
         entry={entry}

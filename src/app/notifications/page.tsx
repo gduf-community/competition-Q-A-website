@@ -4,6 +4,7 @@ import { PortalNavbar } from "@/components/marketing/portal-navbar";
 import { PortalFooter } from "@/components/marketing/portal-footer";
 import { Section } from "@/components/marketing/section";
 import { NotificationsReadSync } from "@/components/notifications/notifications-read-sync";
+import { RichTextContent } from "@/components/shared/rich-text-content";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 import { reportEvent } from "@/lib/server/observability";
@@ -98,9 +99,9 @@ export default async function NotificationsPage() {
                             </span>
                           )}
                         </div>
-                        <div
-                          className="prose prose-sm max-w-none text-sm leading-6 text-slate-600 [&_a]:text-primary [&_a]:underline"
-                          dangerouslySetInnerHTML={{ __html: notice.content }}
+                        <RichTextContent
+                          html={notice.content}
+                          className="text-sm leading-6 text-slate-600"
                         />
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           <span>{notice.publishedAt || notice.updatedAt}</span>

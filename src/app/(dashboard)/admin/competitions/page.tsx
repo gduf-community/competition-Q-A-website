@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { CompetitionStatusBadge } from "@/components/competitions/competition-status-badge";
 import { PageHeader } from "@/components/shared/page-header";
+import { RichTextField } from "@/components/forms/rich-text-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import type {
   Competition,
   CompetitionRecognition,
@@ -381,7 +381,8 @@ export default function AdminCompetitionsPage() {
         const recognitionLabelMap: Record<CompetitionRecognition, string> = {
           school_listed: "校内名单",
           national_listed: "全国名单",
-          unlisted: "计划外",
+          school_and_national: "校内名单+全国名单",
+          unlisted: "名单外",
         };
         return recognitionLabelMap[row.original.recognition];
       },
@@ -499,7 +500,8 @@ export default function AdminCompetitionsPage() {
                   <SelectContent>
                     <SelectItem value="school_listed">校内名单</SelectItem>
                     <SelectItem value="national_listed">全国名单</SelectItem>
-                    <SelectItem value="unlisted">计划外</SelectItem>
+                    <SelectItem value="school_and_national">校内名单+全国名单</SelectItem>
+                    <SelectItem value="unlisted">名单外</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -530,11 +532,12 @@ export default function AdminCompetitionsPage() {
               </div>
               <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="c-description">比赛详情（长文本）</Label>
-                <Textarea
+                <RichTextField
                   id="c-description"
-                  rows={5}
+                  label=" "
+                  description="直接复用通知富文本样板，支持段落、列表、链接和空行。"
                   value={formValues.description}
-                  onChange={(e) => setFormValues((p) => ({ ...p, description: e.target.value }))}
+                  onChange={(value) => setFormValues((p) => ({ ...p, description: value }))}
                   placeholder="详细描述比赛要求、评审标准、奖项设置等..."
                 />
               </div>

@@ -9,9 +9,15 @@ const VALID_UPLOAD_SCOPES = [
   "avatar",
   "experience_cover",
   "award",
+  "rich_text",
 ] as const;
 
-const PRIVATE_SCOPES = new Set<string>(["registration", "avatar", "experience_cover"]);
+const PRIVATE_SCOPES = new Set<string>([
+  "registration",
+  "avatar",
+  "experience_cover",
+  "rich_text",
+]);
 const VALID_VISIBILITY = new Set(["public", "private"] as const);
 
 export type UploadStorageScope = (typeof VALID_UPLOAD_SCOPES)[number];

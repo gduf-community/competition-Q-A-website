@@ -3,14 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Send, Undo2, Trash2 } from "lucide-react";
+import { Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import type { ExperiencePostRow } from "@/server/repositories/experience-post-repository";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import type { ExperiencePostRow } from "@/server/repositories/experience-post-repository";
 
 const statusConfig: Record<
   string,
@@ -23,10 +23,14 @@ const statusConfig: Record<
 };
 
 interface ExperiencePostListProps {
+  canContribute: boolean;
   posts: ExperiencePostRow[];
 }
 
-export function ExperiencePostList({ posts }: ExperiencePostListProps) {
+export function ExperiencePostList({
+  posts,
+  canContribute,
+}: ExperiencePostListProps) {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
 
@@ -63,21 +67,32 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">经验文章</h2>
-        <Button size="sm" asChild>
-          <Link href="/me/achievements/new">
-            <Plus className="mr-1 size-4" />
-            新建文章
-          </Link>
-        </Button>
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold">经验文章</h2>
+          {!canContribute ? (
+            <p className="text-sm text-muted-foreground">
+              需由超级管理员发出名人堂邀请后，才能撰写和提交经验文章。
+            </p>
+          ) : null}
+        </div>
+        {canContribute ? (
+          <Button size="sm" asChild>
+            <Link href="/me/achievements/new">
+              <Plus className="mr-1 size-4" />
+              新建文章
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
       {posts.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              暂无经验文章，点击上方按钮开始撰写。
+              {canContribute
+                ? "暂无经验文章，点击上方按钮开始撰写。"
+                : "当前未开放经验文章填报，请等待超级管理员邀请。"}
             </p>
           </CardContent>
         </Card>
@@ -87,10 +102,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
             const cfg = statusConfig[post.status] ?? statusConfig.draft;
             const isLoading = loading === post.id;
             return (
-              <Card
-                key={post.id}
-                className=""
-              >
+              <Card key={post.id}>
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2">
@@ -102,68 +114,62 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
                       </Badge>
                     </div>
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      {post.competitionTitle && (
-                        <span>{post.competitionTitle}</span>
-                      )}
-                      {post.awardLevel && <span>{post.awardLevel}</span>}
+                      {post.competitionTitle ? <span>{post.competitionTitle}</span> : null}
+                      {post.awardLevel ? <span>{post.awardLevel}</span> : null}
                       <span>
-                        更新于{" "}
-                        {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
+                        更新于 {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
                       </span>
                     </div>
-                    {post.reviewComment && post.status === "draft" && (
+                    {post.reviewComment && post.status === "draft" ? (
                       <p className="text-xs text-red-500">
                         审核意见：{post.reviewComment}
                       </p>
-                    )}
+                    ) : null}
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
-                    {(post.status === "draft" ||
-                      post.status === "offline") && (
-                      <>
+                  {canContribute ? (
+                    <div className="flex shrink-0 gap-1.5">
+                      {(post.status === "draft" || post.status === "offline") && (
+                        <>
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/me/achievements/${post.id}/edit`}>
+                              <Pencil className="mr-1 size-3.5" />
+                              编辑
+                            </Link>
+                          </Button>
+                          {post.status === "draft" ? (
+                            <Button
+                              size="sm"
+                              disabled={isLoading}
+                              onClick={() => handleAction(post.id, "submit")}
+                            >
+                              <Send className="mr-1 size-3.5" />
+                              提交审核
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={isLoading}
+                            onClick={() => handleAction(post.id, "delete")}
+                          >
+                            <Trash2 className="mr-1 size-3.5" />
+                            删除
+                          </Button>
+                        </>
+                      )}
+                      {post.status !== "draft" ? (
                         <Button
                           variant="outline"
                           size="sm"
-                          asChild
-                        >
-                          <Link href={`/me/achievements/${post.id}/edit`}>
-                            <Pencil className="mr-1 size-3.5" />
-                            编辑
-                          </Link>
-                        </Button>
-                        {post.status === "draft" && (
-                          <Button
-                            size="sm"
-                            disabled={isLoading}
-                            onClick={() => handleAction(post.id, "submit")}
-                          >
-                            <Send className="mr-1 size-3.5" />
-                            提交审核
-                          </Button>
-                        )}
-                        <Button
-                          variant="destructive"
-                          size="sm"
                           disabled={isLoading}
-                          onClick={() => handleAction(post.id, "delete")}
+                          onClick={() => handleAction(post.id, "withdraw")}
                         >
-                          <Trash2 className="mr-1 size-3.5" />
-                          删除
+                          <Undo2 className="mr-1 size-3.5" />
+                          撤回
                         </Button>
-                      </>
-                    )}
-                    {post.status !== "draft" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isLoading}
-                        onClick={() => handleAction(post.id, "withdraw")}
-                      >
-                        <Undo2 className="mr-1 size-3.5" />
-                        撤回
-                      </Button>
-                    )}
-                  </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             );

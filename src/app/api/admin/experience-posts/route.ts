@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import {
@@ -11,7 +11,7 @@ import {
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 

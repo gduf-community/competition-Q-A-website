@@ -23,9 +23,14 @@ import { uploadFilesService } from "@/server/services/upload-service";
 const scopeSchema = z.enum(["notice", "competition", "avatar"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
 const STORAGE_KEY_PATTERN =
-  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover|award)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover|award|rich_text)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition", "award"]);
-const ALWAYS_PRIVATE_SCOPES = new Set(["registration", "avatar", "experience_cover"]);
+const ALWAYS_PRIVATE_SCOPES = new Set([
+  "registration",
+  "avatar",
+  "experience_cover",
+  "rich_text",
+]);
 
 function resolveUploadErrorCode(error: unknown) {
   if (!error || typeof error !== "object") {

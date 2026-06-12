@@ -20,8 +20,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import {
+  canManageSecurityCenter,
+  isSuperAdminRole,
+} from "@/lib/auth/authorization";
 import type { UserRole } from "@/lib/types";
-import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
@@ -43,7 +46,7 @@ interface SidebarUser {
 }
 
 const fallbackUser: SidebarUser = {
-  name: "管理用户",
+  name: "管理员用户",
   email: "unknown@local",
   avatar: "",
 };
@@ -52,132 +55,53 @@ const navGroups = [
   {
     label: "总览",
     items: [
-      {
-        title: "后台首页",
-        url: "/admin",
-        icon: LayoutDashboard,
-      },
-      {
-        title: "官网主页",
-        url: "/",
-        icon: Home,
-      },
-      {
-        title: "SQL 查询台",
-        url: "/admin/analytics/sql",
-        icon: Database,
-      },
+      { title: "后台首页", url: "/admin", icon: LayoutDashboard },
+      { title: "官网首页", url: "/", icon: Home },
+      { title: "SQL 查询台", url: "/admin/analytics/sql", icon: Database },
     ],
   },
   {
     label: "数据看板",
     items: [
-      {
-        title: "看板总览",
-        url: "/admin/analytics",
-        icon: Activity,
-      },
-      {
-        title: "赛事分析",
-        url: "/admin/analytics/competitions",
-        icon: Trophy,
-      },
-      {
-        title: "转化漏斗",
-        url: "/admin/analytics/funnel",
-        icon: ListFilter,
-      },
-      {
-        title: "用户分析",
-        url: "/admin/analytics/users",
-        icon: Users,
-      },
-      {
-        title: "通知分析",
-        url: "/admin/analytics/notifications",
-        icon: Megaphone,
-      },
-      {
-        title: "风险预警",
-        url: "/admin/analytics/risk",
-        icon: ShieldCheck,
-      },
+      { title: "看板总览", url: "/admin/analytics", icon: Activity },
+      { title: "赛事分析", url: "/admin/analytics/competitions", icon: Trophy },
+      { title: "转化漏斗", url: "/admin/analytics/funnel", icon: ListFilter },
+      { title: "用户分析", url: "/admin/analytics/users", icon: Users },
+      { title: "通知分析", url: "/admin/analytics/notifications", icon: Megaphone },
+      { title: "风险预警", url: "/admin/analytics/risk", icon: ShieldCheck },
     ],
   },
   {
     label: "业务管理",
     items: [
-      {
-        title: "比赛管理",
-        url: "/admin/competitions",
-        icon: Trophy,
-      },
-      {
-        title: "报名审核",
-        url: "/admin/applications",
-        icon: ClipboardCheck,
-      },
-      {
-        title: "通知管理",
-        url: "/admin/notices",
-        icon: Megaphone,
-      },
-      {
-        title: "用户管理",
-        url: "/admin/users",
-        icon: Users,
-      },
-      {
-        title: "赛程安排",
-        url: "/admin/schedule",
-        icon: Calendar,
-      },
-      {
-        title: "名人堂管理",
-        url: "/admin/hall-of-fame",
-        icon: Award,
-      },
+      { title: "比赛管理", url: "/admin/competitions", icon: Trophy },
+      { title: "报名审核", url: "/admin/applications", icon: ClipboardCheck },
+      { title: "通知管理", url: "/admin/notices", icon: Megaphone },
+      { title: "用户管理", url: "/admin/users", icon: Users },
+      { title: "赛程安排", url: "/admin/schedule", icon: Calendar },
+      { title: "名人堂管理", url: "/admin/hall-of-fame", icon: Award },
       {
         title: "经验文章审核",
         url: "/admin/experience-reviews",
         icon: BookOpenCheck,
       },
-      {
-        title: "奖状审核",
-        url: "/admin/award-reviews",
-        icon: ImageIcon,
-      },
+      { title: "奖状审核", url: "/admin/award-reviews", icon: ImageIcon },
     ],
   },
   {
     label: "安全中心",
     items: [
-      {
-        title: "事件列表",
-        url: "/admin/security/events",
-        icon: Activity,
-      },
-      {
-        title: "告警中心",
-        url: "/admin/security/alerts",
-        icon: ShieldCheck,
-      },
-      {
-        title: "动作执行",
-        url: "/admin/security/actions",
-        icon: Settings2,
-      },
-      {
-        title: "态势感知",
-        url: "/admin/security/situation",
-        icon: Activity,
-      },
+      { title: "事件列表", url: "/admin/security/events", icon: Activity },
+      { title: "告警中心", url: "/admin/security/alerts", icon: ShieldCheck },
+      { title: "动作执行", url: "/admin/security/actions", icon: Settings2 },
+      { title: "态势感知", url: "/admin/security/situation", icon: Activity },
     ],
   },
-];
+] as const;
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [user, setUser] = React.useState<SidebarUser>(fallbackUser);
+  const isSuperAdmin = isSuperAdminRole({ role: user.role });
 
   React.useEffect(() => {
     let cancelled = false;
@@ -245,9 +169,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             }
             return true;
           })
-          .map((group) => (
-            <NavMain key={group.label} label={group.label} items={group.items} />
-          ))}
+          .map((group) => {
+            const items = group.items.filter((item) => {
+              if (
+                item.url === "/admin/hall-of-fame" ||
+                item.url === "/admin/experience-reviews"
+              ) {
+                return isSuperAdmin;
+              }
+              return true;
+            });
+
+            if (items.length === 0) {
+              return null;
+            }
+
+            return <NavMain key={group.label} label={group.label} items={items} />;
+          })}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} />
