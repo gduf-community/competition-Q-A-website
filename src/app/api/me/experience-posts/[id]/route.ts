@@ -12,6 +12,7 @@ import {
   getMyExperiencePost,
   updateExperiencePost,
 } from "@/server/repositories/experience-post-repository";
+import { assertShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
 
 const updateSchema = z.object({
   competitionId: z.string().max(64).nullable().optional(),
@@ -58,6 +59,8 @@ export async function PUT(request: Request, ctx: RouteContext) {
       return NextResponse.json({ message: "请先登录。" }, { status: 401 });
     }
 
+    await assertShowcaseInvitationForUser(sessionUser.id);
+
     const { id } = await ctx.params;
     const body = updateSchema.parse(await request.json());
     const post = await updateExperiencePost(sessionUser.id, id, {
@@ -101,9 +104,11 @@ export async function PUT(request: Request, ctx: RouteContext) {
     const message = error instanceof Error ? error.message : "更新失败。";
     const status = message.includes("文章不存在")
       ? 404
-      : message.includes("可编辑")
-        ? 400
-        : 500;
+      : message.includes("超级管理员邀请")
+        ? 403
+        : message.includes("可编辑")
+          ? 400
+          : 500;
     console.error("[me/experience-posts/[id]:PUT]", error);
     return NextResponse.json({ message }, { status });
   }

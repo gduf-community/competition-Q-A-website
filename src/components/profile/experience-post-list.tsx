@@ -23,10 +23,12 @@ const statusConfig: Record<
 };
 
 interface ExperiencePostListProps {
+  canContribute: boolean;
   posts: ExperiencePostRow[];
 }
 
 export function ExperiencePostList({
+  canContribute,
   posts,
 }: ExperiencePostListProps) {
   const router = useRouter();
@@ -68,20 +70,29 @@ export function ExperiencePostList({
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">经验文章</h2>
+          {!canContribute ? (
+            <p className="text-sm text-muted-foreground">
+              需要超级管理员发出邀请后，才能填写经验文章。
+            </p>
+          ) : null}
         </div>
-        <Button size="sm" asChild>
-          <Link href="/me/achievements/new">
-            <Plus className="mr-1 size-4" />
-            新建文章
-          </Link>
-        </Button>
+        {canContribute ? (
+          <Button size="sm" asChild>
+            <Link href="/me/experiences/new">
+              <Plus className="mr-1 size-4" />
+              新建文章
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
       {posts.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              暂无经验文章，点击上方按钮开始撰写。
+              {canContribute
+                ? "暂无经验文章，点击上方按钮开始撰写。"
+                : "当前未开放经验文章填报，请等待超级管理员邀请。"}
             </p>
           </CardContent>
         </Card>
@@ -115,11 +126,12 @@ export function ExperiencePostList({
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
+                  {canContribute ? (
+                    <div className="flex shrink-0 gap-1.5">
                       {(post.status === "draft" || post.status === "offline") && (
                         <>
                           <Button variant="outline" size="sm" asChild>
-                            <Link href={`/me/achievements/${post.id}/edit`}>
+                            <Link href={`/me/experiences/${post.id}/edit`}>
                               <Pencil className="mr-1 size-3.5" />
                               编辑
                             </Link>
@@ -157,6 +169,7 @@ export function ExperiencePostList({
                         </Button>
                       ) : null}
                     </div>
+                  ) : null}
                 </CardContent>
               </Card>
             );

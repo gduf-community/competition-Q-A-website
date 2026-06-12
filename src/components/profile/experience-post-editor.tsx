@@ -225,7 +225,7 @@ export function ExperiencePostEditor({
         toast.success(isNew ? "文章已创建" : "文章已保存");
       }
 
-      router.push("/me/achievements");
+      router.push("/me/experiences");
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
@@ -238,7 +238,7 @@ export function ExperiencePostEditor({
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>
-          <Link href="/me/achievements">
+          <Link href="/me/experiences">
             <ArrowLeft className="mr-1 size-4" />
             返回
           </Link>

@@ -1,5 +1,5 @@
-import { ExperiencePostEditor } from "@/components/profile/experience-post-editor";
+import { redirect } from "next/navigation";
 
-export default function NewExperiencePostPage() {
-  return <ExperiencePostEditor />;
+export default function LegacyAchievementNewRedirect() {
+  redirect("/me/experiences/new");
 }

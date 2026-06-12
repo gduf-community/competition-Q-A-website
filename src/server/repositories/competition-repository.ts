@@ -39,6 +39,25 @@ function resolveSortTimestampFromWindow(windowLabel: string) {
   return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
 }
 
+function compareCompetitionByRecent(
+  a: Pick<Competition, "registrationWindow" | "eventWindow" | "title">,
+  b: Pick<Competition, "registrationWindow" | "eventWindow" | "title">,
+) {
+  const aRegistration = resolveSortTimestampFromWindow(a.registrationWindow);
+  const bRegistration = resolveSortTimestampFromWindow(b.registrationWindow);
+  if (aRegistration !== bRegistration) {
+    return bRegistration - aRegistration;
+  }
+
+  const aEvent = resolveSortTimestampFromWindow(a.eventWindow);
+  const bEvent = resolveSortTimestampFromWindow(b.eventWindow);
+  if (aEvent !== bEvent) {
+    return bEvent - aEvent;
+  }
+
+  return a.title.localeCompare(b.title, "zh-CN");
+}
+
 function slugify(input: string) {
   const normalized = input.trim().toLowerCase();
   return normalized
@@ -175,13 +194,7 @@ async function resolveCompetitionDescription(row: CompetitionRow) {
 
 export async function listCompetitions() {
   if (!isDatabaseConfigured()) {
-    return [...mockCompetitions].sort((a, b) => {
-      const delta =
-        resolveSortTimestampFromWindow(a.registrationWindow) -
-        resolveSortTimestampFromWindow(b.registrationWindow);
-      if (delta !== 0) return delta;
-      return a.title.localeCompare(b.title, "zh-CN");
-    });
+    return [...mockCompetitions].sort(compareCompetitionByRecent);
   }
 
   const db = getDb();
@@ -189,8 +202,8 @@ export async function listCompetitions() {
     .select()
     .from(competitionsTable)
     .orderBy(
-      asc(competitionsTable.registrationStartAt),
-      asc(competitionsTable.eventStartAt),
+      desc(competitionsTable.registrationStartAt),
+      desc(competitionsTable.eventStartAt),
       desc(competitionsTable.createdAt),
     );
 

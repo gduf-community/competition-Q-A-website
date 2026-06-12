@@ -1,38 +1,12 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
-import { ExperiencePostEditor } from "@/components/profile/experience-post-editor";
-import { getSessionUser } from "@/lib/auth/session";
-import { getMyExperiencePost } from "@/server/repositories/experience-post-repository";
-
-interface EditPageProps {
+interface LegacyEditPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function EditExperiencePostPage({
+export default async function LegacyAchievementEditRedirect({
   params,
-}: EditPageProps) {
-  const sessionUser = await getSessionUser();
-
+}: LegacyEditPageProps) {
   const { id } = await params;
-  const post = await getMyExperiencePost(sessionUser.id!, id);
-
-  if (!post) {
-    notFound();
-  }
-
-  if (post.status !== "draft" && post.status !== "offline") {
-    notFound();
-  }
-
-  return (
-    <ExperiencePostEditor
-      postId={post.id}
-      defaultValues={{
-        title: post.title,
-        competitionTitle: post.competitionTitle ?? "",
-        awardLevel: post.awardLevel ?? "",
-        content: post.content,
-      }}
-    />
-  );
+  redirect(`/me/experiences/${id}/edit`);
 }

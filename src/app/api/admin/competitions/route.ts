@@ -112,9 +112,8 @@ export async function GET() {
   const competitions = await listCompetitions();
   const visible = competitions.filter(
     (item) =>
-      item.status !== "archived" &&
-      (hasGlobalDashboardScope(sessionUser) ||
-        sessionUser.scopedCompetitionIds.includes(item.id)),
+      hasGlobalDashboardScope(sessionUser) ||
+      sessionUser.scopedCompetitionIds.includes(item.id),
   );
 
   return NextResponse.json({ competitions: visible });

@@ -29,9 +29,10 @@ function toPublicCompetitionPayload(
 export async function GET(request: Request) {
   try {
     const competitions = await listCompetitions();
-    // Public endpoint: do not expose draft competitions.
+    // Public endpoint: do not expose draft or archived competitions.
     const visibleCompetitions = competitions.filter(
-      (competition) => competition.status !== "draft",
+      (competition) =>
+        competition.status !== "draft" && competition.status !== "archived",
     );
 
     await reportEvent({
