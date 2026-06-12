@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  ExperienceInviteDialog,
+  type ExperienceInviteFormData,
+} from "@/components/admin/experience-invite-dialog";
 import { ExperienceReviewDialog } from "@/components/admin/experience-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -68,6 +73,7 @@ export default function AdminExperienceReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("pending_review");
   const [reviewTarget, setReviewTarget] = useState<ExperiencePost | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   async function fetchPostsData(status: string): Promise<ExperiencePost[]> {
     const params = status !== "all" ? `?status=${status}` : "";
@@ -157,6 +163,29 @@ export default function AdminExperienceReviewsPage() {
     }
   }
 
+  async function handleInvite(data: ExperienceInviteFormData) {
+    const res = await fetch("/api/admin/experience-posts/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ message: "邀请失败" }));
+      throw new Error(err.message);
+    }
+    toast.success("邀请已发送");
+    setInviteOpen(false);
+    setLoading(true);
+    try {
+      const postsData = await fetchPostsData(statusFilter);
+      setPosts(postsData);
+    } catch {
+      toast.error("获取文章列表失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="px-4 lg:px-6">
       <div className="space-y-8">
@@ -164,6 +193,12 @@ export default function AdminExperienceReviewsPage() {
           eyebrow="经验文章审核"
           title="经验文章审核"
           description="处理经验文章发布申请，审核时可直接查看学生提交的正文内容。"
+          actions={
+            <Button size="sm" onClick={() => setInviteOpen(true)}>
+              <Plus className="mr-1 size-4" />
+              邀请
+            </Button>
+          }
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -252,6 +287,12 @@ export default function AdminExperienceReviewsPage() {
           awardLevel={reviewTarget?.awardLevel}
           content={reviewTarget?.content ?? ""}
           onAction={handleReview}
+        />
+
+        <ExperienceInviteDialog
+          open={inviteOpen}
+          onOpenChange={setInviteOpen}
+          onInvite={handleInvite}
         />
       </div>
     </div>
