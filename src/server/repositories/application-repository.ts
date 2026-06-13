@@ -89,13 +89,18 @@ function buildApplicationId(sequence: number) {
 }
 
 async function nextRegistrationNo(tx: DbTx) {
-  const result = await tx
-    .select({
-      count: sql<number>`count(*)::int`,
-    })
-    .from(registrations);
-  const count = result[0]?.count ?? 0;
-  return buildApplicationId(count + 1);
+  const result = await tx.execute(sql`
+    SELECT nextval('application_registration_no_seq') AS sequence
+  `);
+
+  const sequence = Number(
+    (result as { rows?: Array<{ sequence?: unknown }> }).rows?.[0]?.sequence ?? 0,
+  );
+  if (!Number.isFinite(sequence) || sequence <= 0) {
+    throw new Error("生成报名编号失败。");
+  }
+
+  return buildApplicationId(sequence);
 }
 
 export interface SubmitApplicationInput {

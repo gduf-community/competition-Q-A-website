@@ -1,5 +1,12 @@
 # Migrations
 
+## 2026-06-13 New Migrations
+
+- `0023_allow_multi_sub_track_registrations.sql`
+  - Allow one applicant to keep active registrations for different sub tracks in the same competition.
+- `0024_use_sequence_for_registration_no.sql`
+  - Use a PostgreSQL sequence for `registration_no` generation instead of `count(*) + 1`.
+
 当前仓库已包含以下 SQL 迁移：
 
 - `0000_init.sql`：初始化核心表与枚举
