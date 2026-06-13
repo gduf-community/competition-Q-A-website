@@ -548,11 +548,15 @@ export const registrations = pgTable(
       table.status,
     ),
     activeRegistrationUnique: uniqueIndex(
-      "registration_competition_applicant_active_unique",
+      "registration_competition_applicant_sub_track_active_unique",
     )
-      .on(table.competitionId, table.applicantUserId)
+      .on(
+        table.competitionId,
+        table.applicantUserId,
+        sql`coalesce(${table.payloadJson} ->> 'selectedSubTrack', '')`,
+      )
       .where(
-        sql`${table.status} in ('draft', 'submitted', 'approved', 'rejected', 'withdrawn')`,
+        sql`${table.status} in ('draft', 'submitted', 'approved', 'rejected')`,
       ),
   }),
 );

@@ -5,6 +5,7 @@ import {
   eq,
   ilike,
   inArray,
+  ne,
   or,
   sql,
   type SQL,
@@ -58,6 +59,20 @@ const ACTIVE_REGISTRATION_STATUSES: RegistrationStatus[] = [
 
 const MOCK_WRITE_DISABLED_MESSAGE =
   "数据库未配置，写操作已禁用。";
+
+function normalizeSelectedSubTrackKey(value: string | null | undefined) {
+  return value?.trim() ?? "";
+}
+
+function matchSelectedSubTrack(selectedSubTrack: string | null | undefined) {
+  return sql`coalesce(${registrations.payloadJson} ->> 'selectedSubTrack', '') = ${normalizeSelectedSubTrackKey(selectedSubTrack)}`;
+}
+
+function duplicateRegistrationErrorMessage(selectedSubTrack: string | null | undefined) {
+  return normalizeSelectedSubTrackKey(selectedSubTrack)
+    ? "该比赛的该子赛道已存在一条活跃报名记录。"
+    : "该比赛未选择子赛道的报名已存在一条活跃记录。";
+}
 
 function defaultNoteByStatus(status: RegistrationStatus) {
   if (status === "draft") return "草稿未提交。";
@@ -999,10 +1014,11 @@ export async function submitApplication(input: SubmitApplicationInput) {
         eq(registrations.competitionId, input.competitionId),
         eq(registrations.applicantUserId, applicant.id),
         inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
+        matchSelectedSubTrack(input.selectedSubTrack),
       ),
     });
     if (duplicated && isActiveRegistration(duplicated.status)) {
-      throw new Error("该比赛已存在一条活跃报名记录。");
+      throw new Error(duplicateRegistrationErrorMessage(input.selectedSubTrack));
     }
 
     const formVersionId = await ensureCompetitionFormVersion(
@@ -1403,6 +1419,20 @@ export async function updateApplication(
     }
 
     const applicant = await ensureApplicantUser(tx, input);
+
+    const duplicated = await tx.query.registrations.findFirst({
+      where: and(
+        eq(registrations.competitionId, input.competitionId),
+        eq(registrations.applicantUserId, input.applicantUserId),
+        ne(registrations.id, current.id),
+        inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
+        matchSelectedSubTrack(input.selectedSubTrack),
+      ),
+    });
+    if (duplicated && isActiveRegistration(duplicated.status)) {
+      throw new Error(duplicateRegistrationErrorMessage(input.selectedSubTrack));
+    }
+
     const now = new Date();
     const newRevisionNo = current.revisionNo + 1;
 

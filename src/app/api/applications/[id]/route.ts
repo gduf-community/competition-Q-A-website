@@ -67,6 +67,8 @@ const SAFE_UPDATE_ERROR_MESSAGES = new Set([
   "所选子赛道不存在。",
   "登录会话已失效，请重新登录后重试。",
   "报名邮箱必须与当前登录账号一致。",
+  "该比赛的该子赛道已存在一条活跃报名记录。",
+  "该比赛未选择子赛道的报名已存在一条活跃记录。",
 ]);
 
 function mapUpdateError(error: unknown) {
