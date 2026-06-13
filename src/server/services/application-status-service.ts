@@ -40,7 +40,12 @@ export function toNextStatus(
 }
 
 export function isActiveRegistration(status: ApplicationStatus): boolean {
-  return status !== "cancelled";
+  return (
+    status === "draft" ||
+    status === "submitted" ||
+    status === "approved" ||
+    status === "rejected"
+  );
 }
 
 export function assertRegistrationTransition(

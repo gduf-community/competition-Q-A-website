@@ -564,6 +564,7 @@ export default function AdminCompetitionsPage() {
                   value={formValues.description}
                   onChange={(value) => setFormValues((p) => ({ ...p, description: value }))}
                   placeholder="详细描述比赛要求、评审标准、奖项设置等..."
+                  editorKey={editingId ?? "new-competition"}
                 />
               </div>
               <div className="space-y-2">

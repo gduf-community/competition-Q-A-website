@@ -54,7 +54,6 @@ const ACTIVE_REGISTRATION_STATUSES: RegistrationStatus[] = [
   "submitted",
   "approved",
   "rejected",
-  "withdrawn",
 ];
 
 const MOCK_WRITE_DISABLED_MESSAGE =

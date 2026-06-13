@@ -37,7 +37,7 @@ export function RichTextEditor({
   placeholder = "请输入内容",
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
-  const lastSyncedValueRef = useRef(value);
+  const lastSyncedValueRef = useRef(normalizeHtml(value));
   const isComposingRef = useRef(false);
 
   const emitEditorValue = (nextValue: string) => {
@@ -109,10 +109,6 @@ export function RichTextEditor({
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
-
-    if (value === lastSyncedValueRef.current) {
-      return;
-    }
 
     const normalized = normalizeHtml(value);
     if (editor.innerHTML !== normalized) {
