@@ -21,12 +21,11 @@ function parseIntegerEnv(name: string, fallback: number) {
 }
 
 function createDatabase() {
-  const url = assertDatabaseUrl();
-  const isProduction = process.env.NODE_ENV === "production";
-
   const pool = new Pool({
-    connectionString: url,
-    ssl: isProduction ? { rejectUnauthorized: false } : false,
+    connectionString: assertDatabaseUrl(),
+    ssl: process.env.PG_SSL === "1" || process.env.PG_SSL === "true"
+      ? { rejectUnauthorized: false }
+      : false,
     max: parseIntegerEnv("PG_POOL_MAX", 10),
     idleTimeoutMillis: parseIntegerEnv("PG_IDLE_TIMEOUT_MS", 30_000),
     connectionTimeoutMillis: parseIntegerEnv("PG_CONNECTION_TIMEOUT_MS", 10_000),
