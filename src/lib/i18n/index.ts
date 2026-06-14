@@ -314,10 +314,6 @@ const exactMessages: Record<string, MessageMap> = {
     "zh-CN": "请输入有效手机号",
     "en-US": "Enter a valid phone number.",
   },
-  "请输入姓名": {
-    "zh-CN": "请输入姓名",
-    "en-US": "Enter your name.",
-  },
   "已恢复本地草稿": {
     "zh-CN": "已恢复本地草稿",
     "en-US": "Local draft restored.",

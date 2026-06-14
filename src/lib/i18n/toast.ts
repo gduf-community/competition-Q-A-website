@@ -8,12 +8,31 @@ import {
 
 import { getClientLocale, translateText } from "@/lib/i18n";
 
-function translateNode(value: ReactNode) {
+type ToastMessage = Parameters<typeof sonnerToast>[0];
+type ToastDescription = ExternalToast["description"];
+
+function translateTextNode(value: ReactNode): ReactNode {
   if (typeof value !== "string") {
     return value;
   }
 
   return translateText(value, getClientLocale());
+}
+
+function translateNode(value: ToastMessage): ToastMessage {
+  if (typeof value === "function") {
+    return () => translateTextNode(value());
+  }
+
+  return translateTextNode(value);
+}
+
+function translateDescription(value: ToastDescription): ToastDescription {
+  if (typeof value === "function") {
+    return () => translateTextNode(value());
+  }
+
+  return translateTextNode(value);
 }
 
 function translateToastOptions(data?: ExternalToast) {
@@ -23,12 +42,12 @@ function translateToastOptions(data?: ExternalToast) {
 
   return {
     ...data,
-    description: translateNode(data.description),
+    description: translateDescription(data.description),
   } satisfies ExternalToast;
 }
 
 export const toast = Object.assign(
-  (message: Parameters<typeof sonnerToast>[0], data?: ExternalToast) =>
+  (message: ToastMessage, data?: ExternalToast) =>
     sonnerToast(translateNode(message), translateToastOptions(data)),
   sonnerToast,
   {
