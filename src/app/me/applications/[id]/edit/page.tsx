@@ -61,20 +61,25 @@ export default async function ApplicationEditPage({ params }: PageProps) {
 
           <Card className="border-border/70">
             <CardContent className="py-6">
-              <div className="grid gap-2 text-sm md:grid-cols-2">
-                <div>
-                  <span className="text-muted-foreground">报名编号：</span>
-                  <span className="font-medium">{application.id}</span>
+              <div className="grid gap-3 text-sm">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+                  如果只是补充说明或修改成员信息，会更新当前报名；如果改成其他子赛项，系统会新建一条报名，并保留原报名记录。
                 </div>
-                <div>
-                  <span className="text-muted-foreground">当前状态：</span>
-                  <span className="font-medium">
-                    {application.status === "approved"
-                      ? "审核通过"
-                      : application.status === "submitted"
-                        ? "待审核"
-                        : "审核驳回"}
-                  </span>
+                <div className="grid gap-2 md:grid-cols-2">
+                  <div>
+                    <span className="text-muted-foreground">报名编号：</span>
+                    <span className="font-medium">{application.id}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">当前状态：</span>
+                    <span className="font-medium">
+                      {application.status === "approved"
+                        ? "审核通过"
+                        : application.status === "submitted"
+                          ? "待审核"
+                          : "审核驳回"}
+                    </span>
+                  </div>
                 </div>
               </div>
             </CardContent>

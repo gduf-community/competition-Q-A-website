@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
@@ -107,6 +108,7 @@ function createEmptyTeamMember(): TeamMemberValues {
 
 export function ApplicationForm({ competition, registrationId, initialData }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
+  const router = useRouter();
   const isEditMode = !!registrationId;
   const draftStorageKey = isEditMode
     ? `application-edit:${registrationId}`
@@ -114,6 +116,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   const isTeamMode = competition.registrationMode === "team";
   const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
   const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
+  const initialSelectedSubTrack = initialData?.selectedSubTrack?.trim() ?? "";
 
   const defaultValues = useMemo<ApplicationValues>(
     () =>
@@ -285,11 +288,18 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     const selectedSubTrack = competition.subTracks.includes(normalizedSelectedSubTrack)
       ? normalizedSelectedSubTrack
       : undefined;
+    const shouldCreateNewRegistration =
+      isEditMode &&
+      (selectedSubTrack ?? "") !== initialSelectedSubTrack;
+    const url = shouldCreateNewRegistration
+      ? "/api/applications"
+      : isEditMode
+        ? `/api/applications/${registrationId}`
+        : "/api/applications";
+    const method = shouldCreateNewRegistration ? "POST" : isEditMode ? "PUT" : "POST";
 
     setSubmitting(true);
     try {
-      const url = isEditMode ? `/api/applications/${registrationId}` : "/api/applications";
-      const method = isEditMode ? "PUT" : "POST";
       const response = await fetchWithCsrf(url, {
         method,
         headers: {
@@ -321,13 +331,24 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       }
 
       if (isEditMode) {
-        toast.success("报名信息修改成功，已提交审核。");
+        if (shouldCreateNewRegistration) {
+          toast.success("已新增新的子赛项报名，原报名记录已保留。", {
+            description: `新报名编号：${payload.application?.id ?? "已创建"}`,
+          });
+        } else {
+          toast.success("报名信息修改成功，已提交审核。");
+        }
       } else {
         toast.success("报名提交成功", {
           description: `报名编号：${payload.application?.id ?? "已创建"}`,
         });
       }
       removeSafeStorageItem(draftStorageKey);
+      if (isEditMode) {
+        router.push(`/me/applications/${payload.application?.id ?? registrationId}`);
+        router.refresh();
+        return;
+      }
       form.reset(defaultValues);
       teamMembersFieldArray.replace([]);
     } catch (error) {
@@ -466,7 +487,10 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                         </SelectContent>
                       </Select>
                       <FormDescription>
-                        当前比赛支持多个子赛道；不选择时会按默认通用报名处理。
+                        每条报名仅对应一个子赛项；如需报名多个子赛项，请分别提交，系统会保留原报名记录。
+                        {isEditMode
+                          ? " 当前若改为其他子赛项，提交后会新建报名，不覆盖本条记录。"
+                          : " 不选择时会按默认通用报名处理。"}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
