@@ -236,7 +236,7 @@ export const clubsData: ClubRecord[] = [
   {
     id: "acm-team",
     name: "ACM集训队",
-    shortName: "ACM",
+    shortName: "ACM集训队",
     slogan: "算法为剑，代码为盾",
     description:
       "以算法为刃，用代码锤炼实战能力。主打ICPC/CCPC等高水平算法竞赛，依托系统化训练体系与学长指导，常态化开展算法训练与模拟赛，帮助同学们扎实掌握数据结构与算法知识，锤炼编程思维与问题解决能力，备战算法赛事，与全国高校同台竞技。",

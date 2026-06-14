@@ -577,14 +577,15 @@ async function main() {
 
         const revisionUpdate = await client.query(
           `update registration_revision
-           set payload_snapshot_json = jsonb_set(
-             coalesce(payload_snapshot_json, '{}'::jsonb),
-             '{selectedSubTrack}',
-             to_jsonb($2::text),
-             true
-           )
+           set form_version_id = $2::uuid,
+               payload_snapshot_json = jsonb_set(
+                 coalesce(payload_snapshot_json, '{}'::jsonb),
+                 '{selectedSubTrack}',
+                 to_jsonb($3::text),
+                 true
+               )
            where registration_id = any($1::uuid[])`,
-          [registrationIds, trackName],
+          [registrationIds, targetFormVersionId, trackName],
         );
 
         const registrationUpdate = await client.query(
