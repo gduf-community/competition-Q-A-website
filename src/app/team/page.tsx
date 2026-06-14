@@ -45,6 +45,7 @@ const competitionAdmins = [
 const securityAdmins = [
   { name: "唐子皓" },
   { name: "杨鸿鹏" },
+  { name: "许瑶" },
 ];
 
 const joinContacts = [
