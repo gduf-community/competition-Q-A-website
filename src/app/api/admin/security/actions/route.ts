@@ -3,11 +3,12 @@ import { z } from "zod";
 
 import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
-import { createCsrfErrorResponse } from "@/lib/security/api-guard";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import {
   createSecurityAction,
+  getSecurityAlertById,
+  getSecurityEventById,
   listSecurityActions,
 } from "@/server/repositories/security-repository";
 
@@ -31,6 +32,42 @@ const createSchema = z.object({
   reason: z.string().trim().min(1).max(2000),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
+
+class InvalidSourceAlertReferenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidSourceAlertReferenceError";
+  }
+}
+
+async function resolveSourceAlertId(sourceAlertId: string | null | undefined) {
+  if (!sourceAlertId) {
+    return {
+      sourceAlertId: null as string | null,
+      resolvedFromEventId: null as string | null,
+    };
+  }
+
+  const alert = await getSecurityAlertById(sourceAlertId);
+  if (alert) {
+    return {
+      sourceAlertId: alert.id,
+      resolvedFromEventId: null as string | null,
+    };
+  }
+
+  const event = await getSecurityEventById(sourceAlertId);
+  if (event?.alertId) {
+    return {
+      sourceAlertId: event.alertId,
+      resolvedFromEventId: event.id,
+    };
+  }
+
+  throw new InvalidSourceAlertReferenceError(
+    "关联告警不存在。请填写告警中心中的告警编号；如果填写的是事件编号，则该事件必须已关联告警。",
+  );
+}
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
@@ -68,57 +105,70 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  try {
-    assertSameOrigin(request);
-
-    const sessionUser = await getSessionUser();
-    if (!canManageSecurityCenter(sessionUser)) {
-      return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
-    }
-    if (!sessionUser.id) {
-      return NextResponse.json({ message: "登录状态失效" }, { status: 401 });
-    }
-
-    const body = createSchema.parse(await request.json());
-    const action = await createSecurityAction({
-      sourceAlertId: body.sourceAlertId ?? null,
-      actionType: body.actionType,
-      targetType: body.targetType,
-      targetValue: body.targetValue,
-      ttlSeconds: body.ttlSeconds ?? null,
-      reason: body.reason,
-      createdBy: sessionUser.id,
-      metadata: body.metadata ?? {},
-    });
-
-    await safeEmitSecurityEventFromRequest(request, {
-      source: "admin",
-      eventType: "security.action.confirmation_required",
-      severity: "medium",
-      userId: sessionUser.id,
-      metadata: {
-        actionId: action.id,
-        actionType: action.actionType,
-        targetType: action.targetType,
-        targetValue: action.targetValue,
-        actorRole: sessionUser.role,
-        clientDebugDetected: Boolean(
-          body.metadata && (body.metadata.client_debug_detected as boolean | undefined),
-        ),
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:security:actions:create",
+      auth: true,
+      rateLimit: {
+        namespace: "api:admin:security:actions:create",
+        limit: 10,
+        windowMs: 60_000,
+        message: "创建安全动作过于频繁，请稍后再试。",
       },
-    });
+      permission(sessionUser) {
+        if (!canManageSecurityCenter(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
+      },
+      onError(error) {
+        if (error instanceof z.ZodError) {
+          const message = error.issues.map((item) => item.message).join("；");
+          return NextResponse.json({ message }, { status: 400 });
+        }
+        if (error instanceof InvalidSourceAlertReferenceError) {
+          return NextResponse.json({ message: error.message }, { status: 400 });
+        }
+        return NextResponse.json({ message: "创建动作失败" }, { status: 500 });
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const body = createSchema.parse(await guardedRequest.json());
+      const resolvedSource = await resolveSourceAlertId(body.sourceAlertId ?? null);
+      const action = await createSecurityAction({
+        sourceAlertId: resolvedSource.sourceAlertId,
+        actionType: body.actionType,
+        targetType: body.targetType,
+        targetValue: body.targetValue,
+        ttlSeconds: body.ttlSeconds ?? null,
+        reason: body.reason,
+        createdBy: sessionUser.id!,
+        metadata: {
+          ...(body.metadata ?? {}),
+          source_event_id: resolvedSource.resolvedFromEventId,
+          source_reference_id: body.sourceAlertId ?? null,
+        },
+      });
 
-    return NextResponse.json({ action }, { status: 201 });
-  } catch (error) {
-    const csrfResponse = createCsrfErrorResponse(error);
-    if (csrfResponse) {
-      return csrfResponse;
-    }
-    if (error instanceof z.ZodError) {
-      const message = error.issues.map((item) => item.message).join("；");
-      return NextResponse.json({ message }, { status: 400 });
-    }
-    console.error("[admin/security/actions:create] failed:", error);
-    return NextResponse.json({ message: "创建动作失败" }, { status: 500 });
-  }
+      await safeEmitSecurityEventFromRequest(guardedRequest, {
+        source: "admin",
+        eventType: "security.action.confirmation_required",
+        severity: "medium",
+        userId: sessionUser.id!,
+        metadata: {
+          actionId: action.id,
+          actionType: action.actionType,
+          targetType: action.targetType,
+          targetValue: action.targetValue,
+          actorRole: sessionUser.role,
+          clientDebugDetected: Boolean(
+            body.metadata && (body.metadata.client_debug_detected as boolean | undefined),
+          ),
+          sourceEventId: resolvedSource.resolvedFromEventId,
+        },
+      });
+
+      return NextResponse.json({ action }, { status: 201 });
+    },
+  );
 }

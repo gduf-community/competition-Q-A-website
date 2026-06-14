@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Send, Trash2, Undo2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import type { ExperiencePostRow } from "@/server/repositories/experience-post-repository";

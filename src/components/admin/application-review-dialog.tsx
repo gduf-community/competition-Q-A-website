@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Button } from "@/components/ui/button";

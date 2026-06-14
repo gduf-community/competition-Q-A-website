@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { Paperclip, Plus, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
 
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { CompetitionStatusBadge } from "@/components/competitions/competition-status-badge";
 import { PageHeader } from "@/components/shared/page-header";
 import { RichTextField } from "@/components/forms/rich-text-field";
+import { confirmI18n, useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -164,6 +165,7 @@ function SectionLabel({ children }: { children: string }) {
 /* ---------- page ---------- */
 
 export default function AdminCompetitionsPage() {
+  const { tt } = useI18nText();
   const [competitions, setCompetitions] = useState<Competition[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -371,7 +373,7 @@ export default function AdminCompetitionsPage() {
   }
 
   async function handleDelete(item: Competition) {
-    if (!window.confirm(`确认删除比赛「${item.title}」吗？`)) return;
+    if (!confirmI18n(`确认删除比赛「${item.title}」吗？`)) return;
     try {
       const response = await fetch(`/api/admin/competitions/${item.id}`, {
         method: "DELETE",
@@ -543,7 +545,7 @@ export default function AdminCompetitionsPage() {
                 <Input
                   id="c-location"
                   value={formValues.location}
-                  placeholder="如：学院楼B201"
+                  placeholder={tt("如：学院楼B201")}
                   onChange={(e) => setFormValues((p) => ({ ...p, location: e.target.value }))}
                 />
               </div>
@@ -560,10 +562,10 @@ export default function AdminCompetitionsPage() {
                 <RichTextField
                   id="c-description"
                   label=" "
-                  description="直接复用通知富文本样板，支持段落、列表、链接和空行。"
+                  description={tt("直接复用通知富文本样板，支持段落、列表、链接和空行。")}
                   value={formValues.description}
                   onChange={(value) => setFormValues((p) => ({ ...p, description: value }))}
-                  placeholder="详细描述比赛要求、评审标准、奖项设置等..."
+                  placeholder={tt("详细描述比赛要求、评审标准、奖项设置等...")}
                   editorKey={editingId ?? "new-competition"}
                 />
               </div>
@@ -590,7 +592,7 @@ export default function AdminCompetitionsPage() {
                 <Input
                   id="c-cover-label"
                   value={formValues.coverLabel}
-                  placeholder="如：国家级 · A类"
+                  placeholder={tt("如：国家级 · A类")}
                   onChange={(e) => setFormValues((p) => ({ ...p, coverLabel: e.target.value }))}
                 />
               </div>
@@ -680,7 +682,7 @@ export default function AdminCompetitionsPage() {
                   <Input
                     id="c-sub-track-input"
                     value={subTrackInput}
-                    placeholder="输入子赛道后按回车添加，如：视觉导航"
+                    placeholder={tt("输入子赛道后按回车添加，如：视觉导航")}
                     onChange={(e) => setSubTrackInput(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
@@ -741,7 +743,7 @@ export default function AdminCompetitionsPage() {
                 <Label htmlFor="c-official-url">官网链接</Label>
                 <Input
                   id="c-official-url"
-                  placeholder="https://"
+                  placeholder={tt("https://")}
                   value={formValues.officialUrl}
                   onChange={(e) => setFormValues((p) => ({ ...p, officialUrl: e.target.value }))}
                 />
@@ -750,7 +752,7 @@ export default function AdminCompetitionsPage() {
                 <Label htmlFor="c-wechat-url">微信推文链接</Label>
                 <Input
                   id="c-wechat-url"
-                  placeholder="https://mp.weixin.qq.com/..."
+                  placeholder={tt("https://mp.weixin.qq.com/...")}
                   value={formValues.wechatArticleUrl}
                   onChange={(e) => setFormValues((p) => ({ ...p, wechatArticleUrl: e.target.value }))}
                 />
@@ -759,7 +761,7 @@ export default function AdminCompetitionsPage() {
                 <Label htmlFor="c-cta-override">按钮文案覆盖（可选）</Label>
                 <Input
                   id="c-cta-override"
-                  placeholder="如：官网报名并填写资料"
+                  placeholder={tt("如：官网报名并填写资料")}
                   value={formValues.ctaLabelOverride}
                   onChange={(e) => setFormValues((p) => ({ ...p, ctaLabelOverride: e.target.value }))}
                 />
@@ -772,7 +774,7 @@ export default function AdminCompetitionsPage() {
                   <div key={i} className="flex gap-2">
                     <Input
                       value={h}
-                      placeholder={`亮点 #${i + 1}`}
+                      placeholder={tt(`亮点 #${i + 1}`)}
                       onChange={(e) =>
                         updateStringItem(formValues.highlights, i, e.target.value, (v) =>
                           setFormValues((p) => ({ ...p, highlights: v })),
@@ -811,7 +813,7 @@ export default function AdminCompetitionsPage() {
                 {formValues.timeline.map((item, i) => (
                   <div key={i} className="grid gap-2 rounded border border-border p-3 md:grid-cols-3">
                     <Input
-                      placeholder="阶段名（如：初赛）"
+                      placeholder={tt("阶段名（如：初赛）")}
                       value={item.label}
                       onChange={(e) => {
                         const next = [...formValues.timeline];
@@ -820,7 +822,7 @@ export default function AdminCompetitionsPage() {
                       }}
                     />
                     <Input
-                      placeholder="日期（如：2025-03-15）"
+                      placeholder={tt("日期（如：2025-03-15）")}
                       value={item.date}
                       onChange={(e) => {
                         const next = [...formValues.timeline];
@@ -830,7 +832,7 @@ export default function AdminCompetitionsPage() {
                     />
                     <div className="flex gap-2">
                       <Input
-                        placeholder="说明"
+                        placeholder={tt("说明")}
                         value={item.description}
                         onChange={(e) => {
                           const next = [...formValues.timeline];
@@ -873,7 +875,7 @@ export default function AdminCompetitionsPage() {
                 {formValues.faqs.map((faq, i) => (
                   <div key={i} className="grid gap-2 rounded border border-border p-3 md:grid-cols-2">
                     <Input
-                      placeholder="问题"
+                      placeholder={tt("问题")}
                       value={faq.question}
                       onChange={(e) => {
                         const next = [...formValues.faqs];
@@ -883,7 +885,7 @@ export default function AdminCompetitionsPage() {
                     />
                     <div className="flex gap-2">
                       <Input
-                        placeholder="答案"
+                        placeholder={tt("答案")}
                         value={faq.answer}
                         onChange={(e) => {
                           const next = [...formValues.faqs];
@@ -927,7 +929,7 @@ export default function AdminCompetitionsPage() {
                   <div key={i} className="flex gap-2">
                     <Input
                       value={q}
-                      placeholder={`问题 #${i + 1}`}
+                      placeholder={tt(`问题 #${i + 1}`)}
                       onChange={(e) =>
                         updateStringItem(formValues.relatedQuestions, i, e.target.value, (v) =>
                           setFormValues((p) => ({ ...p, relatedQuestions: v })),
@@ -973,7 +975,7 @@ export default function AdminCompetitionsPage() {
                       <Paperclip className="size-3.5 text-muted-foreground shrink-0" />
                       <Input
                         value={name}
-                        placeholder={`附件名称（如：报名表模板）`}
+                        placeholder={tt("附件名称（如：报名表模板）")}
                         className="border-0 p-0 h-auto shadow-none focus-visible:ring-0"
                         onChange={(e) =>
                           updateStringItem(formValues.attachments, i, e.target.value, (v) =>
@@ -1024,8 +1026,8 @@ export default function AdminCompetitionsPage() {
         <AdminDataTable
           data={competitions}
           columns={columns}
-          searchPlaceholder="按比赛标题、分类或院系搜索"
-          emptyLabel={loading ? "比赛数据加载中..." : "暂无比赛记录"}
+          searchPlaceholder={tt("按比赛标题、分类或院系搜索")}
+          emptyLabel={loading ? tt("比赛数据加载中...") : tt("暂无比赛记录")}
         />
       </div>
     </div>

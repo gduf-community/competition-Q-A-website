@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import {
@@ -25,6 +24,8 @@ import {
 } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { cn } from "@/lib/utils";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -51,6 +52,7 @@ export function LoginForm1({
   className,
   ...props
 }: React.ComponentProps<"div">) {
+  const { tt } = useI18nText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
@@ -95,9 +97,9 @@ export function LoginForm1({
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Card>
         <CardHeader className="text-center">
-          <CardTitle className="text-xl">登录</CardTitle>
+          <CardTitle className="text-xl">{tt("登录")}</CardTitle>
           <CardDescription>
-            使用您的账号访问竞赛申报和管理平台
+            {tt("使用您的账号访问竞赛申报和管理平台")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -110,7 +112,7 @@ export function LoginForm1({
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>邮箱</FormLabel>
+                        <FormLabel>{tt("邮箱")}</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
@@ -129,12 +131,12 @@ export function LoginForm1({
                     render={({ field }) => (
                       <FormItem>
                         <div className="flex items-center">
-                          <FormLabel>密码</FormLabel>
+                          <FormLabel>{tt("密码")}</FormLabel>
                           <a
                             href="/forgot-password"
                             className="ml-auto text-sm underline-offset-4 hover:underline"
                           >
-                            忘记密码？
+                            {tt("忘记密码？")}
                           </a>
                         </div>
                         <FormControl>
@@ -165,14 +167,14 @@ export function LoginForm1({
                     className="w-full cursor-pointer"
                     disabled={submitting}
                   >
-                    {submitting ? "登录中..." : "登录"}
+                    {submitting ? tt("登录中...") : tt("登录")}
                   </Button>
                 </div>
 
                 <div className="text-center text-sm">
-                  还没有账号？{" "}
+                  {tt("还没有账号？")}{" "}
                   <a href="/sign-up" className="underline underline-offset-4">
-                    立即注册
+                    {tt("立即注册")}
                   </a>
                 </div>
               </div>

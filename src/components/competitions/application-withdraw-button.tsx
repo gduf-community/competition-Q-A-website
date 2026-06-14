@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Button } from "@/components/ui/button";

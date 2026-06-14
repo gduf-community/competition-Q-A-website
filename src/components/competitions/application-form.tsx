@@ -5,10 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import type { Competition } from "@/lib/mock-data";
+import { useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import {
   getSafeStorageItem,
@@ -107,6 +108,7 @@ function createEmptyTeamMember(): TeamMemberValues {
 }
 
 export function ApplicationForm({ competition, registrationId, initialData }: ApplicationFormProps) {
+  const { tt } = useI18nText();
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
   const isEditMode = !!registrationId;
@@ -362,7 +364,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   return (
     <Card className="border-border/70">
       <CardHeader>
-        <CardTitle>{isEditMode ? "修改报名信息" : "收集校内报名信息"}</CardTitle>
+        <CardTitle>{isEditMode ? tt("修改报名信息") : tt("收集校内报名信息")}</CardTitle>
       </CardHeader>
       <CardContent>
         <Form {...form}>
@@ -375,7 +377,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   <FormItem>
                     <FormLabel>队长姓名</FormLabel>
                     <FormControl>
-                      <Input placeholder="请输入队长姓名" {...field} />
+                      <Input placeholder={tt("请输入队长姓名")} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -401,7 +403,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   <FormItem>
                     <FormLabel>学院</FormLabel>
                     <FormControl>
-                      <Input placeholder="请输入学院名称" {...field} />
+                      <Input placeholder={tt("请输入学院名称")} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -414,7 +416,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   <FormItem>
                     <FormLabel>专业</FormLabel>
                     <FormControl>
-                      <Input placeholder="请输入专业名称" {...field} />
+                      <Input placeholder={tt("请输入专业名称")} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -427,7 +429,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   <FormItem>
                     <FormLabel>年级</FormLabel>
                     <FormControl>
-                      <Input placeholder="如：2023 级" {...field} />
+                      <Input placeholder={tt("如：2023 级")} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -474,11 +476,11 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                       >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="请选择子赛道（可选）" />
+                            <SelectValue placeholder={tt("请选择子赛道（可选）")} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value={NO_SUB_TRACK_VALUE}>暂不选择子赛道</SelectItem>
+                          <SelectItem value={NO_SUB_TRACK_VALUE}>{tt("暂不选择子赛道")}</SelectItem>
                           {competition.subTracks.map((track) => (
                             <SelectItem key={track} value={track}>
                               {track}
@@ -508,7 +510,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                     <FormItem>
                       <FormLabel>团队名称</FormLabel>
                       <FormControl>
-                        <Input placeholder="请输入团队名称" {...field} />
+                        <Input placeholder={tt("请输入团队名称")} {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -671,7 +673,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   <FormControl>
                     <Textarea
                       rows={6}
-                      placeholder="请说明参赛动机、基础能力与项目方向。"
+                      placeholder={tt("请说明参赛动机、基础能力与项目方向。")}
                       {...field}
                     />
                   </FormControl>
@@ -682,7 +684,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
 
             <div className="flex flex-wrap gap-3">
               <Button type="submit" disabled={submitting}>
-                {submitting ? "提交中..." : isEditMode ? "保存修改" : "提交报名"}
+                {submitting ? tt("提交中...") : isEditMode ? tt("保存修改") : tt("提交报名")}
               </Button>
               {isEditMode ? null : (
                 <>
@@ -692,7 +694,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                     onClick={saveDraft}
                     disabled={submitting}
                   >
-                    暂存草稿
+                    {tt("暂存草稿")}
                   </Button>
                   <Button
                     type="button"
@@ -700,7 +702,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                     onClick={restoreDraft}
                     disabled={submitting}
                   >
-                    恢复草稿
+                    {tt("恢复草稿")}
                   </Button>
                   <Button
                     type="button"
@@ -708,7 +710,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                     onClick={clearDraft}
                     disabled={submitting}
                   >
-                    清除草稿
+                    {tt("清除草稿")}
                   </Button>
                 </>
               )}

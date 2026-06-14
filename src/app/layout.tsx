@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 
 import { ThemeProvider } from "@/components/theme-provider";
@@ -7,6 +8,7 @@ import { SidebarConfigProvider } from "@/contexts/sidebar-context";
 import { NoticePopup } from "@/components/notifications/notice-popup";
 import { SecurityFetchProvider } from "@/components/security/security-fetch-provider";
 import { inter, mono } from "@/lib/fonts";
+import { normalizeLocale } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: "学院竞赛管理与问答平台",
@@ -19,13 +21,16 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const requestHeaders = await headers();
+  const locale = normalizeLocale(requestHeaders.get("accept-language"));
+
   return (
-    <html lang="zh-CN" className={`${inter.variable} ${mono.variable} antialiased`}>
+    <html lang={locale} className={`${inter.variable} ${mono.variable} antialiased`}>
       <body className={inter.className}>
         <ThemeProvider defaultTheme="system" storageKey="nextjs-ui-theme">
           <SidebarConfigProvider>

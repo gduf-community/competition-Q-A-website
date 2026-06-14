@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +25,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { cn } from "@/lib/utils";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -69,6 +70,7 @@ export function SignupForm1({
   className,
   ...props
 }: React.ComponentProps<"div">) {
+  const { tt } = useI18nText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
@@ -182,8 +184,8 @@ export function SignupForm1({
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Card>
         <CardHeader className="text-center">
-          <CardTitle className="text-xl">注册账号</CardTitle>
-          <CardDescription>注册学生账号以提交和跟踪竞赛申报</CardDescription>
+          <CardTitle className="text-xl">{tt("注册账号")}</CardTitle>
+          <CardDescription>{tt("注册学生账号以提交和跟踪竞赛申报")}</CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -196,9 +198,9 @@ export function SignupForm1({
                       name="name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>姓名</FormLabel>
+                          <FormLabel>{tt("姓名")}</FormLabel>
                           <FormControl>
-                            <Input placeholder="请输入姓名" {...field} />
+                            <Input placeholder={tt("请输入姓名")} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -209,9 +211,9 @@ export function SignupForm1({
                       name="studentId"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>学号</FormLabel>
+                          <FormLabel>{tt("学号")}</FormLabel>
                           <FormControl>
-                            <Input placeholder="请输入学号" maxLength={12} {...field} />
+                            <Input placeholder={tt("请输入学号")} maxLength={12} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -225,9 +227,9 @@ export function SignupForm1({
                       name="college"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>学院</FormLabel>
+                          <FormLabel>{tt("学院")}</FormLabel>
                           <FormControl>
-                            <Input placeholder="请输入学院" {...field} />
+                            <Input placeholder={tt("请输入学院")} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -238,9 +240,9 @@ export function SignupForm1({
                       name="className"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>班级</FormLabel>
+                          <FormLabel>{tt("班级")}</FormLabel>
                           <FormControl>
-                            <Input placeholder="请输入班级" {...field} />
+                            <Input placeholder={tt("请输入班级")} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -251,9 +253,9 @@ export function SignupForm1({
                       name="grade"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>年级</FormLabel>
+                          <FormLabel>{tt("年级")}</FormLabel>
                           <FormControl>
-                            <Input placeholder="如：2024级" {...field} />
+                            <Input placeholder={tt("如：2024级")} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -266,7 +268,7 @@ export function SignupForm1({
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>邮箱</FormLabel>
+                      <FormLabel>{tt("邮箱")}</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
@@ -286,11 +288,11 @@ export function SignupForm1({
                       name="verificationCode"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>邮箱验证码</FormLabel>
+                          <FormLabel>{tt("邮箱验证码")}</FormLabel>
                           <FormControl>
                             <Input
                               inputMode="numeric"
-                              placeholder="请输入 6 位验证码"
+                              placeholder={tt("请输入 6 位验证码")}
                               maxLength={6}
                               {...field}
                             />
@@ -306,7 +308,7 @@ export function SignupForm1({
                       onClick={() => void sendVerificationCode()}
                       disabled={sendingCode}
                     >
-                      {sendingCode ? "发送中..." : "发送验证码"}
+                      {sendingCode ? tt("发送中...") : tt("发送验证码")}
                     </Button>
                   </div>
 
@@ -315,7 +317,7 @@ export function SignupForm1({
                     name="password"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>密码</FormLabel>
+                        <FormLabel>{tt("密码")}</FormLabel>
                         <FormControl>
                           <div className="relative">
                             <Input
@@ -344,7 +346,7 @@ export function SignupForm1({
                     name="confirmPassword"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>确认密码</FormLabel>
+                        <FormLabel>{tt("确认密码")}</FormLabel>
                         <FormControl>
                           <div className="relative">
                             <Input
@@ -381,7 +383,7 @@ export function SignupForm1({
                           />
                         </FormControl>
                         <FormLabel className="text-sm">
-                          我确认提交的信息真实有效，并同意平台使用条款
+                          {tt("我确认提交的信息真实有效，并同意平台使用条款")}
                         </FormLabel>
                       </FormItem>
                     )}
@@ -392,14 +394,14 @@ export function SignupForm1({
                     className="w-full cursor-pointer"
                     disabled={submitting}
                   >
-                    {submitting ? "注册中..." : "注册"}
+                    {submitting ? tt("注册中...") : tt("注册")}
                   </Button>
                 </div>
 
                 <div className="text-center text-sm">
-                  已有账号？{" "}
+                  {tt("已有账号？")}{" "}
                   <a href="/sign-in" className="underline underline-offset-4">
-                    立即登录
+                    {tt("立即登录")}
                   </a>
                 </div>
 
@@ -408,7 +410,7 @@ export function SignupForm1({
                     href="/sign-up/teacher"
                     className="text-muted-foreground underline underline-offset-4"
                   >
-                    教师注册通道
+                    {tt("教师注册通道")}
                   </a>
                 </div>
               </div>

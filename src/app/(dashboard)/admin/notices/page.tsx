@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { toast } from "sonner";
 
 import {
   getSafeStorageItem,
   removeSafeStorageItem,
   setSafeStorageItem,
 } from "@/lib/safe-storage";
+import { confirmI18n, useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { RichTextEditor } from "@/components/forms/rich-text-editor";
@@ -85,6 +86,7 @@ function getDraftStorageKey(editingId: string | null) {
 }
 
 export default function AdminNoticesPage() {
+  const { tt } = useI18nText();
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
   const [canManageGlobal, setCanManageGlobal] = useState(false);
@@ -275,7 +277,7 @@ export default function AdminNoticesPage() {
   }
 
   async function removeNotice(notice: NoticeRecord) {
-    if (!window.confirm(`确认删除通知《${notice.title}》吗？`)) {
+    if (!confirmI18n(`确认删除通知《${notice.title}》吗？`)) {
       return;
     }
 
@@ -385,7 +387,7 @@ export default function AdminNoticesPage() {
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="请选择比赛或全站通知" />
+                      <SelectValue placeholder={tt("请选择比赛或全站通知")} />
                     </SelectTrigger>
                     <SelectContent>
                       {canManageGlobal ? (
@@ -447,7 +449,7 @@ export default function AdminNoticesPage() {
                       content: value,
                     }))
                   }
-                  placeholder="支持加粗、斜体、列表和链接"
+                  placeholder={tt("支持加粗、斜体、列表和链接")}
                 />
               </div>
 
@@ -487,8 +489,8 @@ export default function AdminNoticesPage() {
         <AdminDataTable
           data={notices}
           columns={columns}
-          searchPlaceholder="搜索通知标题或归属范围"
-          emptyLabel={loading ? "加载通知中..." : "暂无通知记录"}
+          searchPlaceholder={tt("搜索通知标题或归属范围")}
+          emptyLabel={loading ? tt("加载通知中...") : tt("暂无通知记录")}
         />
       </div>
     </div>

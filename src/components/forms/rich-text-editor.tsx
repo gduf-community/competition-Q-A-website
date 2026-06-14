@@ -9,9 +9,10 @@ import {
   ListOrdered,
   Underline,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { promptI18n } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import {
   sanitizeRichTextHref,
   sanitizeRichTextHtml,
@@ -169,7 +170,7 @@ export function RichTextEditor({
           size="sm"
           variant="outline"
           onClick={() => {
-            const href = window.prompt("请输入链接地址（https://...）");
+            const href = promptI18n("请输入链接地址（https://...）");
             if (!href) return;
             const sanitizedHref = sanitizeRichTextHref(href);
             if (!sanitizedHref) {

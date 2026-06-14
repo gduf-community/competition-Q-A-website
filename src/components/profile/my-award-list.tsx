@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImageIcon, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { CompetitionPicker } from "@/components/competitions/competition-picker";
 import { DirectUploadImage } from "@/components/shared/direct-upload-image";

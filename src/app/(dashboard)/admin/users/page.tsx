@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { toast } from "sonner";
 
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { confirmI18n, useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,6 +90,7 @@ function formatExpiryLabel(value: string | null) {
 }
 
 export default function AdminUsersPage() {
+  const { tt } = useI18nText();
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
   const [roleCatalog, setRoleCatalog] = useState<RoleCatalogItem[]>([]);
@@ -283,7 +285,7 @@ export default function AdminUsersPage() {
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = confirmI18n(
       `确定删除用户“${user.name}”吗？这会清理该用户的报名、会话、日志和个人资料数据，且不可恢复。`,
     );
     if (!confirmed) {
@@ -530,8 +532,8 @@ export default function AdminUsersPage() {
         <AdminDataTable
           data={users}
           columns={columns}
-          searchPlaceholder="按姓名、脱敏邮箱、院系、状态或权限搜索"
-          emptyLabel={loading ? "用户数据加载中..." : "暂无用户记录"}
+          searchPlaceholder={tt("按姓名、脱敏邮箱、院系、状态或权限搜索")}
+          emptyLabel={loading ? tt("用户数据加载中...") : tt("暂无用户记录")}
         />
       </div>
     </div>

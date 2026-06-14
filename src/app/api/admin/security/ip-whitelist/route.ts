@@ -3,8 +3,7 @@ import { z } from "zod";
 
 import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
-import { createCsrfErrorResponse } from "@/lib/security/api-guard";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { withApiGuard } from "@/lib/security/api-guard";
 import {
   createIpWhitelistEntry,
   listIpWhitelistEntries,
@@ -35,33 +34,41 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  try {
-    assertSameOrigin(request);
-
-    const sessionUser = await getSessionUser();
-    if (!canManageSecurityCenter(sessionUser)) {
-      return NextResponse.json({ message: "无权执行该操作" }, { status: 403 });
-    }
-
-    const input = createSchema.parse(await request.json());
-    const item = await createIpWhitelistEntry({
-      ipCidr: input.ipCidr,
-      remark: input.remark ?? null,
-      enabled: input.enabled ?? true,
-      expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-      createdBy: sessionUser.id ?? null,
-    });
-    return NextResponse.json({ item }, { status: 201 });
-  } catch (error) {
-    const csrfResponse = createCsrfErrorResponse(error);
-    if (csrfResponse) {
-      return csrfResponse;
-    }
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ message: "请求参数不合法" }, { status: 400 });
-    }
-    const message = error instanceof Error ? error.message : "新增 IP 白名单失败";
-    const status = message.includes("已存在") || message.includes("无效") ? 400 : 500;
-    return NextResponse.json({ message }, { status });
-  }
+  return withApiGuard(
+    request,
+    {
+      scope: "api:admin:security:ip-whitelist:create",
+      auth: true,
+      rateLimit: {
+        namespace: "api:admin:security:ip-whitelist:create",
+        limit: 10,
+        windowMs: 60_000,
+        message: "新增 IP 白名单过于频繁，请稍后再试。",
+      },
+      permission(sessionUser) {
+        if (!canManageSecurityCenter(sessionUser)) {
+          throw new Error("Forbidden.");
+        }
+      },
+      onError(error) {
+        if (error instanceof z.ZodError) {
+          return NextResponse.json({ message: "请求参数不合法" }, { status: 400 });
+        }
+        const message = error instanceof Error ? error.message : "新增 IP 白名单失败";
+        const status = message.includes("已存在") || message.includes("无效") ? 400 : 500;
+        return NextResponse.json({ message }, { status });
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const input = createSchema.parse(await guardedRequest.json());
+      const item = await createIpWhitelistEntry({
+        ipCidr: input.ipCidr,
+        remark: input.remark ?? null,
+        enabled: input.enabled ?? true,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        createdBy: sessionUser.id ?? null,
+      });
+      return NextResponse.json({ item }, { status: 201 });
+    },
+  );
 }

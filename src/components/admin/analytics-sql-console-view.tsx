@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Copy, Download, FileSpreadsheet, Loader2, Play, RefreshCw, Search } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import type {
   SqlConsoleFieldSchema,

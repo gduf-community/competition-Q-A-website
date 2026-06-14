@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { acceptAnswerAction } from "@/actions/questions";
 import { AnswerCard } from "@/components/questions/answer-card";

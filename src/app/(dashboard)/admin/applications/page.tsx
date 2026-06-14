@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { toast } from "sonner";
 
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { ApplicationReviewDialog } from "@/components/admin/application-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
+import { confirmI18n, promptI18n, useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ const statusColorClass: Record<ApplicationRecord["status"], string> = {
 };
 
 export default function AdminApplicationsPage() {
+  const { tt } = useI18nText();
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -114,7 +116,7 @@ export default function AdminApplicationsPage() {
       return;
     }
 
-    if (!window.confirm("导出将记录到审计日志，是否继续？")) {
+    if (!confirmI18n("导出将记录到审计日志，是否继续？")) {
       return;
     }
 
@@ -134,7 +136,7 @@ export default function AdminApplicationsPage() {
       return;
     }
 
-    const input = window.prompt("请输入批量处理备注", fallbackComment);
+    const input = promptI18n("请输入批量处理备注", fallbackComment);
     if (!input || !input.trim()) {
       return;
     }
@@ -269,7 +271,7 @@ export default function AdminApplicationsPage() {
                 setLoading(true);
                 setKeyword(event.target.value);
               }}
-              placeholder="按比赛、申请人、学院筛选"
+              placeholder={tt("按比赛、申请人、学院筛选")}
             />
             <Select
               value={status}
@@ -279,7 +281,7 @@ export default function AdminApplicationsPage() {
               }}
             >
               <SelectTrigger>
-                <SelectValue placeholder="状态筛选" />
+                <SelectValue placeholder={tt("状态筛选")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">全部状态</SelectItem>
@@ -299,7 +301,7 @@ export default function AdminApplicationsPage() {
               }}
             >
               <SelectTrigger>
-                <SelectValue placeholder="比赛筛选" />
+                <SelectValue placeholder={tt("比赛筛选")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">全部比赛</SelectItem>
@@ -321,7 +323,7 @@ export default function AdminApplicationsPage() {
             </Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">已选 {selectedIds.length} 条</Badge>
+                    <Badge variant="outline">{tt(`已选 ${selectedIds.length} 条`)}</Badge>
             <Button
               variant="secondary"
               size="sm"
@@ -354,8 +356,8 @@ export default function AdminApplicationsPage() {
           <AdminDataTable
             data={applications}
             columns={columns}
-            searchPlaceholder="搜索比赛、申请人或学院"
-            emptyLabel="暂无报名申请"
+            searchPlaceholder={tt("搜索比赛、申请人或学院")}
+            emptyLabel={tt("暂无报名申请")}
           />
         )}
       </div>

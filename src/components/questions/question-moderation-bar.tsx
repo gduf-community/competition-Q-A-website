@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { Pin, PinOff, Lock, Unlock, EyeOff } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { Button } from "@/components/ui/button";
 import { moderateQuestionAction } from "@/actions/questions";

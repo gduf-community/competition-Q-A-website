@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import type { ApplicationRecord } from "@/lib/types";
 import { ApplicationStatusTimeline } from "@/components/competitions/application-status-timeline";

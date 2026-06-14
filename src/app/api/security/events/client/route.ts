@@ -1,13 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { getSessionUser } from "@/lib/auth/session";
-import { assertSameOrigin } from "@/lib/security/origin-guard";
-import {
-  enforceRateLimit,
-  RateLimitExceededError,
-  resolveRateLimitClientKey,
-} from "@/lib/security/rate-limit";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 
 const bodySchema = z.object({
@@ -20,46 +14,42 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  try {
-    assertSameOrigin(request);
+  return withApiGuard(
+    request,
+    {
+      scope: "api:security:events:client",
+      rateLimit: {
+        namespace: "api:security:events:client",
+        limit: 20,
+        windowMs: 60_000,
+        message: "客户端安全事件上报过于频繁，请稍后重试。",
+      },
+      onError(error) {
+        if (error instanceof z.ZodError) {
+          const message = error.issues.map((item) => item.message).join("，");
+          return NextResponse.json({ message }, { status: 400 });
+        }
 
-    const body = bodySchema.parse(await request.json());
-    const sessionUser = await getSessionUser();
+        console.error("[security/events/client] failed:", error);
+        return NextResponse.json(
+          { message: "上报安全事件失败，请稍后重试。" },
+          { status: 500 },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const body = bodySchema.parse(await guardedRequest.json());
 
-    const rateLimitKey = resolveRateLimitClientKey(request, sessionUser.id);
-    await enforceRateLimit({
-      namespace: "api:security:events:client",
-      key: rateLimitKey,
-      limit: 20,
-      windowMs: 60_000,
-      message: "客户端安全事件上报过于频繁，请稍后重试。",
-    });
+      await safeEmitSecurityEventFromRequest(guardedRequest, {
+        source: "client",
+        eventType: body.eventType,
+        severity: body.severity ?? "low",
+        userId: sessionUser.id ?? null,
+        metadata: body.metadata ?? {},
+        raw: {},
+      });
 
-    await safeEmitSecurityEventFromRequest(request, {
-      source: "client",
-      eventType: body.eventType,
-      severity: body.severity ?? "low",
-      userId: sessionUser.id ?? null,
-      metadata: body.metadata ?? {},
-      raw: {},
-    });
-
-    return NextResponse.json({ ok: true }, { status: 202 });
-  } catch (error) {
-    if (error instanceof RateLimitExceededError) {
-      return NextResponse.json(
-        { message: error.message },
-        {
-          status: 429,
-          headers: { "Retry-After": String(error.retryAfterSeconds) },
-        },
-      );
-    }
-    if (error instanceof z.ZodError) {
-      const message = error.issues.map((item) => item.message).join("；");
-      return NextResponse.json({ message }, { status: 400 });
-    }
-    console.error("[security/events/client] failed:", error);
-    return NextResponse.json({ message: "上报安全事件失败" }, { status: 500 });
-  }
+      return NextResponse.json({ ok: true }, { status: 202 });
+    },
+  );
 }

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Camera } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";

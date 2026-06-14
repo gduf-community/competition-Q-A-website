@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +35,8 @@ import {
   getSensitiveDebugDetectedAt,
   hasSensitiveDebugDetected,
 } from "@/lib/security/client-security-event";
+import { promptI18n, useI18nText } from "@/lib/i18n/client";
+import { toast } from "@/lib/i18n/toast";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import {
   getFriendlyUiMessage,
@@ -129,6 +130,7 @@ const initialCreateForm = {
 const DEBUG_CONFIRM_TEXT = "确认执行";
 
 export function SecurityActionTable() {
+  const { tt } = useI18nText();
   const [payload, setPayload] = useState<SecurityListPayload<SecurityActionView>>({
     total: 0,
     page: 1,
@@ -268,7 +270,7 @@ export function SecurityActionTable() {
 
   const executeAction = async (action: SecurityActionView) => {
     if (debugDetected) {
-      const promptValue = window.prompt(
+      const promptValue = promptI18n(
         `检测到当前环境存在调试行为。请输入“${DEBUG_CONFIRM_TEXT}”以继续执行动作。`,
       );
       if (promptValue !== DEBUG_CONFIRM_TEXT) {
@@ -402,7 +404,7 @@ export function SecurityActionTable() {
               <Label htmlFor="action-source-alert">关联告警编号（可选）</Label>
               <Input
                 id="action-source-alert"
-                placeholder="用于回溯是哪条告警触发了本次处置"
+                placeholder={tt("用于回溯是哪条告警触发了本次处置")}
                 value={form.sourceAlertId}
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, sourceAlertId: event.target.value }))
@@ -456,7 +458,7 @@ export function SecurityActionTable() {
               <Label htmlFor="target-value">处置目标</Label>
               <Input
                 id="target-value"
-                placeholder="例如具体 IP、用户账号或访问路径"
+                placeholder={tt("例如具体 IP、用户账号或访问路径")}
                 value={form.targetValue}
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, targetValue: event.target.value }))
@@ -467,7 +469,7 @@ export function SecurityActionTable() {
               <Label htmlFor="ttl-seconds">生效时长（秒，可选）</Label>
               <Input
                 id="ttl-seconds"
-                placeholder="例如 1800 表示 30 分钟"
+                placeholder={tt("例如 1800 表示 30 分钟")}
                 value={form.ttlSeconds}
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, ttlSeconds: event.target.value }))
@@ -479,7 +481,7 @@ export function SecurityActionTable() {
                 <Label htmlFor="action-confirm">调试环境确认口令</Label>
                 <Input
                   id="action-confirm"
-                  placeholder={`请输入“${DEBUG_CONFIRM_TEXT}”后再继续`}
+                  placeholder={tt(`请输入“${DEBUG_CONFIRM_TEXT}”后再继续`)}
                   value={form.confirmText}
                   onChange={(event) =>
                     setForm((prev) => ({ ...prev, confirmText: event.target.value }))
@@ -493,7 +495,7 @@ export function SecurityActionTable() {
             <Label htmlFor="action-reason">处置原因</Label>
             <Textarea
               id="action-reason"
-              placeholder="说明为什么要执行这次处置，便于后续审计和回滚。"
+              placeholder={tt("说明为什么要执行这次处置，便于后续审计和回滚。")}
               value={form.reason}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, reason: event.target.value }))

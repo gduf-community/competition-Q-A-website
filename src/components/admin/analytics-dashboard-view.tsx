@@ -18,7 +18,7 @@ import {
 } from "recharts";
 import Link from "next/link";
 import { Loader2, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { competitionStatusLabelMap } from "@/lib/competition-status";
 import { PageHeader } from "@/components/shared/page-header";

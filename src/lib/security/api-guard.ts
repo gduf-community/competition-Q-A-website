@@ -23,6 +23,7 @@ interface ApiGuardOptions {
   scope: string;
   auth?: boolean;
   rateLimit?: ApiGuardRateLimitOption;
+  bypassOriginCheck?: (request: Request) => boolean;
   permission?: (sessionUser: SessionUser) => void | Promise<void>;
   onError?: (error: unknown) => Response | null | Promise<Response | null>;
 }
@@ -84,14 +85,35 @@ export async function withApiGuard(
   const sessionUser = await getSessionUser();
   const contextMeta = requestContext(request);
 
-  try {
-    assertSameOrigin(request);
-  } catch (error) {
-    const csrfResponse = createCsrfErrorResponse(error);
+  if (!options.bypassOriginCheck?.(request)) {
+    try {
+      assertSameOrigin(request);
+    } catch (error) {
+      const csrfResponse = createCsrfErrorResponse(error);
 
+      await reportEvent({
+        userId: sessionUser.id ?? null,
+        eventType: "security.csrf_rejected",
+        targetType: "api",
+        targetId: contextMeta.path,
+        sourcePage: contextMeta.path,
+        metadata: {
+          scope: options.scope,
+          ...contextMeta,
+        },
+      });
+
+      return (
+        csrfResponse ??
+        NextResponse.json({ message: "Invalid request origin." }, { status: 403 })
+      );
+    }
+  }
+
+  if (options.auth && !sessionUser.id) {
     await reportEvent({
-      userId: sessionUser.id ?? null,
-      eventType: "security.csrf_rejected",
+      userId: null,
+      eventType: "security.auth_required",
       targetType: "api",
       targetId: contextMeta.path,
       sourcePage: contextMeta.path,
@@ -100,11 +122,6 @@ export async function withApiGuard(
         ...contextMeta,
       },
     });
-
-    return csrfResponse ?? NextResponse.json({ message: "Invalid request origin." }, { status: 403 });
-  }
-
-  if (options.auth && !sessionUser.id) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
   }
 

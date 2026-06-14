@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/i18n/toast";
 
 import { AwardReviewDialog } from "@/components/admin/award-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
