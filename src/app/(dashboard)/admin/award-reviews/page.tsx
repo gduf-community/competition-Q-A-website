@@ -57,6 +57,7 @@ const statusOptions = [
 
 export default function AdminAwardReviewsPage() {
   const [awards, setAwards] = useState<AwardCertificate[]>([]);
+  const [canManage, setCanManage] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("pending");
   const [reviewTarget, setReviewTarget] = useState<AwardCertificate | null>(null);
@@ -67,8 +68,14 @@ export default function AdminAwardReviewsPage() {
     const params = status !== "all" ? `?status=${status}` : "";
     const res = await fetch(`/api/admin/award-certificates${params}`);
     if (!res.ok) throw new Error("获取奖状列表失败");
-    const { data } = (await res.json()) as { data?: AwardCertificate[] };
-    return data ?? [];
+    const payload = (await res.json()) as {
+      data?: AwardCertificate[];
+      permissions?: {
+        canManage?: boolean;
+      };
+    };
+    setCanManage(payload.permissions?.canManage === true);
+    return payload.data ?? [];
   }
 
   useEffect(() => {
@@ -197,6 +204,14 @@ export default function AdminAwardReviewsPage() {
           description="审核学生上传的获奖证书，并单独决定哪些奖状可以展示到首页作品墙。首页最多建议维护 8 张以内。"
         />
 
+        {canManage === false ? (
+          <Card>
+            <CardContent className="p-4 text-sm text-muted-foreground">
+              当前账号为只读后台权限，可查看奖状审核数据，但不可执行审核、撤回或首页展示设置。
+            </CardContent>
+          </Card>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-2">
           {statusOptions.map((option) => (
             <Button
@@ -284,6 +299,7 @@ export default function AdminAwardReviewsPage() {
                           </div>
                           <Switch
                             checked={award.showOnHomepage}
+                            disabled={!canManage}
                             onCheckedChange={(checked) =>
                               updateAwardLocal(award.id, { showOnHomepage: checked })
                             }
@@ -296,6 +312,7 @@ export default function AdminAwardReviewsPage() {
                             id={`award-order-${award.id}`}
                             type="number"
                             min={0}
+                            disabled={!canManage}
                             value={award.displayOrder}
                             onChange={(event) =>
                               updateAwardLocal(award.id, {
@@ -309,7 +326,7 @@ export default function AdminAwardReviewsPage() {
                           variant="outline"
                           size="sm"
                           className="w-full"
-                          disabled={isSavingShowcase}
+                          disabled={isSavingShowcase || !canManage}
                           onClick={() => void handleShowcaseSave(award)}
                         >
                           {isSavingShowcase ? "保存中..." : "保存首页展示设置"}
@@ -317,7 +334,11 @@ export default function AdminAwardReviewsPage() {
                       </div>
                     ) : null}
 
-                    {award.status === "pending" ? (
+                    {!canManage ? (
+                      <div className="rounded-lg border border-dashed border-border/70 p-3 text-center text-xs text-muted-foreground">
+                        只读模式
+                      </div>
+                    ) : award.status === "pending" ? (
                       <div className="flex gap-2">
                         <Button
                           variant="outline"

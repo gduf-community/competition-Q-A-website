@@ -26,6 +26,7 @@ const sendCodeSchema = z.object({
 });
 
 const SEND_CODE_WINDOW_MS = 60 * 60 * 1000;
+const SEND_CODE_EMAIL_COOLDOWN_MS = 60 * 1000;
 const SEND_CODE_DAILY_WINDOW_MS = 72 * 60 * 60 * 1000;
 const SEND_CODE_DAILY_TIMEZONE = "Asia/Shanghai";
 
@@ -117,6 +118,13 @@ export async function POST(request: Request) {
 
         const dayKey = resolveDayKeyInTimezone(new Date(), SEND_CODE_DAILY_TIMEZONE);
         const dailyLimit = resolveSignupEmailCodeDailyLimit();
+        await enforceRateLimit({
+          namespace: "auth:register:send-code:email-minute",
+          key: email,
+          limit: 1,
+          windowMs: SEND_CODE_EMAIL_COOLDOWN_MS,
+          message: "同一邮箱 1 分钟内只能发送 1 次验证码，请稍后再试。",
+        });
         await enforceRateLimit({
           namespace: "auth:register:send-code:email-day",
           key: `${email}:${dayKey}`,

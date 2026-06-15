@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { isAdminRole } from "@/lib/auth/authorization";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 
 export default async function AwardReviewsLayout({
@@ -14,7 +14,7 @@ export default async function AwardReviewsLayout({
     redirect("/sign-in?callbackUrl=/admin/award-reviews");
   }
 
-  if (!isAdminRole(sessionUser)) {
+  if (!canAccessDashboard(sessionUser)) {
     redirect("/admin");
   }
 

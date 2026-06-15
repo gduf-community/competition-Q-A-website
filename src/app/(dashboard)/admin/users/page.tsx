@@ -102,14 +102,23 @@ export default function AdminUsersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [formState, setFormState] = useState<EditFormState>(defaultEditFormState);
+  const [keyword, setKeyword] = useState("");
 
   const roleCatalogMap = useMemo(
     () => new Map(roleCatalog.map((item) => [item.role, item])),
     [roleCatalog],
   );
 
-  async function fetchUsersPayload() {
-    const response = await fetch("/api/admin/users", { cache: "no-store" });
+  async function fetchUsersPayload(searchKeyword: string) {
+    const params = new URLSearchParams();
+    if (searchKeyword.trim()) {
+      params.set("keyword", searchKeyword.trim());
+    }
+
+    const query = params.toString();
+    const response = await fetch(query ? `/api/admin/users?${query}` : "/api/admin/users", {
+      cache: "no-store",
+    });
     const payload = (await response.json()) as {
       users?: AdminUserRecord[];
       competitions?: CompetitionOption[];
@@ -123,9 +132,9 @@ export default function AdminUsersPage() {
     return payload;
   }
 
-  async function loadUsers() {
+  async function loadUsers(searchKeyword = keyword) {
     try {
-      const payload = await fetchUsersPayload();
+      const payload = await fetchUsersPayload(searchKeyword);
       setUsers(payload.users ?? []);
       setCompetitions(payload.competitions ?? []);
       setRoleCatalog(payload.roleCatalog ?? []);
@@ -145,41 +154,42 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const payload = await fetchUsersPayload(keyword);
+          if (cancelled) {
+            return;
+          }
 
-    const bootstrap = async () => {
-      try {
-        const payload = await fetchUsersPayload();
-        if (cancelled) {
-          return;
+          setUsers(payload.users ?? []);
+          setCompetitions(payload.competitions ?? []);
+          setRoleCatalog(payload.roleCatalog ?? []);
+          setPermissions(
+            payload.permissions ?? {
+              canManageRoles: false,
+              canDeleteUsers: false,
+            },
+          );
+        } catch (error) {
+          if (cancelled) {
+            return;
+          }
+          const message = error instanceof Error ? error.message : "加载用户数据失败";
+          toast.error(message);
+        } finally {
+          if (!cancelled) {
+            setLoading(false);
+          }
         }
+      })();
+    }, 150);
 
-        setUsers(payload.users ?? []);
-        setCompetitions(payload.competitions ?? []);
-        setRoleCatalog(payload.roleCatalog ?? []);
-        setPermissions(
-          payload.permissions ?? {
-            canManageRoles: false,
-            canDeleteUsers: false,
-          },
-        );
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : "加载用户数据失败";
-        toast.error(message);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void bootstrap();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [keyword]);
 
   function startEdit(user: AdminUserRecord) {
     if (!permissions.canManageRoles) {
@@ -188,15 +198,19 @@ export default function AdminUsersPage() {
 
     const competitionIds = user.roleAssignments
       .filter(
-        (item) => item.role === "competition_admin" && item.scopeType === "competition" && item.competitionId,
+        (item) =>
+          item.role === "competition_admin" &&
+          item.scopeType === "competition" &&
+          item.competitionId,
       )
       .map((item) => item.competitionId!)
       .filter((id, index, arr) => arr.indexOf(id) === index);
 
     const roles = Array.from(
       new Set(
-        user.roleAssignments.map((item) =>
-          (item.role === "content_editor" ? "business_admin" : item.role) as AssignableUserRole,
+        user.roleAssignments.map(
+          (item) =>
+            (item.role === "content_editor" ? "business_admin" : item.role) as AssignableUserRole,
         ),
       ),
     );
@@ -453,9 +467,9 @@ export default function AdminUsersPage() {
 
                 <div className="space-y-2 md:col-span-2">
                   <Label>比赛作用域（可多选）</Label>
-                  <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3 max-h-60 overflow-y-auto rounded-xl border border-border/60 p-3">
+                  <div className="grid max-h-60 gap-2 overflow-y-auto rounded-xl border border-border/60 p-3 md:grid-cols-2 xl:grid-cols-3">
                     {competitions.length === 0 ? (
-                      <p className="text-sm text-muted-foreground col-span-full">暂无比赛数据</p>
+                      <p className="col-span-full text-sm text-muted-foreground">暂无比赛数据</p>
                     ) : (
                       competitions.map((item) => {
                         const checked = formState.competitionIds.includes(item.id);
@@ -484,7 +498,8 @@ export default function AdminUsersPage() {
                       })
                     )}
                   </div>
-                  {formState.roles.includes("competition_admin") && formState.competitionIds.length === 0 ? (
+                  {formState.roles.includes("competition_admin") &&
+                  formState.competitionIds.length === 0 ? (
                     <p className="text-xs text-amber-600">请至少选择一个比赛</p>
                   ) : null}
                 </div>
@@ -532,7 +547,12 @@ export default function AdminUsersPage() {
         <AdminDataTable
           data={users}
           columns={columns}
-          searchPlaceholder={tt("按姓名、脱敏邮箱、院系、状态或权限搜索")}
+          searchPlaceholder={tt("按姓名、完整邮箱、脱敏邮箱、院系、状态或权限搜索")}
+          searchValue={keyword}
+          onSearchChange={(value) => {
+            setLoading(true);
+            setKeyword(value);
+          }}
           emptyLabel={loading ? tt("用户数据加载中...") : tt("暂无用户记录")}
         />
       </div>

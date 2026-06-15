@@ -5,6 +5,7 @@ import {
   canManageUserRoles,
   canReadUserManagement,
 } from "@/lib/auth/authorization";
+import { hasPermission } from "@/lib/admin-search/config";
 import {
   assignableUserRoles,
   getRoleColorClass,
@@ -17,14 +18,20 @@ import {
   listAdminUsers,
 } from "@/server/repositories/user-repository";
 
-export async function GET() {
+export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
   if (!canReadUserManagement(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
+  const url = new URL(request.url);
+  const keyword = url.searchParams.get("keyword")?.trim() || undefined;
+
   const [users, competitions] = await Promise.all([
-    listAdminUsers(),
+    listAdminUsers({
+      keyword,
+      canSearchExactEmail: hasPermission(sessionUser, "user.search.email_exact"),
+    }),
     listCompetitions(),
   ]);
 

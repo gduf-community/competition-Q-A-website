@@ -5,6 +5,12 @@ const {
   assertCanManageCompetitions,
   assertCanReviewApplications,
 } = await import("../src/server/permissions/competition-permissions.ts");
+const {
+  canAccessDashboard,
+  canDeleteUsers,
+  canManageUserRoles,
+  canReadUserManagement,
+} = await import("../src/lib/auth/authorization.ts");
 
 function run(name, fn) {
   try {
@@ -78,6 +84,14 @@ run("analytics role cannot review applications", () => {
       "comp-1",
     );
   });
+});
+
+run("supervisor is read-only in admin backend", () => {
+  const supervisor = { role: "supervisor", roles: ["supervisor"] };
+  assert.equal(canAccessDashboard(supervisor), true);
+  assert.equal(canReadUserManagement(supervisor), true);
+  assert.equal(canDeleteUsers(supervisor), false);
+  assert.equal(canManageUserRoles(supervisor), false);
 });
 
 run("business_admin can edit competition content globally", () => {

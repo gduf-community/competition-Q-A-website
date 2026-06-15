@@ -85,7 +85,7 @@ export function canManageSecurityCenter(input: RoleCarrier) {
 export function canReadUserManagement(input: RoleCarrier) {
   const roles = resolveRoles(input);
   return roles.some((role) =>
-    ["super_admin", "temporary_admin", "security_admin"].includes(role),
+    ["super_admin", "temporary_admin", "security_admin", "supervisor"].includes(role),
   );
 }
 

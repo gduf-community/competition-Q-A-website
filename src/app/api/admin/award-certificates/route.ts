@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  canAccessDashboard,
   hasGlobalDashboardScope,
   isAdminRole,
 } from "@/lib/auth/authorization";
@@ -14,7 +15,7 @@ import {
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isAdminRole(sessionUser)) {
+    if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
@@ -33,7 +34,12 @@ export async function GET(request: Request) {
         : sessionUser.scopedCompetitionIds,
     });
 
-    return NextResponse.json({ data: awards });
+    return NextResponse.json({
+      data: awards,
+      permissions: {
+        canManage: isAdminRole(sessionUser),
+      },
+    });
   } catch (error) {
     if (isMissingRelationError(error)) {
       return NextResponse.json({ data: [] });

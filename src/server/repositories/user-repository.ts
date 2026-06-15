@@ -48,6 +48,11 @@ export interface AdminUserRecord {
   roleAssignments: AdminRoleAssignmentRecord[];
 }
 
+interface ListAdminUsersOptions {
+  keyword?: string;
+  canSearchExactEmail?: boolean;
+}
+
 export interface ReplaceUserRoleAssignmentsInput {
   userId: string;
   assignments: Array<{
@@ -55,30 +60,6 @@ export interface ReplaceUserRoleAssignmentsInput {
     competitionId?: string | null;
   }>;
   grantedBy?: string;
-}
-
-function mapMockUsers() {
-  return mockUsers.map<AdminUserRecord>((item) => {
-    const normalizedRole = normalizeUserRole(item.role);
-    return {
-      id: item.id,
-      name: item.name,
-      email: maskEmail(item.email),
-      college: item.college,
-      status: item.status,
-      primaryRole: normalizedRole,
-      roleAssignments: [
-        {
-          id: `mock-${item.id}`,
-          role: normalizedRole,
-          scopeType: normalizedRole === "competition_admin" ? "competition" : "global",
-          competitionId: null,
-          competitionTitle: null,
-          expiresAt: null,
-        },
-      ],
-    };
-  });
 }
 
 function buildActiveAssignmentFilter(userId?: string) {
@@ -95,9 +76,89 @@ function buildActiveAssignmentFilter(userId?: string) {
   return and(...baseConditions);
 }
 
-export async function listAdminUsers() {
+const adminUserStatusSearchMap: Record<PlatformUser["status"], string[]> = {
+  active: ["active", "正常"],
+  pending_verification: ["pending_verification", "待验证", "待驗證"],
+  disabled: ["disabled", "已禁用", "禁用"],
+};
+
+function matchesAdminUserKeyword(input: {
+  keyword?: string;
+  name: string;
+  email: string;
+  maskedEmail: string;
+  college: string;
+  status: PlatformUser["status"];
+  roles: UserRole[];
+  canSearchExactEmail: boolean;
+}) {
+  const keyword = input.keyword?.trim().toLowerCase();
+  if (!keyword) {
+    return true;
+  }
+
+  if (keyword.includes("@")) {
+    return (
+      input.maskedEmail.toLowerCase().includes(keyword) ||
+      (input.canSearchExactEmail && input.email.toLowerCase() === keyword)
+    );
+  }
+
+  const roleKeywords = input.roles.flatMap((role) => [role, getRoleLabel(role)]);
+  const haystacks = [
+    input.name,
+    input.maskedEmail,
+    input.college,
+    ...adminUserStatusSearchMap[input.status],
+    ...roleKeywords,
+  ];
+
+  return haystacks.some((value) => value.toLowerCase().includes(keyword));
+}
+
+export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
   if (!isDatabaseConfigured()) {
-    return mapMockUsers();
+    const mockUserRows = mockUsers
+      .map((item) => ({
+        row: item,
+        maskedEmail: maskEmail(item.email) ?? "",
+        roles: [normalizeUserRole(item.role) as UserRole],
+      }))
+      .filter((item) =>
+        matchesAdminUserKeyword({
+          keyword: options.keyword,
+          name: item.row.name,
+          email: item.row.email,
+          maskedEmail: item.maskedEmail,
+          college: item.row.college,
+          status: item.row.status,
+          roles: item.roles,
+          canSearchExactEmail: options.canSearchExactEmail ?? false,
+        }),
+      )
+      .map((item) => item.row);
+
+    return mockUserRows.map<AdminUserRecord>((item) => {
+      const normalizedRole = normalizeUserRole(item.role);
+      return {
+        id: item.id,
+        name: item.name,
+        email: maskEmail(item.email),
+        college: item.college,
+        status: item.status,
+        primaryRole: normalizedRole,
+        roleAssignments: [
+          {
+            id: `mock-${item.id}`,
+            role: normalizedRole,
+            scopeType: normalizedRole === "competition_admin" ? "competition" : "global",
+            competitionId: null,
+            competitionTitle: null,
+            expiresAt: null,
+          },
+        ],
+      };
+    });
   }
 
   const db = getDb();
@@ -162,27 +223,49 @@ export async function listAdminUsers() {
     assignmentMap.set(row.userId, list);
   }
 
-  return userRows.map<AdminUserRecord>((row) => {
-    const roleList = assignmentMap.get(row.id) ?? [
-      {
-        id: `fallback-${row.id}`,
-        role: "student_user",
-        scopeType: "global",
-        competitionId: null,
-        competitionTitle: null,
-        expiresAt: null,
-      },
-    ];
-    return {
-      id: row.id,
-      name: row.name,
-      email: maskEmail(resolveStoredEmail(row)),
-      college: row.college ?? "-",
-      status: row.status,
-      primaryRole: pickPrimaryRole(roleList.map((item) => item.role)),
-      roleAssignments: roleList,
-    };
-  });
+  return userRows
+    .map((row) => {
+      const roleList = assignmentMap.get(row.id) ?? [
+        {
+          id: `fallback-${row.id}`,
+          role: "student_user" as UserRole,
+          scopeType: "global" as const,
+          competitionId: null,
+          competitionTitle: null,
+          expiresAt: null,
+        },
+      ];
+      const email = resolveStoredEmail(row);
+      const maskedEmail = maskEmail(email) ?? "";
+
+      return {
+        raw: row,
+        email,
+        maskedEmail,
+        roleList,
+      };
+    })
+    .filter((item) =>
+      matchesAdminUserKeyword({
+        keyword: options.keyword,
+        name: item.raw.name,
+        email: item.email,
+        maskedEmail: item.maskedEmail,
+        college: item.raw.college ?? "-",
+        status: item.raw.status,
+        roles: item.roleList.map((role) => role.role),
+        canSearchExactEmail: options.canSearchExactEmail ?? false,
+      }),
+    )
+    .map<AdminUserRecord>((item) => ({
+      id: item.raw.id,
+      name: item.raw.name,
+      email: item.maskedEmail,
+      college: item.raw.college ?? "-",
+      status: item.raw.status,
+      primaryRole: pickPrimaryRole(item.roleList.map((role) => role.role)),
+      roleAssignments: item.roleList,
+    }));
 }
 
 export async function getAdminUserById(userId: string) {

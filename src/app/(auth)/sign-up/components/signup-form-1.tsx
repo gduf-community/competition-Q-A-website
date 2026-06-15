@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -75,6 +75,7 @@ export function SignupForm1({
   const searchParams = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
+  const [codeCooldownSeconds, setCodeCooldownSeconds] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -94,6 +95,18 @@ export function SignupForm1({
     },
   });
 
+  useEffect(() => {
+    if (codeCooldownSeconds <= 0) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setCodeCooldownSeconds((current) => Math.max(0, current - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [codeCooldownSeconds]);
+
   async function sendVerificationCode() {
     const valid = await form.trigger("email");
     if (!valid) {
@@ -112,10 +125,17 @@ export function SignupForm1({
       });
       const payload = (await response.json()) as { message?: string };
       if (!response.ok) {
+        if (response.status === 429) {
+          const retryAfter = Number(response.headers.get("Retry-After") ?? "60");
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            setCodeCooldownSeconds(Math.max(1, Math.ceil(retryAfter)));
+          }
+        }
         throw new Error(payload.message ?? "发送验证码失败");
       }
 
       toast.success(payload.message ?? "验证码已发送");
+      setCodeCooldownSeconds(60);
     } catch (error) {
       const message = error instanceof Error ? error.message : "发送验证码失败";
       toast.error(message);
@@ -306,10 +326,15 @@ export function SignupForm1({
                       variant="outline"
                       className="md:self-end"
                       onClick={() => void sendVerificationCode()}
-                      disabled={sendingCode}
+                      disabled={sendingCode || codeCooldownSeconds > 0}
                     >
                       {sendingCode ? tt("发送中...") : tt("发送验证码")}
                     </Button>
+                    {codeCooldownSeconds > 0 ? (
+                      <p className="md:col-span-2 text-xs text-muted-foreground">
+                        当前邮箱需等待 {codeCooldownSeconds} 秒后才能重新发送验证码。
+                      </p>
+                    ) : null}
                   </div>
 
                   <FormField

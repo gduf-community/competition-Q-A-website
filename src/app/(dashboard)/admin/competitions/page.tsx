@@ -209,8 +209,7 @@ export default function AdminCompetitionsPage() {
     setShowForm(true);
   }
 
-  function startEdit(item: Competition) {
-    setEditingId(item.id);
+  function applyCompetitionToForm(item: Competition) {
     const regWin = parseWindowDates(item.registrationWindow);
     const evtWin = parseWindowDates(item.eventWindow);
     setFormValues({
@@ -242,8 +241,34 @@ export default function AdminCompetitionsPage() {
       faqs: item.faqs ?? [],
       attachments: item.attachments ?? [],
     });
+  }
+
+  async function startEdit(item: Competition) {
+    setEditingId(item.id);
+    applyCompetitionToForm(item);
     setSubTrackInput("");
     setShowForm(true);
+
+    try {
+      const response = await fetch(`/api/admin/competitions/${item.id}`, {
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as {
+        competition?: Competition;
+        message?: string;
+      };
+
+      if (!response.ok) {
+        throw new Error(payload.message ?? "加载比赛详情失败");
+      }
+
+      if (payload.competition) {
+        applyCompetitionToForm(payload.competition);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "加载比赛详情失败";
+      toast.error(message);
+    }
   }
 
   function cancelForm() {
