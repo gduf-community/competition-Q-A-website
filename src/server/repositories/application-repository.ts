@@ -683,7 +683,17 @@ export async function getApplicationDetailForReview(
 
   const payload = row.payloadJson as Record<string, unknown>;
   const teamMembers = payload.teamMembers;
-  const memberList: ApplicationDetailForReview["teamMembers"] = [];
+  const memberList: ApplicationDetailForReview["teamMembers"] =
+    application.mode === "team"
+      ? [
+          {
+            name: application.applicantName,
+            college: application.college,
+            major: application.major,
+            grade: application.grade,
+          },
+        ]
+      : [];
   if (Array.isArray(teamMembers)) {
     for (const m of teamMembers) {
       if (m && typeof m === "object") {
