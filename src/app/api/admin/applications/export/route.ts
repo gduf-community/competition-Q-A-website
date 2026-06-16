@@ -9,15 +9,93 @@ import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
   listApplicationsForExport,
-  listRegistrationAuditLogsByApplicationIds,
   listRegistrationTeamMembersForExport,
 } from "@/server/repositories/application-repository";
 
 const MAX_EXPORT_ROWS = 500;
+const FINAL_EXPORT_STATUSES = new Set(["submitted", "approved"]);
 
 function csvEscape(value: string) {
   const escaped = value.replace(/"/g, "\"\"");
   return `"${escaped}"`;
+}
+
+function normalizeExportKeyPart(value: string | null | undefined) {
+  return value?.trim().toLowerCase() ?? "";
+}
+
+function buildApplicationExportIdentityKey(item: {
+  competitionId: string;
+  mode: string;
+  selectedSubTrack: string | null;
+  studentNo: string | null;
+  applicantName: string;
+}) {
+  return [
+    item.competitionId,
+    item.mode,
+    normalizeExportKeyPart(item.selectedSubTrack),
+    normalizeExportKeyPart(item.studentNo),
+    normalizeExportKeyPart(item.applicantName),
+  ].join("::");
+}
+
+function dedupeApplicationsByFinalResult<
+  T extends {
+    competitionId: string;
+    mode: string;
+    selectedSubTrack: string | null;
+    studentNo: string | null;
+    applicantName: string;
+    status: string;
+  },
+>(applications: T[]) {
+  const seen = new Set<string>();
+  const deduped: T[] = [];
+
+  for (const item of applications) {
+    const key = buildApplicationExportIdentityKey(item);
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    if (FINAL_EXPORT_STATUSES.has(item.status)) {
+      deduped.push(item);
+    }
+  }
+
+  return deduped;
+}
+
+function buildTeamMemberSummary(
+  teamMembers: Array<{
+    isLeader: boolean;
+    name: string;
+    studentNo: string | null;
+    college: string | null;
+    major: string | null;
+    grade: string | null;
+    phone: string | null;
+    email: string | null;
+  }>,
+) {
+  return teamMembers
+    .map((member, index) => {
+      const roleLabel = member.isLeader ? "队长" : `组员${index}`;
+      return [
+        `${roleLabel}：${member.name}`,
+        member.studentNo ? `学号 ${member.studentNo}` : null,
+        member.college ? `学院 ${member.college}` : null,
+        member.major ? `专业 ${member.major}` : null,
+        member.grade ? `年级 ${member.grade}` : null,
+        member.phone ? `手机号 ${member.phone}` : null,
+        member.email ? `邮箱 ${member.email}` : null,
+      ]
+        .filter(Boolean)
+        .join("，");
+    })
+    .join("；");
 }
 
 export async function GET(request: Request) {
@@ -44,13 +122,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: "无权导出该比赛数据" }, { status: 403 });
   }
 
-  const applications = await listApplicationsForExport({
+  const allApplications = await listApplicationsForExport({
     competitionId,
     allowedCompetitionIds:
       hasGlobalDashboardScope(sessionUser)
         ? undefined
         : sessionUser.scopedCompetitionIds,
   });
+
+  const applications = dedupeApplicationsByFinalResult(allApplications);
 
   if (applications.length > MAX_EXPORT_ROWS) {
     return NextResponse.json(
@@ -59,6 +139,17 @@ export async function GET(request: Request) {
       },
       { status: 413 },
     );
+  }
+
+  const teamRows = await listRegistrationTeamMembersForExport(
+    applications.map((item) => item.id),
+  );
+  const teamRowsByApplicationId = new Map<string, typeof teamRows>();
+
+  for (const row of teamRows) {
+    const current = teamRowsByApplicationId.get(row.applicationId) ?? [];
+    current.push(row);
+    teamRowsByApplicationId.set(row.applicationId, current);
   }
 
   await reportEvent({
@@ -75,118 +166,27 @@ export async function GET(request: Request) {
     },
   });
 
-  const headers = [
-    "报名编号",
-    "比赛名称",
-    "学号",
-    "申请人",
-    "学院",
-    "专业",
-    "年级",
-    "手机号",
-    "邮箱",
-    "报名模式",
-    "状态",
-    "子赛道",
-    "提交时间",
-    "最近审核时间",
-    "审核人",
-    "审核意见",
-    "报名说明",
-    "队员",
-    "修订号",
-  ];
-  const rows = applications.map((item) => [
-    item.id,
-    item.competitionTitle,
-    item.studentNo ?? "",
-    item.applicantName,
-    item.college,
-    item.major,
-    item.grade,
-    item.phone ?? "",
-    item.email ?? "",
-    item.mode,
-    item.status,
-    item.selectedSubTrack ?? "",
-    item.submittedAt,
-    item.lastReviewedAt,
-    item.reviewer,
-    item.note,
-    item.statement ?? "",
-    item.teamMembers ?? "",
-    String(item.revisionNo),
-  ]);
+  const summaryRows: Array<Record<string, string>> = applications.map((item) => ({
+    比赛名称: item.competitionTitle,
+    子赛道: item.selectedSubTrack ?? "",
+    "团队名称/队长":
+      teamRowsByApplicationId.get(item.id)?.[0]?.teamNameOrLeader ?? item.applicantName,
+    学号: item.studentNo ?? "",
+    申请人: item.applicantName,
+    学院: item.college,
+    专业: item.major,
+    年级: item.grade,
+    手机号: item.phone ?? "",
+    邮箱: item.email ?? "",
+    团队成员信息: buildTeamMemberSummary(teamRowsByApplicationId.get(item.id) ?? []),
+  }));
 
   if (format === "xlsx") {
     const workbook = XLSX.utils.book_new();
-    const summaryRows = applications.map((item) => ({
-      报名编号: item.id,
-      比赛名称: item.competitionTitle,
-      学号: item.studentNo ?? "",
-      申请人: item.applicantName,
-      学院: item.college,
-      专业: item.major,
-      年级: item.grade,
-      手机号: item.phone ?? "",
-      邮箱: item.email ?? "",
-      报名模式: item.mode,
-      状态: item.status,
-      子赛道: item.selectedSubTrack ?? "",
-      提交时间: item.submittedAt,
-      最近审核时间: item.lastReviewedAt,
-      审核人: item.reviewer,
-      审核意见: item.note,
-      报名说明: item.statement ?? "",
-      队员: item.teamMembers ?? "",
-      修订号: item.revisionNo,
-    }));
-
-    const teamRows = await listRegistrationTeamMembersForExport(
-      applications.map((item) => item.id),
-    );
-    const teamSheetRows = teamRows.map((item) => ({
-      报名编号: item.applicationId,
-      比赛名称: item.competitionTitle,
-      团队名或队长: item.teamNameOrLeader,
-      是否队长: item.isLeader ? "是" : "否",
-      成员角色: item.memberRole ?? "",
-      成员姓名: item.name,
-      学号: item.studentNo ?? "",
-      学院: item.college ?? "",
-      专业: item.major ?? "",
-      年级: item.grade ?? "",
-      手机号: item.phone ?? "",
-      邮箱: item.email ?? "",
-    }));
-
-    const logs = await listRegistrationAuditLogsByApplicationIds(
-      applications.map((item) => item.id),
-    );
-    const logRows = logs.map((item) => ({
-      报名编号: item.applicationId,
-      原状态: item.fromStatus,
-      新状态: item.toStatus,
-      动作: item.action,
-      操作人: item.operatorName,
-      备注: item.comment,
-      时间: item.createdAt,
-    }));
-
     XLSX.utils.book_append_sheet(
       workbook,
       XLSX.utils.json_to_sheet(summaryRows),
-      "报名汇总",
-    );
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.json_to_sheet(teamSheetRows),
-      "队员明细",
-    );
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.json_to_sheet(logRows),
-      "审核日志",
+      "报名名单",
     );
 
     const binary = XLSX.write(workbook, {
@@ -204,9 +204,23 @@ export async function GET(request: Request) {
     });
   }
 
+  const headers = [
+    "比赛名称",
+    "子赛道",
+    "团队名称/队长",
+    "学号",
+    "申请人",
+    "学院",
+    "专业",
+    "年级",
+    "手机号",
+    "邮箱",
+    "团队成员信息",
+  ];
+  const csvRows = summaryRows.map((row) => headers.map((header) => row[header] ?? ""));
   const csv = [
     headers.map(csvEscape).join(","),
-    ...rows.map((row) => row.map((cell) => csvEscape(cell)).join(",")),
+    ...csvRows.map((row) => row.map((cell) => csvEscape(cell)).join(",")),
   ].join("\n");
 
   return new NextResponse(`\uFEFF${csv}`, {
