@@ -68,34 +68,19 @@ function dedupeApplicationsByFinalResult<
   return deduped;
 }
 
-function buildTeamMemberSummary(
-  teamMembers: Array<{
-    isLeader: boolean;
-    name: string;
-    studentNo: string | null;
-    college: string | null;
-    major: string | null;
-    grade: string | null;
-    phone: string | null;
-    email: string | null;
-  }>,
-) {
-  return teamMembers
-    .map((member, index) => {
-      const roleLabel = member.isLeader ? "队长" : `组员${index}`;
-      return [
-        `${roleLabel}：${member.name}`,
-        member.studentNo ? `学号 ${member.studentNo}` : null,
-        member.college ? `学院 ${member.college}` : null,
-        member.major ? `专业 ${member.major}` : null,
-        member.grade ? `年级 ${member.grade}` : null,
-        member.phone ? `手机号 ${member.phone}` : null,
-        member.email ? `邮箱 ${member.email}` : null,
-      ]
-        .filter(Boolean)
-        .join("，");
-    })
-    .join("；");
+type ExportTeamMember = {
+  isLeader: boolean;
+  name: string;
+  studentNo: string | null;
+  college: string | null;
+  major: string | null;
+  grade: string | null;
+  phone: string | null;
+  email: string | null;
+};
+
+function listNonLeaderMembers(teamMembers: ExportTeamMember[]) {
+  return teamMembers.filter((member) => !member.isLeader);
 }
 
 export async function GET(request: Request) {
@@ -152,6 +137,13 @@ export async function GET(request: Request) {
     teamRowsByApplicationId.set(row.applicationId, current);
   }
 
+  const maxNonLeaderMemberCount = applications.reduce((maxCount, item) => {
+    const memberCount = listNonLeaderMembers(
+      teamRowsByApplicationId.get(item.id) ?? [],
+    ).length;
+    return Math.max(maxCount, memberCount);
+  }, 0);
+
   await reportEvent({
     userId: sessionUser.id ?? null,
     eventType: "admin.applications.exported",
@@ -166,20 +158,40 @@ export async function GET(request: Request) {
     },
   });
 
-  const summaryRows: Array<Record<string, string>> = applications.map((item) => ({
-    比赛名称: item.competitionTitle,
-    子赛道: item.selectedSubTrack ?? "",
-    "团队名称/队长":
-      teamRowsByApplicationId.get(item.id)?.[0]?.teamNameOrLeader ?? item.applicantName,
-    学号: item.studentNo ?? "",
-    申请人: item.applicantName,
-    学院: item.college,
-    专业: item.major,
-    年级: item.grade,
-    手机号: item.phone ?? "",
-    邮箱: item.email ?? "",
-    团队成员信息: buildTeamMemberSummary(teamRowsByApplicationId.get(item.id) ?? []),
-  }));
+  const summaryRows: Array<Record<string, string>> = applications.map((item) => {
+    const row: Record<string, string> = {
+      比赛名称: item.competitionTitle,
+      子赛道: item.selectedSubTrack ?? "",
+      "团队名称/队长":
+        teamRowsByApplicationId.get(item.id)?.[0]?.teamNameOrLeader ?? item.applicantName,
+      学号: item.studentNo ?? "",
+      申请人: item.applicantName,
+      学院: item.college,
+      专业: item.major,
+      年级: item.grade,
+      手机号: item.phone ?? "",
+      邮箱: item.email ?? "",
+    };
+
+    const nonLeaderMembers = listNonLeaderMembers(
+      teamRowsByApplicationId.get(item.id) ?? [],
+    );
+
+    for (let index = 0; index < maxNonLeaderMemberCount; index += 1) {
+      const member = nonLeaderMembers[index];
+      const label = `队员${index + 1}`;
+
+      row[`${label}姓名`] = member?.name ?? "";
+      row[`${label}学号`] = member?.studentNo ?? "";
+      row[`${label}学院`] = member?.college ?? "";
+      row[`${label}专业`] = member?.major ?? "";
+      row[`${label}年级`] = member?.grade ?? "";
+      row[`${label}手机号`] = member?.phone ?? "";
+      row[`${label}邮箱`] = member?.email ?? "";
+    }
+
+    return row;
+  });
 
   if (format === "xlsx") {
     const workbook = XLSX.utils.book_new();
@@ -215,8 +227,19 @@ export async function GET(request: Request) {
     "年级",
     "手机号",
     "邮箱",
-    "团队成员信息",
   ];
+  for (let index = 0; index < maxNonLeaderMemberCount; index += 1) {
+    const label = `队员${index + 1}`;
+    headers.push(
+      `${label}姓名`,
+      `${label}学号`,
+      `${label}学院`,
+      `${label}专业`,
+      `${label}年级`,
+      `${label}手机号`,
+      `${label}邮箱`,
+    );
+  }
   const csvRows = summaryRows.map((row) => headers.map((header) => row[header] ?? ""));
   const csv = [
     headers.map(csvEscape).join(","),
