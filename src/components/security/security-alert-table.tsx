@@ -67,6 +67,19 @@ function buildCountLabel(visibleCount: number, totalCount: number, noun: string)
   return `共 ${totalCount} 条${noun}`;
 }
 
+function getResponseMessage(value: unknown, fallback: string) {
+  if (
+    value &&
+    typeof value === "object" &&
+    "message" in value &&
+    typeof (value as { message?: unknown }).message === "string"
+  ) {
+    return (value as { message: string }).message;
+  }
+
+  return fallback;
+}
+
 export function SecurityAlertTable() {
   const [payload, setPayload] = useState<SecurityListPayload<SecurityAlertView>>({
     total: 0,
@@ -88,7 +101,7 @@ export function SecurityAlertTable() {
         | SecurityListPayload<SecurityAlertView>
         | { message?: string };
       if (!response.ok) {
-        throw new Error(data.message ?? "读取告警失败");
+        throw new Error(getResponseMessage(data, "读取告警失败"));
       }
       setPayload(data as SecurityListPayload<SecurityAlertView>);
     } catch (error) {
@@ -123,10 +136,10 @@ export function SecurityAlertTable() {
         cache: "no-store",
       });
       const data = (await response.json()) as
-        | { alert: SecurityAlertView; message?: never }
+        | { alert: SecurityAlertView }
         | { message?: string };
       if (!response.ok) {
-        throw new Error(data.message ?? "读取告警详情失败");
+        throw new Error(getResponseMessage(data, "读取告警详情失败"));
       }
       setSelected((data as { alert: SecurityAlertView }).alert);
     } catch (error) {
@@ -161,7 +174,7 @@ export function SecurityAlertTable() {
         message?: string;
       };
       if (!response.ok) {
-        throw new Error(data.message ?? "更新告警状态失败");
+        throw new Error(getResponseMessage(data, "更新告警状态失败"));
       }
       if (selected?.id === id && data.alert) {
         setSelected(data.alert);
