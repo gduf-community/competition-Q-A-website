@@ -488,13 +488,13 @@ export function SecuritySituationDashboard({
       className={
         compact
           ? "grid gap-2 sm:grid-cols-3"
-          : "flex flex-col items-end gap-2 lg:min-w-[252px]"
+          : "flex items-center justify-end gap-2 lg:min-w-[192px]"
       }
     >
       <Button
         variant="ghost"
         size="icon"
-        className={compact ? "h-9 w-9" : undefined}
+        className={compact ? "h-9 w-9" : "h-8 w-8 shrink-0"}
         onClick={(event) => {
           event.stopPropagation();
           void copyEventDetail(eventItem);
@@ -503,13 +503,7 @@ export function SecuritySituationDashboard({
       >
         <Copy className="size-4" />
       </Button>
-      <div
-        className={
-          compact
-            ? "contents"
-            : "flex flex-wrap justify-end gap-2"
-        }
-      >
+      <div className={compact ? "contents" : "flex flex-wrap justify-end gap-2"}>
         <Button
           variant="ghost"
           size="sm"
@@ -531,7 +525,7 @@ export function SecuritySituationDashboard({
             href={buildActionLink(eventItem.ip)}
             onClick={(event) => event.stopPropagation()}
           >
-            去处置台
+            去动作执行
           </Link>
         </Button>
       </div>
@@ -892,17 +886,17 @@ export function SecuritySituationDashboard({
         <CardContent className="space-y-4">
           <div className="rounded-xl border border-border/60">
             <div className="hidden h-[380px] overflow-auto lg:block">
-              <Table className="min-w-[1120px]">
+              <Table className="min-w-[1024px] table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>时间</TableHead>
-                    <TableHead>IP</TableHead>
-                    <TableHead>地区</TableHead>
-                    <TableHead>路径</TableHead>
-                    <TableHead>风险</TableHead>
-                    <TableHead>原因</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead className="w-[272px] text-right">操作</TableHead>
+                    <TableHead className="w-[156px]">时间</TableHead>
+                    <TableHead className="w-[120px]">IP</TableHead>
+                    <TableHead className="w-[168px]">地区</TableHead>
+                    <TableHead className="w-[200px]">路径</TableHead>
+                    <TableHead className="w-[96px]">风险</TableHead>
+                    <TableHead className="w-[180px]">原因</TableHead>
+                    <TableHead className="w-[96px]">状态</TableHead>
+                    <TableHead className="w-[208px] text-right">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -914,20 +908,20 @@ export function SecuritySituationDashboard({
                     >
                       <TableCell className="whitespace-nowrap text-xs">{formatDateTime(item.createdAt)}</TableCell>
                       <TableCell className="font-mono text-xs">{item.maskedIp}</TableCell>
-                      <TableCell>{formatRegion(item)}</TableCell>
-                      <TableCell className="max-w-[320px] truncate text-xs">{item.path ?? "-"}</TableCell>
-                      <TableCell>
+                      <TableCell className="truncate text-sm">{formatRegion(item)}</TableCell>
+                      <TableCell className="truncate text-xs">{item.path ?? "-"}</TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <Badge variant={riskVariant(item.riskLevel)}>{riskLabelMap[item.riskLevel]}</Badge>
                       </TableCell>
-                      <TableCell className="max-w-[220px] truncate text-xs">
+                      <TableCell className="truncate text-xs">
                         {getSituationReasonLabel(item.reason)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <Badge variant={statusBadgeVariant(item.isBlocked)}>
                           {item.isBlocked ? "拦截" : "放行"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="w-[272px] align-middle text-right">
+                      <TableCell className="align-middle text-right">
                         {renderEventActions(item)}
                       </TableCell>
                     </TableRow>

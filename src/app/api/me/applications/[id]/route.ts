@@ -3,17 +3,17 @@ import { NextResponse } from "next/server";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
-  getApplicationById,
   cancelApplicationByApplicant,
+  getApplicationDetailForUser,
 } from "@/server/repositories/application-repository";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function DELETE(_request: Request, ctx: RouteContext) {
+export async function DELETE(request: Request, ctx: RouteContext) {
   return withApiGuard(
-    _request,
+    request,
     {
       scope: "api:me:applications:cancel",
       auth: true,
@@ -38,10 +38,17 @@ export async function DELETE(_request: Request, ctx: RouteContext) {
     },
     async ({ sessionUser }) => {
       const { id } = await ctx.params;
+      const existing = await getApplicationDetailForUser({
+        applicationId: id,
+        userId: sessionUser.id!,
+        email: sessionUser.email,
+      });
 
-      const existing = await getApplicationById(id);
-      if (!existing) {
-        return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
+      if (!existing || existing.accessRole !== "owner") {
+        return NextResponse.json(
+          { message: "报名记录不存在。" },
+          { status: 404 },
+        );
       }
 
       const application = await cancelApplicationByApplicant({

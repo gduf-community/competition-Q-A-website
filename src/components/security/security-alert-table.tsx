@@ -1,9 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 
+import { toast } from "@/lib/i18n/toast";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import {
+  getFriendlyUiMessage,
+  reportSecurityUiIssue,
+} from "@/lib/security/security-ui-monitor";
+import type { SecurityAlertView, SecurityListPayload } from "@/lib/security/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,20 +28,32 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { SecurityAlertView, SecurityListPayload } from "@/lib/security/types";
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("zh-CN", { hour12: false });
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
 }
 
-function statusVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
+function statusVariant(
+  status: string,
+): "default" | "secondary" | "destructive" | "outline" {
   if (status === "new") return "destructive";
   if (status === "ack") return "default";
   if (status === "resolved") return "secondary";
   return "outline";
 }
 
-function severityVariant(severity: string): "default" | "secondary" | "destructive" | "outline" {
+function severityVariant(
+  severity: string,
+): "default" | "secondary" | "destructive" | "outline" {
   if (severity === "critical" || severity === "high") return "destructive";
   if (severity === "medium") return "default";
   if (severity === "low") return "secondary";
@@ -70,29 +88,98 @@ export function SecurityAlertTable() {
         | SecurityListPayload<SecurityAlertView>
         | { message?: string };
       if (!response.ok) {
-        throw new Error((data as { message?: string }).message ?? "读取告警失败");
+        throw new Error(data.message ?? "读取告警失败");
       }
       setPayload(data as SecurityListPayload<SecurityAlertView>);
     } catch (error) {
-      console.error("[SecurityAlertTable] failed:", error);
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("读取告警列表"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.load_failed",
+        summary: "读取安全告警列表失败",
+        metadata: {
+          module: "security_alert_table",
+          detail,
+        },
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const submitStatus = async (id: string, action: "ack" | "ignore" | "resolve") => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetchAlerts();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const openDetail = async (alertId: string) => {
+    try {
+      const response = await fetch(`/api/admin/security/alerts/${alertId}`, {
+        cache: "no-store",
+      });
+      const data = (await response.json()) as
+        | { alert: SecurityAlertView; message?: never }
+        | { message?: string };
+      if (!response.ok) {
+        throw new Error(data.message ?? "读取告警详情失败");
+      }
+      setSelected((data as { alert: SecurityAlertView }).alert);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("查看告警详情"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.load_failed",
+        summary: "读取安全告警详情失败",
+        metadata: {
+          module: "security_alert_table",
+          detail,
+          alertId,
+        },
+      });
+    }
+  };
+
+  const submitStatus = async (
+    id: string,
+    action: "ack" | "ignore" | "resolve",
+  ) => {
     setActing(`${id}:${action}`);
     try {
-      const response = await fetchWithCsrf(`/api/admin/security/alerts/${id}/${action}`, {
-        method: "POST",
-      });
+      const response = await fetchWithCsrf(
+        `/api/admin/security/alerts/${id}/${action}`,
+        {
+          method: "POST",
+        },
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        alert?: SecurityAlertView;
+        message?: string;
+      };
       if (!response.ok) {
-        const data = (await response.json()) as { message?: string };
         throw new Error(data.message ?? "更新告警状态失败");
+      }
+      if (selected?.id === id && data.alert) {
+        setSelected(data.alert);
       }
       await fetchAlerts();
     } catch (error) {
-      console.error("[SecurityAlertTable] action failed:", error);
+      const detail = error instanceof Error ? error.message : "unknown";
+      toast.error(getFriendlyUiMessage("更新告警状态"));
+      void reportSecurityUiIssue({
+        eventType: "security.ui.action_failed",
+        summary: "更新安全告警状态失败",
+        metadata: {
+          module: "security_alert_table",
+          detail,
+          alertId: id,
+          action,
+        },
+      });
     } finally {
       setActing(null);
     }
@@ -106,8 +193,13 @@ export function SecurityAlertTable() {
   return (
     <Card className="border-border/60">
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>告警中心（自动规则刷新）</CardTitle>
-        <Button variant="outline" size="sm" onClick={() => void fetchAlerts()} disabled={loading}>
+        <CardTitle>告警中心（自动规则聚合）</CardTitle>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void fetchAlerts()}
+          disabled={loading}
+        >
           {loading ? (
             <Loader2 className="mr-2 size-4 animate-spin" />
           ) : (
@@ -140,20 +232,32 @@ export function SecurityAlertTable() {
                   <TableCell className="whitespace-nowrap text-xs">
                     {formatDateTime(item.updatedAt)}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{item.alertType}</TableCell>
-                  <TableCell>
-                    <Badge variant={severityVariant(item.severity)}>{item.severity}</Badge>
+                  <TableCell className="font-mono text-xs">
+                    {item.alertType}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={statusVariant(item.status)}>{item.status}</Badge>
+                    <Badge variant={severityVariant(item.severity)}>
+                      {item.severity}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={statusVariant(item.status)}>
+                      {item.status}
+                    </Badge>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     {item.targetType}:{item.targetValue}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{item.ruleId}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {item.ruleId}
+                  </TableCell>
                   <TableCell>{item.eventCount}</TableCell>
                   <TableCell className="space-x-1 text-right">
-                    <Button variant="ghost" size="sm" onClick={() => setSelected(item)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void openDetail(item.id)}
+                    >
                       查看
                     </Button>
                     <Button
@@ -185,7 +289,10 @@ export function SecurityAlertTable() {
               ))}
               {empty ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                  <TableCell
+                    colSpan={8}
+                    className="h-24 text-center text-muted-foreground"
+                  >
                     暂无告警
                   </TableCell>
                 </TableRow>
@@ -195,7 +302,10 @@ export function SecurityAlertTable() {
         </div>
       </CardContent>
 
-      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
+      <Dialog
+        open={Boolean(selected)}
+        onOpenChange={(open) => !open && setSelected(null)}
+      >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>告警详情</DialogTitle>

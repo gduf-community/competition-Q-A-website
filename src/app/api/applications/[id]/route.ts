@@ -3,10 +3,7 @@ import { z } from "zod";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
-import {
-  getApplicationForEdit,
-  getApplicationById,
-} from "@/server/repositories/application-repository";
+import { getApplicationForEdit } from "@/server/repositories/application-repository";
 import { updateApplicationService } from "@/server/services/application-service";
 import { assertRegistrationTransition } from "@/server/services/application-status-service";
 
@@ -73,11 +70,17 @@ const SAFE_UPDATE_ERROR_MESSAGES = new Set([
 
 function mapUpdateError(error: unknown) {
   if (error instanceof z.ZodError) {
-    return { status: 400, message: "报名参数不合法，请检查后重试。" };
+    return {
+      status: 400,
+      message: "报名参数不合法，请检查后重试。",
+    };
   }
 
   if (error instanceof SyntaxError) {
-    return { status: 400, message: "请求体格式不正确。" };
+    return {
+      status: 400,
+      message: "请求体格式不正确。",
+    };
   }
 
   if (error instanceof Error) {
@@ -90,11 +93,17 @@ function mapUpdateError(error: unknown) {
     }
 
     if (error.message.includes("写操作已禁用")) {
-      return { status: 503, message: "报名服务暂不可用，请稍后再试。" };
+      return {
+        status: 503,
+        message: "报名服务暂不可用，请稍后再试。",
+      };
     }
   }
 
-  return { status: 500, message: "修改报名失败，请稍后再试。" };
+  return {
+    status: 500,
+    message: "修改报名失败，请稍后再试。",
+  };
 }
 
 export async function PUT(
@@ -119,15 +128,13 @@ export async function PUT(
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await params;
-
-      const existing = await getApplicationById(id);
-      if (!existing) {
-        return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
-      }
-
       const editData = await getApplicationForEdit(id, sessionUser.id!);
+
       if (!editData) {
-        return NextResponse.json({ message: "无权修改该报名记录。" }, { status: 403 });
+        return NextResponse.json(
+          { message: "报名记录不存在。" },
+          { status: 404 },
+        );
       }
 
       assertRegistrationTransition(editData.status, "submitted");

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/lib/i18n/toast";
 
 import type { ApplicationRecord } from "@/lib/types";
+import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { ApplicationStatusTimeline } from "@/components/competitions/application-status-timeline";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
@@ -20,7 +21,7 @@ export function ApplicationList({ applications }: ApplicationListProps) {
   async function handleDelete(id: string) {
     setDeletingId(id);
     try {
-      const res = await fetch(`/api/me/applications/${id}`, {
+      const res = await fetchWithCsrf(`/api/me/applications/${id}`, {
         method: "DELETE",
       });
 

@@ -4,7 +4,10 @@ import { z } from "zod";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { getApplicationById, withdrawApplicationByApplicant } from "@/server/repositories/application-repository";
+import {
+  getApplicationDetailForUser,
+  withdrawApplicationByApplicant,
+} from "@/server/repositories/application-repository";
 
 const withdrawSchema = z.object({
   comment: z.string().max(300).optional(),
@@ -50,9 +53,17 @@ export async function POST(request: Request, ctx: RouteContext) {
         await guardedRequest.json().catch(() => ({})),
       );
 
-      const existing = await getApplicationById(id);
-      if (!existing) {
-        return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
+      const existing = await getApplicationDetailForUser({
+        applicationId: id,
+        userId: sessionUser.id!,
+        email: sessionUser.email,
+      });
+
+      if (!existing || existing.accessRole !== "owner") {
+        return NextResponse.json(
+          { message: "报名记录不存在。" },
+          { status: 404 },
+        );
       }
 
       const application = await withdrawApplicationByApplicant({
