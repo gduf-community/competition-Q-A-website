@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/authorization";
 import { activeCompetitionStatuses } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import type { ApplicationRecord } from "@/lib/types";
 import type {
@@ -538,7 +539,7 @@ export async function GET(request: Request) {
       },
     };
 
-    return NextResponse.json(payload);
+    return jsonWithPrivateNoStore(payload);
   } catch (error) {
     await reportApiError(error, {
       scope: "api:admin:analytics",

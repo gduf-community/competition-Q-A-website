@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard } from "@/lib/auth/authorization";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { maskIp } from "@/lib/security/ip-utils";
 import {
   hydrateSituationGeoSnapshot,
@@ -28,7 +29,7 @@ const querySchema = z.object({
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser)) {
+  if (!canManageSecurityCenter(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
       pageSize: parsed.pageSize,
     });
 
-    return NextResponse.json({
+    return jsonWithPrivateNoStore({
       ...payload,
       items: payload.items.map((item) => {
         const metadata = item.metadata ?? {};

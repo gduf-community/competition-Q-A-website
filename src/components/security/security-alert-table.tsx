@@ -42,6 +42,13 @@ function severityVariant(severity: string): "default" | "secondary" | "destructi
   return "outline";
 }
 
+function buildCountLabel(visibleCount: number, totalCount: number, noun: string) {
+  if (totalCount > visibleCount) {
+    return `当前显示 ${visibleCount} / 共 ${totalCount} 条${noun}`;
+  }
+  return `共 ${totalCount} 条${noun}`;
+}
+
 export function SecurityAlertTable() {
   const [payload, setPayload] = useState<SecurityListPayload<SecurityAlertView>>({
     total: 0,
@@ -110,7 +117,9 @@ export function SecurityAlertTable() {
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="text-sm text-muted-foreground">共 {payload.total} 条</div>
+        <div className="text-sm text-muted-foreground">
+          {buildCountLabel(payload.items.length, payload.total, "告警")}
+        </div>
         <div className="overflow-x-auto rounded-xl border border-border/60">
           <Table>
             <TableHeader>

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { toast } from "@/lib/i18n/toast";
 
 import {
   ExperienceInviteDialog,
@@ -14,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { toast } from "@/lib/i18n/toast";
 
 interface ExperiencePost {
   id: string;
@@ -26,6 +26,14 @@ interface ExperiencePost {
   awardLevel: string | null;
   status: string;
   updatedAt: string;
+}
+
+interface ExperiencePostPayload {
+  data?: ExperiencePost[];
+  permissions?: {
+    canManage?: boolean;
+  };
+  message?: string;
 }
 
 const statusLabels: Record<string, string> = {
@@ -60,16 +68,16 @@ function getNameInitial(name: string) {
 }
 
 function buildPreview(content: string) {
-  const plain = content
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!plain) return "未填写正文";
+  const plain = content.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  if (!plain) {
+    return "未填写正文";
+  }
   return plain.length > 120 ? `${plain.slice(0, 120)}...` : plain;
 }
 
 export default function AdminExperienceReviewsPage() {
   const [posts, setPosts] = useState<ExperiencePost[]>([]);
+  const [canManage, setCanManage] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("pending_review");
   const [reviewTarget, setReviewTarget] = useState<ExperiencePost | null>(null);
@@ -78,11 +86,13 @@ export default function AdminExperienceReviewsPage() {
   async function fetchPostsData(status: string): Promise<ExperiencePost[]> {
     const params = status !== "all" ? `?status=${status}` : "";
     const res = await fetch(`/api/admin/experience-posts${params}`);
+    const payload = (await res.json()) as ExperiencePostPayload;
     if (!res.ok) {
-      throw new Error("获取文章列表失败");
+      throw new Error(payload.message ?? "获取文章列表失败");
     }
-    const { data } = (await res.json()) as { data?: ExperiencePost[] };
-    return data ?? [];
+
+    setCanManage(payload.permissions?.canManage === true);
+    return payload.data ?? [];
   }
 
   useEffect(() => {
@@ -94,9 +104,9 @@ export default function AdminExperienceReviewsPage() {
         if (!cancelled) {
           setPosts(data);
         }
-      } catch {
+      } catch (error) {
         if (!cancelled) {
-          toast.error("获取文章列表失败");
+          toast.error(error instanceof Error ? error.message : "获取文章列表失败");
         }
       } finally {
         if (!cancelled) {
@@ -111,6 +121,18 @@ export default function AdminExperienceReviewsPage() {
     };
   }, [statusFilter]);
 
+  async function reloadPosts() {
+    setLoading(true);
+    try {
+      const nextPosts = await fetchPostsData(statusFilter);
+      setPosts(nextPosts);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "获取文章列表失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function handleStatusFilterChange(value: string) {
     if (value === statusFilter) {
       return;
@@ -123,7 +145,9 @@ export default function AdminExperienceReviewsPage() {
     action: "approve" | "reject" | "offline",
     comment: string,
   ) {
-    if (!reviewTarget) return;
+    if (!reviewTarget) {
+      return;
+    }
 
     try {
       const res = await fetch(
@@ -134,55 +158,49 @@ export default function AdminExperienceReviewsPage() {
           body: JSON.stringify({ action, comment: comment || undefined }),
         },
       );
+      const payload = (await res.json().catch(() => ({}))) as {
+        message?: string;
+      };
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "操作失败" }));
-        throw new Error(err.message);
+        throw new Error(payload.message ?? "操作失败");
       }
 
       toast.success(
         action === "approve"
-          ? "已通过"
+          ? "已通过经验文章审核"
           : action === "reject"
-            ? "已驳回"
-            : "已下线",
+            ? "已驳回经验文章"
+            : "已下线经验文章",
       );
-
       setReviewTarget(null);
-      setLoading(true);
-      try {
-        const data = await fetchPostsData(statusFilter);
-        setPosts(data);
-      } catch {
-        toast.error("获取文章列表失败");
-      } finally {
-        setLoading(false);
-      }
+      await reloadPosts();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
     }
   }
 
   async function handleInvite(data: ExperienceInviteFormData) {
-    const res = await fetch("/api/admin/experience-posts/invite", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: "邀请失败" }));
-      throw new Error(err.message);
-    }
-    toast.success("邀请已发送");
-    setInviteOpen(false);
-    setLoading(true);
     try {
-      const postsData = await fetchPostsData(statusFilter);
-      setPosts(postsData);
-    } catch {
-      toast.error("获取文章列表失败");
-    } finally {
-      setLoading(false);
+      const res = await fetch("/api/admin/experience-posts/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        message?: string;
+      };
+
+      if (!res.ok) {
+        throw new Error(payload.message ?? "邀请失败");
+      }
+
+      toast.success("已发送经验文章邀请");
+      setInviteOpen(false);
+      await reloadPosts();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "邀请失败");
+      throw error;
     }
   }
 
@@ -192,14 +210,24 @@ export default function AdminExperienceReviewsPage() {
         <PageHeader
           eyebrow="经验文章审核"
           title="经验文章审核"
-          description="处理经验文章发布申请，审核时可直接查看学生提交的正文内容。"
+          description="查看经验文章投稿与当前状态；高权限账号可发起邀请、审核发布或强制下线文章。"
           actions={
-            <Button size="sm" onClick={() => setInviteOpen(true)}>
-              <Plus className="mr-1 size-4" />
-              邀请
-            </Button>
+            canManage ? (
+              <Button size="sm" onClick={() => setInviteOpen(true)}>
+                <Plus className="mr-1 size-4" />
+                发起邀请
+              </Button>
+            ) : null
           }
         />
+
+        {canManage === false ? (
+          <Card>
+            <CardContent className="p-4 text-sm text-muted-foreground">
+              当前账号为只读后台权限，可查看经验文章审核数据，但不可发起邀请、审核或下线文章。
+            </CardContent>
+          </Card>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
           {statusOptions.map((option) => (
@@ -220,7 +248,7 @@ export default function AdminExperienceReviewsPage() {
         ) : posts.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center text-sm text-muted-foreground">
-              暂无文章
+              暂无经验文章
             </CardContent>
           </Card>
         ) : (
@@ -237,8 +265,8 @@ export default function AdminExperienceReviewsPage() {
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {post.competitionTitle ?? "未关联比赛"}
-                      {post.awardLevel ? ` · ${post.awardLevel}` : ""}
-                      {" · "}
+                      {post.awardLevel ? ` | ${post.awardLevel}` : ""}
+                      {" | "}
                       {new Date(post.updatedAt).toLocaleDateString("zh-CN")}
                     </p>
                     <p className="line-clamp-2 text-sm text-slate-600">
@@ -254,12 +282,11 @@ export default function AdminExperienceReviewsPage() {
                           {getNameInitial(post.userName)}
                         </AvatarFallback>
                       </Avatar>
-                      <span>申请发布人：{post.userName}</span>
+                      <span>投稿人：{post.userName}</span>
                     </div>
                   </div>
 
-                  {(post.status === "pending_review" ||
-                    post.status === "published") && (
+                  {canManage && (post.status === "pending_review" || post.status === "published") ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -267,6 +294,8 @@ export default function AdminExperienceReviewsPage() {
                     >
                       {post.status === "pending_review" ? "审核" : "管理"}
                     </Button>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">只读模式</div>
                   )}
                 </CardContent>
               </Card>
@@ -276,9 +305,11 @@ export default function AdminExperienceReviewsPage() {
 
         <ExperienceReviewDialog
           key={reviewTarget?.id ?? "empty"}
-          open={!!reviewTarget}
+          open={Boolean(reviewTarget)}
           onOpenChange={(open) => {
-            if (!open) setReviewTarget(null);
+            if (!open) {
+              setReviewTarget(null);
+            }
           }}
           postTitle={reviewTarget?.title ?? ""}
           postStatus={reviewTarget?.status ?? ""}

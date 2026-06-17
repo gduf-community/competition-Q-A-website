@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import { getSqlConsoleSchema } from "@/server/services/admin-sql-console";
 
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
     });
 
     const payload = await getSqlConsoleSchema(sessionUser);
-    return NextResponse.json(payload);
+    return jsonWithPrivateNoStore(payload);
   } catch (error) {
     await reportApiError(error, {
       scope: "api:admin:analytics:schema",

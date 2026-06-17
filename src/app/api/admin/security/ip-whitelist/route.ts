@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   createIpWhitelistEntry,
   listIpWhitelistEntries,
@@ -20,13 +21,13 @@ const createSchema = z.object({
 
 export async function GET() {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser)) {
+  if (!canManageSecurityCenter(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
   try {
     const items = await listIpWhitelistEntries();
-    return NextResponse.json({ items });
+    return jsonWithPrivateNoStore({ items });
   } catch (error) {
     console.error("[admin/security/ip-whitelist:list] failed:", error);
     return NextResponse.json({ message: "读取 IP 白名单失败" }, { status: 500 });

@@ -102,6 +102,8 @@ const navGroups = [
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [user, setUser] = React.useState<SidebarUser>(fallbackUser);
   const isSuperAdmin = isSuperAdminRole({ role: user.role });
+  const canReadRestrictedAdminPages =
+    isSuperAdmin || user.role === "supervisor";
 
   React.useEffect(() => {
     let cancelled = false;
@@ -175,7 +177,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 item.url === "/admin/hall-of-fame" ||
                 item.url === "/admin/experience-reviews"
               ) {
-                return isSuperAdmin;
+                return canReadRestrictedAdminPages;
               }
               return true;
             });

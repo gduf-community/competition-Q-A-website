@@ -116,6 +116,13 @@ function extractErrorDetails(event: SecurityEventView) {
   return details;
 }
 
+function buildCountLabel(visibleCount: number, totalCount: number, noun: string) {
+  if (totalCount > visibleCount) {
+    return `当前显示 ${visibleCount} / 共 ${totalCount} 条${noun}`;
+  }
+  return `共 ${totalCount} 条${noun}`;
+}
+
 export function SecurityEventTable() {
   const [payload, setPayload] = useState<SecurityListPayload<SecurityEventView>>({
     total: 0,
@@ -338,6 +345,9 @@ export function SecurityEventTable() {
             清空筛选
           </Button>
           <span className="text-sm text-muted-foreground">
+            {buildCountLabel(payload.items.length, payload.total, "事件")}
+          </span>
+          <span className="hidden text-sm text-muted-foreground">
             共 {payload.total} 条事件
           </span>
         </div>

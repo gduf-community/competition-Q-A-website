@@ -75,6 +75,13 @@ function statusVariant(status: string): "default" | "secondary" | "destructive" 
   return "outline";
 }
 
+function buildCountLabel(visibleCount: number, totalCount: number, noun: string) {
+  if (totalCount > visibleCount) {
+    return `当前显示 ${visibleCount} / 共 ${totalCount} 条${noun}`;
+  }
+  return `共 ${totalCount} 条${noun}`;
+}
+
 interface ActionDetailPayload {
   action: SecurityActionView;
   receipts: SecurityActionReceiptView[];
@@ -529,7 +536,9 @@ export function SecurityActionTable() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="text-sm text-muted-foreground">共 {payload.total} 条处置动作</div>
+          <div className="text-sm text-muted-foreground">
+            {buildCountLabel(payload.items.length, payload.total, "处置动作")}
+          </div>
           <div className="overflow-x-auto rounded-xl border border-border/60">
             <Table>
               <TableHeader>

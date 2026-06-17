@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, canManageSecurityCenter } from "@/lib/auth/authorization";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import {
   createSecurityAction,
@@ -71,7 +72,7 @@ async function resolveSourceAlertId(sourceAlertId: string | null | undefined) {
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser)) {
+  if (!canManageSecurityCenter(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -94,7 +95,7 @@ export async function GET(request: Request) {
       page: parsed.page,
       pageSize: parsed.pageSize,
     });
-    return NextResponse.json(payload);
+    return jsonWithPrivateNoStore(payload);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ message: "查询参数不合法" }, { status: 400 });

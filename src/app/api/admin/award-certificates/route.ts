@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   listAwardsForReview,
   type AwardStatus,
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
         : sessionUser.scopedCompetitionIds,
     });
 
-    return NextResponse.json({
+    return jsonWithPrivateNoStore({
       data: awards,
       permissions: {
         canManage: isAdminRole(sessionUser),
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({ data: [] });
+      return jsonWithPrivateNoStore({ data: [] });
     }
     console.error("[admin/award-certificates:GET]", error);
     return NextResponse.json(

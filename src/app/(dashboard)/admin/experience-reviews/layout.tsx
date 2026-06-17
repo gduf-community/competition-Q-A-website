@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { isSuperAdminRole } from "@/lib/auth/authorization";
+import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 
 export default async function ExperienceReviewsLayout({
@@ -14,7 +14,7 @@ export default async function ExperienceReviewsLayout({
     redirect("/sign-in?callbackUrl=/admin/experience-reviews");
   }
 
-  if (!isSuperAdminRole(sessionUser)) {
+  if (!isSuperAdminRole(sessionUser) && !hasRole(sessionUser, "supervisor")) {
     redirect("/admin");
   }
 

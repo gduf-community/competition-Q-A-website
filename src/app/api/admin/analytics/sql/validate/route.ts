@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import type { SqlConsoleQueryDraft } from "@/lib/admin/sql-console-types";
 import { validateSqlConsoleQuery } from "@/server/services/admin-sql-console";
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(validation, {
+    return jsonWithPrivateNoStore(validation, {
       status: validation.valid ? 200 : 400,
     });
   } catch (error) {

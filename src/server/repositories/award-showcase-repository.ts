@@ -17,6 +17,18 @@ export interface AwardShowcaseRow {
   imageUrl: string;
 }
 
+export interface PublicAwardDetail {
+  id: string;
+  userId: string;
+  userName: string;
+  competitionId: string;
+  competitionTitle: string;
+  awardLevel: string | null;
+  imageUrl: string;
+  imageLargeUrl: string | null;
+  createdAt: string;
+}
+
 export interface AwardForReviewRow {
   id: string;
   userId: string;
@@ -146,6 +158,70 @@ export async function listVisibleAwards(limit = 8): Promise<AwardShowcaseRow[]> 
       .filter((row) => row.imageUrl);
   } catch {
     return [];
+  }
+}
+
+export async function getVisibleAwardById(
+  id: string,
+): Promise<PublicAwardDetail | null> {
+  if (!isDatabaseConfigured()) {
+    return null;
+  }
+
+  try {
+    const db = getDb();
+    const rows = await db
+      .select({
+        id: awardCertificates.id,
+        userId: awardCertificates.userId,
+        userName: users.name,
+        competitionId: awardCertificates.competitionId,
+        competitionTitle: awardCertificates.competitionTitle,
+        awardLevel: awardCertificates.awardLevel,
+        imageThumbUrl: awardCertificates.imageThumbUrl,
+        imageUrl: awardCertificates.imageUrl,
+        imageLargeUrl: awardCertificates.imageLargeUrl,
+        createdAt: awardCertificates.createdAt,
+      })
+      .from(awardCertificates)
+      .innerJoin(users, eq(users.id, awardCertificates.userId))
+      .where(
+        and(
+          eq(awardCertificates.id, id),
+          eq(awardCertificates.status, "approved"),
+          eq(awardCertificates.showOnHomepage, true),
+        ),
+      )
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+
+    const imageUrl = normalizeAwardImageUrl(
+      row.imageLargeUrl ?? row.imageUrl ?? row.imageThumbUrl,
+    );
+
+    if (!imageUrl) {
+      return null;
+    }
+
+    return {
+      id: row.id,
+      userId: row.userId,
+      userName: row.userName ?? "匿名",
+      competitionId: row.competitionId,
+      competitionTitle: row.competitionTitle,
+      awardLevel: row.awardLevel,
+      imageUrl,
+      imageLargeUrl: row.imageLargeUrl
+        ? normalizeAwardImageUrl(row.imageLargeUrl)
+        : null,
+      createdAt: row.createdAt.toISOString(),
+    };
+  } catch {
+    return null;
   }
 }
 

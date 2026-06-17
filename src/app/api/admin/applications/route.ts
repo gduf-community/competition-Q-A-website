@@ -9,6 +9,7 @@ import {
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { getSessionUser } from "@/lib/auth/session";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { listApplicationsWithFilters } from "@/server/repositories/application-repository";
@@ -80,7 +81,7 @@ export async function GET(request: Request) {
         ? undefined
         : sessionUser.scopedCompetitionIds,
   });
-  return NextResponse.json({ applications });
+  return jsonWithPrivateNoStore({ applications });
 }
 
 export async function POST(request: Request) {

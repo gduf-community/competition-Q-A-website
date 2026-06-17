@@ -2,7 +2,7 @@ import { eq, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { isSuperAdminRole } from "@/lib/auth/authorization";
+import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { isMissingRelationError } from "@/lib/db/errors";
@@ -50,12 +50,20 @@ function mapCreateError(error: unknown) {
 export async function GET() {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
+    if (
+      !sessionUser.id ||
+      (!isSuperAdminRole(sessionUser) && !hasRole(sessionUser, "supervisor"))
+    ) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
     const entries = await listAllAdmin();
-    return NextResponse.json({ data: entries });
+    return NextResponse.json({
+      data: entries,
+      permissions: {
+        canManage: isSuperAdminRole(sessionUser),
+      },
+    });
   } catch (error) {
     if (isMissingRelationError(error)) {
       return NextResponse.json({ data: [] });

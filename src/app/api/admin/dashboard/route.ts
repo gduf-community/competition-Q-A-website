@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/authorization";
 import { activeCompetitionStatuses } from "@/lib/competition-status";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { listApplications } from "@/server/repositories/application-repository";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 import { listNotices } from "@/server/repositories/notice-repository";
@@ -141,7 +142,7 @@ export async function GET() {
       ? 0
       : Math.round((approvedCount / reviewClosedCount) * 100);
 
-  return NextResponse.json({
+  return jsonWithPrivateNoStore({
     stats: {
       competitions: visibleCompetitions.length,
       applications: visibleApplications.length,

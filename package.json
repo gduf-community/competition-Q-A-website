@@ -22,7 +22,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:permissions": "node --experimental-strip-types scripts/permission-regression.mjs",
+    "test:permissions": "tsx scripts/permission-regression.mjs",
     "admin:create-debug": "node scripts/create-debug-admin.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

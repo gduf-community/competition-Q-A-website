@@ -17,6 +17,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { listCompetitions } from "@/server/repositories/competition-repository";
@@ -53,7 +54,7 @@ export async function GET() {
         ? competitions
         : competitions.filter((item) => scopedCompetitionIds.has(item.id));
 
-    return NextResponse.json({
+    return jsonWithPrivateNoStore({
       notices: visibleNotices,
       competitions: visibleCompetitions.map((item) => ({
         id: item.id,

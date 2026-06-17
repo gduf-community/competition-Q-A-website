@@ -5,6 +5,7 @@ import {
   hasGlobalDashboardScope,
 } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { getApplicationDetailForReview } from "@/server/repositories/application-repository";
 
 export async function GET(
@@ -30,5 +31,5 @@ export async function GET(
     return NextResponse.json({ message: "无权查看该比赛数据" }, { status: 403 });
   }
 
-  return NextResponse.json({ application: detail });
+  return jsonWithPrivateNoStore({ application: detail });
 }

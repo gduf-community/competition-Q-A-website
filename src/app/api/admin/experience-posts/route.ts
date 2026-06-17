@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { isSuperAdminRole } from "@/lib/auth/authorization";
+import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import {
@@ -11,7 +11,10 @@ import {
 export async function GET(request: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser.id || !isSuperAdminRole(sessionUser)) {
+    if (
+      !sessionUser.id ||
+      (!isSuperAdminRole(sessionUser) && !hasRole(sessionUser, "supervisor"))
+    ) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }
 
@@ -29,7 +32,12 @@ export async function GET(request: Request) {
         : undefined;
 
     const posts = await listForReview(statusFilter);
-    return NextResponse.json({ data: posts });
+    return NextResponse.json({
+      data: posts,
+      permissions: {
+        canManage: isSuperAdminRole(sessionUser),
+      },
+    });
   } catch (error) {
     if (isMissingRelationError(error)) {
       return NextResponse.json({ data: [] });

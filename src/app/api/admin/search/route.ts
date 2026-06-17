@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { reportEvent } from "@/lib/server/observability";
 import { search } from "@/lib/admin-search/search-service";
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
         },
       });
 
-      return NextResponse.json(result);
+      return jsonWithPrivateNoStore(result);
     },
   );
 }

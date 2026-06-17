@@ -12,6 +12,7 @@ import {
   getRoleLabel,
 } from "@/lib/auth/role-utils";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { listCompetitions } from "@/server/repositories/competition-repository";
 import {
   describeRolePermissions,
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
     listCompetitions(),
   ]);
 
-  return NextResponse.json({
+  return jsonWithPrivateNoStore({
     users,
     competitions: competitions.map((item) => ({
       id: item.id,

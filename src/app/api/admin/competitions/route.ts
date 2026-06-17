@@ -11,6 +11,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -145,7 +146,7 @@ export async function GET() {
       sessionUser.scopedCompetitionIds.includes(item.id),
   );
 
-  return NextResponse.json({ competitions: visible });
+  return jsonWithPrivateNoStore({ competitions: visible });
 }
 
 export async function POST(request: Request) {

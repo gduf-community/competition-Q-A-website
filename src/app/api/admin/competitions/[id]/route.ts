@@ -11,6 +11,7 @@ import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -173,7 +174,7 @@ export async function GET(
     }
 
     assertCompetitionScope(sessionUser, id);
-    return NextResponse.json({ competition });
+    return jsonWithPrivateNoStore({ competition });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("当前角色")) {
       return NextResponse.json({ message: error.message }, { status: 403 });

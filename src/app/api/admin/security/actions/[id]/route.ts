@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { canAccessDashboard } from "@/lib/auth/authorization";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   getSecurityActionById,
   listSecurityActionReceipts,
@@ -12,7 +13,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser)) {
+  if (!canManageSecurityCenter(sessionUser)) {
     return NextResponse.json({ message: "无权访问" }, { status: 403 });
   }
 
@@ -22,5 +23,5 @@ export async function GET(
     return NextResponse.json({ message: "动作不存在" }, { status: 404 });
   }
   const receipts = await listSecurityActionReceipts(id);
-  return NextResponse.json({ action, receipts });
+  return jsonWithPrivateNoStore({ action, receipts });
 }

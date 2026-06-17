@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { toast } from "@/lib/i18n/toast";
 
 import {
   HallOfFameEditDialog,
@@ -12,6 +11,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { toast } from "@/lib/i18n/toast";
 
 interface HallOfFameEntry {
   id: string;
@@ -23,6 +23,14 @@ interface HallOfFameEntry {
   adminBio: string | null;
   status: "invited" | "candidate" | "active" | "hidden";
   displayOrder: number;
+}
+
+interface HallOfFamePayload {
+  data?: HallOfFameEntry[];
+  permissions?: {
+    canManage?: boolean;
+  };
+  message?: string;
 }
 
 const statusLabels: Record<HallOfFameEntry["status"], string> = {
@@ -44,15 +52,20 @@ const statusVariants: Record<
 
 export default function AdminHallOfFamePage() {
   const [entries, setEntries] = useState<HallOfFameEntry[]>([]);
+  const [canManage, setCanManage] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<HallOfFameEntry | null>(null);
 
   async function fetchEntriesData(): Promise<HallOfFameEntry[]> {
     const res = await fetch("/api/admin/hall-of-fame");
-    if (!res.ok) throw new Error("获取名人堂列表失败");
-    const { data } = (await res.json()) as { data?: HallOfFameEntry[] };
-    return data ?? [];
+    const payload = (await res.json()) as HallOfFamePayload;
+    if (!res.ok) {
+      throw new Error(payload.message ?? "获取名人堂列表失败");
+    }
+
+    setCanManage(payload.permissions?.canManage === true);
+    return payload.data ?? [];
   }
 
   useEffect(() => {
@@ -64,9 +77,9 @@ export default function AdminHallOfFamePage() {
         if (!cancelled) {
           setEntries(data);
         }
-      } catch {
+      } catch (error) {
         if (!cancelled) {
-          toast.error("获取名人堂列表失败");
+          toast.error(error instanceof Error ? error.message : "获取名人堂列表失败");
         }
       } finally {
         if (!cancelled) {
@@ -86,8 +99,8 @@ export default function AdminHallOfFamePage() {
     try {
       const nextData = await fetchEntriesData();
       setEntries(nextData);
-    } catch {
-      toast.error("获取名人堂列表失败");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "获取名人堂列表失败");
     } finally {
       setLoading(false);
     }
@@ -104,11 +117,15 @@ export default function AdminHallOfFamePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        message?: string;
+      };
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "操作失败" }));
-        throw new Error(err.message);
+        throw new Error(payload.message ?? "操作失败");
       }
-      toast.success(editing ? "已更新" : "邀请已发送");
+
+      toast.success(editing ? "已更新名人堂条目" : "已发送名人堂邀请");
       setDialogOpen(false);
       setEditing(null);
       await reloadEntries();
@@ -118,16 +135,22 @@ export default function AdminHallOfFamePage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("确定删除该名人堂条目吗？")) return;
+    if (!confirm("确定删除该名人堂条目吗？")) {
+      return;
+    }
+
     try {
       const res = await fetch(`/api/admin/hall-of-fame/${id}`, {
         method: "DELETE",
       });
+      const payload = (await res.json().catch(() => ({}))) as {
+        message?: string;
+      };
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "操作失败" }));
-        throw new Error(err.message);
+        throw new Error(payload.message ?? "操作失败");
       }
-      toast.success("已删除");
+
+      toast.success("已删除名人堂条目");
       await reloadEntries();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
@@ -140,27 +163,37 @@ export default function AdminHallOfFamePage() {
         <PageHeader
           eyebrow="名人堂邀请与审核"
           title="名人堂管理"
-          description="仅超级管理员可发送邀请、审核资料和维护名人堂展示状态。"
+          description="查看名人堂候选与展示条目；高权限账号可发起邀请、编辑资料并维护展示状态。"
           actions={
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditing(null);
-                setDialogOpen(true);
-              }}
-            >
-              <Plus className="mr-1 size-4" />
-              发送邀请
-            </Button>
+            canManage ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditing(null);
+                  setDialogOpen(true);
+                }}
+              >
+                <Plus className="mr-1 size-4" />
+                发起邀请
+              </Button>
+            ) : null
           }
         />
+
+        {canManage === false ? (
+          <Card>
+            <CardContent className="p-4 text-sm text-muted-foreground">
+              当前账号为只读后台权限，可查看名人堂管理数据，但不可发起邀请、编辑或删除条目。
+            </CardContent>
+          </Card>
+        ) : null}
 
         {loading ? (
           <p className="text-sm text-muted-foreground">加载中...</p>
         ) : entries.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center text-sm text-muted-foreground">
-              暂无名人堂成员
+              暂无名人堂条目
             </CardContent>
           </Card>
         ) : (
@@ -177,7 +210,7 @@ export default function AdminHallOfFamePage() {
                       {entry.tag ? <Badge variant="outline">{entry.tag}</Badge> : null}
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {entry.college ?? "未填写学院"} · 排序：{entry.displayOrder}
+                      {entry.college ?? "未填写学院"} | 排序：{entry.displayOrder}
                     </p>
                     <div className="space-y-1 text-sm">
                       <p className="whitespace-pre-wrap text-slate-700">
@@ -188,27 +221,32 @@ export default function AdminHallOfFamePage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditing(entry);
-                        setDialogOpen(true);
-                      }}
-                    >
-                      <Pencil className="mr-1 size-3.5" />
-                      编辑
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => handleDelete(entry.id)}
-                    >
-                      <Trash2 className="mr-1 size-3.5" />
-                      删除
-                    </Button>
-                  </div>
+
+                  {canManage ? (
+                    <div className="flex gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setEditing(entry);
+                          setDialogOpen(true);
+                        }}
+                      >
+                        <Pencil className="mr-1 size-3.5" />
+                        编辑
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => void handleDelete(entry.id)}
+                      >
+                        <Trash2 className="mr-1 size-3.5" />
+                        删除
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">只读模式</div>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -220,7 +258,9 @@ export default function AdminHallOfFamePage() {
           open={dialogOpen}
           onOpenChange={(open) => {
             setDialogOpen(open);
-            if (!open) setEditing(null);
+            if (!open) {
+              setEditing(null);
+            }
           }}
           defaultValues={
             editing
@@ -235,7 +275,7 @@ export default function AdminHallOfFamePage() {
               : undefined
           }
           onSave={handleSave}
-          isEdit={!!editing}
+          isEdit={Boolean(editing)}
         />
       </div>
     </div>
