@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Ban, CheckCircle2, Clock3, FileWarning, RotateCcw } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { ApplicationRecord } from "@/lib/mock-data";
+import type { ApplicationRecord } from "@/lib/types";
 
 const statusMeta = {
   submitted: {
@@ -48,6 +49,11 @@ export function ApplicationStatusTimeline({
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div className="space-y-2">
             <CardTitle className="text-xl">{application.competitionTitle}</CardTitle>
+            {application.readOnly ? (
+              <Badge variant="secondary" className="w-fit text-xs">
+                组员只读
+              </Badge>
+            ) : null}
             <p className="text-sm text-muted-foreground">
               提交时间：{application.submittedAt} · {modeLabel}
             </p>

@@ -43,15 +43,17 @@ export function ApplicationList({ applications }: ApplicationListProps) {
       {applications.map((application) => (
         <div key={application.id} className="relative group">
           <ApplicationStatusTimeline application={application} />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute top-3 right-3 size-8 opacity-0 group-hover:opacity-100 transition-opacity"
-            disabled={deletingId === application.id}
-            onClick={() => void handleDelete(application.id)}
-          >
-            <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
-          </Button>
+          {!application.readOnly ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-3 right-3 size-8 opacity-0 group-hover:opacity-100 transition-opacity"
+              disabled={deletingId === application.id}
+              onClick={() => void handleDelete(application.id)}
+            >
+              <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
+            </Button>
+          ) : null}
         </div>
       ))}
     </div>

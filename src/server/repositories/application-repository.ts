@@ -461,6 +461,52 @@ type QueryFilters = {
   allowedCompetitionIds?: string[];
 };
 
+type QueryApplicationRow = {
+  registrationId: string;
+  registrationNo: string;
+  competitionId: string;
+  competitionTitle: string;
+  applicantName: string;
+  applicantCollege: string | null;
+  applicantMajor: string | null;
+  applicantGrade: string | null;
+  submittedAt: Date | null;
+  applyMode: ApplicationRecord["mode"];
+  status: ApplicationRecord["status"];
+  reviewerName: string | null;
+  latestReviewComment: string | null;
+};
+
+function mapQueryRowToApplication(
+  row: QueryApplicationRow,
+  accessRole: "owner" | "team_member" = "owner",
+): ApplicationRecord {
+  return {
+    id: row.registrationNo,
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    applicantName: row.applicantName,
+    college: row.applicantCollege ?? "-",
+    major: row.applicantMajor ?? "-",
+    grade: row.applicantGrade ?? "-",
+    submittedAt: formatAppDateTime(row.submittedAt, "-"),
+    /*
+    submittedAt: formatAppDateTime(row.submittedAt, "未提交"),
+    /*
+    submittedAt: formatAppDateTime(row.submittedAt, "鏈彁浜?),
+    */
+    mode: row.applyMode,
+    status: row.status,
+    reviewer: row.reviewerName ?? "-",
+    /*
+    reviewer: row.reviewerName ?? "寰呭垎閰?,
+    */
+    note: row.latestReviewComment ?? defaultNoteByStatus(row.status),
+    accessRole,
+    readOnly: accessRole !== "owner",
+  };
+}
+
 function queryMockApplications(filters: QueryFilters = {}) {
   if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
     return [];
@@ -562,7 +608,7 @@ async function queryApplications(filters: QueryFilters = {}) {
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(registrations.updatedAt));
 
-  return rows.map<ApplicationRecord>((row) => ({
+  return rows.map((row) => mapQueryRowToApplication(row, "owner")); /*
     id: row.registrationNo,
     competitionId: row.competitionId,
     competitionTitle: row.competitionTitle,
@@ -575,7 +621,7 @@ async function queryApplications(filters: QueryFilters = {}) {
     status: row.status,
     reviewer: row.reviewerName ?? "待分配",
     note: row.latestReviewComment ?? defaultNoteByStatus(row.status),
-  }));
+  */
 }
 
 function extractAttachmentStorageKeys(payload: Record<string, unknown>) {
@@ -656,6 +702,8 @@ export interface ApplicationDetailForReview {
     major: string;
     grade: string;
   }>;
+  accessRole?: "owner" | "team_member";
+  readOnly?: boolean;
 }
 
 export async function getApplicationDetailForReview(
@@ -750,9 +798,147 @@ export async function listApplicationsByApplicant(applicantName: string) {
   return queryApplications({ applicantName });
 }
 
+async function queryApplicationsByTeamMemberEmail(email: string) {
+  if (!isDatabaseConfigured()) {
+    return [] as ApplicationRecord[];
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return [] as ApplicationRecord[];
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      registrationId: registrations.id,
+      registrationNo: registrations.registrationNo,
+      competitionId: registrations.competitionId,
+      competitionTitle: competitions.title,
+      applicantName: applicantUser.name,
+      applicantCollege: applicantUser.college,
+      applicantMajor: applicantUser.major,
+      applicantGrade: applicantUser.grade,
+      submittedAt: registrations.submittedAt,
+      applyMode: registrations.applyMode,
+      status: registrations.status,
+      reviewerName: reviewerUser.name,
+      latestReviewComment: registrations.latestReviewComment,
+    })
+    .from(registrationTeamMembers)
+    .innerJoin(
+      registrations,
+      eq(registrationTeamMembers.registrationId, registrations.id),
+    )
+    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
+    .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id))
+    .leftJoin(reviewerUser, eq(registrations.lastReviewedBy, reviewerUser.id))
+    .where(
+      and(
+        eq(registrationTeamMembers.isLeader, false),
+        or(
+          eq(registrationTeamMembers.emailHash, hashEmailLookup(normalizedEmail)),
+          eq(registrationTeamMembers.email, normalizedEmail),
+        )!,
+      ),
+    )
+    .orderBy(desc(registrations.updatedAt));
+
+  return rows.map((row) => mapQueryRowToApplication(row, "team_member"));
+}
+
 export async function listApplicationsByApplicantUserId(applicantUserId: string) {
   const rows = await queryApplications({ applicantUserId });
   return rows.filter((item) => item.status !== "cancelled");
+}
+
+export async function listApplicationsVisibleToUser(input: {
+  userId: string;
+  email?: string;
+}) {
+  const [ownedRows, teamMemberRows] = await Promise.all([
+    queryApplications({ applicantUserId: input.userId }),
+    input.email
+      ? queryApplicationsByTeamMemberEmail(input.email)
+      : Promise.resolve([] as ApplicationRecord[]),
+  ]);
+
+  const visible = new Map<string, ApplicationRecord>();
+  for (const item of [...ownedRows, ...teamMemberRows]) {
+    if (item.status === "cancelled") {
+      continue;
+    }
+    if (!visible.has(item.id)) {
+      visible.set(item.id, item);
+    }
+  }
+
+  return Array.from(visible.values());
+}
+
+async function resolveApplicationAccessRole(input: {
+  applicationId: string;
+  userId: string;
+  email?: string;
+}) {
+  if (!isDatabaseConfigured()) {
+    const application = await getApplicationById(input.applicationId);
+    return application?.accessRole === "team_member" ? "team_member" : application
+      ? "owner"
+      : null;
+  }
+
+  const db = getDb();
+  const registration = await db.query.registrations.findFirst({
+    where: eq(registrations.registrationNo, input.applicationId),
+  });
+  if (!registration) {
+    return null;
+  }
+
+  if (registration.applicantUserId === input.userId) {
+    return "owner" as const;
+  }
+
+  const normalizedEmail = input.email?.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return null;
+  }
+
+  const teamMember = await db.query.registrationTeamMembers.findFirst({
+    where: and(
+      eq(registrationTeamMembers.registrationId, registration.id),
+      eq(registrationTeamMembers.isLeader, false),
+      or(
+        eq(registrationTeamMembers.emailHash, hashEmailLookup(normalizedEmail)),
+        eq(registrationTeamMembers.email, normalizedEmail),
+      )!,
+    ),
+  });
+
+  return teamMember ? ("team_member" as const) : null;
+}
+
+export async function getApplicationDetailForUser(input: {
+  applicationId: string;
+  userId: string;
+  email?: string;
+}): Promise<ApplicationDetailForReview | undefined> {
+  const accessRole = await resolveApplicationAccessRole(input);
+  if (!accessRole) {
+    return undefined;
+  }
+
+  const application = await getApplicationDetailForReview(input.applicationId);
+  if (!application) {
+    return undefined;
+  }
+
+  return {
+    ...application,
+    accessRole,
+    readOnly: accessRole !== "owner",
+  };
 }
 
 export async function getApplicationById(id: string) {

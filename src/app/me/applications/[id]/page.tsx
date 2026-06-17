@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSessionUser } from "@/lib/auth/session";
 import {
-  getApplicationDetailForReview,
+  getApplicationDetailForUser,
   listRegistrationAuditLogsByApplicationIds,
 } from "@/server/repositories/application-repository";
 
@@ -62,7 +62,11 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
   }
 
   const { id } = await params;
-  const application = await getApplicationDetailForReview(id);
+  const application = await getApplicationDetailForUser({
+    applicationId: id,
+    userId: sessionUser.id,
+    email: sessionUser.email,
+  });
   if (!application) {
     notFound();
   }
@@ -74,9 +78,9 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
 
   const logs = await listRegistrationAuditLogsByApplicationIds([id]);
   const modeLabel = application.mode === "team" ? "团队报名" : "个人报名";
-  const canWithdraw = ["submitted", "approved", "rejected"].includes(
-    application.status,
-  );
+  const canManage = !application.readOnly;
+  const canWithdraw =
+    canManage && ["submitted", "approved", "rejected"].includes(application.status);
   const cancelLabel = ["withdrawn", "cancelled"].includes(application.status)
     ? "撤销记录"
     : "取消报名";
@@ -98,13 +102,23 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
             <ApplicationWithdrawButton applicationId={id} />
           </>
         ) : null}
-        <ApplicationCancelButton applicationId={id} label={cancelLabel} />
+        {canManage ? (
+          <ApplicationCancelButton applicationId={id} label={cancelLabel} />
+        ) : null}
         <PageHeader
           eyebrow="报名详情"
           title={application.competitionTitle}
           description={`${application.submittedAt} · ${modeLabel}`}
         />
       </div>
+
+      {application.readOnly ? (
+        <Card className="border-border/70 bg-muted/30">
+          <CardContent className="py-4 text-sm text-muted-foreground">
+            当前报名由队长提交，你作为组员仅可查看，不能修改、撤回或取消。
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card className="border-border/70">
         <CardHeader className="flex flex-row items-start justify-between gap-4">

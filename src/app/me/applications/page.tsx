@@ -3,12 +3,15 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { getRoleLabel } from "@/lib/auth/role-utils";
 import { getSessionUser } from "@/lib/auth/session";
-import { listApplicationsByApplicantUserId } from "@/server/repositories/application-repository";
+import { listApplicationsVisibleToUser } from "@/server/repositories/application-repository";
 
 export default async function MyApplicationsPage() {
   const sessionUser = await getSessionUser();
   const applications = sessionUser.id
-    ? await listApplicationsByApplicantUserId(sessionUser.id)
+    ? await listApplicationsVisibleToUser({
+        userId: sessionUser.id,
+        email: sessionUser.email,
+      })
     : [];
 
   return (

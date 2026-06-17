@@ -8,7 +8,7 @@ import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
 import {
   getApplicationById,
-  listApplicationsByApplicantUserId,
+  listApplicationsVisibleToUser,
 } from "@/server/repositories/application-repository";
 import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
 import {
@@ -145,7 +145,10 @@ export async function listMyApplicationsAction() {
   if (!sessionUser.id) {
     return [];
   }
-  return listApplicationsByApplicantUserId(sessionUser.id);
+  return listApplicationsVisibleToUser({
+    userId: sessionUser.id,
+    email: sessionUser.email,
+  });
 }
 
 export async function reviewApplicationAction(input: unknown) {

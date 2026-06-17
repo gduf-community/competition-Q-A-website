@@ -20,6 +20,8 @@ export type ApplicationStatus =
   | "withdrawn"
   | "cancelled";
 
+export type ApplicationAccessRole = "owner" | "team_member";
+
 export type UserRole =
   | "super_admin"
   | "business_admin"
@@ -79,6 +81,8 @@ export interface ApplicationRecord {
   status: ApplicationStatus;
   reviewer: string;
   note: string;
+  accessRole?: ApplicationAccessRole;
+  readOnly?: boolean;
 }
 
 export interface PlatformUser {
