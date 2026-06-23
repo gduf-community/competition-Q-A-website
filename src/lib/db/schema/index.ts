@@ -602,36 +602,6 @@ export const registrationTeamMembers = pgTable(
   }),
 );
 
-export const registrationAdvisors = pgTable(
-  "registration_advisor",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    registrationId: uuid("registration_id")
-      .notNull()
-      .references(() => registrations.id, { onDelete: "cascade" }),
-    name: varchar("name", { length: 100 }).notNull(),
-    college: varchar("college", { length: 120 }),
-    major: varchar("major", { length: 120 }),
-    phone: varchar("phone", { length: 64 }),
-    phoneHash: varchar("phone_hash", { length: 64 }),
-    phoneCiphertext: text("phone_ciphertext"),
-    email: varchar("email", { length: 255 }),
-    emailHash: varchar("email_hash", { length: 64 }),
-    emailCiphertext: text("email_ciphertext"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => ({
-    registrationIdx: index("registration_advisor_registration_idx").on(
-      table.registrationId,
-    ),
-  }),
-);
-
 export const registrationRevisions = pgTable(
   "registration_revision",
   {

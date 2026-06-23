@@ -21,7 +21,6 @@ import {
 import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
 import {
   competitions,
-  registrationAdvisors,
   registrationAuditLogs,
   registrationFormFields,
   registrationForms,
@@ -1425,11 +1424,22 @@ export async function submitApplication(input: SubmitApplicationInput) {
     }
 
     if (input.advisor) {
-      await tx.insert(registrationAdvisors).values({
+      const lastSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
+      await tx.insert(registrationTeamMembers).values({
         registrationId: registration.id,
+        sortOrder: lastSortOrder,
+        isLeader: false,
+        memberRole: "advisor",
         name: input.advisor.name,
         college: input.advisor.college,
         major: input.advisor.major,
+        memberPayloadJson: {
+          source: "registration_submit",
+          ...buildProtectedSnapshotFields({
+            email: input.advisor.email,
+            phone: input.advisor.phone,
+          }),
+        },
         ...buildProtectedTeamMemberFields({
           email: input.advisor.email,
           phone: input.advisor.phone,
@@ -1607,9 +1617,12 @@ export async function getApplicationForEdit(
     });
   }
 
-  // Get advisor from registration_advisors table
-  const advisorRow = await db.query.registrationAdvisors.findFirst({
-    where: eq(registrationAdvisors.registrationId, reg.id),
+  // Get advisor from registration_team_members table
+  const advisorRow = await db.query.registrationTeamMembers.findFirst({
+    where: and(
+      eq(registrationTeamMembers.registrationId, reg.id),
+      eq(registrationTeamMembers.memberRole, "advisor"),
+    ),
   });
 
   const advisor = advisorRow
@@ -1831,14 +1844,9 @@ export async function updateApplication(
       .where(eq(registrations.id, current.id));
 
     // Delete existing team members and advisor, then re-insert
-    if (current.applyMode === "team") {
-      await tx
-        .delete(registrationTeamMembers)
-        .where(eq(registrationTeamMembers.registrationId, current.id));
-    }
     await tx
-      .delete(registrationAdvisors)
-      .where(eq(registrationAdvisors.registrationId, current.id));
+      .delete(registrationTeamMembers)
+      .where(eq(registrationTeamMembers.registrationId, current.id));
 
     if (input.mode === "team") {
       await tx.insert(registrationTeamMembers).values([
@@ -1892,11 +1900,22 @@ export async function updateApplication(
     }
 
     if (input.advisor) {
-      await tx.insert(registrationAdvisors).values({
+      const lastSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
+      await tx.insert(registrationTeamMembers).values({
         registrationId: current.id,
+        sortOrder: lastSortOrder,
+        isLeader: false,
+        memberRole: "advisor",
         name: input.advisor.name,
         college: input.advisor.college,
         major: input.advisor.major,
+        memberPayloadJson: {
+          source: "registration_update",
+          ...buildProtectedSnapshotFields({
+            email: input.advisor.email,
+            phone: input.advisor.phone,
+          }),
+        },
         ...buildProtectedTeamMemberFields({
           email: input.advisor.email,
           phone: input.advisor.phone,
