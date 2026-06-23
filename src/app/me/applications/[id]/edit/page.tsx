@@ -108,6 +108,15 @@ export default async function ApplicationEditPage({ params }: PageProps) {
                 phone: m.phone ?? "",
                 email: m.email ?? "",
               })),
+              advisor: application.advisor
+                ? {
+                    name: application.advisor.name,
+                    college: application.advisor.college,
+                    major: application.advisor.major,
+                    phone: application.advisor.phone ?? "",
+                    email: application.advisor.email ?? "",
+                  }
+                : undefined,
             }}
           />
         </div>

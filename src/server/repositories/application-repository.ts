@@ -21,6 +21,7 @@ import {
 import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
 import {
   competitions,
+  registrationAdvisors,
   registrationAuditLogs,
   registrationFormFields,
   registrationForms,
@@ -125,6 +126,13 @@ export interface SubmitApplicationInput {
     phone: string;
     email: string;
   }>;
+  advisor?: {
+    name: string;
+    college: string;
+    major: string;
+    phone: string;
+    email: string;
+  };
   mode: ApplicationRecord["mode"];
 }
 
@@ -702,6 +710,11 @@ export interface ApplicationDetailForReview {
     major: string;
     grade: string;
   }>;
+  advisor?: {
+    name: string;
+    college: string;
+    major: string;
+  } | null;
   accessRole?: "owner" | "team_member";
   readOnly?: boolean;
 }
@@ -756,12 +769,23 @@ export async function getApplicationDetailForReview(
     }
   }
 
+  const payloadAdvisor = payload.advisor as Record<string, unknown> | undefined;
+  const advisor =
+    payloadAdvisor && typeof payloadAdvisor.name === "string"
+      ? {
+          name: payloadAdvisor.name as string,
+          college: typeof payloadAdvisor.college === "string" ? (payloadAdvisor.college as string) : "",
+          major: typeof payloadAdvisor.major === "string" ? (payloadAdvisor.major as string) : "",
+        }
+      : null;
+
   return {
     ...application,
     selectedSubTrack: extractSelectedSubTrack(payload),
     statement: extractStatement(payload),
     teamName: extractTeamName(payload),
     teamMembers: memberList,
+    advisor,
   };
 }
 
@@ -1254,7 +1278,23 @@ export async function submitApplication(input: SubmitApplicationInput) {
             phone: member.phone,
           }),
         })),
+        advisor: input.advisor
+          ? {
+              name: input.advisor.name,
+              ...buildProtectedSnapshotFields({
+                email: input.advisor.email,
+                phone: input.advisor.phone,
+              }),
+            }
+          : undefined,
       },
+      advisor: input.advisor
+        ? {
+            name: input.advisor.name,
+            college: input.advisor.college,
+            major: input.advisor.major,
+          }
+        : undefined,
       teamMembers: (input.teamMembers ?? []).map((member) => ({
         name: member.name,
         college: member.college,
@@ -1384,6 +1424,19 @@ export async function submitApplication(input: SubmitApplicationInput) {
       ]);
     }
 
+    if (input.advisor) {
+      await tx.insert(registrationAdvisors).values({
+        registrationId: registration.id,
+        name: input.advisor.name,
+        college: input.advisor.college,
+        major: input.advisor.major,
+        ...buildProtectedTeamMemberFields({
+          email: input.advisor.email,
+          phone: input.advisor.phone,
+        }),
+      });
+    }
+
     await tx.insert(registrationRevisions).values({
       registrationId: registration.id,
       revisionNo: 1,
@@ -1440,6 +1493,13 @@ export interface ApplicationForEdit {
     phone: string | null;
     email: string | null;
   }>;
+  advisor?: {
+    name: string;
+    college: string;
+    major: string;
+    phone: string | null;
+    email: string | null;
+  } | null;
 }
 
 export async function getApplicationForEdit(
@@ -1547,6 +1607,29 @@ export async function getApplicationForEdit(
     });
   }
 
+  // Get advisor from registration_advisors table
+  const advisorRow = await db.query.registrationAdvisors.findFirst({
+    where: eq(registrationAdvisors.registrationId, reg.id),
+  });
+
+  const advisor = advisorRow
+    ? {
+        name: advisorRow.name,
+        college: advisorRow.college ?? "",
+        major: advisorRow.major ?? "",
+        phone:
+          resolveStoredPhone({
+            phone: advisorRow.phone,
+            phoneCiphertext: advisorRow.phoneCiphertext,
+          }) ?? null,
+        email:
+          resolveStoredEmail({
+            email: advisorRow.email,
+            emailCiphertext: advisorRow.emailCiphertext,
+          }) ?? null,
+      }
+    : null;
+
   return {
     id: reg.registrationNo,
     competitionId: reg.competitionId,
@@ -1564,6 +1647,7 @@ export async function getApplicationForEdit(
     mode: reg.applyMode,
     status: reg.status,
     teamMembers,
+    advisor,
   };
 }
 
@@ -1659,7 +1743,23 @@ export async function updateApplication(
             phone: member.phone,
           }),
         })),
+        advisor: input.advisor
+          ? {
+              name: input.advisor.name,
+              ...buildProtectedSnapshotFields({
+                email: input.advisor.email,
+                phone: input.advisor.phone,
+              }),
+            }
+          : undefined,
       },
+      advisor: input.advisor
+        ? {
+            name: input.advisor.name,
+            college: input.advisor.college,
+            major: input.advisor.major,
+          }
+        : undefined,
       teamMembers: (input.teamMembers ?? []).map((member) => ({
         name: member.name,
         college: member.college,
@@ -1730,12 +1830,15 @@ export async function updateApplication(
       })
       .where(eq(registrations.id, current.id));
 
-    // Delete existing team members and re-insert
+    // Delete existing team members and advisor, then re-insert
     if (current.applyMode === "team") {
       await tx
         .delete(registrationTeamMembers)
         .where(eq(registrationTeamMembers.registrationId, current.id));
     }
+    await tx
+      .delete(registrationAdvisors)
+      .where(eq(registrationAdvisors.registrationId, current.id));
 
     if (input.mode === "team") {
       await tx.insert(registrationTeamMembers).values([
@@ -1786,6 +1889,19 @@ export async function updateApplication(
           }),
         })),
       ]);
+    }
+
+    if (input.advisor) {
+      await tx.insert(registrationAdvisors).values({
+        registrationId: current.id,
+        name: input.advisor.name,
+        college: input.advisor.college,
+        major: input.advisor.major,
+        ...buildProtectedTeamMemberFields({
+          email: input.advisor.email,
+          phone: input.advisor.phone,
+        }),
+      });
     }
 
     // Create revision snapshot

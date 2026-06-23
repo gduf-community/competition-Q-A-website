@@ -17,6 +17,14 @@ const teamMemberSchema = z.object({
   email: z.string().email(),
 });
 
+const advisorSchema = z.object({
+  name: z.string().min(2, "请输入指导老师姓名"),
+  college: z.string().min(2, "请输入指导老师所在学院"),
+  major: z.string().min(2, "请输入指导老师专业"),
+  phone: z.string().min(6, "请输入有效手机号"),
+  email: z.string().email("请输入有效邮箱地址"),
+});
+
 const submitSchema = z
   .object({
     competitionId: z.string().min(1),
@@ -31,6 +39,7 @@ const submitSchema = z
     statement: z.string().optional(),
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
+    advisor: advisorSchema.optional(),
     mode: z.enum(["individual", "team"]),
   })
   .superRefine((value, ctx) => {
