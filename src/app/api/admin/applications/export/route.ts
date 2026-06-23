@@ -74,6 +74,7 @@ function dedupeApplicationsByFinalResult<
 
 type ExportTeamMember = {
   isLeader: boolean;
+  memberRole: string | null;
   name: string;
   studentNo: string | null;
   college: string | null;
@@ -84,7 +85,13 @@ type ExportTeamMember = {
 };
 
 function listNonLeaderMembers(teamMembers: ExportTeamMember[]) {
-  return teamMembers.filter((member) => !member.isLeader);
+  return teamMembers.filter(
+    (member) => !member.isLeader && member.memberRole !== "advisor",
+  );
+}
+
+function listAdvisorMembers(teamMembers: ExportTeamMember[]) {
+  return teamMembers.filter((member) => member.memberRole === "advisor");
 }
 
 export async function GET(request: Request) {
@@ -228,6 +235,18 @@ export async function GET(request: Request) {
             row[`${label}邮箱`] = member?.email ?? "";
           }
 
+          const advisorMembers = listAdvisorMembers(
+            teamRowsByApplicationId.get(item.id) ?? [],
+          );
+          if (advisorMembers.length > 0) {
+            const advisor = advisorMembers[0];
+            row["指导教师姓名"] = advisor.name ?? "";
+            row["指导教师学院"] = advisor.college ?? "";
+            row["指导教师专业"] = advisor.major ?? "";
+            row["指导教师手机号"] = advisor.phone ?? "";
+            row["指导教师邮箱"] = advisor.email ?? "";
+          }
+
           return row;
         },
       );
@@ -270,6 +289,11 @@ export async function GET(request: Request) {
         "年级",
         "手机号",
         "邮箱",
+        "指导教师姓名",
+        "指导教师学院",
+        "指导教师专业",
+        "指导教师手机号",
+        "指导教师邮箱",
       ];
 
       for (let index = 0; index < maxNonLeaderMemberCount; index += 1) {

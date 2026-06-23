@@ -39,6 +39,11 @@ interface ApplicationDetail {
     major: string;
     grade: string;
   }>;
+  advisor?: {
+    name: string;
+    college: string;
+    major: string;
+  } | null;
 }
 
 interface ApplicationReviewDialogProps {
@@ -213,6 +218,15 @@ export function ApplicationReviewDialog({
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {detail.advisor && (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
+                  <p className="text-muted-foreground">指导老师</p>
+                  <p className="font-medium">
+                    {detail.advisor.name} · {detail.advisor.college} · {detail.advisor.major}
+                  </p>
                 </div>
               )}
 
