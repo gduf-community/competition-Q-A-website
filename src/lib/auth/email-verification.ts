@@ -27,18 +27,36 @@ export function resolveSignupEmailCodeDailyLimit() {
 }
 
 export function buildSignupEmailCodeIdentifier(email: string) {
+  return buildEmailVerificationCodeIdentifier(
+    SIGNUP_EMAIL_CODE_IDENTIFIER_PREFIX,
+    email,
+  );
+}
+
+export function buildEmailVerificationCodeIdentifier(
+  prefix: string,
+  email: string,
+) {
   const normalizedEmail = email.trim().toLowerCase();
-  return `${SIGNUP_EMAIL_CODE_IDENTIFIER_PREFIX}:${normalizedEmail}`;
+  return `${prefix}:${normalizedEmail}`;
 }
 
 export function hashSignupEmailCode(rawCode: string) {
+  return hashEmailVerificationCode(rawCode);
+}
+
+export function hashEmailVerificationCode(rawCode: string) {
   return createHash("sha256").update(rawCode).digest("hex");
 }
 
 export function createSignupEmailCode() {
   const expireMinutes = resolveSignupEmailCodeExpireMinutes();
+  return createEmailVerificationCode(expireMinutes);
+}
+
+export function createEmailVerificationCode(expireMinutes: number) {
   const rawCode = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const tokenHash = hashSignupEmailCode(rawCode);
+  const tokenHash = hashEmailVerificationCode(rawCode);
   const expiresAt = new Date(Date.now() + expireMinutes * 60 * 1000);
 
   return {

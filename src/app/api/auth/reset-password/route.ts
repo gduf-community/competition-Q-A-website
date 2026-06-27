@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import {
   buildPasswordResetIdentifier,
-  hashPasswordResetToken,
+  hashPasswordResetCode,
 } from "@/lib/auth/password-reset";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
@@ -18,7 +18,10 @@ import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security
 const resetPasswordSchema = z
   .object({
     email: z.string().trim().toLowerCase().email("邮箱格式错误"),
-    token: z.string().trim().min(1, "重置凭证缺失"),
+    verificationCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "请输入 6 位邮箱验证码"),
     password: z
       .string()
       .min(8, "密码至少需要 8 位")
@@ -87,7 +90,7 @@ export async function POST(request: Request) {
         const body = resetPasswordSchema.parse(await guardedRequest.json());
         const email = body.email;
         const identifier = buildPasswordResetIdentifier(email);
-        const tokenHash = hashPasswordResetToken(body.token);
+        const tokenHash = hashPasswordResetCode(body.verificationCode);
 
         const db = getDb();
         const tokenRecord = await db
@@ -111,10 +114,10 @@ export async function POST(request: Request) {
             request: guardedRequest,
             eventType: "auth.password_reset.rejected",
             email,
-            reason: "token_invalid_or_expired",
+            reason: "verification_invalid_or_expired",
           });
           return NextResponse.json(
-            { message: "重置链接无效或已过期，请重新申请。" },
+            { message: "邮箱验证码无效或已过期，请重新获取。" },
             { status: 400 },
           );
         }
@@ -133,7 +136,7 @@ export async function POST(request: Request) {
             reason: "user_invalid",
           });
           return NextResponse.json(
-            { message: "重置链接无效或已过期，请重新申请。" },
+            { message: "邮箱验证码无效或已过期，请重新获取。" },
             { status: 400 },
           );
         }

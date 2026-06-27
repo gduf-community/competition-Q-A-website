@@ -1,6 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import {
+  buildEmailVerificationCodeIdentifier,
+  createEmailVerificationCode,
+  hashEmailVerificationCode,
+} from "@/lib/auth/email-verification";
 
-const DEFAULT_TOKEN_EXPIRE_MINUTES = 30;
+const DEFAULT_CODE_EXPIRE_MINUTES = 10;
 const DEFAULT_DAILY_LIMIT = 5;
 const DEFAULT_DAILY_LIMIT_TIMEZONE = "Asia/Shanghai";
 const PASSWORD_RESET_IDENTIFIER_PREFIX = "password-reset";
@@ -13,10 +17,15 @@ function parsePositiveInt(raw: string | undefined, fallback: number) {
   return Math.floor(value);
 }
 
-export function resolvePasswordResetTokenExpireMinutes() {
+export function resolvePasswordResetCodeExpireMinutes() {
+  const explicitValue = process.env.PASSWORD_RESET_CODE_EXPIRE_MINUTES;
+  if (explicitValue?.trim()) {
+    return parsePositiveInt(explicitValue, DEFAULT_CODE_EXPIRE_MINUTES);
+  }
+
   return parsePositiveInt(
     process.env.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES,
-    DEFAULT_TOKEN_EXPIRE_MINUTES,
+    DEFAULT_CODE_EXPIRE_MINUTES,
   );
 }
 
@@ -46,24 +55,16 @@ export function resolveDayKeyInTimezone(date: Date, timeZone: string) {
 }
 
 export function buildPasswordResetIdentifier(email: string) {
-  const normalizedEmail = email.trim().toLowerCase();
-  return `${PASSWORD_RESET_IDENTIFIER_PREFIX}:${normalizedEmail}`;
+  return buildEmailVerificationCodeIdentifier(
+    PASSWORD_RESET_IDENTIFIER_PREFIX,
+    email,
+  );
 }
 
-export function hashPasswordResetToken(rawToken: string) {
-  return createHash("sha256").update(rawToken).digest("hex");
+export function hashPasswordResetCode(rawCode: string) {
+  return hashEmailVerificationCode(rawCode);
 }
 
-export function createPasswordResetToken() {
-  const expireMinutes = resolvePasswordResetTokenExpireMinutes();
-  const rawToken = randomBytes(32).toString("hex");
-  const tokenHash = hashPasswordResetToken(rawToken);
-  const expiresAt = new Date(Date.now() + expireMinutes * 60 * 1000);
-
-  return {
-    rawToken,
-    tokenHash,
-    expiresAt,
-    expireMinutes,
-  };
+export function createPasswordResetCode() {
+  return createEmailVerificationCode(resolvePasswordResetCodeExpireMinutes());
 }

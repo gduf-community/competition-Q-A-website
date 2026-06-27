@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "@/lib/i18n/toast";
@@ -35,6 +36,7 @@ export function ForgotPasswordForm1({
   className,
   ...props
 }: React.ComponentProps<"div">) {
+  const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<ForgotPasswordFormValues>({
@@ -61,9 +63,9 @@ export function ForgotPasswordForm1({
       }
 
       toast.success(
-        payload.message ?? "如果该邮箱已注册，我们已发送重置链接，请注意查收。",
+        payload.message ?? "如果该邮箱已注册，我们已发送重置验证码，请注意查收。",
       );
-      form.reset();
+      router.push(`/reset-password?email=${encodeURIComponent(values.email)}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "发送失败，请稍后重试。";
       toast.error(message);
@@ -78,7 +80,7 @@ export function ForgotPasswordForm1({
         <CardHeader className="text-center">
           <CardTitle className="text-xl">找回密码</CardTitle>
           <CardDescription>
-            输入注册邮箱，我们会发送重置链接（同一邮箱每日最多 5 次）。
+            输入注册邮箱，我们会发送重置验证码（同一邮箱每日最多 5 次）。
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -109,7 +111,7 @@ export function ForgotPasswordForm1({
                     className="w-full cursor-pointer"
                     disabled={submitting}
                   >
-                    {submitting ? "发送中..." : "发送重置链接"}
+                    {submitting ? "发送中..." : "发送重置验证码"}
                   </Button>
                 </div>
                 <div className="text-center text-sm">

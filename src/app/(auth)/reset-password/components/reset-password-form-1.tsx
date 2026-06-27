@@ -29,6 +29,8 @@ import { Eye, EyeOff } from "lucide-react";
 
 const resetPasswordFormSchema = z
   .object({
+    email: z.string().trim().toLowerCase().email("请输入有效邮箱"),
+    verificationCode: z.string().trim().regex(/^\d{6}$/, "请输入 6 位邮箱验证码"),
     password: z
       .string()
       .min(8, "密码至少需要 8 位")
@@ -53,24 +55,19 @@ export function ResetPasswordForm1({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const email = searchParams.get("email")?.trim().toLowerCase() ?? "";
-  const token = searchParams.get("token")?.trim() ?? "";
-  const canSubmit = email.length > 0 && token.length > 0;
+  const initialEmail = searchParams.get("email")?.trim().toLowerCase() ?? "";
 
   const form = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordFormSchema),
     defaultValues: {
+      email: initialEmail,
+      verificationCode: "",
       password: "",
       confirmPassword: "",
     },
   });
 
   async function onSubmit(values: ResetPasswordFormValues) {
-    if (!canSubmit) {
-      toast.error("重置链接缺失或无效，请重新申请。");
-      return;
-    }
-
     setSubmitting(true);
     try {
       const response = await fetch("/api/auth/reset-password", {
@@ -79,8 +76,8 @@ export function ResetPasswordForm1({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          email,
-          token,
+          email: values.email,
+          verificationCode: values.verificationCode,
           password: values.password,
           confirmPassword: values.confirmPassword,
         }),
@@ -107,17 +104,51 @@ export function ResetPasswordForm1({
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">重置密码</CardTitle>
-          <CardDescription>
-            {canSubmit
-              ? "请输入新密码并确认。"
-              : "重置链接无效，请返回找回密码页面重新申请。"}
-          </CardDescription>
+          <CardDescription>请输入邮箱验证码并设置新密码。</CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)}>
               <div className="grid gap-6">
                 <div className="grid gap-4">
+                  <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>邮箱</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="email"
+                            autoComplete="email"
+                            placeholder="name@college.edu.cn"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="verificationCode"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>邮箱验证码</FormLabel>
+                        <FormControl>
+                          <Input
+                            inputMode="numeric"
+                            maxLength={6}
+                            placeholder="请输入 6 位验证码"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
                   <FormField
                     control={form.control}
                     name="password"
@@ -179,10 +210,19 @@ export function ResetPasswordForm1({
                   <Button
                     type="submit"
                     className="w-full cursor-pointer"
-                    disabled={submitting || !canSubmit}
+                    disabled={submitting}
                   >
                     {submitting ? "提交中..." : "提交新密码"}
                   </Button>
+                </div>
+
+                <div className="text-center text-sm">
+                  <a
+                    href="/forgot-password"
+                    className="text-muted-foreground underline underline-offset-4"
+                  >
+                    重新发送验证码
+                  </a>
                 </div>
 
                 <div className="text-center text-sm">
