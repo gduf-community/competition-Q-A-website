@@ -9,11 +9,11 @@ import {
   resolveForgotPasswordDailyLimit,
   resolveForgotPasswordDailyLimitTimezone,
 } from "@/lib/auth/password-reset";
+import { persistAndSendEmailCode } from "@/lib/auth/email-code-delivery";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { authVerificationTokens, users } from "@/lib/db/schema";
+import { users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
-import { sendZeaburEmail } from "@/lib/server/email/zeabur-email";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { hashEmailLookup } from "@/lib/security/personal-data";
 import {
@@ -29,27 +29,6 @@ const forgotPasswordSchema = z.object({
 const FORGOT_PASSWORD_IP_WINDOW_MS = 60 * 60 * 1000;
 const FORGOT_PASSWORD_EMAIL_COOLDOWN_MS = 60 * 1000;
 const FORGOT_PASSWORD_DAILY_WINDOW_MS = 72 * 60 * 60 * 1000;
-
-function buildResetCodeEmailHtml(code: string, expireMinutes: number) {
-  return `
-<div style="font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.6;color:#111;">
-  <h2 style="margin:0 0 12px;">重置学院竞赛平台密码</h2>
-  <p>我们收到了你的密码重置请求。你的邮箱验证码为：</p>
-  <p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0;">${code}</p>
-  <p>验证码 <strong>${expireMinutes} 分钟</strong>内有效，请前往重置密码页面完成后续操作。</p>
-  <p>如果这不是你本人操作，请忽略此邮件。</p>
-</div>`;
-}
-
-function buildResetCodeEmailText(code: string, expireMinutes: number) {
-  return [
-    "我们收到了你的密码重置请求。",
-    "你的邮箱验证码为：",
-    code,
-    `验证码 ${expireMinutes} 分钟内有效，请前往重置密码页面完成后续操作。`,
-    "如果这不是你本人操作，请忽略此邮件。",
-  ].join("\n");
-}
 
 async function logForgotPasswordEvent(input: {
   request: Request;
@@ -171,27 +150,19 @@ export async function POST(request: Request) {
           createPasswordResetCode();
         const identifier = buildPasswordResetIdentifier(email);
 
-        await db
-          .delete(authVerificationTokens)
-          .where(eq(authVerificationTokens.identifier, identifier));
-
-        await db.insert(authVerificationTokens).values({
-          identifier,
-          token: tokenHash,
-          expires: expiresAt,
-        });
-
         try {
-          await sendZeaburEmail({
-            to: [email],
+          await persistAndSendEmailCode({
+            email,
+            identifier,
+            tokenHash,
+            expiresAt,
             subject: "学院竞赛平台重置验证码",
-            html: buildResetCodeEmailHtml(rawCode, expireMinutes),
-            text: buildResetCodeEmailText(rawCode, expireMinutes),
+            title: "学院竞赛平台重置验证码",
+            intro: "你的重置验证码为：",
+            code: rawCode,
+            expireMinutes,
           });
         } catch (error) {
-          await db
-            .delete(authVerificationTokens)
-            .where(eq(authVerificationTokens.identifier, identifier));
           console.error("[auth/forgot-password] email delivery failed:", error);
           await logForgotPasswordEvent({
             request: guardedRequest,
@@ -200,10 +171,7 @@ export async function POST(request: Request) {
             email,
             reason: "email_delivery_failed",
           });
-          return NextResponse.json(
-            { message: "如果该邮箱已注册，我们已发送重置验证码，请注意查收。" },
-            { status: 200 },
-          );
+          throw error;
         }
 
         await logForgotPasswordEvent({
@@ -219,6 +187,11 @@ export async function POST(request: Request) {
         );
       } catch (error) {
         if (error instanceof RateLimitExceededError) {
+          await logForgotPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            reason: "rate_limited",
+          });
           return NextResponse.json(
             { message: error.message },
             {

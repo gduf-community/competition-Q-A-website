@@ -7,11 +7,11 @@ import {
   createSignupEmailCode,
   resolveSignupEmailCodeDailyLimit,
 } from "@/lib/auth/email-verification";
+import { persistAndSendEmailCode } from "@/lib/auth/email-code-delivery";
 import { resolveDayKeyInTimezone } from "@/lib/auth/password-reset";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { authVerificationTokens, users } from "@/lib/db/schema";
-import { sendZeaburEmail } from "@/lib/server/email/zeabur-email";
+import { users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { hashEmailLookup } from "@/lib/security/personal-data";
@@ -29,25 +29,6 @@ const SEND_CODE_WINDOW_MS = 60 * 60 * 1000;
 const SEND_CODE_EMAIL_COOLDOWN_MS = 60 * 1000;
 const SEND_CODE_DAILY_WINDOW_MS = 72 * 60 * 60 * 1000;
 const SEND_CODE_DAILY_TIMEZONE = "Asia/Shanghai";
-
-function buildSignupCodeEmailHtml(code: string, expireMinutes: number) {
-  return `
-<div style="font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.6;color:#111;">
-  <h2 style="margin:0 0 12px;">学院竞赛平台注册验证码</h2>
-  <p>你的注册验证码为：</p>
-  <p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0;">${code}</p>
-  <p>验证码 <strong>${expireMinutes} 分钟</strong>内有效。如非本人操作，请忽略此邮件。</p>
-</div>`;
-}
-
-function buildSignupCodeEmailText(code: string, expireMinutes: number) {
-  return [
-    "你的学院竞赛平台注册验证码：",
-    code,
-    `验证码 ${expireMinutes} 分钟内有效。`,
-    "如非本人操作，请忽略此邮件。",
-  ].join("\n");
-}
 
 async function logSignupCodeEvent(input: {
   request: Request;
@@ -137,21 +118,16 @@ export async function POST(request: Request) {
           createSignupEmailCode();
         const identifier = buildSignupEmailCodeIdentifier(email);
 
-        await db
-          .delete(authVerificationTokens)
-          .where(eq(authVerificationTokens.identifier, identifier));
-
-        await db.insert(authVerificationTokens).values({
+        await persistAndSendEmailCode({
+          email,
           identifier,
-          token: tokenHash,
-          expires: expiresAt,
-        });
-
-        await sendZeaburEmail({
-          to: [email],
+          tokenHash,
+          expiresAt,
           subject: "学院竞赛平台注册验证码",
-          html: buildSignupCodeEmailHtml(rawCode, expireMinutes),
-          text: buildSignupCodeEmailText(rawCode, expireMinutes),
+          title: "学院竞赛平台注册验证码",
+          intro: "你的注册验证码为：",
+          code: rawCode,
+          expireMinutes,
         });
 
         await logSignupCodeEvent({

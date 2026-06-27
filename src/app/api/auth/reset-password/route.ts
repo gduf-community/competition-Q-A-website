@@ -18,10 +18,8 @@ import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security
 const resetPasswordSchema = z
   .object({
     email: z.string().trim().toLowerCase().email("邮箱格式错误"),
-    verificationCode: z
-      .string()
-      .trim()
-      .regex(/^\d{6}$/, "请输入 6 位邮箱验证码"),
+    verificationCode: z.string().trim().optional(),
+    token: z.string().trim().optional(),
     password: z
       .string()
       .min(8, "密码至少需要 8 位")
@@ -29,6 +27,16 @@ const resetPasswordSchema = z
       .regex(/\d/, "密码需包含数字"),
     confirmPassword: z.string().min(8, "请再次输入密码"),
   })
+  .refine(
+    (data) =>
+      Boolean(data.token) ||
+      (typeof data.verificationCode === "string" &&
+        /^\d{6}$/.test(data.verificationCode)),
+    {
+      message: "请输入 6 位邮箱验证码",
+      path: ["verificationCode"],
+    },
+  )
   .refine((data) => data.password === data.confirmPassword, {
     message: "两次输入的密码不一致",
     path: ["confirmPassword"],
@@ -90,7 +98,9 @@ export async function POST(request: Request) {
         const body = resetPasswordSchema.parse(await guardedRequest.json());
         const email = body.email;
         const identifier = buildPasswordResetIdentifier(email);
-        const tokenHash = hashPasswordResetCode(body.verificationCode);
+        const tokenHash = hashPasswordResetCode(
+          body.token ?? body.verificationCode ?? "",
+        );
 
         const db = getDb();
         const tokenRecord = await db
@@ -117,7 +127,7 @@ export async function POST(request: Request) {
             reason: "verification_invalid_or_expired",
           });
           return NextResponse.json(
-            { message: "邮箱验证码无效或已过期，请重新获取。" },
+            { message: "重置凭证无效或已过期，请重新获取。" },
             { status: 400 },
           );
         }
@@ -136,7 +146,7 @@ export async function POST(request: Request) {
             reason: "user_invalid",
           });
           return NextResponse.json(
-            { message: "邮箱验证码无效或已过期，请重新获取。" },
+            { message: "重置凭证无效或已过期，请重新获取。" },
             { status: 400 },
           );
         }

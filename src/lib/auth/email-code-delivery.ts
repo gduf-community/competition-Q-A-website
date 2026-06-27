@@ -1,0 +1,70 @@
+import { eq } from "drizzle-orm";
+
+import { getDb } from "@/lib/db/client";
+import { authVerificationTokens } from "@/lib/db/schema";
+import { sendZeaburEmail } from "@/lib/server/email/zeabur-email";
+
+interface EmailCodeMessageInput {
+  title: string;
+  intro: string;
+  code: string;
+  expireMinutes: number;
+}
+
+interface PersistAndSendEmailCodeInput extends EmailCodeMessageInput {
+  email: string;
+  identifier: string;
+  tokenHash: string;
+  expiresAt: Date;
+  subject: string;
+}
+
+function buildEmailCodeHtml(input: EmailCodeMessageInput) {
+  return `
+<div style="font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.6;color:#111;">
+  <h2 style="margin:0 0 12px;">${input.title}</h2>
+  <p>${input.intro}</p>
+  <p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0;">${input.code}</p>
+  <p>验证码 <strong>${input.expireMinutes} 分钟</strong>内有效。如非本人操作，请忽略此邮件。</p>
+</div>`;
+}
+
+function buildEmailCodeText(input: EmailCodeMessageInput) {
+  return [
+    input.title,
+    input.intro,
+    input.code,
+    `验证码 ${input.expireMinutes} 分钟内有效。`,
+    "如非本人操作，请忽略此邮件。",
+  ].join("\n");
+}
+
+export async function persistAndSendEmailCode(
+  input: PersistAndSendEmailCodeInput,
+) {
+  const db = getDb();
+
+  await db
+    .delete(authVerificationTokens)
+    .where(eq(authVerificationTokens.identifier, input.identifier));
+
+  await db.insert(authVerificationTokens).values({
+    identifier: input.identifier,
+    token: input.tokenHash,
+    expires: input.expiresAt,
+  });
+
+  try {
+    await sendZeaburEmail({
+      to: [input.email],
+      subject: input.subject,
+      html: buildEmailCodeHtml(input),
+      text: buildEmailCodeText(input),
+    });
+  } catch (error) {
+    await db
+      .delete(authVerificationTokens)
+      .where(eq(authVerificationTokens.identifier, input.identifier));
+    throw error;
+  }
+}

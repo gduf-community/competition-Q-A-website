@@ -56,6 +56,8 @@ export function ResetPasswordForm1({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const initialEmail = searchParams.get("email")?.trim().toLowerCase() ?? "";
+  const legacyToken = searchParams.get("token")?.trim() ?? "";
+  const usesLegacyLink = initialEmail.length > 0 && legacyToken.length > 0;
 
   const form = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordFormSchema),
@@ -78,6 +80,7 @@ export function ResetPasswordForm1({
         body: JSON.stringify({
           email: values.email,
           verificationCode: values.verificationCode,
+          token: usesLegacyLink ? legacyToken : undefined,
           password: values.password,
           confirmPassword: values.confirmPassword,
         }),
@@ -104,7 +107,11 @@ export function ResetPasswordForm1({
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">重置密码</CardTitle>
-          <CardDescription>请输入邮箱验证码并设置新密码。</CardDescription>
+          <CardDescription>
+            {usesLegacyLink
+              ? "已从邮件重置链接进入，请直接设置新密码。"
+              : "请输入邮箱验证码并设置新密码。"}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -122,6 +129,7 @@ export function ResetPasswordForm1({
                             type="email"
                             autoComplete="email"
                             placeholder="name@college.edu.cn"
+                            disabled={usesLegacyLink}
                             {...field}
                           />
                         </FormControl>
@@ -130,24 +138,26 @@ export function ResetPasswordForm1({
                     )}
                   />
 
-                  <FormField
-                    control={form.control}
-                    name="verificationCode"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>邮箱验证码</FormLabel>
-                        <FormControl>
-                          <Input
-                            inputMode="numeric"
-                            maxLength={6}
-                            placeholder="请输入 6 位验证码"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  {usesLegacyLink ? null : (
+                    <FormField
+                      control={form.control}
+                      name="verificationCode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>邮箱验证码</FormLabel>
+                          <FormControl>
+                            <Input
+                              inputMode="numeric"
+                              maxLength={6}
+                              placeholder="请输入 6 位验证码"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
 
                   <FormField
                     control={form.control}
