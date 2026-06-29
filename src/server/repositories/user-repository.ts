@@ -86,6 +86,7 @@ function matchesAdminUserKeyword(input: {
   keyword?: string;
   name: string;
   email: string;
+  emailHashMatches?: boolean;
   maskedEmail: string;
   college: string;
   status: PlatformUser["status"];
@@ -100,7 +101,8 @@ function matchesAdminUserKeyword(input: {
   if (keyword.includes("@")) {
     return (
       input.maskedEmail.toLowerCase().includes(keyword) ||
-      (input.canSearchExactEmail && input.email.toLowerCase() === keyword)
+      (input.canSearchExactEmail &&
+        (input.email.toLowerCase() === keyword || input.emailHashMatches === true))
     );
   }
 
@@ -117,6 +119,15 @@ function matchesAdminUserKeyword(input: {
 }
 
 export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
+  const normalizedKeyword = options.keyword?.trim().toLowerCase() ?? "";
+  const exactEmailKeyword =
+    normalizedKeyword.includes("@") && options.canSearchExactEmail
+      ? normalizedKeyword
+      : null;
+  const exactEmailHash = exactEmailKeyword
+    ? hashEmailLookup(exactEmailKeyword)
+    : null;
+
   if (!isDatabaseConfigured()) {
     const mockUserRows = mockUsers
       .map((item) => ({
@@ -168,6 +179,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
         id: usersTable.id,
         name: usersTable.name,
         email: usersTable.email,
+        emailHash: usersTable.emailHash,
         emailCiphertext: usersTable.emailCiphertext,
         college: usersTable.college,
         status: usersTable.status,
@@ -236,11 +248,17 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
         },
       ];
       const email = resolveStoredEmail(row);
-      const maskedEmail = maskEmail(email) ?? "";
+      const emailHashMatches =
+        Boolean(exactEmailHash) && row.emailHash === exactEmailHash;
+      const searchableEmail = emailHashMatches && exactEmailKeyword
+        ? exactEmailKeyword
+        : email;
+      const maskedEmail = maskEmail(searchableEmail) ?? "";
 
       return {
         raw: row,
-        email,
+        email: searchableEmail,
+        emailHashMatches,
         maskedEmail,
         roleList,
       };
@@ -250,6 +268,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
         keyword: options.keyword,
         name: item.raw.name,
         email: item.email,
+        emailHashMatches: item.emailHashMatches,
         maskedEmail: item.maskedEmail,
         college: item.raw.college ?? "-",
         status: item.raw.status,

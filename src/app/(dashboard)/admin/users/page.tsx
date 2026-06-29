@@ -58,6 +58,7 @@ interface AdminUserRecord {
 interface PagePermissions {
   canManageRoles: boolean;
   canDeleteUsers: boolean;
+  canSearchExactEmail: boolean;
 }
 
 interface EditFormState {
@@ -97,6 +98,7 @@ export default function AdminUsersPage() {
   const [permissions, setPermissions] = useState<PagePermissions>({
     canManageRoles: false,
     canDeleteUsers: false,
+    canSearchExactEmail: false,
   });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -142,6 +144,7 @@ export default function AdminUsersPage() {
         payload.permissions ?? {
           canManageRoles: false,
           canDeleteUsers: false,
+          canSearchExactEmail: false,
         },
       );
     } catch (error) {
@@ -169,6 +172,7 @@ export default function AdminUsersPage() {
             payload.permissions ?? {
               canManageRoles: false,
               canDeleteUsers: false,
+              canSearchExactEmail: false,
             },
           );
         } catch (error) {
@@ -547,7 +551,11 @@ export default function AdminUsersPage() {
         <AdminDataTable
           data={users}
           columns={columns}
-          searchPlaceholder={tt("按姓名、完整邮箱、脱敏邮箱、院系、状态或权限搜索")}
+          searchPlaceholder={
+            permissions.canSearchExactEmail
+              ? tt("按姓名、完整邮箱、脱敏邮箱、院系、状态或权限搜索")
+              : tt("按姓名、脱敏邮箱、院系、状态或权限搜索")
+          }
           searchValue={keyword}
           onSearchChange={(value) => {
             setLoading(true);

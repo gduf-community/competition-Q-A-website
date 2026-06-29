@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import type { SessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
+import { hashEmailLookup } from "@/lib/security/personal-data";
 
 import {
   assertAllowedTarget,
@@ -96,6 +97,9 @@ function buildExactMatchWhereClause(
 
   switch (mode) {
     case "email_exact":
+      if (dbColumn === "email_hash") {
+        return sql`(${column} = ${hashEmailLookup(keyword)} OR lower(CAST(${sql.identifier("email")} AS text)) = ${keyword.toLowerCase()})`;
+      }
       return sql`lower(CAST(${column} AS text)) = ${keyword.toLowerCase()}`;
     case "phone_exact":
     case "id_exact":

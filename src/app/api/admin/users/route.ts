@@ -27,11 +27,12 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const keyword = url.searchParams.get("keyword")?.trim() || undefined;
+  const canSearchExactEmail = hasPermission(sessionUser, "user.search.email_exact");
 
   const [users, competitions] = await Promise.all([
     listAdminUsers({
       keyword,
-      canSearchExactEmail: hasPermission(sessionUser, "user.search.email_exact"),
+      canSearchExactEmail,
     }),
     listCompetitions(),
   ]);
@@ -45,6 +46,7 @@ export async function GET(request: Request) {
     permissions: {
       canManageRoles: canManageUserRoles(sessionUser),
       canDeleteUsers: canDeleteUsers(sessionUser),
+      canSearchExactEmail,
     },
     roleCatalog: assignableUserRoles.map((role) => ({
       role,

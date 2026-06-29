@@ -11,6 +11,7 @@ const {
   canManageUserRoles,
   canReadUserManagement,
 } = await import("../src/lib/auth/authorization.ts");
+const { hasPermission } = await import("../src/lib/admin-search/config.ts");
 
 function run(name, fn) {
   try {
@@ -92,6 +93,17 @@ run("supervisor is read-only in admin backend", () => {
   assert.equal(canReadUserManagement(supervisor), true);
   assert.equal(canDeleteUsers(supervisor), false);
   assert.equal(canManageUserRoles(supervisor), false);
+});
+
+run("admin search permissions honor secondary roles", () => {
+  const securityUser = {
+    role: "student_user",
+    roles: ["student_user", "security_admin"],
+  };
+
+  assert.equal(canReadUserManagement(securityUser), true);
+  assert.equal(hasPermission(securityUser, "user.search.email_exact"), true);
+  assert.equal(hasPermission(securityUser, "user.view.email_plain"), false);
 });
 
 run("business_admin can edit competition content globally", () => {

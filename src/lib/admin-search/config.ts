@@ -1,6 +1,7 @@
 import type { SessionUser } from "@/lib/auth/session";
 import type { UserRole } from "@/lib/types";
 import { isSuperAdminRole } from "@/lib/auth/authorization";
+import { normalizeUserRole } from "@/lib/auth/role-utils";
 
 // ============================================================
 // 搜索目标配置
@@ -33,45 +34,52 @@ export interface SearchTargetConfig {
 }
 
 // 权限 → 角色解析
+function hasAnyRole(user: SessionUser, roles: UserRole[]) {
+  const userRoles = [user.role, ...(user.roles ?? [])].map(normalizeUserRole);
+  const allowedRoles = roles.map(normalizeUserRole);
+
+  return allowedRoles.some((role) => userRoles.includes(role));
+}
+
 function resolveRole(permission: string): (user: SessionUser) => boolean {
   switch (permission) {
     // 用户搜索权限
     case "user.search.basic":
       return (u) =>
-        ["super_admin", "temporary_admin", "security_admin", "business_admin", "competition_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "security_admin", "business_admin", "competition_admin"]);
     case "user.search.email_exact":
     case "user.search.phone_exact":
       return (u) =>
-        ["super_admin", "temporary_admin", "security_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "security_admin"]);
     case "user.search.email_fuzzy":
     case "user.search.phone_fuzzy":
       return (u) =>
-        ["super_admin", "temporary_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin"]);
     // 字段查看权限
     case "user.view.email_masked":
     case "user.view.phone_masked":
       return (u) =>
-        ["super_admin", "temporary_admin", "security_admin", "business_admin", "competition_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "security_admin", "business_admin", "competition_admin"]);
     case "user.view.email_plain":
     case "user.view.phone_plain":
       return (u) =>
-        ["super_admin", "temporary_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin"]);
     // 搜索日志
     case "admin_search_logs.view":
       return (u) =>
-        ["super_admin", "temporary_admin", "security_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "security_admin"]);
     // 公告搜索
     case "notice.search":
       return (u) =>
-        ["super_admin", "temporary_admin", "business_admin", "competition_admin", "security_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "business_admin", "competition_admin", "security_admin"]);
     // 问答搜索
     case "question.search":
       return (u) =>
-        ["super_admin", "temporary_admin", "business_admin", "competition_admin", "security_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "business_admin", "competition_admin", "security_admin"]);
     // 事件日志搜索
     case "event_log.search":
       return (u) =>
-        ["super_admin", "temporary_admin", "security_admin"].includes(u.role);
+        hasAnyRole(u, ["super_admin", "temporary_admin", "security_admin"]);
     default:
       return () => false;
   }
@@ -240,7 +248,11 @@ export function checkExactFieldPermission(
   const exactField = config.exactFields.find((ef) => ef.mode === mode);
   if (!exactField) return null;
   if (!hasPermission(user, exactField.permission)) return null;
-  return { field: exactField.field, dbColumn: exactField.field };
+  const dbColumn =
+    config.table === "user" && exactField.field === "email" && mode === "email_exact"
+      ? "email_hash"
+      : exactField.field;
+  return { field: exactField.field, dbColumn };
 }
 
 export function canViewFieldPlain(
