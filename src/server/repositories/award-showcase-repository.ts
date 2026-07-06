@@ -2,7 +2,12 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { awardCertificates, users } from "@/lib/db/schema";
+import {
+  awardCertificates,
+  registrationTeamMembers,
+  registrations,
+  users,
+} from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export type AwardStatus = "pending" | "approved" | "rejected";
@@ -27,6 +32,16 @@ export interface PublicAwardDetail {
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
+  teamName: string | null;
+  teamMembers: PublicAwardTeamMember[];
+}
+
+export interface PublicAwardTeamMember {
+  name: string;
+  college: string | null;
+  major: string | null;
+  grade: string | null;
+  isLeader: boolean;
 }
 
 export interface AwardForReviewRow {
@@ -207,6 +222,59 @@ export async function getVisibleAwardById(
       return null;
     }
 
+    const registrationRows = await db
+      .select({
+        id: registrations.id,
+        applyMode: registrations.applyMode,
+        payloadJson: registrations.payloadJson,
+      })
+      .from(registrations)
+      .where(
+        and(
+          eq(registrations.competitionId, row.competitionId),
+          eq(registrations.applicantUserId, row.userId),
+          inArray(registrations.status, ["submitted", "approved"]),
+        ),
+      )
+      .orderBy(desc(registrations.submittedAt), desc(registrations.updatedAt))
+      .limit(1);
+
+    const registration = registrationRows[0];
+    const isTeamMode = registration?.applyMode === "team";
+    const teamNameFromPayload = registration?.payloadJson?.teamName;
+    const teamName =
+      isTeamMode && typeof teamNameFromPayload === "string"
+        ? teamNameFromPayload.trim() || null
+        : null;
+
+    let teamMembers: PublicAwardTeamMember[] = [];
+    if (registration && isTeamMode) {
+      const memberRows = await db
+        .select({
+          name: registrationTeamMembers.name,
+          college: registrationTeamMembers.college,
+          major: registrationTeamMembers.major,
+          grade: registrationTeamMembers.grade,
+          isLeader: registrationTeamMembers.isLeader,
+          sortOrder: registrationTeamMembers.sortOrder,
+          createdAt: registrationTeamMembers.createdAt,
+        })
+        .from(registrationTeamMembers)
+        .where(eq(registrationTeamMembers.registrationId, registration.id))
+        .orderBy(
+          asc(registrationTeamMembers.sortOrder),
+          asc(registrationTeamMembers.createdAt),
+        );
+
+      teamMembers = memberRows.map((member, index) => ({
+        name: member.name,
+        college: member.college,
+        major: member.major,
+        grade: member.grade,
+        isLeader: member.isLeader || index === 0,
+      }));
+    }
+
     return {
       id: row.id,
       userId: row.userId,
@@ -219,6 +287,8 @@ export async function getVisibleAwardById(
         ? normalizeAwardImageUrl(row.imageLargeUrl)
         : null,
       createdAt: row.createdAt.toISOString(),
+      teamName,
+      teamMembers,
     };
   } catch {
     return null;

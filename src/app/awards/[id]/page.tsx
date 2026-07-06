@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Award, Calendar, Trophy } from "lucide-react";
+import { ArrowLeft, Award, Calendar, Trophy, User, Users } from "lucide-react";
 
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewNavbar } from "@/components/marketing/new-navbar";
@@ -35,6 +35,7 @@ export default async function AwardDetailPage({
   const isDynamicUploadRoute =
     award.imageUrl.startsWith("/api/uploads?") ||
     award.imageUrl.includes("/api/uploads?");
+  const hasTeamInfo = award.teamMembers.length > 0 || Boolean(award.teamName);
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8f6ef_0%,#fcfbf8_45%,#f3efe5_100%)]">
@@ -111,6 +112,52 @@ export default async function AwardDetailPage({
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-sm text-slate-600">
                   该奖状已通过审核，并被管理员选入首页荣誉展示区。
                 </div>
+
+                {hasTeamInfo ? (
+                  <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-4">
+                    <div className="mb-3 flex items-center gap-2 text-sm font-medium text-emerald-700">
+                      <Users className="size-4" />
+                      团队信息
+                    </div>
+                    <div className="space-y-3">
+                      {award.teamName ? (
+                        <div>
+                          <p className="text-xs text-emerald-700/80">团队名称</p>
+                          <p className="text-sm font-medium text-slate-800">{award.teamName}</p>
+                        </div>
+                      ) : null}
+                      {award.teamMembers.length > 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-xs text-emerald-700/80">队员列表（含队长）</p>
+                          {award.teamMembers.map((member, index) => (
+                            <div
+                              key={`${member.name}-${index}`}
+                              className="rounded-lg border border-emerald-200/70 bg-white/90 p-3"
+                            >
+                              <div className="flex items-center gap-2 text-slate-800">
+                                <User className="size-4 text-emerald-700" />
+                                <span className="text-sm font-medium">{member.name}</span>
+                                {member.isLeader ? (
+                                  <Badge
+                                    variant="secondary"
+                                    className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
+                                  >
+                                    队长
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <div className="mt-2 grid gap-1 text-xs text-slate-600 md:grid-cols-3">
+                                <div>学院：{member.college ?? "-"}</div>
+                                <div>专业：{member.major ?? "-"}</div>
+                                <div>年级：{member.grade ?? "-"}</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="mt-auto flex flex-wrap gap-3">
                   <Button asChild>
