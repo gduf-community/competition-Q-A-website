@@ -1,4 +1,4 @@
-import { Crown, Shield, Mail, MessageCircle, Trophy } from "lucide-react";
+import { Crown, Shield, Mail, MessageCircle, Trophy, Wrench } from "lucide-react";
 
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewNavbar } from "@/components/marketing/new-navbar";
@@ -31,6 +31,17 @@ const founders = [
     bio: "参与平台全流程建设，负责需求分析、产品测试、内容管理、赛事数据维护与 FAQ 体系搭建，推动平台从开发到上线的完整交付。",
     email: "15807670828@163.com",
     college: "大数据与人工智能学院",
+  },
+];
+
+const siteMaintainers = [
+  {
+    name: "简健怡",
+    title: "网站维护者",
+    role: "技术运维管理员",
+    bio: "负责平台源码理解、基础运维、安全梳理和日常问题排查，协助维护网站稳定性、可用性与后续扩展能力。",
+    email: "a1330_pxyxjjaqtb@aka.yeah.net",
+    college: "金融数学与统计学院",
   },
 ];
 
@@ -181,6 +192,45 @@ export default async function TeamPage() {
                           {member.bio}
                         </p>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Mail className="size-3.5" />
+                          {member.email}
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            <div className="space-y-4">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <Wrench className="size-5 text-emerald-600" />
+                网站维护者
+              </h2>
+              {siteMaintainers.map((member) => (
+                <Card
+                  key={member.email}
+                  className="border-slate-800 bg-slate-950/95 text-slate-100"
+                >
+                  <CardContent className="p-6">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+                      <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800">
+                        <Wrench className="size-7" />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-xl font-semibold">{member.name}</h3>
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            {member.title}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-300">
+                          {member.role} · {member.college}
+                        </p>
+                        <p className="text-sm leading-6 text-slate-200">
+                          {member.bio}
+                        </p>
+                        <div className="flex items-center gap-2 text-xs text-slate-400">
                           <Mail className="size-3.5" />
                           {member.email}
                         </div>
