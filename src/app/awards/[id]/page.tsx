@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Award, Calendar, Trophy, User, Users } from "lucide-react";
+import { ArrowLeft, Award, Calendar, Trophy } from "lucide-react";
 
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewNavbar } from "@/components/marketing/new-navbar";
@@ -35,7 +35,6 @@ export default async function AwardDetailPage({
   const isDynamicUploadRoute =
     award.imageUrl.startsWith("/api/uploads?") ||
     award.imageUrl.includes("/api/uploads?");
-  const hasTeamInfo = award.teamMembers.length > 0 || Boolean(award.teamName);
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8f6ef_0%,#fcfbf8_45%,#f3efe5_100%)]">
@@ -109,55 +108,65 @@ export default async function AwardDetailPage({
                   </Badge>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-sm text-slate-600">
-                  该奖状已通过审核，并被管理员选入首页荣誉展示区。
-                </div>
-
-                {hasTeamInfo ? (
-                  <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-4">
-                    <div className="mb-3 flex items-center gap-2 text-sm font-medium text-emerald-700">
-                      <Users className="size-4" />
-                      团队信息
+                {/* 团队信息显示 */}
+                {award.teamName || award.teamMembersJson.length > 0 ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-indigo-700">
+                      <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                      </svg>
+                      <span className="text-sm font-medium">团队信息</span>
                     </div>
-                    <div className="space-y-3">
-                      {award.teamName ? (
-                        <div>
-                          <p className="text-xs text-emerald-700/80">团队名称</p>
-                          <p className="text-sm font-medium text-slate-800">{award.teamName}</p>
-                        </div>
-                      ) : null}
-                      {award.teamMembers.length > 0 ? (
+                    
+                    {award.teamName && (
+                      <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+                        <p className="text-sm font-semibold text-indigo-900">
+                          团队名称：{award.teamName}
+                        </p>
+                      </div>
+                    )}
+                    
+                    {award.teamMembersJson.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                          团队成员
+                        </p>
                         <div className="space-y-2">
-                          <p className="text-xs text-emerald-700/80">队员列表（含队长）</p>
-                          {award.teamMembers.map((member, index) => (
-                            <div
-                              key={`${member.name}-${index}`}
-                              className="rounded-lg border border-emerald-200/70 bg-white/90 p-3"
-                            >
-                              <div className="flex items-center gap-2 text-slate-800">
-                                <User className="size-4 text-emerald-700" />
-                                <span className="text-sm font-medium">{member.name}</span>
-                                {member.isLeader ? (
-                                  <Badge
-                                    variant="secondary"
-                                    className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
-                                  >
-                                    队长
-                                  </Badge>
-                                ) : null}
+                          {award.teamMembersJson.map((member, index) => (
+                            <div key={index} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                              <div className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+                                {(member.name as string)?.charAt(0) || '?'}
                               </div>
-                              <div className="mt-2 grid gap-1 text-xs text-slate-600 md:grid-cols-3">
-                                <div>学院：{member.college ?? "-"}</div>
-                                <div>专业：{member.major ?? "-"}</div>
-                                <div>年级：{member.grade ?? "-"}</div>
+                              <div className="flex-1">
+                                <p className="text-sm font-medium text-slate-900">
+                                  {member.name as string}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {member.role && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                                        {member.role}
+                                      </span>
+                                    </span>
+                                  )}
+                                  {member.college && (
+                                    <span className="ml-2">
+                                      {member.college}
+                                    </span>
+                                  )}
+                                </p>
                               </div>
                             </div>
                           ))}
                         </div>
-                      ) : null}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 ) : null}
+
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-sm text-slate-600">
+                  该奖状已通过审核，并被管理员选入首页荣誉展示区。
+                </div>
 
                 <div className="mt-auto flex flex-wrap gap-3">
                   <Button asChild>

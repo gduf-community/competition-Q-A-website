@@ -1280,6 +1280,11 @@ export const awardCertificates = pgTable(
     imageUrl: text("image_url").notNull(),
     imageThumbUrl: text("image_thumb_url"),
     imageLargeUrl: text("image_large_url"),
+    teamName: varchar("team_name", { length: 200 }),
+    teamMembersJson: jsonb("team_members_json")
+      .$type<Array<Record<string, unknown>>>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
     status: awardStatusEnum("status").notNull().default("pending"),
     showOnHomepage: boolean("show_on_homepage").default(false).notNull(),
     reviewerId: uuid("reviewer_id"),

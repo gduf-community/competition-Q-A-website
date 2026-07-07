@@ -8,6 +8,7 @@ import {
 } from "@/lib/db/schema";
 import {
   competitions as mockCompetitions,
+  mockHallOfFame,
   type Competition,
 } from "@/lib/mock-data";
 
@@ -197,7 +198,21 @@ function buildHomepageFaqs(
 
 async function getHomepageHallOfFame(): Promise<HallOfFameRow[]> {
   if (!isDatabaseConfigured()) {
-    return [];
+    // 返回 mock 数据
+    return mockHallOfFame.map((entry) => ({
+      id: entry.id,
+      userId: entry.userId,
+      userName: entry.userName,
+      userImage: entry.userImage,
+      college: entry.college,
+      tag: entry.tag,
+      bio: entry.bio,
+      adminBio: null,
+      status: "active" as const,
+      displayOrder: entry.displayOrder,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }));
   }
   return listActive();
 }
