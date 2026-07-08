@@ -35,6 +35,9 @@ export default async function AwardDetailPage({
   const isDynamicUploadRoute =
     award.imageUrl.startsWith("/api/uploads?") ||
     award.imageUrl.includes("/api/uploads?");
+  const isExternalImage =
+    award.imageUrl.startsWith("http://") ||
+    award.imageUrl.startsWith("https://");
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8f6ef_0%,#fcfbf8_45%,#f3efe5_100%)]">
@@ -57,7 +60,7 @@ export default async function AwardDetailPage({
                     src={award.imageUrl}
                     alt={`${award.competitionTitle} 奖状`}
                     fill
-                    unoptimized={isDynamicUploadRoute}
+                    unoptimized={isDynamicUploadRoute || isExternalImage}
                     sizes="(max-width: 1024px) 100vw, 60vw"
                     className="object-contain"
                     priority

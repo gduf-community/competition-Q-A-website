@@ -180,7 +180,7 @@ export default async function TeamPage() {
                       </div>
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-xl font-semibold">{member.name}</h3>
+                          <h3 className="text-xl font-semibold text-slate-900">{member.name}</h3>
                           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
                             {member.title}
                           </span>
@@ -210,7 +210,7 @@ export default async function TeamPage() {
               {siteMaintainers.map((member) => (
                 <Card
                   key={member.email}
-                  className="border-slate-800 bg-slate-950/95 text-slate-100"
+                  className="border-border/70 bg-[linear-gradient(135deg,rgba(16,185,129,0.04),rgba(17,24,39,0.02))]"
                 >
                   <CardContent className="p-6">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
@@ -219,18 +219,18 @@ export default async function TeamPage() {
                       </div>
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-xl font-semibold">{member.name}</h3>
+                          <h3 className="text-xl font-semibold text-slate-900">{member.name}</h3>
                           <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                             {member.title}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-300">
+                        <p className="text-sm text-muted-foreground">
                           {member.role} · {member.college}
                         </p>
-                        <p className="text-sm leading-6 text-slate-200">
+                        <p className="text-sm leading-6 text-slate-700">
                           {member.bio}
                         </p>
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <Mail className="size-3.5" />
                           {member.email}
                         </div>

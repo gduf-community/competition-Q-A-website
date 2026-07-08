@@ -18,6 +18,10 @@ interface AwardWallProps {
   awards: AwardShowcaseRow[];
 }
 
+function isExternalUrl(src: string) {
+  return src.startsWith("http://") || src.startsWith("https://");
+}
+
 function AwardWallImage({ src, alt }: { src: string; alt: string }) {
   if (!src) {
     return (
@@ -29,13 +33,14 @@ function AwardWallImage({ src, alt }: { src: string; alt: string }) {
 
   const isDynamicUploadRoute =
     src.startsWith("/api/uploads?") || src.includes("/api/uploads?");
+  const isExternal = isExternalUrl(src);
 
   return (
     <Image
       src={src}
       alt={alt}
       fill
-      unoptimized={isDynamicUploadRoute}
+      unoptimized={isDynamicUploadRoute || isExternal}
       loading="lazy"
       quality={70}
       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
