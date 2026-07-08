@@ -8,6 +8,13 @@ import { mockAwards } from "@/lib/mock-data";
 
 export type AwardStatus = "pending" | "approved" | "rejected";
 
+export interface TeamMember {
+  name?: string;
+  role?: string;
+  college?: string;
+  [key: string]: unknown;
+}
+
 export interface AwardShowcaseRow {
   id: string;
   userId: string;
@@ -28,7 +35,7 @@ export interface PublicAwardDetail {
   imageUrl: string;
   imageLargeUrl: string | null;
   teamName: string | null;
-  teamMembersJson: Array<Record<string, unknown>>;
+  teamMembersJson: TeamMember[];
   createdAt: string;
 }
 
@@ -190,7 +197,7 @@ export async function getVisibleAwardById(
         imageUrl: award.imageUrl,
         imageLargeUrl: award.imageLargeUrl,
         teamName: award.teamName,
-        teamMembersJson: award.teamMembersJson as Array<Record<string, unknown>>,
+        teamMembersJson: award.teamMembersJson as unknown as TeamMember[],
         createdAt: award.createdAt,
       };
     }
@@ -207,7 +214,7 @@ export async function getVisibleAwardById(
         imageUrl: first.imageUrl,
         imageLargeUrl: first.imageLargeUrl,
         teamName: first.teamName,
-        teamMembersJson: first.teamMembersJson as Array<Record<string, unknown>>,
+        teamMembersJson: first.teamMembersJson as unknown as TeamMember[],
         createdAt: first.createdAt,
       };
     }
@@ -267,7 +274,7 @@ export async function getVisibleAwardById(
         ? normalizeAwardImageUrl(row.imageLargeUrl)
         : null,
       teamName: row.teamName,
-      teamMembersJson: row.teamMembersJson as Array<Record<string, unknown>>,
+      teamMembersJson: (row.teamMembersJson as unknown as TeamMember[]) || [],
       createdAt: row.createdAt.toISOString(),
     };
   } catch {

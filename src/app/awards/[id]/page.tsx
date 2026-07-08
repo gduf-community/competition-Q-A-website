@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
-import { getVisibleAwardById } from "@/server/repositories/award-showcase-repository";
+import { getVisibleAwardById, type TeamMember } from "@/server/repositories/award-showcase-repository";
 
 interface AwardDetailPageProps {
   params: Promise<{ id: string }>;
@@ -132,14 +132,14 @@ export default async function AwardDetailPage({
                           团队成员
                         </p>
                         <div className="space-y-2">
-                          {award.teamMembersJson.map((member, index) => (
+                          {award.teamMembersJson.map((member: TeamMember, index) => (
                             <div key={index} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
                               <div className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                                {(member.name as string)?.charAt(0) || '?'}
+                                {member.name?.charAt(0) || '?'}
                               </div>
                               <div className="flex-1">
                                 <p className="text-sm font-medium text-slate-900">
-                                  {member.name as string}
+                                  {member.name || ''}
                                 </p>
                                 <p className="text-xs text-slate-500">
                                   {member.role && (
