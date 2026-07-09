@@ -72,7 +72,8 @@ const joinContacts = [
   },
   {
     label: "校外邮箱",
-    value: "proffitteoy@gmail.com",
+    value: "https://github.com/GDUF-quantitative/ai-data-competitions-ui/issues",
+    href: "https://github.com/GDUF-quantitative/ai-data-competitions-ui/issues",
     note: "用于校内外合作与共建沟通",
   },
   {
@@ -296,7 +297,18 @@ export default async function TeamPage() {
                         <p className="text-xs font-medium text-muted-foreground">
                           {contact.label}
                         </p>
-                        <p className="text-sm font-semibold">{contact.value}</p>
+                        {contact.href ? (
+                          <a
+                            className="break-all text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                            href={contact.href}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            {contact.value}
+                          </a>
+                        ) : (
+                          <p className="text-sm font-semibold">{contact.value}</p>
+                        )}
                         <p className="mt-1 text-xs text-muted-foreground">{contact.note}</p>
                       </div>
                     ))}
