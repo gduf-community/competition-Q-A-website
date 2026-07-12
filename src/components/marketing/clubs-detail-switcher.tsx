@@ -82,6 +82,11 @@ export function ClubsDetailSwitcher({ clubs }: ClubsDetailSwitcherProps) {
                     <p>联系邮箱：{club.advisorOrContact.email}</p>
                   </div>
                   <Button asChild className="mt-6 w-full">
+                    <Link href={`/clubs/${club.id}`}>
+                      进入社团主页（招新 / 活动 / 公告）
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" className="mt-2 w-full">
                     <Link href="/competitions">查看相关比赛</Link>
                   </Button>
                 </aside>
