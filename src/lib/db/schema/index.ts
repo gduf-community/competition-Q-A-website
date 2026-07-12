@@ -335,6 +335,26 @@ export const competitionNotices = pgTable(
   }),
 );
 
+export const noticeReadStates = pgTable(
+  "notice_read_state",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    noticeId: uuid("notice_id")
+      .notNull()
+      .references(() => competitionNotices.id, { onDelete: "cascade" }),
+    readAt: timestamp("read_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.noticeId] }),
+    userReadAtIdx: index("notice_read_state_user_read_at_idx").on(
+      table.userId,
+      table.readAt,
+    ),
+  }),
+);
+
 export const competitionAttachments = pgTable(
   "competition_attachment",
   {

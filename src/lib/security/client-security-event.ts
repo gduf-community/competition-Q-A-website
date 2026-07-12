@@ -104,7 +104,6 @@ export async function reportClientSecurityEvent(input: {
   tab: string;
   eventType?: "security.client.devtools_detected" | "security.client.sensitive_action_debug_context";
   severity?: "low" | "medium" | "high";
-  metadata?: Record<string, unknown>;
 }) {
   if (typeof window === "undefined") {
     return false;
@@ -127,7 +126,6 @@ export async function reportClientSecurityEvent(input: {
     path: input.pathname,
     tab: input.tab,
     ua: navigator.userAgent.slice(0, 255),
-    ...input.metadata,
   };
 
   try {

@@ -79,8 +79,11 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
   const logs = await listRegistrationAuditLogsByApplicationIds([id]);
   const modeLabel = application.mode === "team" ? "团队报名" : "个人报名";
   const canManage = !application.readOnly;
+  const canEdit =
+    canManage && ["rejected", "withdrawn"].includes(application.status);
   const canWithdraw =
     canManage && ["submitted", "approved", "rejected"].includes(application.status);
+  const canCancel = canManage && ["draft", "withdrawn"].includes(application.status);
   const cancelLabel = ["withdrawn", "cancelled"].includes(application.status)
     ? "撤销记录"
     : "取消报名";
@@ -94,15 +97,15 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
             返回
           </Link>
         </Button>
-        {canWithdraw ? (
+        {canEdit ? (
           <>
             <Button variant="default" size="sm" asChild>
               <Link href={`/me/applications/${id}/edit`}>修改报名</Link>
             </Button>
-            <ApplicationWithdrawButton applicationId={id} />
           </>
         ) : null}
-        {canManage ? (
+        {canWithdraw ? <ApplicationWithdrawButton applicationId={id} /> : null}
+        {canCancel ? (
           <ApplicationCancelButton applicationId={id} label={cancelLabel} />
         ) : null}
         <PageHeader

@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
@@ -7,7 +7,6 @@ import {
   type NoticeRecord,
 } from "@/lib/mock-data";
 import { competitionNotices, competitions } from "@/lib/db/schema";
-import { formatAppDateTime } from "@/lib/date-time";
 import {
   resolveRichTextContent,
   storeRichTextContent,
@@ -30,11 +29,20 @@ export interface PublishedNoticeRecord {
   publishedAt: string;
   expiresAt: string | null;
   updatedAt: string;
-  href: string;
+}
+
+function toIso(value: string | Date | null | undefined) {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
 function mapMockNotice(notice: NoticeRecord): AdminNoticeRecord {
-  return { ...notice };
+  return {
+    ...notice,
+    publishedAt: toIso(notice.publishedAt),
+    updatedAt: toIso(notice.updatedAt),
+  };
 }
 
 async function hydrateNoticeContent<T extends { content: string; contentStorageKey: string | null }>(
@@ -87,9 +95,9 @@ export async function listNotices() {
     priority: row.priority,
     deliveryScope: row.deliveryScope,
     allowPopup: row.allowPopup,
-    publishedAt: row.publishedAt ? formatAppDateTime(row.publishedAt) : "",
+    publishedAt: toIso(row.publishedAt),
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
-    updatedAt: formatAppDateTime(row.updatedAt),
+    updatedAt: row.updatedAt.toISOString(),
   }));
 }
 
@@ -97,7 +105,11 @@ export async function listPublishedNotices(limit = 4) {
   if (!isDatabaseConfigured()) {
     return mockNotices
       .map(mapMockNotice)
-      .filter((item) => item.status === "published")
+      .filter(
+        (item) =>
+          item.status === "published" &&
+          (!item.expiresAt || new Date(item.expiresAt).getTime() > Date.now()),
+      )
       .slice(0, limit)
       .map<PublishedNoticeRecord>((item) => ({
         id: item.id,
@@ -108,12 +120,9 @@ export async function listPublishedNotices(limit = 4) {
         priority: item.priority,
         deliveryScope: item.deliveryScope,
         allowPopup: item.allowPopup,
-        publishedAt: item.publishedAt,
+        publishedAt: toIso(item.publishedAt),
         expiresAt: item.expiresAt,
-        updatedAt: item.updatedAt,
-        href: item.competitionId
-          ? `/competitions/${item.competitionId}`
-          : "/notifications",
+        updatedAt: toIso(item.updatedAt),
       }));
   }
 
@@ -135,7 +144,15 @@ export async function listPublishedNotices(limit = 4) {
     })
     .from(competitionNotices)
     .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
-    .where(eq(competitionNotices.status, "published"))
+    .where(
+      and(
+        eq(competitionNotices.status, "published"),
+        or(
+          isNull(competitionNotices.expiresAt),
+          gt(competitionNotices.expiresAt, new Date()),
+        ),
+      ),
+    )
     .orderBy(desc(competitionNotices.updatedAt))
     .limit(limit);
 
@@ -150,10 +167,9 @@ export async function listPublishedNotices(limit = 4) {
     priority: row.priority,
     deliveryScope: row.deliveryScope,
     allowPopup: row.allowPopup,
-    publishedAt: row.publishedAt ? formatAppDateTime(row.publishedAt) : "",
+    publishedAt: toIso(row.publishedAt),
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
-    updatedAt: formatAppDateTime(row.updatedAt),
-    href: row.competitionId ? `/competitions/${row.competitionId}` : "/notifications",
+    updatedAt: row.updatedAt.toISOString(),
   }));
 }
 

@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import { X, Megaphone } from "lucide-react";
 
 import { fetchClientSessionUser } from "@/lib/auth/client-session";
-import { markNoticeRead, isNoticeRead } from "@/lib/notice-read-state";
+import {
+  markNoticeRead,
+  replaceReadNoticeIdsFromServer,
+  isNoticeRead,
+} from "@/lib/notice-read-state";
+import { formatNoticeDate } from "@/lib/notice-format";
 import { getSafeStorageItem, setSafeStorageItem } from "@/lib/safe-storage";
 import { Button } from "@/components/ui/button";
 
@@ -74,16 +79,24 @@ export function NoticePopup() {
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const [sessionUser, noticesResponse] = await Promise.all([
+          const [sessionUser, noticesResponse, readResponse] = await Promise.all([
             fetchClientSessionUser(),
             fetch("/api/notices/published?limit=20", { cache: "no-store" }).catch(
               () => null,
             ),
+            fetch("/api/me/notices/read", { cache: "no-store" }).catch(() => null),
           ]);
           if (!active) return;
 
           const currentUserId = sessionUser?.id ?? null;
           setUserId(currentUserId);
+          if (currentUserId && readResponse?.ok) {
+            const readPayload = (await readResponse.json()) as { noticeIds?: string[] };
+            replaceReadNoticeIdsFromServer(
+              readPayload.noticeIds ?? [],
+              currentUserId,
+            );
+          }
 
           if (!noticesResponse?.ok) {
             setNotice(null);
@@ -136,7 +149,7 @@ export function NoticePopup() {
               {notice.priority === "critical" ? "紧急通知" : "重要通知"}
             </span>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {notice.publishedAt}
+              {formatNoticeDate(notice.publishedAt)}
             </p>
           </div>
         </div>

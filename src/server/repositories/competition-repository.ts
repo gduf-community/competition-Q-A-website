@@ -5,7 +5,6 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import {
   competitions as mockCompetitions,
   type Competition,
-  type CompetitionStatus,
   type RegistrationMode,
 } from "@/lib/mock-data";
 import {
@@ -14,7 +13,6 @@ import {
   competitions as competitionsTable,
   registrationForms,
 } from "@/lib/db/schema";
-import { formatAppDateTime } from "@/lib/date-time";
 import type { CompetitionRecognition } from "@/lib/types";
 import {
   resolveRichTextContent,
@@ -24,33 +22,24 @@ import {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function buildWindow(startAt: Date | null | undefined, endAt: Date | null | undefined) {
-  if (!startAt && !endAt) return "TBD";
-  const start = formatAppDateTime(startAt, "");
-  const end = formatAppDateTime(endAt, "");
-  if (!start && !end) return "TBD";
-  return `${start || "TBD"} to ${end || "TBD"}`;
-}
-
-function resolveSortTimestampFromWindow(windowLabel: string) {
-  const match = windowLabel.match(/\d{4}-\d{2}-\d{2}/);
-  if (!match) return Number.MAX_SAFE_INTEGER;
-  const timestamp = new Date(match[0]).getTime();
+function resolveSortTimestamp(value: string | null | undefined) {
+  if (!value) return Number.MAX_SAFE_INTEGER;
+  const timestamp = new Date(value).getTime();
   return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
 }
 
 function compareCompetitionByRecent(
-  a: Pick<Competition, "registrationWindow" | "eventWindow" | "title">,
-  b: Pick<Competition, "registrationWindow" | "eventWindow" | "title">,
+  a: Pick<Competition, "registrationStartAt" | "eventStartAt" | "title">,
+  b: Pick<Competition, "registrationStartAt" | "eventStartAt" | "title">,
 ) {
-  const aRegistration = resolveSortTimestampFromWindow(a.registrationWindow);
-  const bRegistration = resolveSortTimestampFromWindow(b.registrationWindow);
+  const aRegistration = resolveSortTimestamp(a.registrationStartAt);
+  const bRegistration = resolveSortTimestamp(b.registrationStartAt);
   if (aRegistration !== bRegistration) {
     return bRegistration - aRegistration;
   }
 
-  const aEvent = resolveSortTimestampFromWindow(a.eventWindow);
-  const bEvent = resolveSortTimestampFromWindow(b.eventWindow);
+  const aEvent = resolveSortTimestamp(a.eventStartAt);
+  const bEvent = resolveSortTimestamp(b.eventStartAt);
   if (aEvent !== bEvent) {
     return bEvent - aEvent;
   }
@@ -107,8 +96,10 @@ function buildCompetition({
     registrationMode:
       row.registrationMode === "both" ? "team" : row.registrationMode,
     maxTeamSize: row.maxTeamSize,
-    registrationWindow: buildWindow(row.registrationStartAt, row.registrationEndAt),
-    eventWindow: buildWindow(row.eventStartAt, row.eventEndAt),
+    registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
+    registrationEndAt: row.registrationEndAt?.toISOString() ?? null,
+    eventStartAt: row.eventStartAt?.toISOString() ?? null,
+    eventEndAt: row.eventEndAt?.toISOString() ?? null,
     location: row.location ?? "TBD",
     coverLabel: row.coverLabel ?? "Competition",
     description: descriptionHtml,
@@ -135,7 +126,6 @@ export interface CompetitionWriteInput {
   department: string;
   registrationMode: RegistrationMode;
   maxTeamSize: number;
-  status?: CompetitionStatus;
   registrationStartAt?: Date | null;
   registrationEndAt?: Date | null;
   eventStartAt?: Date | null;
@@ -313,7 +303,7 @@ export async function createCompetition(input: CompetitionWriteInput) {
       category: input.category,
       competitionYear: input.competitionYear,
       recognition: input.recognition,
-      status: input.status ?? "draft",
+      status: "draft",
       summary: input.summary,
       department: input.department,
       registrationMode:

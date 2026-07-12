@@ -123,3 +123,23 @@ export function isContentManagerRole(input: RoleCarrier) {
     ].includes(role),
   );
 }
+
+export function canReadBusinessManagement(input: RoleCarrier) {
+  const roles = resolveRoles(input);
+  return roles.some((role) =>
+    [
+      "super_admin",
+      "temporary_admin",
+      "business_admin",
+      "competition_admin",
+      "supervisor",
+    ].includes(role),
+  );
+}
+
+export function canReadRestrictedContentManagement(input: RoleCarrier) {
+  const roles = resolveRoles(input);
+  return roles.some((role) =>
+    ["super_admin", "temporary_admin", "supervisor"].includes(role),
+  );
+}

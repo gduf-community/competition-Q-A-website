@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashedLine } from "@/components/ui/dashed-line";
 import type { PublishedNoticeRecord } from "@/server/repositories/notice-repository";
+import { formatNoticeDate, getNoticeHref } from "@/lib/notice-format";
 
 interface NewNoticeBoardProps {
   notices: PublishedNoticeRecord[];
@@ -73,7 +74,7 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
                       最新发布
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      {featuredNotice.updatedAt}
+                      {formatNoticeDate(featuredNotice.updatedAt)}
                     </span>
                   </div>
                   <div className="space-y-2">
@@ -89,7 +90,7 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
                   </p>
                 </div>
                 <Button asChild className="mt-6 w-fit">
-                  <Link href={featuredNotice.href}>
+                  <Link href={getNoticeHref(featuredNotice)}>
                     {getNoticeLinkLabel(featuredNotice)}
                     <ArrowRight className="size-4" />
                   </Link>
@@ -99,11 +100,13 @@ export function NewNoticeBoard({ notices }: NewNoticeBoardProps) {
 
             <StaggerChildren className="grid gap-3" staggerDelay={0.08}>
               {secondaryNotices.map((notice) => (
-                <Link key={notice.id} href={notice.href} className="group block">
+                <Link key={notice.id} href={getNoticeHref(notice)} className="group block">
                   <div className="glass-2 flex h-full flex-col gap-3 rounded-xl p-4 transition hover:scale-[1.01]">
                     <div className="flex items-start justify-between gap-3">
                       <BellRing className="mt-0.5 size-4 text-primary" />
-                      <span className="text-xs text-muted-foreground">{notice.updatedAt}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {formatNoticeDate(notice.updatedAt)}
+                      </span>
                     </div>
                     <div className="space-y-1">
                       <p className="text-xs text-muted-foreground">

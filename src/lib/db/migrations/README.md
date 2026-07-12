@@ -34,6 +34,9 @@
 - `0020_add_school_and_national_recognition.sql`：新增校级/国家级认定字段
 - `0021_add_hall_of_fame_invited_status.sql`：为名人堂状态枚举新增 `invited`
 - `0022_add_competition_sub_tracks.sql`：为比赛增加子赛道数组字段
+- `0023_allow_multi_sub_track_registrations.sql`：允许同一用户按不同子赛道分别报名
+- `0024_use_sequence_for_registration_no.sql`：使用数据库序列生成报名编号
+- `0025_add_notice_read_state.sql`：新增登录用户的通知已读状态表
 
 说明：
 

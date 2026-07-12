@@ -44,8 +44,14 @@ export interface Competition {
   department: string;
   registrationMode: RegistrationMode;
   maxTeamSize?: number;
-  registrationWindow: string;
-  eventWindow: string;
+  registrationStartAt?: string | null;
+  registrationEndAt?: string | null;
+  eventStartAt?: string | null;
+  eventEndAt?: string | null;
+  /** 仅供旧 Mock 数据兼容；API 与仓储不再生成该展示字段。 */
+  registrationWindow?: string;
+  /** 仅供旧 Mock 数据兼容；API 与仓储不再生成该展示字段。 */
+  eventWindow?: string;
   location: string;
   coverLabel: string;
   description: string;

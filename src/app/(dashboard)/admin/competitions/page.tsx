@@ -10,6 +10,10 @@ import { PageHeader } from "@/components/shared/page-header";
 import { RichTextField } from "@/components/forms/rich-text-field";
 import { confirmI18n, useI18nText } from "@/lib/i18n/client";
 import { toast } from "@/lib/i18n/toast";
+import {
+  formatRegistrationWindow,
+  toDateTimeLocalValue,
+} from "@/lib/competition-date";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,19 +44,6 @@ const ctaTypeLabel: Record<CompetitionCtaType, string> = {
 
 function normalizeText(value: string) {
   return value.trim();
-}
-
-function parseWindowDates(window: string | undefined) {
-  if (!window) return { start: "", end: "" };
-  const parts = window.split(" to ");
-  function toInputDate(v: string) {
-    const s = v.replace(" ", "T");
-    return s === "TBD" || s === "-" ? "" : s;
-  }
-  return {
-    start: toInputDate(parts[0] ?? ""),
-    end: toInputDate(parts[1] ?? ""),
-  };
 }
 
 /* ---------- types ---------- */
@@ -210,8 +201,6 @@ export default function AdminCompetitionsPage() {
   }
 
   function applyCompetitionToForm(item: Competition) {
-    const regWin = parseWindowDates(item.registrationWindow);
-    const evtWin = parseWindowDates(item.eventWindow);
     setFormValues({
       title: item.title,
       category: item.category,
@@ -227,10 +216,10 @@ export default function AdminCompetitionsPage() {
       ctaType: item.ctaType,
       ctaLabelOverride: item.ctaLabelOverride ?? "",
 
-      registrationStartAt: regWin.start,
-      registrationEndAt: regWin.end,
-      eventStartAt: evtWin.start,
-      eventEndAt: evtWin.end,
+      registrationStartAt: toDateTimeLocalValue(item.registrationStartAt),
+      registrationEndAt: toDateTimeLocalValue(item.registrationEndAt),
+      eventStartAt: toDateTimeLocalValue(item.eventStartAt),
+      eventEndAt: toDateTimeLocalValue(item.eventEndAt),
       location: item.location ?? "",
       coverLabel: item.coverLabel ?? "",
       description: item.description ?? "",
@@ -445,8 +434,9 @@ export default function AdminCompetitionsPage() {
       cell: ({ row }) => <CompetitionStatusBadge status={row.original.status} />,
     },
     {
-      accessorKey: "registrationWindow",
+      id: "registrationWindow",
       header: "报名时间",
+      cell: ({ row }) => formatRegistrationWindow(row.original),
     },
     {
       id: "maxTeamSize",

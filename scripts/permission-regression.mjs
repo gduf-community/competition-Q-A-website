@@ -12,6 +12,13 @@ const {
   canReadUserManagement,
 } = await import("../src/lib/auth/authorization.ts");
 const { hasPermission } = await import("../src/lib/admin-search/config.ts");
+const { toNextStatus } = await import(
+  "../src/server/services/application-status-service.ts"
+);
+const {
+  isCompatibleSecurityActionTarget,
+  isValidSecurityTargetValue,
+} = await import("../src/lib/security/security-action-policy.ts");
 
 function run(name, fn) {
   try {
@@ -149,6 +156,25 @@ run("competition_admin cannot manage out-of-scope competitions", () => {
       "comp-1",
     );
   });
+});
+
+run("application status matrix rejects approved resubmission", () => {
+  assert.throws(() => toNextStatus("approved", "resubmit"));
+  assert.equal(toNextStatus("rejected", "resubmit"), "submitted");
+  assert.throws(() => toNextStatus("cancelled", "approve"));
+});
+
+run("security action target matrix and values are constrained", () => {
+  assert.equal(isCompatibleSecurityActionTarget("allow_ip", "ip"), true);
+  assert.equal(isCompatibleSecurityActionTarget("allow_ip", "user"), false);
+  assert.equal(isCompatibleSecurityActionTarget("review_user", "user"), true);
+  assert.equal(isValidSecurityTargetValue("ip", "192.0.2.10/32"), true);
+  assert.equal(isValidSecurityTargetValue("ip", "not-an-ip"), false);
+  assert.equal(
+    isValidSecurityTargetValue("user", "123e4567-e89b-42d3-a456-426614174000"),
+    true,
+  );
+  assert.equal(isValidSecurityTargetValue("user", "USR-001"), false);
 });
 
 console.log("Permission regression checks completed.");

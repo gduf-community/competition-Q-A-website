@@ -456,17 +456,6 @@ function normalizeDateLike(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function extractWindowDates(label: string | undefined) {
-  if (!label) {
-    return { startAt: null, endAt: null };
-  }
-  const matches = label.match(/\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?/g) ?? [];
-  return {
-    startAt: normalizeDateLike(matches[0]),
-    endAt: normalizeDateLike(matches[matches.length - 1]),
-  };
-}
-
 function hashStableKey(input: string) {
   return createHash("sha256").update(input).digest("hex").slice(0, 16);
 }
@@ -708,9 +697,6 @@ async function loadAnalyticsCompetitions(input: SqlConsoleContext) {
       (item) => item.competitionId === competition.id,
     );
     const relatedNotices = notices.filter((item) => item.competitionId === competition.id);
-    const registrationWindow = extractWindowDates(competition.registrationWindow);
-    const eventWindow = extractWindowDates(competition.eventWindow);
-
     return {
       competition_id: hashStableKey(competition.id),
       slug: competition.id,
@@ -719,10 +705,10 @@ async function loadAnalyticsCompetitions(input: SqlConsoleContext) {
       status: competition.status,
       department: competition.department,
       registration_mode: competition.registrationMode,
-      registration_start_at: registrationWindow.startAt,
-      registration_end_at: registrationWindow.endAt,
-      event_start_at: eventWindow.startAt,
-      event_end_at: eventWindow.endAt,
+      registration_start_at: competition.registrationStartAt ?? null,
+      registration_end_at: competition.registrationEndAt ?? null,
+      event_start_at: competition.eventStartAt ?? null,
+      event_end_at: competition.eventEndAt ?? null,
       registration_count: relatedApplications.length,
       approved_count: relatedApplications.filter((item) => item.status === "approved").length,
       pending_count: relatedApplications.filter((item) => item.status === "submitted").length,

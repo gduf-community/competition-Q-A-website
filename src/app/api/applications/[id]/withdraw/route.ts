@@ -41,7 +41,9 @@ export async function POST(request: Request, ctx: RouteContext) {
             ? 404
             : message.includes("无权")
               ? 403
-              : message.includes("不允许")
+              : message.includes("不允许") ||
+                  message.includes("报名已截止") ||
+                  message.includes("报名尚未开始")
                 ? 400
                 : 500;
         return NextResponse.json({ message }, { status });

@@ -33,7 +33,7 @@ export default async function ApplicationEditPage({ params }: PageProps) {
     notFound();
   }
 
-  const EDITABLE_STATUSES = new Set(["submitted", "approved", "rejected"]);
+  const EDITABLE_STATUSES = new Set(["rejected", "withdrawn"]);
   if (!EDITABLE_STATUSES.has(application.status)) {
     redirect(`/me/applications/${id}`);
   }

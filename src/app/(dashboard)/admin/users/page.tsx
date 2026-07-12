@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 
 import { AdminDataTable } from "@/components/admin/admin-data-table";
@@ -19,7 +19,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { AssignableUserRole } from "@/lib/auth/role-utils";
+import {
+  assignableUserRoles,
+  describeRolePermissions,
+  getRoleColorClass,
+  getRoleLabel,
+  type AssignableUserRole,
+} from "@/lib/auth/role-utils";
 import type { UserRole } from "@/lib/types";
 
 type UserStatus = "active" | "pending_verification" | "disabled";
@@ -79,6 +85,13 @@ const defaultEditFormState: EditFormState = {
   competitionIds: [],
 };
 
+const roleCatalog: RoleCatalogItem[] = assignableUserRoles.map((role) => ({
+  role,
+  label: getRoleLabel(role),
+  colorClass: getRoleColorClass(role),
+  description: describeRolePermissions(role),
+}));
+
 function formatExpiryLabel(value: string | null) {
   if (!value) return null;
   const date = new Date(value);
@@ -94,7 +107,6 @@ export default function AdminUsersPage() {
   const { tt } = useI18nText();
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
-  const [roleCatalog, setRoleCatalog] = useState<RoleCatalogItem[]>([]);
   const [permissions, setPermissions] = useState<PagePermissions>({
     canManageRoles: false,
     canDeleteUsers: false,
@@ -106,10 +118,7 @@ export default function AdminUsersPage() {
   const [formState, setFormState] = useState<EditFormState>(defaultEditFormState);
   const [keyword, setKeyword] = useState("");
 
-  const roleCatalogMap = useMemo(
-    () => new Map(roleCatalog.map((item) => [item.role, item])),
-    [roleCatalog],
-  );
+  const roleCatalogMap = new Map(roleCatalog.map((item) => [item.role, item]));
 
   async function fetchUsersPayload(searchKeyword: string) {
     const params = new URLSearchParams();
@@ -125,7 +134,6 @@ export default function AdminUsersPage() {
       users?: AdminUserRecord[];
       competitions?: CompetitionOption[];
       permissions?: PagePermissions;
-      roleCatalog?: RoleCatalogItem[];
       message?: string;
     };
     if (!response.ok) {
@@ -139,7 +147,6 @@ export default function AdminUsersPage() {
       const payload = await fetchUsersPayload(searchKeyword);
       setUsers(payload.users ?? []);
       setCompetitions(payload.competitions ?? []);
-      setRoleCatalog(payload.roleCatalog ?? []);
       setPermissions(
         payload.permissions ?? {
           canManageRoles: false,
@@ -167,7 +174,6 @@ export default function AdminUsersPage() {
 
           setUsers(payload.users ?? []);
           setCompetitions(payload.competitions ?? []);
-          setRoleCatalog(payload.roleCatalog ?? []);
           setPermissions(
             payload.permissions ?? {
               canManageRoles: false,

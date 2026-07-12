@@ -9,6 +9,7 @@ import {
   getSecurityActionById,
   updateSecurityAction,
 } from "@/server/repositories/security-repository";
+import { deleteIpWhitelistEntry } from "@/server/repositories/security-situation-repository";
 
 const bodySchema = z.object({
   detail: z.string().trim().max(2000).optional(),
@@ -48,11 +49,31 @@ export async function POST(
       if (!action) {
         return NextResponse.json({ message: "动作不存在" }, { status: 404 });
       }
-      if (action.status === "rolled_back") {
-        return NextResponse.json({ message: "动作已回滚" }, { status: 409 });
+      if (action.status !== "success") {
+        return NextResponse.json({ message: "仅执行成功的动作可以回滚。" }, { status: 409 });
       }
 
       const body = bodySchema.parse(await guardedRequest.json());
+      if (action.actionType !== "allow_ip" || action.targetType !== "ip") {
+        return NextResponse.json(
+          { message: "该安全动作没有可用的真实回滚执行器。" },
+          { status: 501 },
+        );
+      }
+      const whitelistEntryId = Number(action.metadata?.whitelist_entry_id);
+      if (!Number.isInteger(whitelistEntryId) || whitelistEntryId <= 0) {
+        return NextResponse.json(
+          { message: "动作缺少白名单执行凭据，无法安全回滚。" },
+          { status: 409 },
+        );
+      }
+      const deleted = await deleteIpWhitelistEntry(whitelistEntryId);
+      if (!deleted) {
+        return NextResponse.json(
+          { message: "对应白名单条目不存在，未标记为已回滚。" },
+          { status: 409 },
+        );
+      }
       const updated = await updateSecurityAction({
         id: action.id,
         status: "rolled_back",

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import type { Competition } from "@/lib/mock-data";
+import { formatRegistrationWindow } from "@/lib/competition-date";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { RichTextContent } from "@/components/shared/rich-text-content";
@@ -139,7 +140,7 @@ export function CompetitionDetailHeader({
               <div>
                 <p className="font-medium text-foreground">报名时间</p>
                 <p className="text-muted-foreground">
-                  {competition.registrationWindow}
+                  {formatRegistrationWindow(competition)}
                 </p>
               </div>
             </div>

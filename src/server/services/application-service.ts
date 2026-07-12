@@ -195,6 +195,7 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
     }
 
     assertCanReviewApplications(actor, application.competitionId);
+    toNextStatus(application.status, input.action);
   }
 
   const nextStatusMap = {

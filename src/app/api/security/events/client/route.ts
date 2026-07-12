@@ -4,14 +4,41 @@ import { z } from "zod";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 
+const clientMetadataSchema = z
+  .object({
+    policy: z.enum(["off", "light", "sensitive"]).optional(),
+    detection: z.enum(["viewport_delta", "debugger_delay"]).optional(),
+    path: z.string().max(255).optional(),
+    tab: z.enum([
+      "events",
+      "alerts",
+      "actions",
+      "situation",
+      "analytics",
+      "dashboard",
+      "other",
+    ]).optional(),
+    ua: z.string().max(255).optional(),
+    reportedEventType: z.string().max(120).optional(),
+    summary: z.string().max(500).optional(),
+  })
+  .strict();
+
 const bodySchema = z.object({
   eventType: z.enum([
     "security.client.devtools_detected",
     "security.client.sensitive_action_debug_context",
   ]),
-  severity: z.enum(["low", "medium", "high"]).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+  metadata: clientMetadataSchema.optional().refine(
+    (value) => JSON.stringify(value ?? {}).length <= 4096,
+    "metadata 过大",
+  ),
 });
+
+const severityByEventType = {
+  "security.client.devtools_detected": "low",
+  "security.client.sensitive_action_debug_context": "medium",
+} as const;
 
 export async function POST(request: Request) {
   return withApiGuard(
@@ -43,7 +70,7 @@ export async function POST(request: Request) {
       await safeEmitSecurityEventFromRequest(guardedRequest, {
         source: "client",
         eventType: body.eventType,
-        severity: body.severity ?? "low",
+        severity: severityByEventType[body.eventType],
         userId: sessionUser.id ?? null,
         metadata: body.metadata ?? {},
         raw: {},

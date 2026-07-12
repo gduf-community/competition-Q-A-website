@@ -81,6 +81,23 @@ export async function addCommentService(input: {
   const question = await getQuestionById(input.questionId);
   if (!question) throw new Error("问题不存在。");
 
+  if (input.answerId) {
+    const answer = await getAnswerById(input.answerId);
+    if (!answer || answer.questionId !== input.questionId) {
+      throw new Error("回答与问题不匹配。");
+    }
+  }
+  if (input.parentId) {
+    const parent = await getCommentById(input.parentId);
+    if (
+      !parent ||
+      parent.questionId !== input.questionId ||
+      parent.answerId !== (input.answerId ?? null)
+    ) {
+      throw new Error("父评论必须属于同一问题和回答。");
+    }
+  }
+
   return createComment({
     questionId: input.questionId,
     answerId: input.answerId,
@@ -97,6 +114,11 @@ export async function acceptAnswerService(input: {
 }) {
   const question = await getQuestionById(input.questionId);
   if (!question) throw new Error("问题不存在。");
+
+  const answer = await getAnswerById(input.answerId);
+  if (!answer || answer.questionId !== input.questionId) {
+    throw new Error("回答与问题不匹配。");
+  }
 
   assertCanAcceptAnswer(input.actor, question.authorId);
   return acceptAnswer(input.answerId, input.questionId);

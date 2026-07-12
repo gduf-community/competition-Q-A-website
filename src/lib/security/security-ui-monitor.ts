@@ -17,20 +17,17 @@ export async function reportSecurityUiIssue(input: SecurityUiIssueInput) {
   }
 
   try {
-    await fetch("/api/security/events/server", {
+    await fetch("/api/security/events/client", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        source: "client",
-        eventType: input.eventType,
-        severity: input.severity ?? "medium",
-        path: window.location.pathname,
-        ruleMessage: input.summary,
+        eventType: "security.client.sensitive_action_debug_context",
         metadata: {
-          summary: input.summary,
-          ...input.metadata,
+          reportedEventType: input.eventType.slice(0, 120),
+          summary: input.summary.slice(0, 500),
+          path: window.location.pathname.slice(0, 255),
         },
       }),
     });

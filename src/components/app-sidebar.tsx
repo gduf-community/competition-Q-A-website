@@ -20,11 +20,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-import {
-  canManageSecurityCenter,
-  isSuperAdminRole,
-} from "@/lib/auth/authorization";
 import type { UserRole } from "@/lib/types";
+import type { SessionCapabilities } from "@/lib/auth/session-capabilities";
 import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
@@ -43,6 +40,9 @@ interface SidebarUser {
   email: string;
   avatar: string;
   role?: UserRole;
+  roles?: UserRole[];
+  scopedCompetitionIds?: string[];
+  capabilities?: SessionCapabilities;
 }
 
 const fallbackUser: SidebarUser = {
@@ -101,10 +101,6 @@ const navGroups = [
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [user, setUser] = React.useState<SidebarUser>(fallbackUser);
-  const isSuperAdmin = isSuperAdminRole({ role: user.role });
-  const canReadRestrictedAdminPages =
-    isSuperAdmin || user.role === "supervisor";
-
   React.useEffect(() => {
     let cancelled = false;
 
@@ -122,6 +118,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             email?: string;
             image?: string | null;
             role?: string;
+            roles?: string[];
+            scopedCompetitionIds?: string[];
+            capabilities?: SessionCapabilities;
           };
         };
         if (cancelled || !payload.user) {
@@ -132,6 +131,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           email: payload.user.email?.trim() || fallbackUser.email,
           avatar: payload.user.image ?? "",
           role: payload.user.role as UserRole | undefined,
+          roles: payload.user.roles as UserRole[] | undefined,
+          scopedCompetitionIds: payload.user.scopedCompetitionIds ?? [],
+          capabilities: payload.user.capabilities,
         });
       } catch {
         // keep fallback user
@@ -167,7 +169,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         {navGroups
           .filter((group) => {
             if (group.label === "安全中心") {
-              return canManageSecurityCenter({ role: user.role });
+              return user.capabilities?.canManageSecurityCenter === true;
+            }
+            if (group.label === "数据看板") {
+              return user.capabilities?.canReadAnalytics === true;
+            }
+            if (group.label === "业务管理") {
+              return user.capabilities?.canReadBusinessManagement === true;
             }
             return true;
           })
@@ -177,7 +185,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 item.url === "/admin/hall-of-fame" ||
                 item.url === "/admin/experience-reviews"
               ) {
-                return canReadRestrictedAdminPages;
+                return (
+                  user.capabilities?.canReadRestrictedContentManagement === true
+                );
+              }
+              if (item.url === "/admin/users") {
+                return user.capabilities?.canReadUserManagement === true;
+              }
+              if (item.url === "/admin/analytics/sql") {
+                return user.capabilities?.canReadAnalytics === true;
               }
               return true;
             });

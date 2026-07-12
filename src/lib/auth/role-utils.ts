@@ -82,3 +82,24 @@ export function isScopedCompetitionRole(role: UserRole) {
 export function isTemporaryRole(role: UserRole) {
   return normalizeUserRole(role) === "temporary_admin";
 }
+
+export function describeRolePermissions(role: AssignableUserRole) {
+  switch (role) {
+    case "super_admin":
+      return "全站读写，含系统配置、业务管理、安全中心和用户权限。";
+    case "business_admin":
+      return "可读写业务管理模块，并可查看全站后台页面。";
+    case "competition_admin":
+      return "可查看业务管理模块，并在授权比赛范围内读写比赛、报名、通知等内容。";
+    case "analytics_viewer":
+      return "只读数据看板与分析结果，不可修改业务数据。";
+    case "security_admin":
+      return "可访问并读写安全中心，同时可只读用户管理并执行用户删除。";
+    case "temporary_admin":
+      return "获得 6 小时超级管理员权限，到期后自动失效。";
+    case "supervisor":
+      return "后台只读，不可执行写操作。";
+    case "student_user":
+      return "学生端权限，不进入管理员工作台。";
+  }
+}

@@ -10,6 +10,7 @@ import {
 } from "@/lib/safe-storage";
 import { confirmI18n, useI18nText } from "@/lib/i18n/client";
 import { toast } from "@/lib/i18n/toast";
+import { formatNoticeDate } from "@/lib/notice-format";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { RichTextEditor } from "@/components/forms/rich-text-editor";
@@ -326,6 +327,7 @@ export default function AdminNoticesPage() {
     {
       accessorKey: "updatedAt",
       header: "更新时间",
+      cell: ({ row }) => formatNoticeDate(row.original.updatedAt),
     },
     {
       id: "actions",

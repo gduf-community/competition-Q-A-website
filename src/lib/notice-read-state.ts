@@ -13,6 +13,15 @@ function notifyUpdated() {
   window.dispatchEvent(new Event(NOTICE_READ_EVENT));
 }
 
+function persistReadState(noticeIds: string[]) {
+  if (noticeIds.length === 0) return;
+  void fetch("/api/me/notices/read", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ noticeIds }),
+  }).catch(() => undefined);
+}
+
 function normalizeUserId(userId?: string | null) {
   if (!userId) return null;
   const normalized = userId.trim();
@@ -61,10 +70,14 @@ export function markNoticeRead(id: string, userId?: string | null) {
   if (!key) return;
 
   const readIds = getReadNoticeIds(userId);
-  if (readIds.includes(id)) return;
+  if (readIds.includes(id)) {
+    persistReadState([id]);
+    return;
+  }
   readIds.push(id);
   if (setSafeStorageItem(key, JSON.stringify(readIds))) {
     notifyUpdated();
+    persistReadState([id]);
   }
 }
 
@@ -80,8 +93,24 @@ export function markNoticesRead(ids: string[], userId?: string | null) {
     current.add(id);
     changed = true;
   }
-  if (!changed) return;
+  if (!changed) {
+    persistReadState(ids);
+    return;
+  }
   if (setSafeStorageItem(key, JSON.stringify([...current]))) {
+    notifyUpdated();
+    persistReadState(ids);
+  }
+}
+
+export function replaceReadNoticeIdsFromServer(
+  ids: string[],
+  userId?: string | null,
+) {
+  const key = getReadStateKey(userId);
+  if (!key) return;
+  const normalized = [...new Set(ids.filter(Boolean))];
+  if (setSafeStorageItem(key, JSON.stringify(normalized))) {
     notifyUpdated();
   }
 }

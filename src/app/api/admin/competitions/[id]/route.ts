@@ -243,11 +243,27 @@ export async function PATCH(
       const registrationEndAt = toDateOrUndefined(body.registrationEndAt);
       const eventStartAt = toDateOrUndefined(body.eventStartAt);
       const eventEndAt = toDateOrUndefined(body.eventEndAt);
+      const effectiveRegistrationStartAt =
+        registrationStartAt === undefined
+          ? current.registrationStartAt
+          : registrationStartAt?.toISOString() ?? null;
+      const effectiveRegistrationEndAt =
+        registrationEndAt === undefined
+          ? current.registrationEndAt
+          : registrationEndAt?.toISOString() ?? null;
+      const effectiveEventStartAt =
+        eventStartAt === undefined
+          ? current.eventStartAt
+          : eventStartAt?.toISOString() ?? null;
+      const effectiveEventEndAt =
+        eventEndAt === undefined
+          ? current.eventEndAt
+          : eventEndAt?.toISOString() ?? null;
 
       if (
-        registrationStartAt instanceof Date &&
-        registrationEndAt instanceof Date &&
-        registrationStartAt >= registrationEndAt
+        effectiveRegistrationStartAt &&
+        effectiveRegistrationEndAt &&
+        new Date(effectiveRegistrationStartAt) >= new Date(effectiveRegistrationEndAt)
       ) {
         return NextResponse.json(
           { message: "报名开始时间必须早于报名截止时间" },
@@ -256,9 +272,9 @@ export async function PATCH(
       }
 
       if (
-        eventStartAt instanceof Date &&
-        eventEndAt instanceof Date &&
-        eventStartAt >= eventEndAt
+        effectiveEventStartAt &&
+        effectiveEventEndAt &&
+        new Date(effectiveEventStartAt) >= new Date(effectiveEventEndAt)
       ) {
         return NextResponse.json(
           { message: "比赛开始时间必须早于比赛结束时间" },

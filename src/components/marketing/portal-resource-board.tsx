@@ -4,7 +4,12 @@ import { ArrowRight, Download, Files, FolderOpenDot } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { HomepageResourceRecord } from "@/server/repositories/homepage-repository";
+import {
+  getHomepageResourceActionLabel,
+  getHomepageResourceHref,
+  getHomepageResourceTypeLabel,
+  type HomepageResourceRecord,
+} from "@/lib/homepage-resource";
 
 import { Section } from "./section";
 
@@ -66,7 +71,7 @@ export function PortalResourceBoard({ resources }: PortalResourceBoardProps) {
                       variant="secondary"
                       className="rounded-full bg-slate-100 text-slate-700 hover:bg-slate-100"
                     >
-                      {resource.typeLabel}
+                      {getHomepageResourceTypeLabel(resource.title)}
                     </Badge>
                     {resource.downloadHref ? (
                       <Download className="size-4 text-amber-700" />
@@ -90,8 +95,8 @@ export function PortalResourceBoard({ resources }: PortalResourceBoardProps) {
                     variant="outline"
                     className="justify-between border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
                   >
-                    <Link href={resource.href}>
-                      {resource.actionLabel}
+                    <Link href={getHomepageResourceHref(resource)}>
+                      {getHomepageResourceActionLabel(resource)}
                       <ArrowRight className="size-4" />
                     </Link>
                   </Button>

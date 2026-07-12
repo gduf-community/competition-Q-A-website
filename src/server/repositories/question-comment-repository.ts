@@ -122,6 +122,12 @@ export async function createComment(input: CreateCommentInput) {
       if (!parent) {
         throw new Error("父评论不存在。");
       }
+      if (
+        parent.questionId !== input.questionId ||
+        parent.answerId !== (input.answerId ?? null)
+      ) {
+        throw new Error("父评论必须属于同一问题和回答。");
+      }
       depth = parent.depth + 1;
     }
 
@@ -146,13 +152,23 @@ export async function createComment(input: CreateCommentInput) {
   let depth = 0;
   if (input.parentId) {
     const [parent] = await db
-      .select({ depth: questionComments.depth })
+      .select({
+        depth: questionComments.depth,
+        questionId: questionComments.questionId,
+        answerId: questionComments.answerId,
+      })
       .from(questionComments)
       .where(eq(questionComments.id, input.parentId))
       .limit(1);
 
     if (!parent) {
       throw new Error("父评论不存在。");
+    }
+    if (
+      parent.questionId !== input.questionId ||
+      parent.answerId !== (input.answerId ?? null)
+    ) {
+      throw new Error("父评论必须属于同一问题和回答。");
     }
     depth = parent.depth + 1;
   }

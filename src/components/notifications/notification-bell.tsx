@@ -8,8 +8,10 @@ import { fetchClientSessionUser } from "@/lib/auth/client-session";
 import {
   getReadNoticeIds,
   markNoticeRead,
+  replaceReadNoticeIdsFromServer,
   NOTICE_READ_EVENT,
 } from "@/lib/notice-read-state";
+import { formatNoticeDate } from "@/lib/notice-format";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -44,15 +46,23 @@ export function NotificationBell() {
     let active = true;
     const bootstrap = async () => {
       try {
-        const [sessionUser, noticesResponse] = await Promise.all([
+        const [sessionUser, noticesResponse, readResponse] = await Promise.all([
           fetchClientSessionUser(),
           fetch("/api/notices/published?limit=20", { cache: "no-store" }).catch(
             () => null,
           ),
+          fetch("/api/me/notices/read", { cache: "no-store" }).catch(() => null),
         ]);
         if (!active) return;
 
         setUserId(sessionUser?.id ?? null);
+        if (sessionUser?.id && readResponse?.ok) {
+          const readPayload = (await readResponse.json()) as { noticeIds?: string[] };
+          replaceReadNoticeIdsFromServer(
+            readPayload.noticeIds ?? [],
+            sessionUser.id,
+          );
+        }
 
         if (!noticesResponse?.ok) {
           setNotices([]);
@@ -140,7 +150,7 @@ export function NotificationBell() {
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground/70">
-                    {notice.publishedAt}
+                    {formatNoticeDate(notice.publishedAt)}
                   </p>
                   {!readSet.has(notice.id) ? (
                     userId ? (

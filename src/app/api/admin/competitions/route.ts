@@ -4,7 +4,6 @@ import { z } from "zod";
 import { canAccessDashboard, hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { competitionRecognitionValues } from "@/lib/competition-recognition";
-import { competitionStatusValues } from "@/lib/competition-status";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
@@ -44,7 +43,6 @@ const createSchema = z.object({
   department: z.string().trim().min(1),
   registrationMode: z.enum(["individual", "team"]),
   maxTeamSize: z.number().int().min(1).max(20),
-  status: z.enum(competitionStatusValues).optional(),
   registrationStartAt: z.string().optional(),
   registrationEndAt: z.string().optional(),
   eventStartAt: z.string().optional(),
@@ -243,7 +241,6 @@ export async function POST(request: Request) {
         department: sanitizePlainText(body.department, { allowNewline: false }),
         registrationMode: body.registrationMode,
         maxTeamSize: normalizedMaxTeamSize,
-        status: body.status,
         registrationStartAt,
         registrationEndAt,
         eventStartAt,

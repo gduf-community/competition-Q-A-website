@@ -11,6 +11,7 @@ import {
   mockHallOfFame,
   type Competition,
 } from "@/lib/mock-data";
+import type { HomepageResourceRecord } from "@/lib/homepage-resource";
 
 import {
   listVisibleAwards,
@@ -32,18 +33,6 @@ const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
   archived: 5,
   draft: 6,
 };
-
-export interface HomepageResourceRecord {
-  id: string;
-  title: string;
-  competitionId: string;
-  competitionTitle: string;
-  competitionSummary: string;
-  typeLabel: string;
-  href: string;
-  downloadHref?: string;
-  actionLabel: string;
-}
 
 export interface HomepageFaqRecord {
   id: string;
@@ -75,32 +64,6 @@ function getFeaturedCompetitions(competitions: Competition[]) {
     .slice(0, 6);
 }
 
-function getFileTypeLabel(fileName: string) {
-  const extension = fileName.split(".").pop()?.toLowerCase();
-
-  switch (extension) {
-    case "pdf":
-      return "PDF 指南";
-    case "doc":
-    case "docx":
-      return "报名文档";
-    case "xls":
-    case "xlsx":
-      return "表格材料";
-    case "ppt":
-    case "pptx":
-      return "演示模板";
-    case "zip":
-    case "rar":
-    case "7z":
-      return "资料压缩包";
-    case "md":
-      return "说明文档";
-    default:
-      return "赛事资料";
-  }
-}
-
 function buildAttachmentHref(storageKey: string | null | undefined) {
   if (!storageKey) {
     return undefined;
@@ -118,9 +81,6 @@ function buildMockResourceLibrary(limit: number): HomepageResourceRecord[] {
         competitionId: competition.id,
         competitionTitle: competition.title,
         competitionSummary: competition.summary,
-        typeLabel: getFileTypeLabel(attachment),
-        href: `/competitions/${competition.id}`,
-        actionLabel: "查看赛事详情",
         sortIndex: competitionIndex * 10 + attachmentIndex,
       })),
     )
@@ -132,9 +92,6 @@ function buildMockResourceLibrary(limit: number): HomepageResourceRecord[] {
       competitionId: item.competitionId,
       competitionTitle: item.competitionTitle,
       competitionSummary: item.competitionSummary,
-      typeLabel: item.typeLabel,
-      href: item.href,
-      actionLabel: item.actionLabel,
     }));
 }
 
@@ -171,10 +128,7 @@ async function listHomepageResources(limit = 6) {
       competitionId: row.competitionId,
       competitionTitle: row.competitionTitle,
       competitionSummary: row.competitionSummary,
-      typeLabel: getFileTypeLabel(row.title),
-      href: downloadHref ?? `/competitions/${row.competitionId}`,
       downloadHref,
-      actionLabel: downloadHref ? "下载资料" : "查看赛事详情",
     };
   });
 }

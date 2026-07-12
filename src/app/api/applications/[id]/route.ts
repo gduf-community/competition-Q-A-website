@@ -27,9 +27,7 @@ const advisorSchema = z.object({
   email: z.string().email("请输入有效邮箱地址"),
 });
 
-const updateSchema = z
-  .object({
-    competitionId: z.string().min(1),
+const updateSchema = z.object({
     applicantName: z.string().min(2),
     studentId: z.string().min(6),
     college: z.string().min(2),
@@ -42,27 +40,6 @@ const updateSchema = z
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
     advisor: advisorSchema.optional(),
-    mode: z.enum(["individual", "team"]),
-  })
-  .superRefine((value, ctx) => {
-    if (value.mode === "team") {
-      if (!value.teamName?.trim()) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["teamName"],
-          message: "团队报名必须填写团队名称。",
-        });
-      }
-      return;
-    }
-
-    if ((value.teamMembers?.length ?? 0) > 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["teamMembers"],
-        message: "个人报名不应包含队员信息。",
-      });
-    }
   });
 
 const SAFE_UPDATE_ERROR_MESSAGES = new Set([
@@ -73,8 +50,16 @@ const SAFE_UPDATE_ERROR_MESSAGES = new Set([
   "所选子赛道不存在。",
   "登录会话已失效，请重新登录后重试。",
   "报名邮箱必须与当前登录账号一致。",
+  "报名学号必须与当前登录账号一致。",
   "该比赛的该子赛道已存在一条活跃报名记录。",
   "该比赛未选择子赛道的报名已存在一条活跃记录。",
+  "团队报名必须填写团队名称。",
+  "个人报名不能包含团队信息。",
+  "不得修改报名所属比赛。",
+  "不得修改原报名模式。",
+  "报名尚未开始。",
+  "报名已截止。",
+  "原报名模式与比赛当前配置不一致，请联系管理员处理。",
 ]);
 
 function mapUpdateError(error: unknown) {
@@ -98,6 +83,10 @@ function mapUpdateError(error: unknown) {
     }
 
     if (error.message.startsWith("队伍总人数不能超过")) {
+      return { status: 400, message: error.message };
+    }
+
+    if (error.message.startsWith("非法状态流转")) {
       return { status: 400, message: error.message };
     }
 
@@ -149,8 +138,22 @@ export async function PUT(
       assertRegistrationTransition(editData.status, "submitted");
 
       const body = updateSchema.parse(await guardedRequest.json());
+      if (editData.mode === "team" && !body.teamName?.trim()) {
+        return NextResponse.json(
+          { message: "团队报名必须填写团队名称。" },
+          { status: 400 },
+        );
+      }
+      if (editData.mode === "individual" && (body.teamMembers?.length ?? 0) > 0) {
+        return NextResponse.json(
+          { message: "个人报名不应包含队员信息。" },
+          { status: 400 },
+        );
+      }
       const application = await updateApplicationService(id, {
         ...body,
+        competitionId: editData.competitionId,
+        mode: editData.mode,
         applicantUserId: sessionUser.id!,
       });
 
@@ -158,10 +161,10 @@ export async function PUT(
         userId: sessionUser.id!,
         eventType: "update_registration",
         targetType: "competition",
-        targetId: body.competitionId,
+        targetId: editData.competitionId,
         sourcePage: `/api/applications/${id}`,
         metadata: {
-          mode: body.mode,
+          mode: editData.mode,
         },
       });
 

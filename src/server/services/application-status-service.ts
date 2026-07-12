@@ -11,8 +11,8 @@ export type ReviewAction =
 
 const allowedTransitions: Record<ApplicationStatus, ApplicationStatus[]> = {
   draft: ["submitted", "cancelled"],
-  submitted: ["approved", "rejected", "withdrawn", "cancelled", "submitted"],
-  approved: ["withdrawn", "cancelled", "submitted"],
+  submitted: ["approved", "rejected", "withdrawn", "cancelled"],
+  approved: ["withdrawn", "cancelled"],
   rejected: ["submitted", "withdrawn", "cancelled"],
   withdrawn: ["submitted", "cancelled"],
   cancelled: [],

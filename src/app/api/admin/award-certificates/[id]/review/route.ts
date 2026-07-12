@@ -39,6 +39,13 @@ function mapReviewError(error: unknown) {
     return { status: 404, message: "奖状记录不存在。" };
   }
 
+  if (
+    error instanceof Error &&
+    error.message === "Award certificate is not pending."
+  ) {
+    return { status: 409, message: "只有待审核奖状可以执行审核。" };
+  }
+
   if (isMissingRelationError(error)) {
     return {
       status: 503,
@@ -81,7 +88,6 @@ export async function POST(request: Request, ctx: RouteContext) {
       if (!award) {
         return NextResponse.json({ message: "奖状记录不存在。" }, { status: 404 });
       }
-
       if (
         !hasGlobalDashboardScope(sessionUser) &&
         !sessionUser.scopedCompetitionIds.includes(award.competitionId)
@@ -89,6 +95,13 @@ export async function POST(request: Request, ctx: RouteContext) {
         return NextResponse.json(
           { message: "无权审核该比赛奖状。" },
           { status: 403 },
+        );
+      }
+
+      if (award.status !== "pending") {
+        return NextResponse.json(
+          { message: "只有待审核奖状可以执行审核。" },
+          { status: 409 },
         );
       }
 

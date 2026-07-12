@@ -7,6 +7,12 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import {
+  isCompatibleSecurityActionTarget,
+  isValidSecurityTargetValue,
+  securityActionTypes,
+  securityTargetTypes,
+} from "@/lib/security/security-action-policy";
+import {
   createSecurityAction,
   getSecurityAlertById,
   getSecurityEventById,
@@ -26,12 +32,29 @@ const querySchema = z.object({
 
 const createSchema = z.object({
   sourceAlertId: z.string().uuid().optional().nullable(),
-  actionType: z.string().trim().min(1).max(120),
-  targetType: z.string().trim().min(1).max(64),
+  actionType: z.enum(securityActionTypes),
+  targetType: z.enum(securityTargetTypes),
   targetValue: z.string().trim().min(1).max(255),
   ttlSeconds: z.coerce.number().int().min(0).max(86400).optional().nullable(),
   reason: z.string().trim().min(1).max(2000),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+}).refine(
+  (value) => isCompatibleSecurityActionTarget(value.actionType, value.targetType),
+  { message: "动作类型与目标类型不兼容", path: ["targetType"] },
+).superRefine((value, ctx) => {
+  const validTarget = isValidSecurityTargetValue(
+    value.targetType,
+    value.targetValue,
+  );
+  if (!validTarget) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["targetValue"],
+      message:
+        value.targetType === "ip"
+          ? "IP/CIDR 格式不合法"
+          : "用户 ID 格式不合法",
+    });
+  }
 });
 
 class InvalidSourceAlertReferenceError extends Error {
@@ -145,7 +168,6 @@ export async function POST(request: Request) {
         reason: body.reason,
         createdBy: sessionUser.id!,
         metadata: {
-          ...(body.metadata ?? {}),
           source_event_id: resolvedSource.resolvedFromEventId,
           source_reference_id: body.sourceAlertId ?? null,
         },
@@ -162,9 +184,6 @@ export async function POST(request: Request) {
           targetType: action.targetType,
           targetValue: action.targetValue,
           actorRole: sessionUser.role,
-          clientDebugDetected: Boolean(
-            body.metadata && (body.metadata.client_debug_detected as boolean | undefined),
-          ),
           sourceEventId: resolvedSource.resolvedFromEventId,
         },
       });

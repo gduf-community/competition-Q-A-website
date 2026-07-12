@@ -9,10 +9,13 @@ import {
   getSecurityActionById,
   updateSecurityAction,
 } from "@/server/repositories/security-repository";
+import {
+  createIpWhitelistEntry,
+  deleteIpWhitelistEntry,
+} from "@/server/repositories/security-situation-repository";
 
 const bodySchema = z.object({
   detail: z.string().trim().max(2000).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(
@@ -49,17 +52,31 @@ export async function POST(
       if (!action) {
         return NextResponse.json({ message: "动作不存在" }, { status: 404 });
       }
-      if (action.status === "success") {
-        return NextResponse.json({ message: "动作已执行" }, { status: 409 });
-      }
-      if (action.status === "rolled_back") {
-        return NextResponse.json({ message: "已回滚动作不可再次执行" }, { status: 409 });
+      if (action.status !== "pending") {
+        return NextResponse.json({ message: "仅待执行动作可以执行。" }, { status: 409 });
       }
 
       const body = bodySchema.parse(await guardedRequest.json());
+      if (action.actionType !== "allow_ip" || action.targetType !== "ip") {
+        return NextResponse.json(
+          { message: "该安全动作尚未配置真实执行器，未执行任何变更。" },
+          { status: 501 },
+        );
+      }
+
+      const whitelistEntry = await createIpWhitelistEntry({
+        ipCidr: action.targetValue,
+        remark: `security action ${action.id}: ${action.reason}`.slice(0, 500),
+        enabled: true,
+        expiresAt:
+          action.ttlSeconds && action.ttlSeconds > 0
+            ? new Date(Date.now() + action.ttlSeconds * 1000)
+            : null,
+        createdBy: sessionUser.id!,
+      });
       const mergedMetadata: Record<string, unknown> = {
         ...(action.metadata ?? {}),
-        ...(body.metadata ?? {}),
+        whitelist_entry_id: whitelistEntry.id,
         executed_by: sessionUser.id,
         executed_at: new Date().toISOString(),
       };
@@ -72,6 +89,7 @@ export async function POST(
         metadata: mergedMetadata,
       });
       if (!updated) {
+        await deleteIpWhitelistEntry(whitelistEntry.id);
         return NextResponse.json({ message: "动作不存在" }, { status: 404 });
       }
 

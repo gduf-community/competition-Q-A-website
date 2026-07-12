@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
 import { reportEvent } from "@/lib/server/observability";
 import { listPublishedNotices } from "@/server/repositories/notice-repository";
+import { formatNoticeDate } from "@/lib/notice-format";
 
 export default async function NotificationsPage() {
   const [session, publishedNotices] = await Promise.all([
@@ -104,7 +105,9 @@ export default async function NotificationsPage() {
                           className="text-sm leading-6 text-slate-600"
                         />
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                          <span>{notice.publishedAt || notice.updatedAt}</span>
+                          <span>
+                            {formatNoticeDate(notice.publishedAt || notice.updatedAt)}
+                          </span>
                           {notice.competitionTitle && <span>· {notice.competitionTitle}</span>}
                           {notice.competitionId ? (
                             <a

@@ -148,7 +148,9 @@ export async function acceptAnswer(answerId: string, questionId: string) {
         answer.isAccepted = false;
       }
     }
-    const target = mockAnswers.find((item) => item.id === answerId);
+    const target = mockAnswers.find(
+      (item) => item.id === answerId && item.questionId === questionId,
+    );
     if (target) {
       target.isAccepted = true;
     }
@@ -165,7 +167,7 @@ export async function acceptAnswer(answerId: string, questionId: string) {
     const [row] = await tx
       .update(answers)
       .set({ isAccepted: true, updatedAt: new Date() })
-      .where(eq(answers.id, answerId))
+      .where(and(eq(answers.id, answerId), eq(answers.questionId, questionId)))
       .returning();
 
     return row;

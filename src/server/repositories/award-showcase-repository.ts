@@ -384,11 +384,16 @@ export async function reviewAward(
   const [row] = await db
     .update(awardCertificates)
     .set(updates)
-    .where(eq(awardCertificates.id, id))
+    .where(
+      and(
+        eq(awardCertificates.id, id),
+        eq(awardCertificates.status, "pending"),
+      ),
+    )
     .returning({ id: awardCertificates.id });
 
   if (!row) {
-    throw new Error("Award certificate not found.");
+    throw new Error("Award certificate is not pending.");
   }
 }
 

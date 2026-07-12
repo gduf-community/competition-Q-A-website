@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db/client";
 import {
   competitionStatusLogs,
   competitions,
+  registrationForms,
   registrations,
   registrationAuditLogs,
 } from "@/lib/db/schema";
@@ -70,6 +71,60 @@ export async function changeCompetitionStatusService(
 
   assertCompetitionTransition(current.status, input.toStatus);
 
+  const reason = input.reason.trim();
+  if (!reason) {
+    throw new Error("比赛状态变更必须填写原因");
+  }
+
+  const registrationForm = await db.query.registrationForms.findFirst({
+    where: eq(registrationForms.competitionId, input.competitionId),
+  });
+  const now = new Date();
+
+  if (current.status === "draft" && input.toStatus === "upcoming") {
+    if (
+      !current.title.trim() ||
+      !current.category.trim() ||
+      !current.summary.trim() ||
+      !current.department.trim()
+    ) {
+      throw new Error("比赛基础信息不完整，不能发布为即将开始");
+    }
+    if (!registrationForm) {
+      throw new Error("比赛缺少报名表单，不能发布");
+    }
+  }
+
+  if (current.status === "upcoming" && input.toStatus === "draft") {
+    const existingRegistration = await db.query.registrations.findFirst({
+      where: eq(registrations.competitionId, input.competitionId),
+    });
+    if (existingRegistration) {
+      throw new Error("已有报名记录的比赛不能退回草稿");
+    }
+  }
+
+  if (current.status === "upcoming" && input.toStatus === "registration_open") {
+    if (!registrationForm) {
+      throw new Error("比赛缺少有效报名表单，不能开启报名");
+    }
+    if (current.registrationStartAt && now < current.registrationStartAt) {
+      throw new Error("尚未到报名开始时间");
+    }
+    if (current.registrationEndAt && now >= current.registrationEndAt) {
+      throw new Error("报名截止时间已过，不能开启报名");
+    }
+  }
+
+  if (
+    current.status === "registration_open" &&
+    (input.toStatus === "in_progress" || input.toStatus === "finished") &&
+    current.registrationEndAt &&
+    now < current.registrationEndAt
+  ) {
+    throw new Error("报名尚未截止，不能进入下一比赛阶段");
+  }
+
   if (
     current.status === "registration_open" &&
     input.toStatus === "archived" &&
@@ -96,7 +151,7 @@ export async function changeCompetitionStatusService(
         input.operator.role === "student_user"
           ? "competition_admin"
           : input.operator.role,
-      reason: input.reason,
+      reason,
     });
 
     if (current.status === "registration_open" && input.toStatus === "archived") {
@@ -118,7 +173,7 @@ export async function changeCompetitionStatusService(
           .update(registrations)
           .set({
             status: "cancelled",
-            latestReviewComment: input.reason,
+            latestReviewComment: reason,
             lastReviewedAt: new Date(),
             lastReviewedBy: input.operator.userId ?? null,
             updatedAt: new Date(),
@@ -141,7 +196,7 @@ export async function changeCompetitionStatusService(
               input.operator.role === "student_user"
                 ? "competition_admin"
                 : input.operator.role,
-            comment: input.reason,
+            comment: reason,
           })),
         );
       }

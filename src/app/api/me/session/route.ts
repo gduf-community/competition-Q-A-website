@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth/session";
+import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 
 export async function GET() {
   const sessionUser = await getSessionUser();
@@ -15,6 +16,9 @@ export async function GET() {
       email: sessionUser.email ?? "",
       image: null,
       role: sessionUser.role,
+      roles: sessionUser.roles,
+      scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+      capabilities: getSessionCapabilities(sessionUser),
     },
   });
 }

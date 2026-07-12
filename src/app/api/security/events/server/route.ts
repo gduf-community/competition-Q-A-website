@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard } from "@/lib/auth/authorization";
 import { safeEmitSecurityEvent, resolveClientIp } from "@/lib/security/security-event";
 import { withApiGuard } from "@/lib/security/api-guard";
 
@@ -43,11 +42,8 @@ export async function POST(request: Request) {
         windowMs: 60_000,
         message: "安全事件写入过于频繁，请稍后重试。",
       },
-      permission(sessionUser) {
-        if (canUseInternalKey(request)) {
-          return;
-        }
-        if (!canAccessDashboard(sessionUser)) {
+      permission() {
+        if (!canUseInternalKey(request)) {
           throw new Error("Forbidden.");
         }
       },

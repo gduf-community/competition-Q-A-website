@@ -143,8 +143,8 @@ async function seedUsersAndRoles() {
 
 async function seedCompetitionData() {
   for (const competition of seedCompetitions) {
-    const registrationRange = parseDateRange(competition.registrationWindow);
-    const eventRange = parseDateRange(competition.eventWindow);
+    const registrationRange = parseDateRange(competition.registrationWindow ?? "");
+    const eventRange = parseDateRange(competition.eventWindow ?? "");
 
     await db.insert(competitions).values({
       slug: competition.id,

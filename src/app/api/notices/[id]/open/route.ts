@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { reportApiError, reportEvent } from "@/lib/server/observability";
+import { getSessionUser } from "@/lib/auth/session";
+import { markNoticeIdsRead } from "@/server/repositories/notice-read-repository";
 import { getNoticeById } from "@/server/repositories/notice-repository";
 
 export async function GET(
@@ -10,16 +12,25 @@ export async function GET(
   try {
     const { id } = await params;
     const notice = await getNoticeById(id);
-    if (!notice || notice.status !== "published") {
+    if (
+      !notice ||
+      notice.status !== "published" ||
+      (notice.expiresAt && new Date(notice.expiresAt).getTime() <= Date.now())
+    ) {
       return NextResponse.json({ message: "通知不存在。" }, { status: 404 });
     }
 
     const destination = notice.competitionId
       ? `/competitions/${notice.competitionId}`
       : "/notifications";
+    const sessionUser = await getSessionUser();
+    if (sessionUser.id) {
+      await markNoticeIdsRead(sessionUser.id, [notice.id]);
+    }
 
     await reportEvent({
       eventType: "click_notification_competition",
+      userId: sessionUser.id ?? null,
       targetType: "notice",
       targetId: notice.id,
       sourcePage: "/api/notices/[id]/open",
@@ -44,4 +55,3 @@ export async function GET(
     );
   }
 }
-

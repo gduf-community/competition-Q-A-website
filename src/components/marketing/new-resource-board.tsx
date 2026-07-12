@@ -6,7 +6,12 @@ import { SpotlightCard } from "@/components/motion/spotlight-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashedLine } from "@/components/ui/dashed-line";
-import type { HomepageResourceRecord } from "@/server/repositories/homepage-repository";
+import {
+  getHomepageResourceActionLabel,
+  getHomepageResourceHref,
+  getHomepageResourceTypeLabel,
+  type HomepageResourceRecord,
+} from "@/lib/homepage-resource";
 
 interface NewResourceBoardProps {
   resources: HomepageResourceRecord[];
@@ -55,7 +60,7 @@ export function NewResourceBoard({ resources }: NewResourceBoardProps) {
                   <div className="flex h-full flex-col gap-4">
                     <div className="flex items-center justify-between gap-3">
                       <Badge variant="secondary" className="rounded-full">
-                        {resource.typeLabel}
+                        {getHomepageResourceTypeLabel(resource.title)}
                       </Badge>
                       {resource.downloadHref ? (
                         <Download className="size-4 text-primary" />
@@ -75,8 +80,8 @@ export function NewResourceBoard({ resources }: NewResourceBoardProps) {
                       {resource.competitionSummary}
                     </p>
                     <Button asChild variant="outline" className="justify-between">
-                      <Link href={resource.href}>
-                        {resource.actionLabel}
+                      <Link href={getHomepageResourceHref(resource)}>
+                        {getHomepageResourceActionLabel(resource)}
                         <ArrowRight className="size-4" />
                       </Link>
                     </Button>
@@ -100,4 +105,3 @@ export function NewResourceBoard({ resources }: NewResourceBoardProps) {
     </section>
   );
 }
-

@@ -73,7 +73,6 @@ const applicationSchema = z.object({
 });
 
 type TeamMemberValues = z.infer<typeof teamMemberSchema>;
-type AdvisorValues = z.infer<typeof advisorSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 interface ApplicationFormProps {
@@ -168,7 +167,16 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   const replaceTeamMembers = teamMembersFieldArray.replace;
 
   const hasAdvisorInInitialData = !!initialData?.advisor;
-  const [showAdvisor, setShowAdvisor] = useState(hasAdvisorInInitialData);
+  const [showAdvisor, setShowAdvisor] = useState(() => {
+    if (hasAdvisorInInitialData || isEditMode) return hasAdvisorInInitialData;
+    const raw = getSafeStorageItem(draftStorageKey);
+    if (!raw) return false;
+    try {
+      return Boolean((JSON.parse(raw) as SafeApplicationDraft).advisor);
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     if (!isEditMode) {
@@ -210,7 +218,6 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       }
       if (draft.advisor) {
         form.setValue("advisor", draft.advisor, { shouldDirty: true });
-        setShowAdvisor(true);
       }
       toast.success("已恢复本地草稿");
     } catch {

@@ -28,16 +28,13 @@ import {
   registrations,
   registrationTeamMembers,
   registrationRevisions,
-  roleAssignments,
   users,
 } from "@/lib/db/schema";
 import { formatAppDateTime } from "@/lib/date-time";
 import {
   buildProtectedSnapshotFields,
   buildProtectedTeamMemberFields,
-  buildProtectedUserFields,
   hashEmailLookup,
-  hashStudentNoLookup,
   resolveStoredEmail,
   resolveStoredPhone,
   resolveStoredStudentNo,
@@ -45,7 +42,10 @@ import {
   resolveSnapshotPhone,
   resolveSnapshotStudentNo,
 } from "@/lib/security/personal-data";
-import { isActiveRegistration } from "@/server/services/application-status-service";
+import {
+  assertRegistrationTransition,
+  isActiveRegistration,
+} from "@/server/services/application-status-service";
 
 type RegistrationStatus = ApplicationRecord["status"];
 type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
@@ -56,6 +56,34 @@ const ACTIVE_REGISTRATION_STATUSES: RegistrationStatus[] = [
   "approved",
   "rejected",
 ];
+
+type CompetitionRegistrationWindow = {
+  status: Parameters<typeof isCompetitionRegistrationAvailable>[0];
+  registrationStartAt: Date | null;
+  registrationEndAt: Date | null;
+};
+
+function assertCompetitionRegistrationWindow(
+  competition: CompetitionRegistrationWindow,
+  action: "submit" | "resubmit" | "withdraw",
+  now = new Date(),
+) {
+  if (!isCompetitionRegistrationAvailable(competition.status)) {
+    throw new Error(
+      action === "withdraw"
+        ? "当前比赛阶段不允许撤回报名。"
+        : "当前比赛不在报名阶段。",
+    );
+  }
+  if (competition.registrationStartAt && now < competition.registrationStartAt) {
+    throw new Error("报名尚未开始。");
+  }
+  if (competition.registrationEndAt && now > competition.registrationEndAt) {
+    throw new Error(
+      action === "withdraw" ? "报名已截止，不能撤回报名。" : "报名已截止。",
+    );
+  }
+}
 
 const MOCK_WRITE_DISABLED_MESSAGE =
   "数据库未配置，写操作已禁用。";
@@ -163,137 +191,44 @@ export interface ApplicationTeamMemberExportRecord {
 }
 
 async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
-  if (input.applicantUserId) {
-    const existingById = await tx.query.users.findFirst({
-      where: eq(users.id, input.applicantUserId),
-    });
-    if (!existingById) {
-      throw new Error("登录会话已失效，请重新登录后重试。");
-    }
-
-    if (
-      resolveStoredEmail(existingById) &&
-      resolveStoredEmail(existingById).toLowerCase() !== input.email.toLowerCase()
-    ) {
-      throw new Error("报名邮箱必须与当前登录账号一致。");
-    }
-
-    const updated = await tx
-      .update(users)
-      .set({
-        name: input.applicantName,
-        college: input.college,
-        major: input.major,
-        grade: input.grade,
-        status: "active",
-        updatedAt: new Date(),
-        ...buildProtectedUserFields({
-          email: input.email,
-          studentNo: input.studentId,
-          phone: input.phone,
-        }),
-      })
-      .where(eq(users.id, input.applicantUserId))
-      .returning();
-
-    return updated[0] ?? existingById;
+  if (!input.applicantUserId) {
+    throw new Error("登录会话已失效，请重新登录后重试。");
   }
 
-  const existingByEmail = await tx.query.users.findFirst({
-    where: or(
-      eq(users.emailHash, hashEmailLookup(input.email)),
-      eq(users.email, input.email),
-    ),
+  const applicant = await tx.query.users.findFirst({
+    where: eq(users.id, input.applicantUserId),
   });
-
-  if (existingByEmail) {
-    const updated = await tx
-      .update(users)
-      .set({
-        name: input.applicantName,
-        college: input.college,
-        major: input.major,
-        grade: input.grade,
-        status: "active",
-        updatedAt: new Date(),
-        ...buildProtectedUserFields({
-          studentNo: input.studentId,
-          phone: input.phone,
-        }),
-      })
-      .where(eq(users.id, existingByEmail.id))
-      .returning();
-    return updated[0] ?? existingByEmail;
-  }
-
-  const existingByStudentNo = await tx.query.users.findFirst({
-    where: or(
-      eq(users.studentNoHash, hashStudentNoLookup(input.studentId)),
-      eq(users.studentNo, input.studentId),
-    ),
-  });
-
-  if (existingByStudentNo) {
-    const updated = await tx
-      .update(users)
-      .set({
-        name: input.applicantName,
-        college: input.college,
-        major: input.major,
-        grade: input.grade,
-        status: "active",
-        updatedAt: new Date(),
-        ...buildProtectedUserFields({
-          email: input.email,
-          phone: input.phone,
-        }),
-      })
-      .where(eq(users.id, existingByStudentNo.id))
-      .returning();
-    return updated[0] ?? existingByStudentNo;
-  }
-
-  const protectedApplicant = buildProtectedUserFields({
-    email: input.email,
-    studentNo: input.studentId,
-    phone: input.phone,
-  });
-
-  const created = await tx
-    .insert(users)
-    .values({
-      name: input.applicantName,
-      email: protectedApplicant.email!,
-      emailHash: protectedApplicant.emailHash!,
-      emailCiphertext: protectedApplicant.emailCiphertext!,
-      studentNo: protectedApplicant.studentNo!,
-      studentNoHash: protectedApplicant.studentNoHash!,
-      studentNoCiphertext: protectedApplicant.studentNoCiphertext!,
-      college: input.college,
-      major: input.major,
-      grade: input.grade,
-      phone: protectedApplicant.phone!,
-      phoneHash: protectedApplicant.phoneHash!,
-      phoneCiphertext: protectedApplicant.phoneCiphertext!,
-      status: "active",
-    })
-    .returning();
-
-  const applicant = created[0];
   if (!applicant) {
-    throw new Error("创建报名用户失败。");
+    throw new Error("登录会话已失效，请重新登录后重试。");
   }
 
-  await tx
-    .insert(roleAssignments)
-    .values({
-      userId: applicant.id,
-      role: "student_user",
-      scopeType: "global",
-    })
-    .onConflictDoNothing();
+  const storedEmail = resolveStoredEmail(applicant).trim().toLowerCase();
+  if (storedEmail && storedEmail !== input.email.trim().toLowerCase()) {
+    throw new Error("报名邮箱必须与当前登录账号一致。");
+  }
+
+  const storedStudentNo = resolveStoredStudentNo(applicant)?.trim();
+  if (storedStudentNo && storedStudentNo !== input.studentId.trim()) {
+    throw new Error("报名学号必须与当前登录账号一致。");
+  }
 
   return applicant;
+}
+
+function applyCanonicalApplicantProfile(
+  input: SubmitApplicationInput,
+  applicant: Awaited<ReturnType<typeof ensureApplicantUser>>,
+): SubmitApplicationInput {
+  return {
+    ...input,
+    applicantName: applicant.name?.trim() || input.applicantName,
+    college: applicant.college?.trim() || input.college,
+    major: applicant.major?.trim() || input.major,
+    grade: applicant.grade?.trim() || input.grade,
+    email: resolveStoredEmail(applicant)?.trim() || input.email,
+    studentId: resolveStoredStudentNo(applicant)?.trim() || input.studentId,
+    phone: resolveStoredPhone(applicant)?.trim() || input.phone,
+  };
 }
 
 async function ensureCompetitionFormVersion(
@@ -1202,6 +1137,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
     if (!competition) {
       throw new Error("比赛不存在。");
     }
+    assertCompetitionRegistrationWindow(competition, "submit");
     if (!isCompetitionRegistrationAvailable(competition.status)) {
       throw new Error("当前比赛不在报名阶段。");
     }
@@ -1223,15 +1159,21 @@ export async function submitApplication(input: SubmitApplicationInput) {
       competition.maxTeamSize ?? (competition.registrationMode === "team" ? 5 : 1);
 
     if (input.mode === "team") {
+      if (!input.teamName?.trim()) {
+        throw new Error("团队报名必须填写团队名称。");
+      }
       const additionalTeamMemberCount = input.teamMembers?.length ?? 0;
 
       const totalTeamSize = 1 + additionalTeamMemberCount;
       if (totalTeamSize > competitionMaxTeamSize) {
         throw new Error(`队伍总人数不能超过 ${competitionMaxTeamSize} 人。`);
       }
+    } else if ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim()) {
+      throw new Error("个人报名不能包含团队信息。");
     }
 
     const applicant = await ensureApplicantUser(tx, input);
+    input = applyCanonicalApplicantProfile(input, applicant);
 
     const duplicated = await tx.query.registrations.findFirst({
       where: and(
@@ -1685,16 +1627,39 @@ export async function updateApplication(
       throw new Error("无权修改该报名记录。");
     }
 
-    const EDITABLE_STATUSES: RegistrationStatus[] = ["submitted", "approved", "rejected"];
+    if (input.competitionId !== current.competitionId) {
+      throw new Error("不得修改报名所属比赛。");
+    }
+    if (input.mode !== current.applyMode) {
+      throw new Error("不得修改原报名模式。");
+    }
+
+    const EDITABLE_STATUSES: RegistrationStatus[] = ["rejected", "withdrawn"];
     if (!EDITABLE_STATUSES.includes(current.status)) {
       throw new Error("当前状态不允许修改报名信息。");
     }
+    assertRegistrationTransition(current.status, "submitted");
 
     const competition = await tx.query.competitions.findFirst({
-      where: eq(competitions.id, input.competitionId),
+      where: eq(competitions.id, current.competitionId),
     });
     if (!competition) {
       throw new Error("比赛不存在。");
+    }
+
+    assertCompetitionRegistrationWindow(competition, "resubmit");
+    const expectedMode = competition.registrationMode === "team" ? "team" : "individual";
+    if (current.applyMode !== expectedMode) {
+      throw new Error("原报名模式与比赛当前配置不一致，请联系管理员处理。");
+    }
+    if (expectedMode === "team" && !input.teamName?.trim()) {
+      throw new Error("团队报名必须填写团队名称。");
+    }
+    if (
+      expectedMode === "individual" &&
+      ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim())
+    ) {
+      throw new Error("个人报名不能包含团队信息。");
     }
 
     const availableSubTracks = competition.subTracksJson ?? [];
@@ -1717,11 +1682,12 @@ export async function updateApplication(
     }
 
     const applicant = await ensureApplicantUser(tx, input);
+    input = applyCanonicalApplicantProfile(input, applicant);
 
     const duplicated = await tx.query.registrations.findFirst({
       where: and(
-        eq(registrations.competitionId, input.competitionId),
-        eq(registrations.applicantUserId, input.applicantUserId),
+        eq(registrations.competitionId, current.competitionId),
+        eq(registrations.applicantUserId, applicant.id),
         ne(registrations.id, current.id),
         inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
         matchSelectedSubTrack(input.selectedSubTrack),
@@ -1976,6 +1942,14 @@ export async function withdrawApplicationByApplicant(input: {
       throw new Error("无权撤回该报名记录。");
     }
 
+    const competition = await tx.query.competitions.findFirst({
+      where: eq(competitions.id, current.competitionId),
+    });
+    if (!competition) {
+      throw new Error("比赛不存在。");
+    }
+    assertCompetitionRegistrationWindow(competition, "withdraw");
+
     const allowedStatuses: RegistrationStatus[] = [
       "submitted",
       "approved",
@@ -2037,14 +2011,7 @@ export async function cancelApplicationByApplicant(input: {
       throw new Error("无权删除该报名记录。");
     }
 
-    const allowedStatuses: RegistrationStatus[] = [
-      "draft",
-      "submitted",
-      "approved",
-      "rejected",
-      "withdrawn",
-      "cancelled",
-    ];
+    const allowedStatuses: RegistrationStatus[] = ["draft", "withdrawn"];
     if (!allowedStatuses.includes(current.status)) {
       throw new Error("当前状态不允许删除报名。");
     }

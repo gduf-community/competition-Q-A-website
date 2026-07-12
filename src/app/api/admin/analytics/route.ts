@@ -29,16 +29,6 @@ function parseDateTime(raw: string | null | undefined) {
   return date;
 }
 
-function parseWindowEndDate(windowLabel: string | undefined) {
-  if (!windowLabel) return undefined;
-  const matches = windowLabel.match(/\d{4}-\d{2}-\d{2}/g);
-  if (!matches || matches.length === 0) return undefined;
-  const candidate = matches[matches.length - 1];
-  const date = new Date(`${candidate}T23:59:59`);
-  if (Number.isNaN(date.getTime())) return undefined;
-  return date;
-}
-
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -231,7 +221,9 @@ export async function GET(request: Request) {
       applicationMap.get(item.competitionId) ?? []
     ).filter((entry) => entry.status === "submitted").length;
 
-    const endAt = parseWindowEndDate(competition?.registrationWindow);
+    const endAt = competition?.registrationEndAt
+      ? new Date(competition.registrationEndAt)
+      : undefined;
     const daysToDeadline =
       endAt === undefined
         ? 30
