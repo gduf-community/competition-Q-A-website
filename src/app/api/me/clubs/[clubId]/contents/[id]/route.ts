@@ -1,0 +1,177 @@
+import { NextResponse } from "next/server";
+
+import { withApiGuard } from "@/lib/security/api-guard";
+import { isMissingRelationError } from "@/lib/db/errors";
+import { resolveClientIp } from "@/lib/security/security-event";
+import {
+  sanitizeOptionalText,
+  sanitizePlainText,
+} from "@/lib/security/text-sanitize";
+import {
+  assertCanEditContent,
+  assertCanManageClubContent,
+  buildClubPermissionActor,
+} from "@/server/permissions/club-permissions";
+import {
+  deleteClubContent,
+  getClubContentById,
+  getManagedClubIdsForUser,
+  updateClubContent,
+} from "@/server/repositories/club-repository";
+import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
+import { updateClubContentSchema } from "@/lib/validation/club-content-schema";
+
+function onClubError(error: unknown, fallbackMessage: string) {
+  const status = mapClubErrorToStatus(error);
+  if (status) {
+    return NextResponse.json({ message: (error as Error).message }, { status });
+  }
+  if (isMissingRelationError(error)) {
+    return NextResponse.json(
+      { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
+      { status: 503 },
+    );
+  }
+  return NextResponse.json({ message: fallbackMessage }, { status: 500 });
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ clubId: string; id: string }> },
+) {
+  const { clubId, id } = await params;
+
+  return withApiGuard(
+    request,
+    {
+      scope: "api:me:clubs:contents:get",
+      auth: true,
+      onError: (error) => onClubError(error, "获取内容失败。"),
+    },
+    async ({ sessionUser }) => {
+      const actor = await buildClubPermissionActor(
+        sessionUser,
+        getManagedClubIdsForUser,
+      );
+      assertCanManageClubContent(actor, clubId);
+
+      const content = await getClubContentById(id);
+      if (!content || content.clubId !== clubId) {
+        throw new ClubNotFoundError("内容不存在。");
+      }
+      return NextResponse.json({ data: content });
+    },
+  );
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ clubId: string; id: string }> },
+) {
+  const { clubId, id } = await params;
+
+  return withApiGuard(
+    request,
+    {
+      scope: "api:me:clubs:contents:update",
+      auth: true,
+      rateLimit: {
+        namespace: "api:me:clubs:contents:update",
+        limit: 20,
+        windowMs: 60_000,
+        message: "操作过于频繁，请稍后再试。",
+      },
+      onError: (error) => onClubError(error, "更新内容失败。"),
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const actor = await buildClubPermissionActor(
+        sessionUser,
+        getManagedClubIdsForUser,
+      );
+
+      const existing = await getClubContentById(id);
+      if (!existing) {
+        throw new ClubNotFoundError("内容不存在。");
+      }
+      assertCanEditContent(actor, existing, clubId);
+
+      const rawBody = await guardedRequest.json();
+      const body = updateClubContentSchema.parse(rawBody);
+
+      const updated = await updateClubContent(
+        id,
+        actor.userId,
+        {
+          title:
+            body.title !== undefined
+              ? sanitizePlainText(body.title, { allowNewline: false })
+              : undefined,
+          content: body.content,
+          coverImage: body.coverImage,
+          coverImages: body.coverImages,
+          recruitmentStartAt: body.recruitmentStartAt,
+          recruitmentEndAt: body.recruitmentEndAt,
+          registrationUrl: body.registrationUrl,
+          eventStartAt: body.eventStartAt,
+          eventEndAt: body.eventEndAt,
+          eventLocation:
+            body.eventLocation !== undefined
+              ? sanitizeOptionalText(body.eventLocation, {
+                  allowNewline: false,
+                })
+              : undefined,
+        },
+        {
+          ipAddress: resolveClientIp(guardedRequest),
+          userAgent: guardedRequest.headers.get("user-agent"),
+        },
+      );
+
+      return NextResponse.json({ data: updated });
+    },
+  );
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ clubId: string; id: string }> },
+) {
+  const { clubId, id } = await params;
+
+  return withApiGuard(
+    request,
+    {
+      scope: "api:me:clubs:contents:delete",
+      auth: true,
+      rateLimit: {
+        namespace: "api:me:clubs:contents:delete",
+        limit: 10,
+        windowMs: 60_000,
+        message: "操作过于频繁，请稍后再试。",
+      },
+      onError: (error) => onClubError(error, "删除内容失败。"),
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const actor = await buildClubPermissionActor(
+        sessionUser,
+        getManagedClubIdsForUser,
+      );
+
+      const existing = await getClubContentById(id);
+      if (!existing) {
+        throw new ClubNotFoundError("内容不存在。");
+      }
+      if (existing.clubId !== clubId) {
+        throw new ClubNotFoundError("内容不存在。");
+      }
+      assertCanManageClubContent(actor, clubId);
+
+      await deleteClubContent(id, actor.userId, {
+        ipAddress: resolveClientIp(guardedRequest),
+        userAgent: guardedRequest.headers.get("user-agent"),
+      });
+
+      return NextResponse.json({ data: { id } });
+    },
+  );
+}
