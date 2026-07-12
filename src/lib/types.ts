@@ -111,3 +111,24 @@ export interface NoticeRecord {
   expiresAt: string | null;
   updatedAt: string;
 }
+
+export type ClubContentType =
+  | "recruitment"
+  | "activity"
+  | "announcement"
+  | "event_summary";
+
+export type ClubContentStatus =
+  | "draft"
+  | "pending_review"
+  | "published"
+  | "rejected"
+  | "archived"
+  | "offline";
+
+export type ClubContactType =
+  | "advisor"
+  | "student_lead"
+  | "email"
+  | "wechat"
+  | "qq_group";

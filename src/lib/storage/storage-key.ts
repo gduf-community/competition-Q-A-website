@@ -10,6 +10,7 @@ const VALID_UPLOAD_SCOPES = [
   "experience_cover",
   "award",
   "rich_text",
+  "club",
 ] as const;
 
 const PRIVATE_SCOPES = new Set<string>([

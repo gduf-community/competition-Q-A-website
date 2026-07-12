@@ -18,13 +18,20 @@ import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
+import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
+import { getManagedClubIdsForUser } from "@/server/repositories/club-repository";
 import { uploadFilesService } from "@/server/services/upload-service";
 
-const scopeSchema = z.enum(["notice", "competition", "avatar"]);
+const scopeSchema = z.enum(["notice", "competition", "avatar", "club"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
 const STORAGE_KEY_PATTERN =
-  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover|award|rich_text)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
-const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set(["notice", "competition", "award"]);
+  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover|award|rich_text|club)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set([
+  "notice",
+  "competition",
+  "award",
+  "club",
+]);
 const ALWAYS_PRIVATE_SCOPES = new Set([
   "registration",
   "avatar",
@@ -99,7 +106,7 @@ function getPublicDownloadScopes() {
 
   const raw = process.env.UPLOAD_PUBLIC_DOWNLOAD_SCOPES;
   if (!raw) {
-    return new Set<string>(["award"]);
+    return new Set<string>(["award", "club"]);
   }
 
   const configured = raw
@@ -292,6 +299,11 @@ export async function POST(request: Request) {
           typeof competitionIdRaw === "string" && competitionIdRaw.trim().length > 0
             ? competitionIdRaw.trim()
             : undefined;
+        const clubIdRaw = formData.get("clubId");
+        const clubId =
+          typeof clubIdRaw === "string" && clubIdRaw.trim().length > 0
+            ? clubIdRaw.trim()
+            : undefined;
 
         const files = formData
           .getAll("files")
@@ -311,11 +323,14 @@ export async function POST(request: Request) {
         }
 
         const userScopedUploads = scope === "avatar";
+        const clubScopedUploads = scope === "club";
         const storageBucket = userScopedUploads
           ? `user-${sessionUser.id}`
-          : competitionId;
+          : clubScopedUploads
+            ? clubId
+            : competitionId;
 
-        if (!userScopedUploads && !competitionId) {
+        if (!userScopedUploads && !clubScopedUploads && !competitionId) {
           await logUploadRejected({
             request: guardedRequest,
             userId: sessionUser.id,
@@ -327,7 +342,33 @@ export async function POST(request: Request) {
           );
         }
 
-        if (!userScopedUploads) {
+        if (clubScopedUploads && !clubId) {
+          await logUploadRejected({
+            request: guardedRequest,
+            userId: sessionUser.id,
+            reason: "missing_club_id",
+          });
+          return NextResponse.json(
+            { message: "clubId is required for uploads." },
+            { status: 400 },
+          );
+        }
+
+        if (clubScopedUploads && clubId) {
+          const isAllowed =
+            isPlatformAdminRole(sessionUser.role) ||
+            (await getManagedClubIdsForUser(sessionUser.id!)).includes(clubId);
+          if (!isAllowed) {
+            await logUploadRejected({
+              request: guardedRequest,
+              userId: sessionUser.id,
+              reason: "club_scope_forbidden",
+            });
+            return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+          }
+        }
+
+        if (!userScopedUploads && !clubScopedUploads) {
           if (!isContentManagerRole(sessionUser)) {
             await logUploadRejected({
               request: guardedRequest,
