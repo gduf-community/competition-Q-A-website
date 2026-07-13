@@ -17,6 +17,7 @@ function toPublicCompetitionPayload(
     department: competition.department,
     registrationMode: competition.registrationMode,
     maxTeamSize: competition.maxTeamSize,
+    maxAdvisors: competition.maxAdvisors,
     registrationStartAt: competition.registrationStartAt,
     registrationEndAt: competition.registrationEndAt,
     eventStartAt: competition.eventStartAt,

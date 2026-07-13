@@ -153,13 +153,13 @@ export interface SubmitApplicationInput {
     phone: string;
     email: string;
   }>;
-  advisor?: {
+  advisors?: Array<{
     name: string;
     college: string;
     major: string;
     phone: string;
     email: string;
-  };
+  }>;
   mode: ApplicationRecord["mode"];
 }
 
@@ -644,11 +644,11 @@ export interface ApplicationDetailForReview {
     major: string;
     grade: string;
   }>;
-  advisor?: {
+  advisors?: Array<{
     name: string;
     college: string;
     major: string;
-  } | null;
+  }> | null;
   accessRole?: "owner" | "team_member";
   readOnly?: boolean;
 }
@@ -703,15 +703,16 @@ export async function getApplicationDetailForReview(
     }
   }
 
-  const payloadAdvisor = payload.advisor as Record<string, unknown> | undefined;
-  const advisor =
-    payloadAdvisor && typeof payloadAdvisor.name === "string"
-      ? {
-          name: payloadAdvisor.name as string,
-          college: typeof payloadAdvisor.college === "string" ? (payloadAdvisor.college as string) : "",
-          major: typeof payloadAdvisor.major === "string" ? (payloadAdvisor.major as string) : "",
-        }
-      : null;
+  const payloadAdvisors = payload.advisors as Array<Record<string, unknown>> | undefined;
+  const advisors = Array.isArray(payloadAdvisors)
+    ? payloadAdvisors
+        .filter((a) => a && typeof a.name === "string")
+        .map((a) => ({
+          name: a.name as string,
+          college: typeof a.college === "string" ? (a.college as string) : "",
+          major: typeof a.major === "string" ? (a.major as string) : "",
+        }))
+    : null;
 
   return {
     ...application,
@@ -719,7 +720,7 @@ export async function getApplicationDetailForReview(
     statement: extractStatement(payload),
     teamName: extractTeamName(payload),
     teamMembers: memberList,
-    advisor,
+    advisors,
   };
 }
 
@@ -1219,23 +1220,19 @@ export async function submitApplication(input: SubmitApplicationInput) {
             phone: member.phone,
           }),
         })),
-        advisor: input.advisor
-          ? {
-              name: input.advisor.name,
-              ...buildProtectedSnapshotFields({
-                email: input.advisor.email,
-                phone: input.advisor.phone,
-              }),
-            }
-          : undefined,
+        advisors: (input.advisors ?? []).map((advisor) => ({
+          name: advisor.name,
+          ...buildProtectedSnapshotFields({
+            email: advisor.email,
+            phone: advisor.phone,
+          }),
+        })),
       },
-      advisor: input.advisor
-        ? {
-            name: input.advisor.name,
-            college: input.advisor.college,
-            major: input.advisor.major,
-          }
-        : undefined,
+      advisors: (input.advisors ?? []).map((advisor) => ({
+        name: advisor.name,
+        college: advisor.college,
+        major: advisor.major,
+      })),
       teamMembers: (input.teamMembers ?? []).map((member) => ({
         name: member.name,
         college: member.college,
@@ -1365,28 +1362,30 @@ export async function submitApplication(input: SubmitApplicationInput) {
       ]);
     }
 
-    if (input.advisor) {
-      const lastSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
-      await tx.insert(registrationTeamMembers).values({
-        registrationId: registration.id,
-        sortOrder: lastSortOrder,
-        isLeader: false,
-        memberRole: "advisor",
-        name: input.advisor.name,
-        college: input.advisor.college,
-        major: input.advisor.major,
-        memberPayloadJson: {
-          source: "registration_submit",
-          ...buildProtectedSnapshotFields({
-            email: input.advisor.email,
-            phone: input.advisor.phone,
+    if (input.advisors && input.advisors.length > 0) {
+      const baseSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
+      await tx.insert(registrationTeamMembers).values(
+        input.advisors.map((advisor, index) => ({
+          registrationId: registration.id,
+          sortOrder: baseSortOrder + index,
+          isLeader: false,
+          memberRole: "advisor",
+          name: advisor.name,
+          college: advisor.college,
+          major: advisor.major,
+          memberPayloadJson: {
+            source: "registration_submit",
+            ...buildProtectedSnapshotFields({
+              email: advisor.email,
+              phone: advisor.phone,
+            }),
+          },
+          ...buildProtectedTeamMemberFields({
+            email: advisor.email,
+            phone: advisor.phone,
           }),
-        },
-        ...buildProtectedTeamMemberFields({
-          email: input.advisor.email,
-          phone: input.advisor.phone,
-        }),
-      });
+        })),
+      );
     }
 
     await tx.insert(registrationRevisions).values({
@@ -1445,13 +1444,13 @@ export interface ApplicationForEdit {
     phone: string | null;
     email: string | null;
   }>;
-  advisor?: {
+  advisors?: Array<{
     name: string;
     college: string;
     major: string;
     phone: string | null;
     email: string | null;
-  } | null;
+  }> | null;
 }
 
 export async function getApplicationForEdit(
@@ -1559,31 +1558,33 @@ export async function getApplicationForEdit(
     });
   }
 
-  // Get advisor from registration_team_members table
-  const advisorRow = await db.query.registrationTeamMembers.findFirst({
-    where: and(
-      eq(registrationTeamMembers.registrationId, reg.id),
-      eq(registrationTeamMembers.memberRole, "advisor"),
-    ),
-  });
+  // Get advisors from registration_team_members table
+  const advisorRows = await db
+    .select()
+    .from(registrationTeamMembers)
+    .where(
+      and(
+        eq(registrationTeamMembers.registrationId, reg.id),
+        eq(registrationTeamMembers.memberRole, "advisor"),
+      ),
+    )
+    .orderBy(asc(registrationTeamMembers.sortOrder));
 
-  const advisor = advisorRow
-    ? {
-        name: advisorRow.name,
-        college: advisorRow.college ?? "",
-        major: advisorRow.major ?? "",
-        phone:
-          resolveStoredPhone({
-            phone: advisorRow.phone,
-            phoneCiphertext: advisorRow.phoneCiphertext,
-          }) ?? null,
-        email:
-          resolveStoredEmail({
-            email: advisorRow.email,
-            emailCiphertext: advisorRow.emailCiphertext,
-          }) ?? null,
-      }
-    : null;
+  const advisors = advisorRows.map((row) => ({
+    name: row.name,
+    college: row.college ?? "",
+    major: row.major ?? "",
+    phone:
+      resolveStoredPhone({
+        phone: row.phone,
+        phoneCiphertext: row.phoneCiphertext,
+      }) ?? null,
+    email:
+      resolveStoredEmail({
+        email: row.email,
+        emailCiphertext: row.emailCiphertext,
+      }) ?? null,
+  }));
 
   return {
     id: reg.registrationNo,
@@ -1602,7 +1603,7 @@ export async function getApplicationForEdit(
     mode: reg.applyMode,
     status: reg.status,
     teamMembers,
-    advisor,
+    advisors,
   };
 }
 
@@ -1722,23 +1723,19 @@ export async function updateApplication(
             phone: member.phone,
           }),
         })),
-        advisor: input.advisor
-          ? {
-              name: input.advisor.name,
-              ...buildProtectedSnapshotFields({
-                email: input.advisor.email,
-                phone: input.advisor.phone,
-              }),
-            }
-          : undefined,
+        advisors: (input.advisors ?? []).map((advisor) => ({
+          name: advisor.name,
+          ...buildProtectedSnapshotFields({
+            email: advisor.email,
+            phone: advisor.phone,
+          }),
+        })),
       },
-      advisor: input.advisor
-        ? {
-            name: input.advisor.name,
-            college: input.advisor.college,
-            major: input.advisor.major,
-          }
-        : undefined,
+      advisors: (input.advisors ?? []).map((advisor) => ({
+        name: advisor.name,
+        college: advisor.college,
+        major: advisor.major,
+      })),
       teamMembers: (input.teamMembers ?? []).map((member) => ({
         name: member.name,
         college: member.college,
@@ -1865,28 +1862,30 @@ export async function updateApplication(
       ]);
     }
 
-    if (input.advisor) {
-      const lastSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
-      await tx.insert(registrationTeamMembers).values({
-        registrationId: current.id,
-        sortOrder: lastSortOrder,
-        isLeader: false,
-        memberRole: "advisor",
-        name: input.advisor.name,
-        college: input.advisor.college,
-        major: input.advisor.major,
-        memberPayloadJson: {
-          source: "registration_update",
-          ...buildProtectedSnapshotFields({
-            email: input.advisor.email,
-            phone: input.advisor.phone,
+    if (input.advisors && input.advisors.length > 0) {
+      const baseSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
+      await tx.insert(registrationTeamMembers).values(
+        input.advisors.map((advisor, index) => ({
+          registrationId: current.id,
+          sortOrder: baseSortOrder + index,
+          isLeader: false,
+          memberRole: "advisor",
+          name: advisor.name,
+          college: advisor.college,
+          major: advisor.major,
+          memberPayloadJson: {
+            source: "registration_update",
+            ...buildProtectedSnapshotFields({
+              email: advisor.email,
+              phone: advisor.phone,
+            }),
+          },
+          ...buildProtectedTeamMemberFields({
+            email: advisor.email,
+            phone: advisor.phone,
           }),
-        },
-        ...buildProtectedTeamMemberFields({
-          email: input.advisor.email,
-          phone: input.advisor.phone,
-        }),
-      });
+        })),
+      );
     }
 
     // Create revision snapshot

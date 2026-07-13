@@ -39,11 +39,11 @@ interface ApplicationDetail {
     major: string;
     grade: string;
   }>;
-  advisor?: {
+  advisors?: Array<{
     name: string;
     college: string;
     major: string;
-  } | null;
+  }> | null;
 }
 
 interface ApplicationReviewDialogProps {
@@ -221,12 +221,16 @@ export function ApplicationReviewDialog({
                 </div>
               )}
 
-              {detail.advisor && (
-                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
-                  <p className="text-muted-foreground">指导老师</p>
-                  <p className="font-medium">
-                    {detail.advisor.name} · {detail.advisor.college} · {detail.advisor.major}
-                  </p>
+              {detail.advisors && detail.advisors.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-muted-foreground">指导老师</p>
+                  {detail.advisors.map((advisor, index) => (
+                    <div key={index} className="rounded-lg border border-border/50 p-3">
+                      <p className="font-medium">
+                        {advisor.name} · {advisor.college} · {advisor.major}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               )}
 

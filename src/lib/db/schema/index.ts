@@ -191,6 +191,7 @@ export const competitions = pgTable(
       .default("individual")
       .notNull(),
     maxTeamSize: integer("max_team_size").default(1).notNull(),
+    maxAdvisors: integer("max_advisors").default(2).notNull(),
     registrationStartAt: timestamp("registration_start_at", { withTimezone: true }),
     registrationEndAt: timestamp("registration_end_at", { withTimezone: true }),
     eventStartAt: timestamp("event_start_at", { withTimezone: true }),
@@ -421,6 +422,7 @@ export const registrationForms = pgTable(
     status: registrationFormStatusEnum("status").default("draft").notNull(),
     applyMode: registrationModeEnum("apply_mode").default("individual").notNull(),
     maxTeamSize: integer("max_team_size").default(1).notNull(),
+    maxAdvisors: integer("max_advisors").default(2).notNull(),
     currentVersionId: uuid("current_version_id"),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",

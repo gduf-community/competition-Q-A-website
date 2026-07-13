@@ -181,6 +181,13 @@ export async function GET(request: Request) {
         return Math.max(maxCount, memberCount);
       }, 0);
 
+      const maxAdvisorCount = applications.reduce((maxCount, item) => {
+        const advisorCount = listAdvisorMembers(
+          teamRowsByApplicationId.get(item.id) ?? [],
+        ).length;
+        return Math.max(maxCount, advisorCount);
+      }, 0);
+
       await reportEvent({
         userId: sessionUser.id ?? null,
         eventType: "admin.applications.exported",
@@ -238,13 +245,14 @@ export async function GET(request: Request) {
           const advisorMembers = listAdvisorMembers(
             teamRowsByApplicationId.get(item.id) ?? [],
           );
-          if (advisorMembers.length > 0) {
-            const advisor = advisorMembers[0];
-            row["指导教师姓名"] = advisor.name ?? "";
-            row["指导教师学院"] = advisor.college ?? "";
-            row["指导教师专业"] = advisor.major ?? "";
-            row["指导教师手机号"] = advisor.phone ?? "";
-            row["指导教师邮箱"] = advisor.email ?? "";
+          for (let i = 0; i < maxAdvisorCount; i += 1) {
+            const advisor = advisorMembers[i];
+            const label = maxAdvisorCount > 1 ? `指导教师${i + 1}` : "指导教师";
+            row[`${label}姓名`] = advisor?.name ?? "";
+            row[`${label}学院`] = advisor?.college ?? "";
+            row[`${label}专业`] = advisor?.major ?? "";
+            row[`${label}手机号`] = advisor?.phone ?? "";
+            row[`${label}邮箱`] = advisor?.email ?? "";
           }
 
           return row;
@@ -289,12 +297,18 @@ export async function GET(request: Request) {
         "年级",
         "手机号",
         "邮箱",
-        "指导教师姓名",
-        "指导教师学院",
-        "指导教师专业",
-        "指导教师手机号",
-        "指导教师邮箱",
       ];
+
+      for (let i = 0; i < maxAdvisorCount; i += 1) {
+        const label = maxAdvisorCount > 1 ? `指导教师${i + 1}` : "指导教师";
+        headers.push(
+          `${label}姓名`,
+          `${label}学院`,
+          `${label}专业`,
+          `${label}手机号`,
+          `${label}邮箱`,
+        );
+      }
 
       for (let index = 0; index < maxNonLeaderMemberCount; index += 1) {
         const label = `队员${index + 1}`;

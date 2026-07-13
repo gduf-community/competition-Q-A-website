@@ -8,6 +8,7 @@ import { updateApplicationService } from "@/server/services/application-service"
 import { assertRegistrationTransition } from "@/server/services/application-status-service";
 
 const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
+const MAX_ADVISORS_PER_REQUEST = 5;
 
 const teamMemberSchema = z.object({
   name: z.string().min(2),
@@ -39,7 +40,7 @@ const updateSchema = z.object({
     statement: z.string().optional(),
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
-    advisor: advisorSchema.optional(),
+    advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
   });
 
 const SAFE_UPDATE_ERROR_MESSAGES = new Set([
