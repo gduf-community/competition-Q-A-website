@@ -156,6 +156,7 @@ async function seedCompetitionData() {
       registrationMode:
         competition.registrationMode === "team" ? "team" : "individual",
       maxTeamSize: competition.registrationMode === "team" ? 5 : 1,
+      maxAdvisors: competition.maxAdvisors ?? 2,
       registrationStartAt: registrationRange.startAt,
       registrationEndAt: registrationRange.endAt,
       eventStartAt: eventRange.startAt,
@@ -246,6 +247,7 @@ async function seedFormsAndRegistrations() {
         status: "published",
         applyMode: competition.registrationMode === "team" ? "team" : "individual",
         maxTeamSize: competition.registrationMode === "team" ? 5 : 1,
+        maxAdvisors: competition.maxAdvisors ?? 2,
         createdBy: creatorId,
       })
       .returning();

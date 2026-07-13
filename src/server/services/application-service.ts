@@ -56,15 +56,13 @@ export async function submitApplicationService(input: SubmitApplicationInput) {
       phone: sanitizePlainText(member.phone, { allowNewline: false }),
       email: sanitizePlainText(member.email, { allowNewline: false }),
     })),
-    advisor: input.advisor
-      ? {
-          name: sanitizePlainText(input.advisor.name, { allowNewline: false }),
-          college: sanitizePlainText(input.advisor.college, { allowNewline: false }),
-          major: sanitizePlainText(input.advisor.major, { allowNewline: false }),
-          phone: sanitizePlainText(input.advisor.phone, { allowNewline: false }),
-          email: sanitizePlainText(input.advisor.email, { allowNewline: false }),
-        }
-      : undefined,
+    advisors: input.advisors?.map((advisor) => ({
+      name: sanitizePlainText(advisor.name, { allowNewline: false }),
+      college: sanitizePlainText(advisor.college, { allowNewline: false }),
+      major: sanitizePlainText(advisor.major, { allowNewline: false }),
+      phone: sanitizePlainText(advisor.phone, { allowNewline: false }),
+      email: sanitizePlainText(advisor.email, { allowNewline: false }),
+    })),
   };
 
   return submitApplication(normalizedInput);
@@ -108,15 +106,13 @@ export async function updateApplicationService(
       phone: sanitizePlainText(member.phone, { allowNewline: false }),
       email: sanitizePlainText(member.email, { allowNewline: false }),
     })),
-    advisor: input.advisor
-      ? {
-          name: sanitizePlainText(input.advisor.name, { allowNewline: false }),
-          college: sanitizePlainText(input.advisor.college, { allowNewline: false }),
-          major: sanitizePlainText(input.advisor.major, { allowNewline: false }),
-          phone: sanitizePlainText(input.advisor.phone, { allowNewline: false }),
-          email: sanitizePlainText(input.advisor.email, { allowNewline: false }),
-        }
-      : undefined,
+    advisors: input.advisors?.map((advisor) => ({
+      name: sanitizePlainText(advisor.name, { allowNewline: false }),
+      college: sanitizePlainText(advisor.college, { allowNewline: false }),
+      major: sanitizePlainText(advisor.major, { allowNewline: false }),
+      phone: sanitizePlainText(advisor.phone, { allowNewline: false }),
+      email: sanitizePlainText(advisor.email, { allowNewline: false }),
+    })),
   };
 
   return updateApplication(id, normalizedInput);

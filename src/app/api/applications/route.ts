@@ -6,6 +6,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { submitApplicationService } from "@/server/services/application-service";
 
 const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
+const MAX_ADVISORS_PER_REQUEST = 5;
 
 const teamMemberSchema = z.object({
   name: z.string().min(2),
@@ -39,7 +40,7 @@ const submitSchema = z
     statement: z.string().optional(),
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
-    advisor: advisorSchema.optional(),
+    advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
     mode: z.enum(["individual", "team"]),
   })
   .superRefine((value, ctx) => {
