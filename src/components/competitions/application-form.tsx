@@ -69,10 +69,11 @@ const applicationSchema = z.object({
   teamName: z.string().optional(),
   statement: z.string().optional(),
   teamMembers: z.array(teamMemberSchema),
-  advisor: advisorSchema.optional(),
+  advisors: z.array(advisorSchema).max(5, "指导老师最多 5 人"),
 });
 
 type TeamMemberValues = z.infer<typeof teamMemberSchema>;
+type AdvisorValues = z.infer<typeof advisorSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 interface ApplicationFormProps {
@@ -101,13 +102,13 @@ interface SafeApplicationDraft {
     phone: string;
     email: string;
   }>;
-  advisor?: {
+  advisors?: Array<{
     name: string;
     college: string;
     major: string;
     phone: string;
     email: string;
-  };
+  }>;
   savedAt?: number;
 }
 
@@ -150,7 +151,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
         teamName: "",
         statement: "",
         teamMembers: [],
-        advisor: undefined,
+        advisors: [],
       },
     [initialData],
   );
@@ -166,17 +167,11 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   });
   const replaceTeamMembers = teamMembersFieldArray.replace;
 
-  const hasAdvisorInInitialData = !!initialData?.advisor;
-  const [showAdvisor, setShowAdvisor] = useState(() => {
-    if (hasAdvisorInInitialData || isEditMode) return hasAdvisorInInitialData;
-    const raw = getSafeStorageItem(draftStorageKey);
-    if (!raw) return false;
-    try {
-      return Boolean((JSON.parse(raw) as SafeApplicationDraft).advisor);
-    } catch {
-      return false;
-    }
+  const advisorsFieldArray = useFieldArray({
+    control: form.control,
+    name: "advisors",
   });
+  const maxAdvisors = Math.max(1, competition.maxAdvisors ?? 2);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -216,8 +211,8 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           replaceTeamMembers(draft.teamMembers);
         }
       }
-      if (draft.advisor) {
-        form.setValue("advisor", draft.advisor, { shouldDirty: true });
+      if (draft.advisors && draft.advisors.length > 0) {
+        advisorsFieldArray.replace(draft.advisors);
       }
       toast.success("已恢复本地草稿");
     } catch {
@@ -242,7 +237,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
       statement: current.statement,
       teamName: isTeamMode ? current.teamName ?? "" : undefined,
       teamMembers: isTeamMode ? current.teamMembers : undefined,
-      advisor: current.advisor,
+      advisors: current.advisors.length > 0 ? current.advisors : undefined,
       savedAt: Date.now(),
     };
     const ok = setSafeStorageItem(
@@ -290,9 +285,8 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           replaceTeamMembers(draft.teamMembers);
         }
       }
-      if (draft.advisor) {
-        form.setValue("advisor", draft.advisor);
-        setShowAdvisor(true);
+      if (draft.advisors && draft.advisors.length > 0) {
+        advisorsFieldArray.replace(draft.advisors);
       }
       toast.success("已恢复本地草稿");
     } catch {
@@ -358,7 +352,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           statement: values.statement,
           teamName: isTeamMode ? values.teamName?.trim() ?? "" : undefined,
           teamMembers: isTeamMode ? values.teamMembers : [],
-          advisor: values.advisor,
+          advisors: values.advisors.length > 0 ? values.advisors : [],
           mode: competition.registrationMode,
         }),
       });
@@ -708,113 +702,113 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 <div>
                   <p className="text-sm font-semibold">指导老师（选填）</p>
                   <p className="text-xs text-muted-foreground">
-                    如有指导老师，可在此添加。
+                    {`如有指导老师，可在此添加。最多可添加 ${maxAdvisors} 位指导老师。`}
                   </p>
                 </div>
-                {!showAdvisor ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setShowAdvisor(true);
-                      form.setValue("advisor", {
-                        name: "",
-                        college: "",
-                        major: "",
-                        phone: "",
-                        email: "",
-                      });
-                    }}
-                  >
-                    <Plus className="mr-1 size-4" />
-                    添加指导老师
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setShowAdvisor(false);
-                      form.setValue("advisor", undefined);
-                    }}
-                  >
-                    <Trash2 className="mr-1 size-4" />
-                    删除
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (advisorsFieldArray.fields.length >= maxAdvisors) return;
+                    advisorsFieldArray.append({
+                      name: "",
+                      college: "",
+                      major: "",
+                      phone: "",
+                      email: "",
+                    });
+                  }}
+                  disabled={advisorsFieldArray.fields.length >= maxAdvisors}
+                >
+                  <Plus className="mr-1 size-4" />
+                  添加指导老师
+                </Button>
               </div>
 
-              {showAdvisor ? (
-                <div className="grid gap-3 md:grid-cols-2">
-                  <FormField
-                    control={form.control}
-                    name="advisor.name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>指导老师姓名</FormLabel>
-                        <FormControl>
-                          <Input placeholder="请输入指导老师姓名" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="advisor.college"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>所在学院</FormLabel>
-                        <FormControl>
-                          <Input placeholder="请输入指导老师所在学院" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="advisor.major"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>专业</FormLabel>
-                        <FormControl>
-                          <Input placeholder="请输入指导老师专业" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="advisor.phone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>手机号</FormLabel>
-                        <FormControl>
-                          <Input placeholder="请输入指导老师手机号" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="advisor.email"
-                    render={({ field }) => (
-                      <FormItem className="md:col-span-2">
-                        <FormLabel>邮箱</FormLabel>
-                        <FormControl>
-                          <Input placeholder="teacher@example.edu" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+              {advisorsFieldArray.fields.map((advisorItem, advisorIndex) => (
+                <div key={advisorItem.id} className="space-y-3 rounded-lg border border-border/50 p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">{`指导老师 ${advisorIndex + 1}`}</p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => advisorsFieldArray.remove(advisorIndex)}
+                    >
+                      <Trash2 className="mr-1 size-4" />
+                      删除
+                    </Button>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <FormField
+                      control={form.control}
+                      name={`advisors.${advisorIndex}.name` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>指导老师姓名</FormLabel>
+                          <FormControl>
+                            <Input placeholder="请输入指导老师姓名" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name={`advisors.${advisorIndex}.college` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>所在学院</FormLabel>
+                          <FormControl>
+                            <Input placeholder="请输入指导老师所在学院" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name={`advisors.${advisorIndex}.major` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>专业</FormLabel>
+                          <FormControl>
+                            <Input placeholder="请输入指导老师专业" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name={`advisors.${advisorIndex}.phone` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>手机号</FormLabel>
+                          <FormControl>
+                            <Input placeholder="请输入指导老师手机号" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name={`advisors.${advisorIndex}.email` as const}
+                      render={({ field }) => (
+                        <FormItem className="md:col-span-2">
+                          <FormLabel>邮箱</FormLabel>
+                          <FormControl>
+                            <Input placeholder="teacher@example.edu" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
                 </div>
-              ) : null}
+              ))}
             </div>
 
             <FormField

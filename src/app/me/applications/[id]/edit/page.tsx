@@ -108,15 +108,15 @@ export default async function ApplicationEditPage({ params }: PageProps) {
                 phone: m.phone ?? "",
                 email: m.email ?? "",
               })),
-              advisor: application.advisor
-                ? {
-                    name: application.advisor.name,
-                    college: application.advisor.college,
-                    major: application.advisor.major,
-                    phone: application.advisor.phone ?? "",
-                    email: application.advisor.email ?? "",
-                  }
-                : undefined,
+              advisors: application.advisors
+                ? application.advisors.map((a) => ({
+                    name: a.name,
+                    college: a.college,
+                    major: a.major,
+                    phone: a.phone ?? "",
+                    email: a.email ?? "",
+                  }))
+                : [],
             }}
           />
         </div>
