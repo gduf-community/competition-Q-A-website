@@ -5,13 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClubImage } from "@/components/clubs/club-image";
 import { RichTextContent } from "@/components/shared/rich-text-content";
-import type {
-  ClubContactRow,
-  ClubRow,
-} from "@/server/repositories/club-repository";
+import type { ClubRecord } from "@/lib/data/clubs";
+import type { ClubContactRow } from "@/server/repositories/club-repository";
 
 interface ClubDetailHeroProps {
-  club: ClubRow;
+  club: ClubRecord;
   contacts: ClubContactRow[];
 }
 

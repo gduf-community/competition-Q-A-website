@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 
 import { auth } from "@/lib/auth/auth";
+import { clubsData } from "@/lib/data/clubs";
 import { ClubContentTabs } from "@/components/clubs/club-content-tabs";
 import { ClubDetailHero } from "@/components/clubs/club-detail-hero";
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewNavbar } from "@/components/marketing/new-navbar";
 import { reportEvent } from "@/lib/server/observability";
 import {
-  getClubBySlug,
   getClubContacts,
   listPublishedClubContents,
 } from "@/server/repositories/club-repository";
@@ -21,19 +21,22 @@ export default async function ClubDetailPage({
 }) {
   const { slug } = await params;
 
-  const [club, session] = await Promise.all([getClubBySlug(slug), auth()]);
+  const [club, session] = await Promise.all([
+    Promise.resolve(clubsData.find((c) => c.id === slug) ?? null),
+    auth(),
+  ]);
 
-  if (!club || !club.isActive) {
+  if (!club) {
     notFound();
   }
 
   const [contacts, recruitment, activity, announcement, eventSummary] =
     await Promise.all([
-      getClubContacts(club.id),
-      listPublishedClubContents(club.id, "recruitment", CONTENT_LIST_LIMIT),
-      listPublishedClubContents(club.id, "activity", CONTENT_LIST_LIMIT),
-      listPublishedClubContents(club.id, "announcement", CONTENT_LIST_LIMIT),
-      listPublishedClubContents(club.id, "event_summary", CONTENT_LIST_LIMIT),
+      getClubContacts(slug).catch(() => []),
+      listPublishedClubContents(slug, "recruitment", CONTENT_LIST_LIMIT),
+      listPublishedClubContents(slug, "activity", CONTENT_LIST_LIMIT),
+      listPublishedClubContents(slug, "announcement", CONTENT_LIST_LIMIT),
+      listPublishedClubContents(slug, "event_summary", CONTENT_LIST_LIMIT),
     ]);
 
   const currentUser = session?.user
@@ -44,8 +47,8 @@ export default async function ClubDetailPage({
     userId: session?.user?.id,
     eventType: "view_club_detail",
     targetType: "club",
-    targetId: club.id,
-    sourcePage: `/clubs/${club.slug}`,
+    targetId: slug,
+    sourcePage: `/clubs/${slug}`,
     metadata: {
       recruitmentCount: recruitment.length,
       activityCount: activity.length,
@@ -60,7 +63,7 @@ export default async function ClubDetailPage({
         <section className="py-6 sm:py-10">
           <div className="mx-auto max-w-[1400px] px-4 md:px-6">
             <ClubContentTabs
-              clubSlug={club.slug}
+              clubSlug={slug}
               recruitment={recruitment}
               activity={activity}
               announcement={announcement}
