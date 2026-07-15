@@ -54,28 +54,32 @@ export function ClubContentTabs({
         <ClubContentList
           clubSlug={clubSlug}
           items={recruitment}
-          emptyText="暂无招新信息，请关注社团后续发布。"
+          emptyTitle="暂无招新信息"
+          emptyText="请关注社团后续发布。"
         />
       </TabsContent>
       <TabsContent value="activity">
         <ClubContentList
           clubSlug={clubSlug}
           items={activity}
-          emptyText="暂无近期活动，敬请期待。"
+          emptyTitle="暂无近期活动"
+          emptyText="敬请期待。"
         />
       </TabsContent>
       <TabsContent value="announcement">
         <ClubContentList
           clubSlug={clubSlug}
           items={announcement}
-          emptyText="暂无社团公告。"
+          emptyTitle="暂无社团公告"
+          emptyText="社团发布公告后将在此展示。"
         />
       </TabsContent>
       <TabsContent value="event_summary">
         <ClubContentList
           clubSlug={clubSlug}
           items={eventSummary}
-          emptyText="暂无往期活动回顾。"
+          emptyTitle="暂无往期活动回顾"
+          emptyText="社团发布活动总结后将在此展示。"
         />
       </TabsContent>
     </Tabs>

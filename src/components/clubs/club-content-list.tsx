@@ -4,12 +4,16 @@ import { CalendarClock, ExternalLink, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClubImage } from "@/components/clubs/club-image";
+import { EmptyState } from "@/components/shared/empty-state";
 import { formatAppDate } from "@/lib/date-time";
 import type { ClubContentSummaryRow } from "@/server/repositories/club-repository";
 
 interface ClubContentListProps {
   clubSlug: string;
   items: ClubContentSummaryRow[];
+  /** 空状态标题，如“暂无招新信息” */
+  emptyTitle: string;
+  /** 空状态说明文案 */
   emptyText: string;
 }
 
@@ -61,14 +65,11 @@ function ContentMeta({ item }: { item: ClubContentSummaryRow }) {
 export function ClubContentList({
   clubSlug,
   items,
+  emptyTitle,
   emptyText,
 }: ClubContentListProps) {
   if (items.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 py-14 text-center text-sm text-muted-foreground">
-        {emptyText}
-      </div>
-    );
+    return <EmptyState title={emptyTitle} description={emptyText} />;
   }
 
   return (
