@@ -19,7 +19,7 @@ import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
-import { getManagedClubIdsForUser } from "@/server/repositories/club-repository";
+import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 import { uploadFilesService } from "@/server/services/upload-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "club"]);
@@ -299,11 +299,19 @@ export async function POST(request: Request) {
           typeof competitionIdRaw === "string" && competitionIdRaw.trim().length > 0
             ? competitionIdRaw.trim()
             : undefined;
+        const clubSlugRaw = formData.get("clubSlug");
+        const clubSlug =
+          typeof clubSlugRaw === "string" && clubSlugRaw.trim().length > 0
+            ? clubSlugRaw.trim()
+            : undefined;
+        // Legacy: also accept clubId for backwards compat with existing clients
         const clubIdRaw = formData.get("clubId");
         const clubId =
           typeof clubIdRaw === "string" && clubIdRaw.trim().length > 0
             ? clubIdRaw.trim()
             : undefined;
+        // Resolve effective club key — prefer slug, fall back to legacy id field
+        const effectiveClubKey = clubSlug ?? clubId;
 
         const files = formData
           .getAll("files")
@@ -327,7 +335,7 @@ export async function POST(request: Request) {
         const storageBucket = userScopedUploads
           ? `user-${sessionUser.id}`
           : clubScopedUploads
-            ? clubId
+            ? effectiveClubKey
             : competitionId;
 
         if (!userScopedUploads && !clubScopedUploads && !competitionId) {
@@ -342,22 +350,22 @@ export async function POST(request: Request) {
           );
         }
 
-        if (clubScopedUploads && !clubId) {
+        if (clubScopedUploads && !effectiveClubKey) {
           await logUploadRejected({
             request: guardedRequest,
             userId: sessionUser.id,
             reason: "missing_club_id",
           });
           return NextResponse.json(
-            { message: "clubId is required for uploads." },
+            { message: "clubSlug is required for club uploads." },
             { status: 400 },
           );
         }
 
-        if (clubScopedUploads && clubId) {
+        if (clubScopedUploads && effectiveClubKey) {
           const isAllowed =
             isPlatformAdminRole(sessionUser.role) ||
-            (await getManagedClubIdsForUser(sessionUser.id!)).includes(clubId);
+            (await getManagedClubSlugsForUser(sessionUser.id!)).includes(effectiveClubKey);
           if (!isAllowed) {
             await logUploadRejected({
               request: guardedRequest,
