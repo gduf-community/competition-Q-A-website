@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { ClubContentType } from "@/lib/types";
+
 const URL_MAX_LENGTH = 2048;
 
 function isHttpsUrl(value: string) {
@@ -87,21 +89,53 @@ const baseContentFields = {
   coverImages: coverImagesSchema,
 };
 
-const recruitmentSchema = z.object({
-  contentType: z.literal("recruitment"),
-  ...baseContentFields,
-  recruitmentStartAt: nullableIsoDatetime,
-  recruitmentEndAt: nullableIsoDatetime,
-  registrationUrl: nullableHttpsUrl,
-});
+/**
+ * 校验时间窗口的开始不晚于结束。
+ * 数据库层已有同名 CHECK 约束（见 0025_add_club_module.sql），
+ * 但校验必须前移到 Zod：一是尽早给出可读的中文错误提示，
+ * 二是避免不合法请求先落库触发 CHECK 约束报错、污染事务与日志。
+ */
+function refineTimeWindow<
+  T extends { [K in StartKey | EndKey]?: string | null },
+  StartKey extends string,
+  EndKey extends string,
+>(schema: z.ZodType<T>, startKey: StartKey, endKey: EndKey, message: string) {
+  return schema.refine(
+    (body) => {
+      const start = body[startKey];
+      const end = body[endKey];
+      if (!start || !end) return true;
+      return new Date(start).getTime() <= new Date(end).getTime();
+    },
+    { message, path: [endKey] },
+  );
+}
 
-const activitySchema = z.object({
-  contentType: z.literal("activity"),
-  ...baseContentFields,
-  eventStartAt: nullableIsoDatetime,
-  eventEndAt: nullableIsoDatetime,
-  eventLocation: nullableEventLocation,
-});
+const recruitmentSchema = refineTimeWindow(
+  z.object({
+    contentType: z.literal("recruitment"),
+    ...baseContentFields,
+    recruitmentStartAt: nullableIsoDatetime,
+    recruitmentEndAt: nullableIsoDatetime,
+    registrationUrl: nullableHttpsUrl,
+  }),
+  "recruitmentStartAt",
+  "recruitmentEndAt",
+  "招新开始时间不能晚于结束时间。",
+);
+
+const activitySchema = refineTimeWindow(
+  z.object({
+    contentType: z.literal("activity"),
+    ...baseContentFields,
+    eventStartAt: nullableIsoDatetime,
+    eventEndAt: nullableIsoDatetime,
+    eventLocation: nullableEventLocation,
+  }),
+  "eventStartAt",
+  "eventEndAt",
+  "活动开始时间不能晚于结束时间。",
+);
 
 const announcementSchema = z.object({
   contentType: z.literal("announcement"),
@@ -123,25 +157,89 @@ export const createClubContentSchema = z.discriminatedUnion("contentType", [
 export type CreateClubContentBody = z.infer<typeof createClubContentSchema>;
 
 /**
- * 编辑内容：contentType 创建后不可变更，故不在此校验范围内；
- * 所有字段可选，字段级校验规则与创建时一致。
+ * 编辑内容：contentType 创建后不可变更。
+ * 此前所有类型专属字段共用同一个 Schema，导致公告/往期活动内容也能写入
+ * 招新专属的 recruitmentStartAt/registrationUrl，或活动专属的 eventStartAt 等，
+ * Repository 会不加区分地保存这些无效组合。
+ * 现按内容类型拆分为四个 `.strict()` 局部 Schema，多余的专属字段会被直接拒绝；
+ * 调用方需先读取现有内容的 contentType，再通过 getUpdateClubContentSchema 选取对应 Schema。
  */
-export const updateClubContentSchema = z
-  .object({
-    title: titleSchema.optional(),
-    content: contentSchema,
-    coverImage: nullableImageUrl,
-    coverImages: coverImagesSchema,
-    recruitmentStartAt: nullableIsoDatetime,
-    recruitmentEndAt: nullableIsoDatetime,
-    registrationUrl: nullableHttpsUrl,
-    eventStartAt: nullableIsoDatetime,
-    eventEndAt: nullableIsoDatetime,
-    eventLocation: nullableEventLocation,
-  })
+const baseUpdateFields = {
+  title: titleSchema.optional(),
+  content: contentSchema,
+  coverImage: nullableImageUrl,
+  coverImages: coverImagesSchema,
+};
+
+export const updateRecruitmentContentSchema = refineTimeWindow(
+  z
+    .object({
+      ...baseUpdateFields,
+      recruitmentStartAt: nullableIsoDatetime,
+      recruitmentEndAt: nullableIsoDatetime,
+      registrationUrl: nullableHttpsUrl,
+    })
+    .strict(),
+  "recruitmentStartAt",
+  "recruitmentEndAt",
+  "招新开始时间不能晚于结束时间。",
+).refine((body) => Object.keys(body).length > 0, {
+  message: "没有可更新的字段。",
+});
+
+export const updateActivityContentSchema = refineTimeWindow(
+  z
+    .object({
+      ...baseUpdateFields,
+      eventStartAt: nullableIsoDatetime,
+      eventEndAt: nullableIsoDatetime,
+      eventLocation: nullableEventLocation,
+    })
+    .strict(),
+  "eventStartAt",
+  "eventEndAt",
+  "活动开始时间不能晚于结束时间。",
+).refine((body) => Object.keys(body).length > 0, {
+  message: "没有可更新的字段。",
+});
+
+export const updateAnnouncementContentSchema = z
+  .object({ ...baseUpdateFields })
+  .strict()
   .refine((body) => Object.keys(body).length > 0, {
     message: "没有可更新的字段。",
   });
+
+export const updateEventSummaryContentSchema = z
+  .object({ ...baseUpdateFields })
+  .strict()
+  .refine((body) => Object.keys(body).length > 0, {
+    message: "没有可更新的字段。",
+  });
+
+/** 根据现有内容的 contentType 选取对应的更新 Schema，拒绝其它类型的专属字段。 */
+export function getUpdateClubContentSchema(contentType: ClubContentType) {
+  switch (contentType) {
+    case "recruitment":
+      return updateRecruitmentContentSchema;
+    case "activity":
+      return updateActivityContentSchema;
+    case "announcement":
+      return updateAnnouncementContentSchema;
+    case "event_summary":
+      return updateEventSummaryContentSchema;
+    default: {
+      const exhaustiveCheck: never = contentType;
+      throw new Error(`未知的社团内容类型：${exhaustiveCheck}`);
+    }
+  }
+}
+
+export type UpdateClubContentBody =
+  | z.infer<typeof updateRecruitmentContentSchema>
+  | z.infer<typeof updateActivityContentSchema>
+  | z.infer<typeof updateAnnouncementContentSchema>
+  | z.infer<typeof updateEventSummaryContentSchema>;
 
 export const reviewActionSchema = z
   .object({
