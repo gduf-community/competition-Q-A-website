@@ -1,6 +1,19 @@
 import type { UserRole } from "@/lib/types";
-import { normalizeUserRole } from "@/lib/auth/role-utils";
-import { ClubForbiddenError } from "@/server/errors/club-errors";
+import { hasRole } from "@/lib/auth/authorization";
+import {
+  ClubForbiddenError,
+  ClubStatusConflictError,
+} from "@/server/errors/club-errors";
+
+/**
+ * 与 session 中 role/roles 字段兼容的最小角色载体。
+ * 平台管理员判断必须同时参考 role（主角色）与 roles（含次要角色），
+ * 否则主角色为 student_user、次要角色为管理角色的用户会被错误拒绝。
+ */
+export interface ClubRoleCarrier {
+  role: UserRole;
+  roles?: UserRole[];
+}
 
 /** 仅 draft / rejected / offline 状态可编辑 */
 export const EDITABLE_CLUB_CONTENT_STATUSES = [
@@ -34,7 +47,7 @@ export async function buildClubPermissionActor(
   if (!sessionUser.id) {
     throw new ClubForbiddenError("请先登录。");
   }
-  const managedClubSlugs = isPlatformAdminRole(sessionUser.role)
+  const managedClubSlugs = isPlatformAdminRole(sessionUser)
     ? []
     : await loadManagedClubSlugs(sessionUser.id);
 
@@ -46,19 +59,22 @@ export async function buildClubPermissionActor(
   };
 }
 
-/** 平台级管理员（可管理所有社团，无需 club_admin 绑定） */
-export function isPlatformAdminRole(role: UserRole) {
-  const normalized = normalizeUserRole(role);
+/**
+ * 平台级管理员（可管理所有社团，无需 club_admin 绑定）。
+ * 同时校验主角色（role）与次要角色（roles），任一命中即视为平台管理员，
+ * 避免主角色为 student_user、次要角色为管理角色的用户被错误拒绝。
+ */
+export function isPlatformAdminRole(actor: ClubRoleCarrier | UserRole) {
   return (
-    normalized === "super_admin" ||
-    normalized === "temporary_admin" ||
-    normalized === "business_admin"
+    hasRole(actor, "super_admin") ||
+    hasRole(actor, "temporary_admin") ||
+    hasRole(actor, "business_admin")
   );
 }
 
 /** 判断当前 actor 是否是某社团的管理员（含平台管理员） */
 export function isClubManager(actor: ClubPermissionActor, clubSlug: string) {
-  if (isPlatformAdminRole(actor.role)) return true;
+  if (isPlatformAdminRole(actor)) return true;
   return actor.managedClubSlugs.includes(clubSlug);
 }
 
@@ -73,19 +89,18 @@ export function assertCanManageClubContent(
 }
 
 /** 断言：可以审核社团内容（平台管理员：super_admin / temporary_admin / business_admin） */
-export function assertCanReviewClubContent(actor: { role: UserRole }) {
-  if (!isPlatformAdminRole(actor.role)) {
+export function assertCanReviewClubContent(actor: ClubRoleCarrier) {
+  if (!isPlatformAdminRole(actor)) {
     throw new ClubForbiddenError("当前角色无权审核社团内容。");
   }
 }
 
 /**
  * 断言：可以绑定/解绑社团管理员。
- * 仅 super_admin / temporary_admin 有权限；business_admin 只能审核，不能管理绑定关系。
+ * 仅 super_admin / temporary_admin 有权限（含次要角色）；business_admin 只能审核，不能管理绑定关系。
  */
-export function assertCanManageClubAdmins(actor: { role: UserRole }) {
-  const normalized = normalizeUserRole(actor.role);
-  if (normalized !== "super_admin" && normalized !== "temporary_admin") {
+export function assertCanManageClubAdmins(actor: ClubRoleCarrier) {
+  if (!hasRole(actor, "super_admin") && !hasRole(actor, "temporary_admin")) {
     throw new ClubForbiddenError("当前角色无权管理社团管理员。");
   }
 }
@@ -94,8 +109,11 @@ export function assertCanManageClubAdmins(actor: { role: UserRole }) {
  * 断言：可以编辑指定内容。
  * 校验顺序：
  *   1. 内容所属社团与路径 slug 一致（防路径篡改）
- *   2. 当前用户是该社团管理员
- *   3. 内容状态允许编辑（放在权限检查之后，避免向无权限用户泄露状态）
+ *   2. 当前用户是该社团管理员（无权限 → 403 ClubForbiddenError）
+ *   3. 内容状态允许编辑（放在权限检查之后，避免向无权限用户泄露状态；
+ *      用户已具备管理权限时，状态不可编辑属于资源状态冲突而非权限问题，
+ *      需抛出 409 ClubStatusConflictError，而不是 403 ClubForbiddenError，
+ *      否则会掩盖 Repository 层同类冲突的语义并与接口文档约定的 409 不一致）
  */
 export function assertCanEditContent(
   actor: ClubPermissionActor,
@@ -111,6 +129,6 @@ export function assertCanEditContent(
       content.status as (typeof EDITABLE_CLUB_CONTENT_STATUSES)[number],
     )
   ) {
-    throw new ClubForbiddenError("当前状态不可编辑。");
+    throw new ClubStatusConflictError("当前状态不可编辑。");
   }
 }

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 
@@ -38,8 +39,8 @@ export async function GET(request: Request) {
         return { slug: club.id, name: club.name, shortName: club.shortName };
       };
 
-      if (isPlatformAdminRole(sessionUser.role)) {
-        return NextResponse.json({
+      if (isPlatformAdminRole(sessionUser)) {
+        return jsonWithPrivateNoStore({
           data: clubsData.map((club) => ({
             slug: club.id,
             name: club.name,
@@ -50,11 +51,11 @@ export async function GET(request: Request) {
 
       const managedSlugs = await getManagedClubSlugsForUser(sessionUser.id);
       if (managedSlugs.length === 0) {
-        return NextResponse.json({ data: [] });
+        return jsonWithPrivateNoStore({ data: [] });
       }
 
       const data = managedSlugs.map(toResponse).filter(Boolean);
-      return NextResponse.json({ data });
+      return jsonWithPrivateNoStore({ data });
     },
   );
 }

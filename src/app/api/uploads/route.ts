@@ -364,7 +364,7 @@ export async function POST(request: Request) {
 
         if (clubScopedUploads && effectiveClubKey) {
           const isAllowed =
-            isPlatformAdminRole(sessionUser.role) ||
+            isPlatformAdminRole(sessionUser) ||
             (await getManagedClubSlugsForUser(sessionUser.id!)).includes(effectiveClubKey);
           if (!isAllowed) {
             await logUploadRejected({
