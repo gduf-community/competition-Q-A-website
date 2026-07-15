@@ -4,7 +4,6 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { hallOfFameEntries, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-import { mockHallOfFame } from "@/lib/mock-data";
 
 export type HallOfFameStatus = "invited" | "candidate" | "active" | "hidden";
 
@@ -165,24 +164,6 @@ export async function withdrawHallOfFameApplication(userId: string): Promise<voi
 }
 
 export async function listActive(): Promise<HallOfFameRow[]> {
-  if (!isDatabaseConfigured()) {
-    // 返回 mock 数据
-    return mockHallOfFame.map((entry) => ({
-      id: entry.id,
-      userId: entry.userId,
-      userName: entry.userName,
-      userImage: entry.userImage,
-      college: entry.college,
-      tag: entry.tag,
-      bio: entry.bio,
-      adminBio: null,
-      status: "active" as const,
-      displayOrder: entry.displayOrder,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }));
-  }
-
   const db = assertDb();
   const rows = await db.query.hallOfFameEntries.findMany({
     where: eq(hallOfFameEntries.status, "active"),
