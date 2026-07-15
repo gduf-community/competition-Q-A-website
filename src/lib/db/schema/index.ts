@@ -1231,246 +1231,6 @@ export const hallOfFameEntries = pgTable(
   }),
 );
 
-// ---- 社团模块 ----
-
-export const clubContentTypeEnum = pgEnum("club_content_type", [
-  "recruitment",
-  "activity",
-  "announcement",
-  "event_summary",
-]);
-
-export const clubContentStatusEnum = pgEnum("club_content_status", [
-  "draft",
-  "pending_review",
-  "published",
-  "rejected",
-  "archived",
-  "offline",
-]);
-
-export const clubContactTypeEnum = pgEnum("club_contact_type", [
-  "advisor",
-  "student_lead",
-  "email",
-  "wechat",
-  "qq_group",
-]);
-
-export const clubs = pgTable(
-  "club",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    slug: varchar("slug", { length: 128 }).notNull(),
-    name: varchar("name", { length: 200 }).notNull(),
-    shortName: varchar("short_name", { length: 100 }),
-    slogan: varchar("slogan", { length: 300 }),
-    description: text("description"),
-    descriptionStorageKey: varchar("description_storage_key", {
-      length: 512,
-    }),
-    coverImage: text("cover_image"),
-    themeColor: varchar("theme_color", { length: 120 }),
-    logoUrl: text("logo_url"),
-    focusAreas: jsonb("focus_areas")
-      .$type<string[]>()
-      .default(sql`'[]'::jsonb`)
-      .notNull(),
-    joinGuide: text("join_guide"),
-    isActive: boolean("is_active").default(true).notNull(),
-    displayOrder: integer("display_order").default(0).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => ({
-    slugUnique: uniqueIndex("club_slug_unique").on(table.slug),
-    activeOrderIdx: index("club_active_order_idx").on(
-      table.isActive,
-      table.displayOrder,
-    ),
-  }),
-);
-
-export const clubAdmins = pgTable(
-  "club_admin",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    clubId: uuid("club_id")
-      .notNull()
-      .references(() => clubs.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    grantedBy: uuid("granted_by").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-  },
-  (table) => ({
-    uniqueActive: uniqueIndex("club_admin_unique_active_idx")
-      .on(table.clubId, table.userId)
-      .where(sql`${table.revokedAt} is null`),
-    userIdx: index("club_admin_user_idx").on(table.userId),
-    clubIdx: index("club_admin_club_idx").on(table.clubId),
-    userRevokedIdx: index("club_admin_user_revoked_idx").on(
-      table.userId,
-      table.revokedAt,
-    ),
-  }),
-);
-
-export const clubContents = pgTable(
-  "club_content",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    clubId: uuid("club_id")
-      .notNull()
-      .references(() => clubs.id, { onDelete: "cascade" }),
-    authorId: uuid("author_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    contentType: clubContentTypeEnum("content_type").notNull(),
-    title: varchar("title", { length: 300 }).notNull(),
-    content: text("content").notNull().default(""),
-    contentStorageKey: varchar("content_storage_key", { length: 512 }),
-    coverImage: text("cover_image"),
-    coverImagesJson: jsonb("cover_images_json")
-      .$type<string[]>()
-      .default(sql`'[]'::jsonb`)
-      .notNull(),
-    status: clubContentStatusEnum("status").notNull().default("draft"),
-    recruitmentStartAt: timestamp("recruitment_start_at", {
-      withTimezone: true,
-    }),
-    recruitmentEndAt: timestamp("recruitment_end_at", { withTimezone: true }),
-    registrationUrl: text("registration_url"),
-    eventStartAt: timestamp("event_start_at", { withTimezone: true }),
-    eventEndAt: timestamp("event_end_at", { withTimezone: true }),
-    eventLocation: varchar("event_location", { length: 255 }),
-    reviewerId: uuid("reviewer_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    reviewComment: text("review_comment"),
-    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
-    publishedAt: timestamp("published_at", { withTimezone: true }),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => ({
-    clubTypeIdx: index("club_content_club_type_idx").on(
-      table.clubId,
-      table.contentType,
-    ),
-    statusIdx: index("club_content_status_idx").on(table.status),
-    clubStatusIdx: index("club_content_club_status_idx").on(
-      table.clubId,
-      table.status,
-    ),
-    authorIdx: index("club_content_author_idx").on(table.authorId),
-    publishedIdx: index("club_content_published_idx").on(
-      table.status,
-      table.publishedAt,
-    ),
-    clubStatusPubIdx: index("club_content_club_status_pub_idx").on(
-      table.clubId,
-      table.status,
-      table.publishedAt,
-    ),
-    typeStatusIdx: index("club_content_type_status_idx").on(
-      table.contentType,
-      table.status,
-    ),
-  }),
-);
-
-export const clubContacts = pgTable(
-  "club_contact",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    clubId: uuid("club_id")
-      .notNull()
-      .references(() => clubs.id, { onDelete: "cascade" }),
-    contactType: clubContactTypeEnum("contact_type").notNull(),
-    label: varchar("label", { length: 120 }),
-    value: varchar("value", { length: 300 }).notNull(),
-    displayOrder: integer("display_order").default(0).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => ({
-    clubIdx: index("club_contact_club_idx").on(table.clubId),
-  }),
-);
-
-export const clubMembers = pgTable(
-  "club_member",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    clubId: uuid("club_id")
-      .notNull()
-      .references(() => clubs.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    role: varchar("role", { length: 64 }).default("member"),
-    joinedAt: timestamp("joined_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    leftAt: timestamp("left_at", { withTimezone: true }),
-  },
-  (table) => ({
-    uniqueActive: uniqueIndex("club_member_unique_active_idx")
-      .on(table.clubId, table.userId)
-      .where(sql`${table.leftAt} is null`),
-    userIdx: index("club_member_user_idx").on(table.userId, table.leftAt),
-    clubIdx: index("club_member_club_idx").on(table.clubId),
-  }),
-);
-
-export const clubContentLogs = pgTable(
-  "club_content_logs",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    contentId: uuid("content_id").references(() => clubContents.id, {
-      onDelete: "set null",
-    }),
-    operatorId: uuid("operator_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    action: varchar("action", { length: 64 }).notNull(),
-    oldStatus: varchar("old_status", { length: 64 }),
-    newStatus: varchar("new_status", { length: 64 }),
-    description: text("description"),
-    ipAddress: varchar("ip_address", { length: 45 }),
-    userAgent: text("user_agent"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => ({
-    contentIdx: index("club_content_logs_content_idx").on(table.contentId),
-    operatorIdx: index("club_content_logs_operator_idx").on(
-      table.operatorId,
-    ),
-  }),
-);
-
 export const authAccounts = pgTable(
   "auth_account",
   {
@@ -1544,11 +1304,6 @@ export const awardCertificates = pgTable(
     imageUrl: text("image_url").notNull(),
     imageThumbUrl: text("image_thumb_url"),
     imageLargeUrl: text("image_large_url"),
-    teamName: varchar("team_name", { length: 200 }),
-    teamMembersJson: jsonb("team_members_json")
-      .$type<Array<Record<string, unknown>>>()
-      .default(sql`'[]'::jsonb`)
-      .notNull(),
     status: awardStatusEnum("status").notNull().default("pending"),
     showOnHomepage: boolean("show_on_homepage").default(false).notNull(),
     reviewerId: uuid("reviewer_id"),
@@ -1583,3 +1338,187 @@ export const authSchema = {
   sessionsTable: authSessions,
   verificationTokensTable: authVerificationTokens,
 };
+
+// ---------------------------------------------------------------------------
+// 社团模块
+// 社团基础信息继续由 src/lib/data/clubs.ts 静态配置提供，不迁入数据库。
+// 以下表仅存储动态数据：管理员绑定、内容、联系方式、操作日志。
+// ---------------------------------------------------------------------------
+
+export const clubContentTypeEnum = pgEnum("club_content_type", [
+  "recruitment",
+  "activity",
+  "announcement",
+  "event_summary",
+]);
+
+export const clubContactTypeEnum = pgEnum("club_contact_type", [
+  "advisor",
+  "student_lead",
+  "email",
+  "wechat",
+  "qq_group",
+]);
+
+export const clubContentStatusEnum = pgEnum("club_content_status", [
+  "draft",
+  "pending_review",
+  "published",
+  "rejected",
+  "archived",
+  "offline",
+]);
+
+/** 社团管理员绑定表：club_slug 对应 clubs.ts 中固定配置，不引用独立 club 表 */
+export const clubAdmins = pgTable(
+  "club_admin",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clubSlug: varchar("club_slug", { length: 128 }).notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantedBy: uuid("granted_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => ({
+    uniqueActive: uniqueIndex("club_admin_unique_active_idx")
+      .on(table.clubSlug, table.userId)
+      .where(sql`${table.revokedAt} is null`),
+    userIdx: index("club_admin_user_idx").on(table.userId),
+    slugIdx: index("club_admin_slug_idx").on(table.clubSlug),
+    userRevokedIdx: index("club_admin_user_revoked_idx")
+      .on(table.userId, table.revokedAt)
+      .where(sql`${table.revokedAt} is null`),
+  }),
+);
+
+/** 社团内容表：招新推文、活动宣发、社团公告、活动总结 */
+export const clubContents = pgTable(
+  "club_content",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clubSlug: varchar("club_slug", { length: 128 }).notNull(),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    contentType: clubContentTypeEnum("content_type").notNull(),
+    title: varchar("title", { length: 300 }).notNull(),
+    content: text("content").notNull().default(""),
+    contentStorageKey: varchar("content_storage_key", { length: 512 }),
+    coverImage: text("cover_image"),
+    coverImagesJson: jsonb("cover_images_json")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    status: clubContentStatusEnum("status").notNull().default("draft"),
+    // 招新推文专属字段
+    recruitmentStartAt: timestamp("recruitment_start_at", {
+      withTimezone: true,
+    }),
+    recruitmentEndAt: timestamp("recruitment_end_at", { withTimezone: true }),
+    registrationUrl: text("registration_url"),
+    // 活动宣发专属字段
+    eventStartAt: timestamp("event_start_at", { withTimezone: true }),
+    eventEndAt: timestamp("event_end_at", { withTimezone: true }),
+    eventLocation: varchar("event_location", { length: 255 }),
+    // 审核相关
+    reviewerId: uuid("reviewer_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewComment: text("review_comment"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    clubTypeIdx: index("club_content_club_type_idx").on(
+      table.clubSlug,
+      table.contentType,
+    ),
+    statusIdx: index("club_content_status_idx").on(table.status),
+    clubStatusIdx: index("club_content_club_status_idx").on(
+      table.clubSlug,
+      table.status,
+    ),
+    authorIdx: index("club_content_author_idx").on(table.authorId),
+    publishedIdx: index("club_content_published_idx").on(
+      table.status,
+      table.publishedAt,
+    ),
+    // 前台查询已发布内容（部分索引）
+    clubStatusPubIdx: index("club_content_club_status_pub_idx")
+      .on(table.clubSlug, table.status, table.publishedAt)
+      .where(sql`${table.status} = 'published'`),
+    // 后台按类型+状态筛选
+    typeStatusIdx: index("club_content_type_status_idx").on(
+      table.contentType,
+      table.status,
+    ),
+  }),
+);
+
+/** 社团联系方式表：可维护的动态联系方式 */
+export const clubContacts = pgTable(
+  "club_contact",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clubSlug: varchar("club_slug", { length: 128 }).notNull(),
+    contactType: clubContactTypeEnum("contact_type").notNull(),
+    label: varchar("label", { length: 120 }),
+    value: varchar("value", { length: 300 }).notNull(),
+    displayOrder: integer("display_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    clubIdx: index("club_contact_club_idx").on(table.clubSlug),
+  }),
+);
+
+/**
+ * 内容操作日志表：所有写操作均需记录。
+ * operator_id 使用 ON DELETE SET NULL 确保删除用户后审计证据不丢失；
+ * operator_name 为操作时的快照，永久保留。
+ */
+export const clubContentLogs = pgTable(
+  "club_content_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    contentId: uuid("content_id").references(() => clubContents.id, {
+      onDelete: "set null",
+    }),
+    operatorId: uuid("operator_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    operatorName: varchar("operator_name", { length: 120 }),
+    action: varchar("action", { length: 64 }).notNull(),
+    oldStatus: varchar("old_status", { length: 64 }),
+    newStatus: varchar("new_status", { length: 64 }),
+    description: text("description"),
+    ipAddress: varchar("ip_address", { length: 45 }),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    contentIdx: index("club_content_logs_content_idx").on(table.contentId),
+    operatorIdx: index("club_content_logs_operator_idx").on(table.operatorId),
+  }),
+);
