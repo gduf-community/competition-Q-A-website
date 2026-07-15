@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 
 /**
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
       },
     },
     async () => {
-      return NextResponse.json({
+      return jsonWithPrivateNoStore({
         data: clubsData.map((club) => ({
           slug: club.id,
           name: club.name,

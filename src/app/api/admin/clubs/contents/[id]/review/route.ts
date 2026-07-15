@@ -4,6 +4,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
 import { reviewClubContent } from "@/server/repositories/club-repository";
 import { mapClubErrorToStatus } from "@/server/errors/club-errors";
@@ -62,7 +63,7 @@ export async function POST(
         },
       );
 
-      return NextResponse.json({
+      return jsonWithPrivateNoStore({
         data: {
           id,
           status: body.action === "approve" ? "published" : "rejected",

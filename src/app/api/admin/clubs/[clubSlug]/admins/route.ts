@@ -4,6 +4,7 @@ import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import {
   bindClubAdminByEmail,
@@ -46,7 +47,7 @@ export async function GET(
         throw new ClubNotFoundError("社团不存在。");
       }
       const admins = await listClubAdmins(clubSlug);
-      return NextResponse.json({ data: admins });
+      return jsonWithPrivateNoStore({ data: admins });
     },
   );
 }
@@ -98,7 +99,7 @@ export async function POST(
       );
 
       const admins = await listClubAdmins(clubSlug);
-      return NextResponse.json({ data: admins }, { status: 201 });
+      return jsonWithPrivateNoStore({ data: admins }, { status: 201 });
     },
   );
 }

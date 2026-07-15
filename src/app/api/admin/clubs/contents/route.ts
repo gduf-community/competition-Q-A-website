@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
 import { listContentsForReview } from "@/server/repositories/club-repository";
 
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
       const statusFilter = parsedStatus.data ?? "pending_review";
 
       const contents = await listContentsForReview(clubSlug, statusFilter);
-      return NextResponse.json({ data: contents });
+      return jsonWithPrivateNoStore({ data: contents });
     },
   );
 }

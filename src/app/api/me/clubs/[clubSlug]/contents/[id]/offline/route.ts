@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   assertCanManageClubContent,
   buildClubPermissionActor,
@@ -63,7 +64,7 @@ export async function POST(
         operatorName: sessionUser.name ?? null,
       });
 
-      return NextResponse.json({ data: { id, status: "offline" } });
+      return jsonWithPrivateNoStore({ data: { id, status: "offline" } });
     },
   );
 }

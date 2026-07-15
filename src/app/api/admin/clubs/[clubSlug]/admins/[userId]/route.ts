@@ -4,6 +4,7 @@ import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import {
   logContentOperation,
@@ -62,7 +63,7 @@ export async function DELETE(
         sessionUser.name ?? undefined,
       );
 
-      return NextResponse.json({ data: { clubSlug, userId } });
+      return jsonWithPrivateNoStore({ data: { clubSlug, userId } });
     },
   );
 }
