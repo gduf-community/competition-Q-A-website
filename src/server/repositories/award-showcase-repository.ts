@@ -4,16 +4,8 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { awardCertificates, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-import { mockAwards } from "@/lib/mock-data";
 
 export type AwardStatus = "pending" | "approved" | "rejected";
-
-export interface TeamMember {
-  name?: string;
-  role?: string;
-  college?: string;
-  [key: string]: unknown;
-}
 
 export interface AwardShowcaseRow {
   id: string;
@@ -34,8 +26,6 @@ export interface PublicAwardDetail {
   awardLevel: string | null;
   imageUrl: string;
   imageLargeUrl: string | null;
-  teamName: string | null;
-  teamMembersJson: TeamMember[];
   createdAt: string;
 }
 
@@ -125,16 +115,7 @@ function toAwardForReviewRow(row: {
 
 export async function listVisibleAwards(limit = 8): Promise<AwardShowcaseRow[]> {
   if (!isDatabaseConfigured()) {
-    // 返回 mock 数据
-    return mockAwards.slice(0, limit).map((award) => ({
-      id: award.id,
-      userId: award.userId,
-      userName: award.userName,
-      competitionId: award.competitionId,
-      competitionTitle: award.competitionTitle,
-      awardLevel: award.awardLevel,
-      imageUrl: award.imageUrl,
-    }));
+    return [];
   }
 
   try {
@@ -184,40 +165,6 @@ export async function getVisibleAwardById(
   id: string,
 ): Promise<PublicAwardDetail | null> {
   if (!isDatabaseConfigured()) {
-    // 从 mock 数据中查找
-    const award = mockAwards.find((a) => a.id === id);
-    if (award) {
-      return {
-        id: award.id,
-        userId: award.userId,
-        userName: award.userName,
-        competitionId: award.competitionId,
-        competitionTitle: award.competitionTitle,
-        awardLevel: award.awardLevel,
-        imageUrl: award.imageUrl,
-        imageLargeUrl: award.imageLargeUrl,
-        teamName: award.teamName,
-        teamMembersJson: award.teamMembersJson as unknown as TeamMember[],
-        createdAt: award.createdAt,
-      };
-    }
-    // 如果找不到，返回第一个
-    if (mockAwards.length > 0) {
-      const first = mockAwards[0];
-      return {
-        id: first.id,
-        userId: first.userId,
-        userName: first.userName,
-        competitionId: first.competitionId,
-        competitionTitle: first.competitionTitle,
-        awardLevel: first.awardLevel,
-        imageUrl: first.imageUrl,
-        imageLargeUrl: first.imageLargeUrl,
-        teamName: first.teamName,
-        teamMembersJson: first.teamMembersJson as unknown as TeamMember[],
-        createdAt: first.createdAt,
-      };
-    }
     return null;
   }
 
@@ -234,8 +181,6 @@ export async function getVisibleAwardById(
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
         imageLargeUrl: awardCertificates.imageLargeUrl,
-        teamName: awardCertificates.teamName,
-        teamMembersJson: awardCertificates.teamMembersJson,
         createdAt: awardCertificates.createdAt,
       })
       .from(awardCertificates)
@@ -273,8 +218,6 @@ export async function getVisibleAwardById(
       imageLargeUrl: row.imageLargeUrl
         ? normalizeAwardImageUrl(row.imageLargeUrl)
         : null,
-      teamName: row.teamName,
-      teamMembersJson: (row.teamMembersJson as unknown as TeamMember[]) || [],
       createdAt: row.createdAt.toISOString(),
     };
   } catch {
