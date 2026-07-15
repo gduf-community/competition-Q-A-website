@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * 社团模块专用错误类型。
  *
@@ -39,5 +41,27 @@ export function mapClubErrorToStatus(error: unknown): number | null {
   if (error instanceof ClubNotFoundError) return 404;
   if (error instanceof ClubStatusConflictError) return 409;
   if (error instanceof ClubValidationError) return 422;
+  if (error instanceof z.ZodError) return 400;
+  if (error instanceof SyntaxError) return 400;
   return null;
+}
+
+/** 与 mapClubErrorToStatus 配套使用，生成给前端展示的错误信息。 */
+export function getClubErrorMessage(error: unknown, fallback: string): string {
+  if (
+    error instanceof ClubForbiddenError ||
+    error instanceof ClubNotFoundError ||
+    error instanceof ClubStatusConflictError ||
+    error instanceof ClubValidationError
+  ) {
+    return error.message;
+  }
+  if (error instanceof z.ZodError) {
+    const first = error.issues[0];
+    return first ? `参数校验失败：${first.message}` : "参数校验失败。";
+  }
+  if (error instanceof SyntaxError) {
+    return "请求体格式不正确。";
+  }
+  return fallback;
 }
