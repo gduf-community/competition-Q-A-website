@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
+import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import {
-  bindClubAdmin,
-  getClubById,
+  bindClubAdminByEmail,
   listClubAdmins,
   logContentOperation,
 } from "@/server/repositories/club-repository";
@@ -29,9 +29,9 @@ function onClubError(error: unknown, fallbackMessage: string) {
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ clubSlug: string }> },
 ) {
-  const { id } = await params;
+  const { clubSlug } = await params;
 
   return withApiGuard(
     request,
@@ -42,9 +42,10 @@ export async function GET(
       onError: (error) => onClubError(error, "获取社团管理员失败。"),
     },
     async () => {
-      const club = await getClubById(id);
-      if (!club) throw new ClubNotFoundError("社团不存在。");
-      const admins = await listClubAdmins(id);
+      if (!clubsData.find((c) => c.id === clubSlug)) {
+        throw new ClubNotFoundError("社团不存在。");
+      }
+      const admins = await listClubAdmins(clubSlug);
       return NextResponse.json({ data: admins });
     },
   );
@@ -52,9 +53,9 @@ export async function GET(
 
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ clubSlug: string }> },
 ) {
-  const { id } = await params;
+  const { clubSlug } = await params;
 
   return withApiGuard(
     request,
@@ -71,10 +72,18 @@ export async function POST(
       onError: (error) => onClubError(error, "绑定社团管理员失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
+      if (!clubsData.find((c) => c.id === clubSlug)) {
+        throw new ClubNotFoundError("社团不存在。");
+      }
+
       const rawBody = await guardedRequest.json();
       const body = bindClubAdminSchema.parse(rawBody);
 
-      await bindClubAdmin(id, body.userId, sessionUser.id!);
+      const targetUser = await bindClubAdminByEmail(
+        clubSlug,
+        body.email,
+        sessionUser.id!,
+      );
 
       await logContentOperation(
         null,
@@ -82,12 +91,13 @@ export async function POST(
         "admin_bind",
         null,
         null,
-        `绑定社团管理员：club=${id} user=${body.userId}`,
+        `绑定社团管理员：club=${clubSlug} user=${targetUser.id}`,
         resolveClientIp(guardedRequest) ?? undefined,
         guardedRequest.headers.get("user-agent") ?? undefined,
+        sessionUser.name ?? undefined,
       );
 
-      const admins = await listClubAdmins(id);
+      const admins = await listClubAdmins(clubSlug);
       return NextResponse.json({ data: admins }, { status: 201 });
     },
   );

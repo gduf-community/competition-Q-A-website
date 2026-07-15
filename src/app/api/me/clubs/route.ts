@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 
+import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
-import {
-  getManagedClubIdsForUser,
-  listAllClubs,
-} from "@/server/repositories/club-repository";
+import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 
+/**
+ * 返回当前登录用户可管理的社团列表。
+ * 平台管理员返回全部固定社团；普通用户返回在 club_admin 表中绑定的社团。
+ * GET /api/me/clubs
+ */
 export async function GET(request: Request) {
   return withApiGuard(
     request,
@@ -29,38 +32,29 @@ export async function GET(request: Request) {
         return NextResponse.json({ message: "请先登录。" }, { status: 401 });
       }
 
-      // 平台管理员可管理所有社团；普通用户仅返回其在 club_admin 中绑定的社团。
+      const toResponse = (slug: string) => {
+        const club = clubsData.find((c) => c.id === slug);
+        if (!club) return null;
+        return { slug: club.id, name: club.name, shortName: club.shortName };
+      };
+
       if (isPlatformAdminRole(sessionUser.role)) {
-        const clubList = await listAllClubs();
         return NextResponse.json({
-          data: clubList.map((club) => ({
-            id: club.id,
-            slug: club.slug,
+          data: clubsData.map((club) => ({
+            slug: club.id,
             name: club.name,
             shortName: club.shortName,
-            isActive: club.isActive,
           })),
         });
       }
 
-      const managedClubIds = await getManagedClubIdsForUser(sessionUser.id);
-      if (managedClubIds.length === 0) {
+      const managedSlugs = await getManagedClubSlugsForUser(sessionUser.id);
+      if (managedSlugs.length === 0) {
         return NextResponse.json({ data: [] });
       }
 
-      const allClubs = await listAllClubs();
-      const managedSet = new Set(managedClubIds);
-      const managedClubs = allClubs.filter((club) => managedSet.has(club.id));
-
-      return NextResponse.json({
-        data: managedClubs.map((club) => ({
-          id: club.id,
-          slug: club.slug,
-          name: club.name,
-          shortName: club.shortName,
-          isActive: club.isActive,
-        })),
-      });
+      const data = managedSlugs.map(toResponse).filter(Boolean);
+      return NextResponse.json({ data });
     },
   );
 }

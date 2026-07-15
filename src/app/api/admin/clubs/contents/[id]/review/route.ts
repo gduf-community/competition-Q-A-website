@@ -58,6 +58,7 @@ export async function POST(
         {
           ipAddress: resolveClientIp(guardedRequest),
           userAgent: guardedRequest.headers.get("user-agent"),
+          operatorName: sessionUser.name ?? null,
         },
       );
 

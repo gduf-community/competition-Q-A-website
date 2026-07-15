@@ -46,6 +46,7 @@ export async function POST(
       await archiveClubContent(id, sessionUser.id!, {
         ipAddress: resolveClientIp(guardedRequest),
         userAgent: guardedRequest.headers.get("user-agent"),
+        operatorName: sessionUser.name ?? null,
       });
 
       return NextResponse.json({ data: { id, status: "archived" } });

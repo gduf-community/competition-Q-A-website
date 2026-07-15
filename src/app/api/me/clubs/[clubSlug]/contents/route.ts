@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
@@ -11,7 +12,7 @@ import {
 } from "@/server/permissions/club-permissions";
 import {
   createClubContent,
-  getManagedClubIdsForUser,
+  getManagedClubSlugsForUser,
   listClubContents,
 } from "@/server/repositories/club-repository";
 import { mapClubErrorToStatus } from "@/server/errors/club-errors";
@@ -22,51 +23,43 @@ const listQuerySchema = z.object({
     .enum(["recruitment", "activity", "announcement", "event_summary"])
     .optional(),
   status: z
-    .enum([
-      "draft",
-      "pending_review",
-      "published",
-      "rejected",
-      "archived",
-      "offline",
-    ])
+    .enum(["draft", "pending_review", "published", "rejected", "archived", "offline"])
     .optional(),
 });
 
+function onClubError(error: unknown, fallbackMessage: string) {
+  const status = mapClubErrorToStatus(error);
+  if (status) {
+    return NextResponse.json({ message: (error as Error).message }, { status });
+  }
+  if (isMissingRelationError(error)) {
+    return NextResponse.json(
+      { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
+      { status: 503 },
+    );
+  }
+  return NextResponse.json({ message: fallbackMessage }, { status: 500 });
+}
+
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ clubId: string }> },
+  { params }: { params: Promise<{ clubSlug: string }> },
 ) {
-  const { clubId } = await params;
+  const { clubSlug } = await params;
 
   return withApiGuard(
     request,
     {
       scope: "api:me:clubs:contents:list",
       auth: true,
-      onError(error) {
-        const status = mapClubErrorToStatus(error);
-        if (status) {
-          return NextResponse.json(
-            { message: (error as Error).message },
-            { status },
-          );
-        }
-        if (isMissingRelationError(error)) {
-          return NextResponse.json({ data: [] });
-        }
-        return NextResponse.json(
-          { message: "获取社团内容失败。" },
-          { status: 500 },
-        );
-      },
+      onError: (error) => onClubError(error, "获取社团内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
         sessionUser,
-        getManagedClubIdsForUser,
+        getManagedClubSlugsForUser,
       );
-      assertCanManageClubContent(actor, clubId);
+      assertCanManageClubContent(actor, clubSlug);
 
       const { searchParams } = new URL(guardedRequest.url);
       const query = listQuerySchema.parse({
@@ -74,7 +67,7 @@ export async function GET(
         status: searchParams.get("status") ?? undefined,
       });
 
-      const contents = await listClubContents(clubId, query.type, query.status);
+      const contents = await listClubContents(clubSlug, query.type, query.status);
       return NextResponse.json({ data: contents });
     },
   );
@@ -82,9 +75,9 @@ export async function GET(
 
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ clubId: string }> },
+  { params }: { params: Promise<{ clubSlug: string }> },
 ) {
-  const { clubId } = await params;
+  const { clubSlug } = await params;
 
   return withApiGuard(
     request,
@@ -97,29 +90,20 @@ export async function POST(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-      onError(error) {
-        const status = mapClubErrorToStatus(error);
-        if (status) {
-          return NextResponse.json(
-            { message: (error as Error).message },
-            { status },
-          );
-        }
-        if (isMissingRelationError(error)) {
-          return NextResponse.json(
-            { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-            { status: 503 },
-          );
-        }
-        return NextResponse.json({ message: "创建内容失败。" }, { status: 500 });
-      },
+      onError: (error) => onClubError(error, "创建内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
+      // 校验 slug 属于固定社团
+      const club = clubsData.find((c) => c.id === clubSlug);
+      if (!club) {
+        return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
+      }
+
       const actor = await buildClubPermissionActor(
         sessionUser,
-        getManagedClubIdsForUser,
+        getManagedClubSlugsForUser,
       );
-      assertCanManageClubContent(actor, clubId);
+      assertCanManageClubContent(actor, clubSlug);
 
       const rawBody = await guardedRequest.json();
       const body = createClubContentSchema.parse(rawBody);
@@ -127,7 +111,7 @@ export async function POST(
       const content = await createClubContent(
         actor.userId,
         {
-          clubId,
+          clubSlug,
           contentType: body.contentType,
           title: sanitizePlainText(body.title, { allowNewline: false }),
           content: body.content ?? "",
@@ -143,14 +127,13 @@ export async function POST(
           eventEndAt: "eventEndAt" in body ? body.eventEndAt : undefined,
           eventLocation:
             "eventLocation" in body
-              ? sanitizeOptionalText(body.eventLocation, {
-                  allowNewline: false,
-                })
+              ? sanitizeOptionalText(body.eventLocation, { allowNewline: false })
               : undefined,
         },
         {
           ipAddress: resolveClientIp(guardedRequest),
           userAgent: guardedRequest.headers.get("user-agent"),
+          operatorName: sessionUser.name ?? null,
         },
       );
 

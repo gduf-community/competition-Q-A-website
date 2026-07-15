@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import {
-  getClubById,
   logContentOperation,
   unbindClubAdmin,
 } from "@/server/repositories/club-repository";
@@ -13,9 +13,9 @@ import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-er
 
 export async function DELETE(
   request: Request,
-  { params }: { params: Promise<{ id: string; userId: string }> },
+  { params }: { params: Promise<{ clubSlug: string; userId: string }> },
 ) {
-  const { id, userId } = await params;
+  const { clubSlug, userId } = await params;
 
   return withApiGuard(
     request,
@@ -32,10 +32,7 @@ export async function DELETE(
       onError(error) {
         const status = mapClubErrorToStatus(error);
         if (status) {
-          return NextResponse.json(
-            { message: (error as Error).message },
-            { status },
-          );
+          return NextResponse.json({ message: (error as Error).message }, { status });
         }
         if (isMissingRelationError(error)) {
           return NextResponse.json(
@@ -43,17 +40,15 @@ export async function DELETE(
             { status: 503 },
           );
         }
-        return NextResponse.json(
-          { message: "解绑社团管理员失败。" },
-          { status: 500 },
-        );
+        return NextResponse.json({ message: "解绑社团管理员失败。" }, { status: 500 });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const club = await getClubById(id);
-      if (!club) throw new ClubNotFoundError("社团不存在。");
+      if (!clubsData.find((c) => c.id === clubSlug)) {
+        throw new ClubNotFoundError("社团不存在。");
+      }
 
-      await unbindClubAdmin(id, userId);
+      await unbindClubAdmin(clubSlug, userId);
 
       await logContentOperation(
         null,
@@ -61,12 +56,13 @@ export async function DELETE(
         "admin_unbind",
         null,
         null,
-        `解绑社团管理员：club=${id} user=${userId}`,
+        `解绑社团管理员：club=${clubSlug} user=${userId}`,
         resolveClientIp(guardedRequest) ?? undefined,
         guardedRequest.headers.get("user-agent") ?? undefined,
+        sessionUser.name ?? undefined,
       );
 
-      return NextResponse.json({ data: { clubId: id, userId } });
+      return NextResponse.json({ data: { clubSlug, userId } });
     },
   );
 }
