@@ -168,32 +168,6 @@ export const upsertContactSchema = z.object({
 
 export const upsertContactsSchema = z.array(upsertContactSchema).max(50);
 
-export const createClubSchema = z.object({
-  slug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9-]{2,128}$/, "slug 仅支持小写字母、数字与短横线"),
-  name: z.string().trim().min(1).max(200),
-  shortName: z.string().trim().max(100).optional().nullable(),
-  slogan: z.string().trim().max(300).optional().nullable(),
-  description: z.string().max(80_000).optional(),
-  coverImage: nullableImageUrl,
-  themeColor: z.string().trim().max(120).optional().nullable(),
-  logoUrl: nullableImageUrl,
-  focusAreas: z.array(z.string().trim().max(60)).max(30).optional(),
-  joinGuide: z.string().trim().max(2000).optional().nullable(),
-  isActive: z.boolean().optional(),
-  displayOrder: z.number().int().min(0).optional(),
-});
-
-export const updateClubSchema = createClubSchema
-  .omit({ slug: true })
-  .partial()
-  .refine((body) => Object.keys(body).length > 0, {
-    message: "没有可更新的字段。",
-  });
-
 export const bindClubAdminSchema = z.object({
-  userId: z.string().uuid(),
+  email: z.string().trim().email().max(320),
 });
