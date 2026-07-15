@@ -9,16 +9,16 @@ import {
 } from "@/server/permissions/club-permissions";
 import {
   getClubContentById,
-  getManagedClubIdsForUser,
+  getManagedClubSlugsForUser,
   offlineClubContent,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
 
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ clubId: string; id: string }> },
+  { params }: { params: Promise<{ clubSlug: string; id: string }> },
 ) {
-  const { clubId, id } = await params;
+  const { clubSlug, id } = await params;
 
   return withApiGuard(
     request,
@@ -34,10 +34,7 @@ export async function POST(
       onError(error) {
         const status = mapClubErrorToStatus(error);
         if (status) {
-          return NextResponse.json(
-            { message: (error as Error).message },
-            { status },
-          );
+          return NextResponse.json({ message: (error as Error).message }, { status });
         }
         if (isMissingRelationError(error)) {
           return NextResponse.json(
@@ -51,18 +48,19 @@ export async function POST(
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
         sessionUser,
-        getManagedClubIdsForUser,
+        getManagedClubSlugsForUser,
       );
 
       const existing = await getClubContentById(id);
-      if (!existing || existing.clubId !== clubId) {
+      if (!existing || existing.clubSlug !== clubSlug) {
         throw new ClubNotFoundError("内容不存在。");
       }
-      assertCanManageClubContent(actor, clubId);
+      assertCanManageClubContent(actor, clubSlug);
 
       await offlineClubContent(id, actor.userId, {
         ipAddress: resolveClientIp(guardedRequest),
         userAgent: guardedRequest.headers.get("user-agent"),
+        operatorName: sessionUser.name ?? null,
       });
 
       return NextResponse.json({ data: { id, status: "offline" } });

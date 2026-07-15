@@ -7,16 +7,13 @@ import { assertCanReviewClubContent } from "@/server/permissions/club-permission
 import { listContentsForReview } from "@/server/repositories/club-repository";
 
 const queryStatusSchema = z
-  .enum([
-    "draft",
-    "pending_review",
-    "published",
-    "rejected",
-    "archived",
-    "offline",
-  ])
+  .enum(["draft", "pending_review", "published", "rejected", "archived", "offline"])
   .optional();
 
+/**
+ * 平台管理员：内容审核列表。
+ * GET /api/admin/clubs/contents?status=pending_review&clubSlug=quant-investment
+ */
 export async function GET(request: Request) {
   return withApiGuard(
     request,
@@ -36,7 +33,7 @@ export async function GET(request: Request) {
     },
     async ({ request: guardedRequest }) => {
       const { searchParams } = new URL(guardedRequest.url);
-      const clubId = searchParams.get("clubId") ?? undefined;
+      const clubSlug = searchParams.get("clubSlug") ?? undefined;
       const parsedStatus = queryStatusSchema.safeParse(
         searchParams.get("status") ?? undefined,
       );
@@ -46,10 +43,10 @@ export async function GET(request: Request) {
           { status: 400 },
         );
       }
-      // 默认只看待审核队列，除非显式指定其他状态。
+      // 默认只看待审核队列，除非显式指定其他状态
       const statusFilter = parsedStatus.data ?? "pending_review";
 
-      const contents = await listContentsForReview(clubId, statusFilter);
+      const contents = await listContentsForReview(clubSlug, statusFilter);
       return NextResponse.json({ data: contents });
     },
   );

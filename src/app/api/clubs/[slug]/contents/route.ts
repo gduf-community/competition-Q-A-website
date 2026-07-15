@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { clubsData } from "@/lib/data/clubs";
 import { isMissingRelationError } from "@/lib/db/errors";
 import {
   countPublishedClubContents,
-  getClubBySlug,
   listPublishedClubContents,
 } from "@/server/repositories/club-repository";
 
@@ -15,14 +15,21 @@ const queryTypeSchema = z
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 20;
 
+/**
+ * 社团已发布内容列表（公开，无需登录）。
+ * 列表不返回 content 富文本大字段，详情接口才返回。
+ * GET /api/clubs/[slug]/contents?type=recruitment&limit=20&offset=0
+ */
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   try {
     const { slug } = await params;
-    const club = await getClubBySlug(slug);
-    if (!club || !club.isActive) {
+
+    // 校验 slug 是否属于固定社团
+    const club = clubsData.find((c) => c.id === slug);
+    if (!club) {
       return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
     }
 
@@ -45,11 +52,13 @@ export async function GET(
         ? Math.min(Math.floor(rawLimit), MAX_LIMIT)
         : DEFAULT_LIMIT;
     const offset =
-      Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+      Number.isFinite(rawOffset) && rawOffset >= 0
+        ? Math.floor(rawOffset)
+        : 0;
 
     const [contents, total] = await Promise.all([
-      listPublishedClubContents(club.id, typeFilter, limit, offset),
-      countPublishedClubContents(club.id, typeFilter),
+      listPublishedClubContents(slug, typeFilter, limit, offset),
+      countPublishedClubContents(slug, typeFilter),
     ]);
 
     return NextResponse.json({

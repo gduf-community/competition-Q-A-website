@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import {
-  getClubById,
   getClubContacts,
   upsertClubContacts,
 } from "@/server/repositories/club-repository";
@@ -28,9 +28,9 @@ function onClubError(error: unknown, fallbackMessage: string) {
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ clubSlug: string }> },
 ) {
-  const { id } = await params;
+  const { clubSlug } = await params;
 
   return withApiGuard(
     request,
@@ -41,9 +41,10 @@ export async function GET(
       onError: (error) => onClubError(error, "获取联系方式失败。"),
     },
     async () => {
-      const club = await getClubById(id);
-      if (!club) throw new ClubNotFoundError("社团不存在。");
-      const contacts = await getClubContacts(id);
+      if (!clubsData.find((c) => c.id === clubSlug)) {
+        throw new ClubNotFoundError("社团不存在。");
+      }
+      const contacts = await getClubContacts(clubSlug);
       return NextResponse.json({ data: contacts });
     },
   );
@@ -52,9 +53,9 @@ export async function GET(
 /** 全量覆盖式更新：请求体为完整的联系方式数组。 */
 export async function PUT(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ clubSlug: string }> },
 ) {
-  const { id } = await params;
+  const { clubSlug } = await params;
 
   return withApiGuard(
     request,
@@ -71,14 +72,15 @@ export async function PUT(
       onError: (error) => onClubError(error, "更新联系方式失败。"),
     },
     async ({ request: guardedRequest }) => {
-      const club = await getClubById(id);
-      if (!club) throw new ClubNotFoundError("社团不存在。");
+      if (!clubsData.find((c) => c.id === clubSlug)) {
+        throw new ClubNotFoundError("社团不存在。");
+      }
 
       const rawBody = await guardedRequest.json();
       const body = upsertContactsSchema.parse(rawBody);
 
       await upsertClubContacts(
-        id,
+        clubSlug,
         body.map((contact) => ({
           contactType: contact.contactType,
           label: sanitizeOptionalText(contact.label, {
@@ -90,7 +92,7 @@ export async function PUT(
         })),
       );
 
-      const contacts = await getClubContacts(id);
+      const contacts = await getClubContacts(clubSlug);
       return NextResponse.json({ data: contacts });
     },
   );

@@ -3,10 +3,7 @@ import { NextResponse } from "next/server";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
-import {
-  sanitizeOptionalText,
-  sanitizePlainText,
-} from "@/lib/security/text-sanitize";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   assertCanEditContent,
   assertCanManageClubContent,
@@ -15,7 +12,7 @@ import {
 import {
   deleteClubContent,
   getClubContentById,
-  getManagedClubIdsForUser,
+  getManagedClubSlugsForUser,
   updateClubContent,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
@@ -37,9 +34,9 @@ function onClubError(error: unknown, fallbackMessage: string) {
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ clubId: string; id: string }> },
+  { params }: { params: Promise<{ clubSlug: string; id: string }> },
 ) {
-  const { clubId, id } = await params;
+  const { clubSlug, id } = await params;
 
   return withApiGuard(
     request,
@@ -51,12 +48,12 @@ export async function GET(
     async ({ sessionUser }) => {
       const actor = await buildClubPermissionActor(
         sessionUser,
-        getManagedClubIdsForUser,
+        getManagedClubSlugsForUser,
       );
-      assertCanManageClubContent(actor, clubId);
+      assertCanManageClubContent(actor, clubSlug);
 
       const content = await getClubContentById(id);
-      if (!content || content.clubId !== clubId) {
+      if (!content || content.clubSlug !== clubSlug) {
         throw new ClubNotFoundError("内容不存在。");
       }
       return NextResponse.json({ data: content });
@@ -66,9 +63,9 @@ export async function GET(
 
 export async function PATCH(
   request: Request,
-  { params }: { params: Promise<{ clubId: string; id: string }> },
+  { params }: { params: Promise<{ clubSlug: string; id: string }> },
 ) {
-  const { clubId, id } = await params;
+  const { clubSlug, id } = await params;
 
   return withApiGuard(
     request,
@@ -86,14 +83,13 @@ export async function PATCH(
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
         sessionUser,
-        getManagedClubIdsForUser,
+        getManagedClubSlugsForUser,
       );
 
       const existing = await getClubContentById(id);
-      if (!existing) {
-        throw new ClubNotFoundError("内容不存在。");
-      }
-      assertCanEditContent(actor, existing, clubId);
+      if (!existing) throw new ClubNotFoundError("内容不存在。");
+
+      assertCanEditContent(actor, existing, clubSlug);
 
       const rawBody = await guardedRequest.json();
       const body = updateClubContentSchema.parse(rawBody);
@@ -116,14 +112,13 @@ export async function PATCH(
           eventEndAt: body.eventEndAt,
           eventLocation:
             body.eventLocation !== undefined
-              ? sanitizeOptionalText(body.eventLocation, {
-                  allowNewline: false,
-                })
+              ? sanitizeOptionalText(body.eventLocation, { allowNewline: false })
               : undefined,
         },
         {
           ipAddress: resolveClientIp(guardedRequest),
           userAgent: guardedRequest.headers.get("user-agent"),
+          operatorName: sessionUser.name ?? null,
         },
       );
 
@@ -134,9 +129,9 @@ export async function PATCH(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: Promise<{ clubId: string; id: string }> },
+  { params }: { params: Promise<{ clubSlug: string; id: string }> },
 ) {
-  const { clubId, id } = await params;
+  const { clubSlug, id } = await params;
 
   return withApiGuard(
     request,
@@ -154,21 +149,19 @@ export async function DELETE(
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
         sessionUser,
-        getManagedClubIdsForUser,
+        getManagedClubSlugsForUser,
       );
 
       const existing = await getClubContentById(id);
-      if (!existing) {
+      if (!existing || existing.clubSlug !== clubSlug) {
         throw new ClubNotFoundError("内容不存在。");
       }
-      if (existing.clubId !== clubId) {
-        throw new ClubNotFoundError("内容不存在。");
-      }
-      assertCanManageClubContent(actor, clubId);
+      assertCanManageClubContent(actor, clubSlug);
 
       await deleteClubContent(id, actor.userId, {
         ipAddress: resolveClientIp(guardedRequest),
         userAgent: guardedRequest.headers.get("user-agent"),
+        operatorName: sessionUser.name ?? null,
       });
 
       return NextResponse.json({ data: { id } });

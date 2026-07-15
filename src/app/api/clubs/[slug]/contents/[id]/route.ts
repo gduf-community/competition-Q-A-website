@@ -1,25 +1,28 @@
 import { NextResponse } from "next/server";
 
+import { clubsData } from "@/lib/data/clubs";
 import { isMissingRelationError } from "@/lib/db/errors";
-import {
-  getClubBySlug,
-  getPublishedClubContentById,
-} from "@/server/repositories/club-repository";
+import { getPublishedClubContentById } from "@/server/repositories/club-repository";
 
+/**
+ * 社团内容详情（公开，无需登录，仅返回 published 状态）。
+ * GET /api/clubs/[slug]/contents/[id]
+ */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ slug: string; id: string }> },
 ) {
   try {
     const { slug, id } = await params;
-    const club = await getClubBySlug(slug);
-    if (!club || !club.isActive) {
-      return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
+
+    const club = clubsData.find((c) => c.id === slug);
+    if (!club) {
+      return NextResponse.json({ message: "内容不存在。" }, { status: 404 });
     }
 
     const content = await getPublishedClubContentById(id);
-    if (!content || content.clubId !== club.id) {
-      // 未发布或不属于该社团的内容一律返回 404，不泄露内容是否存在。
+    // 未发布或不属于该社团的内容一律返回 404，不泄露内容是否存在
+    if (!content || content.clubSlug !== slug) {
       return NextResponse.json({ message: "内容不存在。" }, { status: 404 });
     }
 
