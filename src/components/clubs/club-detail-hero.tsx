@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClubImage } from "@/components/clubs/club-image";
 import { RichTextContent } from "@/components/shared/rich-text-content";
+import { getClubThemeGradientClass } from "@/lib/data/club-theme";
 import type { ClubRecord } from "@/lib/data/clubs";
 import type { ClubContactRow } from "@/server/repositories/club-repository";
 
@@ -43,7 +44,7 @@ export function ClubDetailHero({ club, contacts }: ClubDetailHeroProps) {
 
         <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
           <div
-            className={`glass-3 overflow-hidden rounded-2xl border border-border/50 bg-linear-to-br ${club.themeColor ?? ""}`}
+            className={`glass-3 overflow-hidden rounded-2xl border border-border/50 bg-linear-to-br ${getClubThemeGradientClass(club.themeColor)}`}
           >
             {club.coverImage ? (
               <div className="relative aspect-[21/9] w-full">
