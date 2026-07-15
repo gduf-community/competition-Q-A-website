@@ -6,6 +6,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizePlainText, sanitizeOptionalText } from "@/lib/security/text-sanitize";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   assertCanManageClubContent,
   buildClubPermissionActor,
@@ -68,7 +69,7 @@ export async function GET(
       });
 
       const contents = await listClubContents(clubSlug, query.type, query.status);
-      return NextResponse.json({ data: contents });
+      return jsonWithPrivateNoStore({ data: contents });
     },
   );
 }
@@ -137,7 +138,7 @@ export async function POST(
         },
       );
 
-      return NextResponse.json({ data: content }, { status: 201 });
+      return jsonWithPrivateNoStore({ data: content }, { status: 201 });
     },
   );
 }
