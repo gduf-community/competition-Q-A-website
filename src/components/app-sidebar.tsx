@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Trophy,
   Users,
+  Users2,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -80,6 +81,12 @@ const navGroups = [
       { title: "用户管理", url: "/admin/users", icon: Users },
       { title: "赛程安排", url: "/admin/schedule", icon: Calendar },
       { title: "名人堂管理", url: "/admin/hall-of-fame", icon: Award },
+      { title: "社团管理", url: "/admin/clubs", icon: Users2 },
+      {
+        title: "社团内容审核",
+        url: "/admin/clubs/reviews",
+        icon: ClipboardCheck,
+      },
       {
         title: "经验文章审核",
         url: "/admin/experience-reviews",
