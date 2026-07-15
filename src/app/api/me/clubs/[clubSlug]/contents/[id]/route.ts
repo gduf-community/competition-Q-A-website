@@ -4,6 +4,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   assertCanEditContent,
   assertCanManageClubContent,
@@ -16,7 +17,7 @@ import {
   updateClubContent,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
-import { updateClubContentSchema } from "@/lib/validation/club-content-schema";
+import { getUpdateClubContentSchema } from "@/lib/validation/club-content-schema";
 
 function onClubError(error: unknown, fallbackMessage: string) {
   const status = mapClubErrorToStatus(error);
@@ -56,7 +57,7 @@ export async function GET(
       if (!content || content.clubSlug !== clubSlug) {
         throw new ClubNotFoundError("内容不存在。");
       }
-      return NextResponse.json({ data: content });
+      return jsonWithPrivateNoStore({ data: content });
     },
   );
 }
@@ -91,8 +92,21 @@ export async function PATCH(
 
       assertCanEditContent(actor, existing, clubSlug);
 
-      const rawBody = await guardedRequest.json();
-      const body = updateClubContentSchema.parse(rawBody);
+      // contentType 创建后不可变更，按现有内容的类型选取对应的局部 Schema，
+      // 这样公告/往期活动就无法写入招新的 registrationUrl，活动也无法写入招新时间等专属字段。
+      const schema = getUpdateClubContentSchema(existing.contentType);
+      const body = schema.parse(await guardedRequest.json()) as {
+        title?: string;
+        content?: string;
+        coverImage?: string | null;
+        coverImages?: string[];
+        recruitmentStartAt?: string | null;
+        recruitmentEndAt?: string | null;
+        registrationUrl?: string | null;
+        eventStartAt?: string | null;
+        eventEndAt?: string | null;
+        eventLocation?: string | null;
+      };
 
       const updated = await updateClubContent(
         id,
@@ -122,7 +136,7 @@ export async function PATCH(
         },
       );
 
-      return NextResponse.json({ data: updated });
+      return jsonWithPrivateNoStore({ data: updated });
     },
   );
 }
@@ -164,7 +178,7 @@ export async function DELETE(
         operatorName: sessionUser.name ?? null,
       });
 
-      return NextResponse.json({ data: { id } });
+      return jsonWithPrivateNoStore({ data: { id } });
     },
   );
 }
