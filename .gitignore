@@ -42,3 +42,12 @@ next-env.d.ts
 
 # reference templates (not part of the main project)
 /next_discussion_platform-main
+# 本地日志
+*.log
+dev-server-log.txt
+nextjs-startup.log
+
+# 本地启动脚本（如果你的脚本是个人用的）
+run-dev.bat
+run-dev.ps1
+start-dev.bat
