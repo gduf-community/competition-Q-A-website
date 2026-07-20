@@ -97,6 +97,7 @@ function buildCompetition({
       row.registrationMode === "both" ? "team" : row.registrationMode,
     maxTeamSize: row.maxTeamSize,
     maxAdvisors: row.maxAdvisors ?? 2,
+    advisorsRequired: row.advisorsRequired ?? false,
     registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
     registrationEndAt: row.registrationEndAt?.toISOString() ?? null,
     eventStartAt: row.eventStartAt?.toISOString() ?? null,
@@ -128,6 +129,7 @@ export interface CompetitionWriteInput {
   registrationMode: RegistrationMode;
   maxTeamSize: number;
   maxAdvisors?: number;
+  advisorsRequired?: boolean;
   registrationStartAt?: Date | null;
   registrationEndAt?: Date | null;
   eventStartAt?: Date | null;
@@ -312,6 +314,7 @@ export async function createCompetition(input: CompetitionWriteInput) {
         input.registrationMode === "team" ? "team" : "individual",
       maxTeamSize: normalizedMaxTeamSize,
       maxAdvisors: input.maxAdvisors ?? 2,
+      advisorsRequired: input.advisorsRequired ?? false,
       registrationStartAt: input.registrationStartAt ?? null,
       registrationEndAt: input.registrationEndAt ?? null,
       eventStartAt: input.eventStartAt ?? null,
@@ -382,6 +385,7 @@ export async function createCompetition(input: CompetitionWriteInput) {
       applyMode: input.registrationMode === "team" ? "team" : "individual",
       maxTeamSize: normalizedMaxTeamSize,
       maxAdvisors: input.maxAdvisors ?? 2,
+      advisorsRequired: input.advisorsRequired ?? false,
       createdBy: input.createdBy ?? null,
     })
     .onConflictDoNothing();
@@ -426,6 +430,9 @@ export async function updateCompetition(
   }
   if (input.maxAdvisors !== undefined) {
     values.maxAdvisors = input.maxAdvisors;
+  }
+  if (input.advisorsRequired !== undefined) {
+    values.advisorsRequired = input.advisorsRequired;
   }
   if (input.registrationStartAt !== undefined) {
     values.registrationStartAt = input.registrationStartAt;
@@ -479,7 +486,7 @@ export async function updateCompetition(
   const effectiveRegistrationMode =
     (input.registrationMode as RegistrationMode | undefined) ?? undefined;
   const effectiveMaxTeamSize = values.maxTeamSize;
-  if (effectiveRegistrationMode !== undefined || effectiveMaxTeamSize !== undefined) {
+  if (effectiveRegistrationMode !== undefined || effectiveMaxTeamSize !== undefined || input.advisorsRequired !== undefined) {
     const refreshedCompetition = await db.query.competitions.findFirst({
       where: eq(competitionsTable.id, id),
     });
@@ -494,6 +501,7 @@ export async function updateCompetition(
             refreshedCompetition.registrationMode === "team" ? "team" : "individual",
           maxTeamSize: refreshedCompetition.maxTeamSize,
           maxAdvisors: refreshedCompetition.maxAdvisors ?? 2,
+          advisorsRequired: refreshedCompetition.advisorsRequired ?? false,
         })
         .onConflictDoNothing();
 
@@ -504,6 +512,7 @@ export async function updateCompetition(
             refreshedCompetition.registrationMode === "team" ? "team" : "individual",
           maxTeamSize: refreshedCompetition.maxTeamSize,
           maxAdvisors: refreshedCompetition.maxAdvisors ?? 2,
+          advisorsRequired: refreshedCompetition.advisorsRequired ?? false,
           updatedAt: new Date(),
         })
         .where(eq(registrationForms.competitionId, id));

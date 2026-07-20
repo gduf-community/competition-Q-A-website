@@ -1173,6 +1173,13 @@ export async function submitApplication(input: SubmitApplicationInput) {
       throw new Error("个人报名不能包含团队信息。");
     }
 
+    if (
+      competition.advisorsRequired &&
+      (!input.advisors || input.advisors.length === 0)
+    ) {
+      throw new Error("本比赛要求必须填写至少一位指导老师信息。");
+    }
+
     const applicant = await ensureApplicantUser(tx, input);
     input = applyCanonicalApplicantProfile(input, applicant);
 
@@ -1661,6 +1668,13 @@ export async function updateApplication(
       ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim())
     ) {
       throw new Error("个人报名不能包含团队信息。");
+    }
+
+    if (
+      competition.advisorsRequired &&
+      (!input.advisors || input.advisors.length === 0)
+    ) {
+      throw new Error("本比赛要求必须填写至少一位指导老师信息。");
     }
 
     const availableSubTracks = competition.subTracksJson ?? [];
