@@ -45,7 +45,6 @@ export interface Competition {
   registrationMode: RegistrationMode;
   maxTeamSize?: number;
   maxAdvisors?: number;
-  advisorsRequired?: boolean;
   registrationStartAt?: string | null;
   registrationEndAt?: string | null;
   eventStartAt?: string | null;

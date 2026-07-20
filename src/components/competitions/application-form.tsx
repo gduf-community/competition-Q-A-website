@@ -72,17 +72,6 @@ const applicationSchema = z.object({
   advisors: z.array(advisorSchema).max(5, "指导老师最多 5 人"),
 });
 
-function createApplicationSchema(advisorsRequired: boolean) {
-  return applicationSchema.extend({
-    advisors: advisorsRequired
-      ? z
-          .array(advisorSchema)
-          .min(1, "本比赛要求至少填写一位指导老师信息")
-          .max(5, "指导老师最多 5 人")
-      : z.array(advisorSchema).max(5, "指导老师最多 5 人"),
-  });
-}
-
 type TeamMemberValues = z.infer<typeof teamMemberSchema>;
 type AdvisorValues = z.infer<typeof advisorSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
@@ -144,7 +133,6 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     ? `application-edit:${registrationId}`
     : `application-draft:${competition.id}`;
   const isTeamMode = competition.registrationMode === "team";
-  const advisorsRequired = competition.advisorsRequired ?? false;
   const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
   const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
   const initialSelectedSubTrack = initialData?.selectedSubTrack?.trim() ?? "";
@@ -168,10 +156,8 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     [initialData],
   );
 
-  const schema = useMemo(() => createApplicationSchema(advisorsRequired), [advisorsRequired]);
-
   const form = useForm<ApplicationValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(applicationSchema),
     defaultValues,
   });
 
@@ -714,13 +700,9 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
             <div className="space-y-4 rounded-xl border border-border/70 p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-semibold">
-                    {advisorsRequired ? "指导老师（必填）" : "指导老师（选填）"}
-                  </p>
+                  <p className="text-sm font-semibold">指导老师（选填）</p>
                   <p className="text-xs text-muted-foreground">
-                    {advisorsRequired
-                      ? `本比赛要求填写指导老师信息。最多可添加 ${maxAdvisors} 位指导老师。`
-                      : `如有指导老师，可在此添加。最多可添加 ${maxAdvisors} 位指导老师。`}
+                    {`如有指导老师，可在此添加。最多可添加 ${maxAdvisors} 位指导老师。`}
                   </p>
                 </div>
                 <Button

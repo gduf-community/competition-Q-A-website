@@ -47,7 +47,6 @@ const updateSchema = z.object({
   registrationMode: z.enum(["individual", "team"]).optional(),
   maxTeamSize: z.number().int().min(1).max(20).optional(),
   maxAdvisors: z.number().int().min(1).max(10).optional(),
-  advisorsRequired: z.boolean().optional(),
   status: z.enum(competitionStatusValues).optional(),
   statusReason: z.string().trim().min(1).optional(),
   registrationStartAt: z.string().optional(),
@@ -330,7 +329,6 @@ export async function PATCH(
             ? normalizedMaxTeamSize
             : undefined,
         maxAdvisors: body.maxAdvisors,
-        advisorsRequired: body.advisorsRequired,
         registrationStartAt,
         registrationEndAt,
         eventStartAt,
