@@ -68,6 +68,7 @@ interface CompetitionFormValues {
   department: string;
   registrationMode: RegistrationMode;
   maxTeamSize: number;
+  advisorsRequired: boolean;
   status: CompetitionStatus;
   officialUrl: string;
   wechatArticleUrl: string;
@@ -99,6 +100,7 @@ const defaultFormValues: CompetitionFormValues = {
   department: "",
   registrationMode: "individual",
   maxTeamSize: 1,
+  advisorsRequired: false,
   status: "draft",
   officialUrl: "",
   wechatArticleUrl: "",
@@ -210,6 +212,7 @@ export default function AdminCompetitionsPage() {
       department: item.department,
       registrationMode: item.registrationMode,
       maxTeamSize: item.maxTeamSize ?? (item.registrationMode === "team" ? 5 : 1),
+      advisorsRequired: item.advisorsRequired ?? false,
       status: item.status,
       officialUrl: item.officialUrl ?? "",
       wechatArticleUrl: item.wechatArticleUrl ?? "",
@@ -293,6 +296,7 @@ export default function AdminCompetitionsPage() {
       department: normalizeText(formValues.department),
       registrationMode: formValues.registrationMode,
       maxTeamSize: formValues.registrationMode === "team" ? formValues.maxTeamSize : 1,
+      advisorsRequired: formValues.advisorsRequired,
       status: formValues.status,
       officialUrl: normalizeText(formValues.officialUrl),
       wechatArticleUrl: normalizeText(formValues.wechatArticleUrl),
@@ -690,6 +694,22 @@ export default function AdminCompetitionsPage() {
                   }}
                   disabled={formValues.registrationMode !== "team"}
                 />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 pt-2">
+                  <input
+                    id="c-advisors-required"
+                    type="checkbox"
+                    checked={formValues.advisorsRequired}
+                    onChange={(e) =>
+                      setFormValues((p) => ({ ...p, advisorsRequired: e.target.checked }))
+                    }
+                    className="h-4 w-4 rounded border-border accent-primary"
+                  />
+                  <Label htmlFor="c-advisors-required" className="cursor-pointer">
+                    指导老师为必填项
+                  </Label>
+                </div>
               </div>
               <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="c-sub-track-input">子赛道</Label>
