@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
+import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import {
@@ -84,6 +85,8 @@ export interface ClubContentSummaryRow {
 
 export interface ClubContentForReviewRow extends ClubContentRow {
   authorName: string;
+  clubId: string;
+  clubName: string;
 }
 
 export interface ClubAdminRow {
@@ -100,6 +103,11 @@ export interface OperationMeta {
   ipAddress?: string | null;
   userAgent?: string | null;
   operatorName?: string | null;
+}
+
+export interface AuditLogMeta extends OperationMeta {
+  operatorId: string;
+  description?: string;
 }
 
 export interface UpdateClubContentInput {
@@ -303,17 +311,18 @@ export async function findUserByEmail(
   return { id: row.id, name: row.name, email: resolveStoredEmail(row) };
 }
 
-/** 通过邮箱查找用户并绑定为指定社团的管理员。 */
+/** 通过邮箱查找用户并绑定为指定社团的管理员（含审计日志，同一事务）。 */
 export async function bindClubAdminByEmail(
   clubSlug: string,
   email: string,
   grantedBy: string,
+  audit?: AuditLogMeta,
 ): Promise<ClubAdminCandidateUser> {
   const targetUser = await findUserByEmail(email);
   if (!targetUser) {
     throw new ClubNotFoundError("未找到该邮箱对应的用户，请确认对方已注册。");
   }
-  await bindClubAdmin(clubSlug, targetUser.id, grantedBy);
+  await bindClubAdmin(clubSlug, targetUser.id, grantedBy, audit);
   return targetUser;
 }
 
@@ -321,40 +330,79 @@ async function bindClubAdmin(
   clubSlug: string,
   userId: string,
   grantedBy: string,
+  audit?: AuditLogMeta,
 ): Promise<void> {
   const db = assertDb();
-  const targetUser = await db.query.users.findFirst({
-    where: eq(users.id, userId),
+  await db.transaction(async (tx) => {
+    const targetUser = await tx.query.users.findFirst({
+      where: eq(users.id, userId),
+    });
+    if (!targetUser) {
+      throw new ClubNotFoundError("用户不存在。");
+    }
+    const existing = await tx.query.clubAdmins.findFirst({
+      where: and(
+        eq(clubAdmins.clubSlug, clubSlug),
+        eq(clubAdmins.userId, userId),
+        isNull(clubAdmins.revokedAt),
+      ),
+    });
+    if (existing) return;
+
+    await tx.insert(clubAdmins).values({ clubSlug, userId, grantedBy });
+
+    if (audit) {
+      await tx.insert(clubContentLogs).values({
+        contentId: null,
+        operatorId: grantedBy,
+        operatorName: audit.operatorName ?? null,
+        action: "admin_bind",
+        oldStatus: null,
+        newStatus: null,
+        description:
+          audit.description ??
+          `绑定社团管理员：club=${clubSlug} user=${userId}`,
+        ipAddress: audit.ipAddress ?? null,
+        userAgent: audit.userAgent ?? null,
+      });
+    }
   });
-  if (!targetUser) {
-    throw new ClubNotFoundError("用户不存在。");
-  }
-  const existing = await db.query.clubAdmins.findFirst({
-    where: and(
-      eq(clubAdmins.clubSlug, clubSlug),
-      eq(clubAdmins.userId, userId),
-      isNull(clubAdmins.revokedAt),
-    ),
-  });
-  if (existing) return; // 幂等：已绑定则直接返回
-  await db.insert(clubAdmins).values({ clubSlug, userId, grantedBy });
 }
 
 export async function unbindClubAdmin(
   clubSlug: string,
   userId: string,
+  audit?: AuditLogMeta,
 ): Promise<void> {
   const db = assertDb();
-  await db
-    .update(clubAdmins)
-    .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(clubAdmins.clubSlug, clubSlug),
-        eq(clubAdmins.userId, userId),
-        isNull(clubAdmins.revokedAt),
-      ),
-    );
+  await db.transaction(async (tx) => {
+    await tx
+      .update(clubAdmins)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(clubAdmins.clubSlug, clubSlug),
+          eq(clubAdmins.userId, userId),
+          isNull(clubAdmins.revokedAt),
+        ),
+      );
+
+    if (audit) {
+      await tx.insert(clubContentLogs).values({
+        contentId: null,
+        operatorId: audit.operatorId,
+        operatorName: audit.operatorName ?? null,
+        action: "admin_unbind",
+        oldStatus: null,
+        newStatus: null,
+        description:
+          audit.description ??
+          `解绑社团管理员：club=${clubSlug} user=${userId}`,
+        ipAddress: audit.ipAddress ?? null,
+        userAgent: audit.userAgent ?? null,
+      });
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -821,9 +869,13 @@ export async function listContentsForReview(
     rows.map((row) => toClubContentRow(row.content)),
   );
 
+  const clubNameBySlug = new Map(clubsData.map((club) => [club.id, club.name]));
+
   return hydrated.map((content, index) => ({
     ...content,
     authorName: rows[index]!.authorName,
+    clubId: content.clubSlug,
+    clubName: clubNameBySlug.get(content.clubSlug) ?? content.clubSlug,
   }));
 }
 
@@ -980,24 +1032,42 @@ export async function getClubContacts(
   return rows.map(toContactRow);
 }
 
-/** 全量覆盖：先删除该社团所有旧联系方式，再插入新数据。 */
+/** 全量覆盖：先删除该社团所有旧联系方式，再插入新数据（含审计日志，同一事务）。 */
 export async function upsertClubContacts(
   clubSlug: string,
   contacts: UpsertContactInput[],
+  audit?: AuditLogMeta,
 ): Promise<void> {
   const db = assertDb();
   await db.transaction(async (tx) => {
     await tx.delete(clubContacts).where(eq(clubContacts.clubSlug, clubSlug));
-    if (contacts.length === 0) return;
-    await tx.insert(clubContacts).values(
-      contacts.map((contact, index) => ({
-        clubSlug,
-        contactType: contact.contactType,
-        label: contact.label ?? null,
-        value: contact.value,
-        displayOrder: contact.displayOrder ?? index,
-      })),
-    );
+    if (contacts.length > 0) {
+      await tx.insert(clubContacts).values(
+        contacts.map((contact, index) => ({
+          clubSlug,
+          contactType: contact.contactType,
+          label: contact.label ?? null,
+          value: contact.value,
+          displayOrder: contact.displayOrder ?? index,
+        })),
+      );
+    }
+
+    if (audit) {
+      await tx.insert(clubContentLogs).values({
+        contentId: null,
+        operatorId: audit.operatorId,
+        operatorName: audit.operatorName ?? null,
+        action: "contacts_update",
+        oldStatus: null,
+        newStatus: null,
+        description:
+          audit.description ??
+          `覆盖社团联系方式：club=${clubSlug} count=${contacts.length}`,
+        ipAddress: audit.ipAddress ?? null,
+        userAgent: audit.userAgent ?? null,
+      });
+    }
   });
 }
 

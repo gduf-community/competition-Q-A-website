@@ -9,7 +9,6 @@ import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions
 import {
   bindClubAdminByEmail,
   listClubAdmins,
-  logContentOperation,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
 import { bindClubAdminSchema } from "@/lib/validation/club-content-schema";
@@ -84,18 +83,12 @@ export async function POST(
         clubSlug,
         body.email,
         sessionUser.id!,
-      );
-
-      await logContentOperation(
-        null,
-        sessionUser.id!,
-        "admin_bind",
-        null,
-        null,
-        `绑定社团管理员：club=${clubSlug} user=${targetUser.id}`,
-        resolveClientIp(guardedRequest) ?? undefined,
-        guardedRequest.headers.get("user-agent") ?? undefined,
-        sessionUser.name ?? undefined,
+        {
+          operatorId: sessionUser.id!,
+          ipAddress: resolveClientIp(guardedRequest) ?? null,
+          userAgent: guardedRequest.headers.get("user-agent"),
+          operatorName: sessionUser.name ?? null,
+        },
       );
 
       const admins = await listClubAdmins(clubSlug);

@@ -4,21 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 
-import { ClubCreateDialog } from "@/components/admin/club-create-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface ClubListItem {
-  id: string;
   slug: string;
   name: string;
   shortName: string | null;
-  isActive: boolean;
-  displayOrder: number;
 }
 
 export default function AdminClubsPage() {
@@ -53,15 +48,12 @@ export default function AdminClubsPage() {
         title="社团管理"
         description="管理社团基础信息、联系方式与社团管理员绑定关系。"
         actions={
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/admin/clubs/reviews">
-                <ClipboardCheck className="mr-1 size-4" />
-                内容审核队列
-              </Link>
-            </Button>
-            <ClubCreateDialog onCreated={load} />
-          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/admin/clubs/reviews">
+              <ClipboardCheck className="mr-1 size-4" />
+              内容审核队列
+            </Link>
+          </Button>
         }
       />
 
@@ -74,22 +66,20 @@ export default function AdminClubsPage() {
       ) : !clubs || clubs.length === 0 ? (
         <EmptyState
           title="暂无社团"
-          description="点击右上角“新建社团”创建第一个社团。"
+          description="社团列表来自系统固定配置，请联系超级管理员维护。"
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {clubs.map((club) => (
-            <Link key={club.id} href={`/admin/clubs/${club.id}`}>
+            <Link key={club.slug} href={`/admin/clubs/${club.slug}`}>
               <Card className="h-full transition-colors hover:border-primary/50">
                 <CardContent className="p-5">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold">
-                      {club.name}
-                    </h3>
-                    <Badge variant={club.isActive ? "outline" : "secondary"}>
-                      {club.isActive ? "已启用" : "已停用"}
-                    </Badge>
-                  </div>
+                  <h3 className="truncate text-sm font-semibold">{club.name}</h3>
+                  {club.shortName ? (
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {club.shortName}
+                    </p>
+                  ) : null}
                   <p className="mt-1 truncate text-xs text-muted-foreground">
                     /clubs/{club.slug}
                   </p>

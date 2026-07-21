@@ -17,7 +17,7 @@ import {
   updateClubContent,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
-import { getUpdateClubContentSchema } from "@/lib/validation/club-content-schema";
+import { getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
 
 function onClubError(error: unknown, fallbackMessage: string) {
   const status = mapClubErrorToStatus(error);
@@ -107,6 +107,12 @@ export async function PATCH(
         eventEndAt?: string | null;
         eventLocation?: string | null;
       };
+
+      if (existing.contentType === "recruitment") {
+        assertMergedRecruitmentTimeWindow(existing, body);
+      } else if (existing.contentType === "activity") {
+        assertMergedActivityTimeWindow(existing, body);
+      }
 
       const updated = await updateClubContent(
         id,
