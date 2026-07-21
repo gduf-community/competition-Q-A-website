@@ -11,37 +11,37 @@ const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
 const MAX_ADVISORS_PER_REQUEST = 5;
 
 const teamMemberSchema = z.object({
-  name: z.string().min(2),
-  studentId: z.string().min(6),
-  college: z.string().min(2),
-  major: z.string().min(2),
-  grade: z.string().min(1),
-  phone: z.string().min(6),
-  email: z.string().email(),
+  name: z.string().trim().min(2),
+  studentId: z.string().trim().min(6),
+  college: z.string().trim().min(2),
+  major: z.string().trim().min(2),
+  grade: z.string().trim().min(1),
+  phone: z.string().trim().min(6),
+  email: z.string().trim().email(),
 });
 
 const advisorSchema = z.object({
-  name: z.string().min(2, "请输入指导老师姓名"),
-  college: z.string().min(2, "请输入指导老师所在学院"),
-  major: z.string().min(2, "请输入指导老师专业"),
-  phone: z.string().min(6, "请输入有效手机号"),
-  email: z.string().email("请输入有效邮箱地址"),
+  name: z.string().trim().min(2, "请输入指导老师姓名"),
+  college: z.string().trim().min(2, "请输入指导老师所在学院"),
+  major: z.string().trim().min(2, "请输入指导老师专业"),
+  phone: z.string().trim().min(6, "请输入有效手机号"),
+  email: z.string().trim().email("请输入有效邮箱地址"),
 });
 
 const updateSchema = z.object({
-    applicantName: z.string().min(2),
-    studentId: z.string().min(6),
-    college: z.string().min(2),
-    major: z.string().min(2),
-    grade: z.string().min(1),
-    phone: z.string().min(6),
-    email: z.string().email(),
-    selectedSubTrack: z.string().max(120).optional(),
-    statement: z.string().optional(),
-    teamName: z.string().optional(),
-    teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
-    advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
-  });
+  applicantName: z.string().trim().min(2),
+  studentId: z.string().trim().min(6),
+  college: z.string().trim().min(2),
+  major: z.string().trim().min(2),
+  grade: z.string().trim().min(1),
+  phone: z.string().trim().min(6),
+  email: z.string().trim().email(),
+  selectedSubTrack: z.string().trim().max(120).optional(),
+  statement: z.string().trim().optional(),
+  teamName: z.string().optional(),
+  teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
+  advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
+});
 
 const SAFE_UPDATE_ERROR_MESSAGES = new Set([
   "比赛不存在。",
@@ -49,12 +49,14 @@ const SAFE_UPDATE_ERROR_MESSAGES = new Set([
   "无权修改该报名记录。",
   "当前状态不允许修改报名信息。",
   "所选子赛道不存在。",
+  "请选择子赛道。",
   "登录会话已失效，请重新登录后重试。",
   "报名邮箱必须与当前登录账号一致。",
   "报名学号必须与当前登录账号一致。",
   "该比赛的该子赛道已存在一条活跃报名记录。",
   "该比赛未选择子赛道的报名已存在一条活跃记录。",
   "团队报名必须填写团队名称。",
+  "团队报名至少填写 1 名队员信息。",
   "个人报名不能包含团队信息。",
   "不得修改报名所属比赛。",
   "不得修改原报名模式。",
@@ -142,6 +144,12 @@ export async function PUT(
       if (editData.mode === "team" && !body.teamName?.trim()) {
         return NextResponse.json(
           { message: "团队报名必须填写团队名称。" },
+          { status: 400 },
+        );
+      }
+      if (editData.mode === "team" && (body.teamMembers?.length ?? 0) < 1) {
+        return NextResponse.json(
+          { message: "团队报名至少填写 1 名队员信息。" },
           { status: 400 },
         );
       }

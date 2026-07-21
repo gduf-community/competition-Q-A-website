@@ -163,7 +163,7 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
       {application.statement ? (
         <Card className="border-border/70">
           <CardHeader>
-            <CardTitle>报名说明</CardTitle>
+            <CardTitle>备注</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="whitespace-pre-wrap leading-7">{application.statement}</p>

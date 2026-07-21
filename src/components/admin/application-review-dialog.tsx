@@ -236,7 +236,7 @@ export function ApplicationReviewDialog({
 
               {detail.statement && (
                 <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-4">
-                  <p className="text-muted-foreground">报名说明</p>
+                  <p className="text-muted-foreground">备注</p>
                   <p className="mt-1 whitespace-pre-wrap font-medium leading-relaxed">
                     {detail.statement}
                   </p>

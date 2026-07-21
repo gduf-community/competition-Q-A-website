@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
@@ -37,42 +38,44 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-const NO_SUB_TRACK_VALUE = "__none__";
-
 const teamMemberSchema = z.object({
-  name: z.string().min(2, "请输入队员姓名"),
-  studentId: z.string().min(6, "请输入有效学号"),
-  college: z.string().min(2, "请输入学院"),
-  major: z.string().min(2, "请输入专业"),
-  grade: z.string().min(1, "请输入年级"),
-  phone: z.string().min(6, "请输入有效手机号"),
-  email: z.string().email("请输入有效邮箱地址"),
+  name: z.string().trim().min(2, "请输入队员姓名"),
+  studentId: z.string().trim().min(6, "请输入有效学号"),
+  college: z.string().trim().min(2, "请输入学院"),
+  major: z.string().trim().min(2, "请输入专业"),
+  grade: z.string().trim().min(1, "请输入年级"),
+  phone: z.string().trim().min(6, "请输入有效手机号"),
+  email: z.string().trim().email("请输入有效邮箱地址"),
 });
 
 const advisorSchema = z.object({
-  name: z.string().min(2, "请输入指导老师姓名"),
-  college: z.string().min(2, "请输入指导老师所在学院"),
-  major: z.string().min(2, "请输入指导老师专业"),
-  phone: z.string().min(6, "请输入有效手机号"),
-  email: z.string().email("请输入有效邮箱地址"),
+  name: z.string().trim().min(2, "请输入指导老师姓名"),
+  college: z.string().trim().min(2, "请输入指导老师所在学院"),
+  major: z.string().trim().min(2, "请输入指导老师专业"),
+  phone: z.string().trim().min(6, "请输入有效手机号"),
+  email: z.string().trim().email("请输入有效邮箱地址"),
 });
 
 const applicationSchema = z.object({
-  applicantName: z.string().min(2, "请输入姓名"),
-  studentId: z.string().min(6, "请输入有效学号"),
-  college: z.string().min(2, "请输入学院"),
-  major: z.string().min(2, "请输入专业"),
-  grade: z.string().min(1, "请输入年级"),
-  phone: z.string().min(6, "请输入有效手机号"),
-  email: z.string().email("请输入有效邮箱地址"),
-  selectedSubTrack: z.string().optional(),
-  teamName: z.string().optional(),
-  statement: z.string().optional(),
+  applicantName: z.string().trim().min(2, "请输入姓名"),
+  studentId: z.string().trim().min(6, "请输入有效学号"),
+  college: z.string().trim().min(2, "请输入学院"),
+  major: z.string().trim().min(2, "请输入专业"),
+  grade: z.string().trim().min(1, "请输入年级"),
+  phone: z.string().trim().min(6, "请输入有效手机号"),
+  email: z.string().trim().email("请输入有效邮箱地址"),
+  selectedSubTrack: z.string().trim().optional(),
+  teamName: z.string().trim().optional(),
+  statement: z.string().trim().optional(),
   teamMembers: z.array(teamMemberSchema),
   advisors: z.array(advisorSchema).max(5, "指导老师最多 5 人"),
 });
 
-function createApplicationSchema(advisorsRequired: boolean) {
+function createApplicationSchema(
+  advisorsRequired: boolean,
+  subTrackRequired: boolean,
+  teamMembersRequired: boolean,
+) {
   return applicationSchema.extend({
     advisors: advisorsRequired
       ? z
@@ -80,11 +83,45 @@ function createApplicationSchema(advisorsRequired: boolean) {
           .min(1, "本比赛要求至少填写一位指导老师信息")
           .max(5, "指导老师最多 5 人")
       : z.array(advisorSchema).max(5, "指导老师最多 5 人"),
+  }).superRefine((value, ctx) => {
+    if (subTrackRequired && !value.selectedSubTrack) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["selectedSubTrack"],
+        message: "请选择子赛道",
+      });
+    }
+
+    if (teamMembersRequired && !value.teamName) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["teamName"],
+        message: "团队报名必须填写团队名称",
+      });
+    }
+
+    if (teamMembersRequired && value.teamMembers.length < 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["teamMembers"],
+        message: "团队报名至少填写 1 名队员信息",
+      });
+    }
   });
 }
 
+function RequiredFormLabel({ children }: { children: ReactNode }) {
+  return (
+    <FormLabel>
+      {children}
+      <span className="ml-1 text-destructive" aria-hidden="true">
+        *
+      </span>
+    </FormLabel>
+  );
+}
+
 type TeamMemberValues = z.infer<typeof teamMemberSchema>;
-type AdvisorValues = z.infer<typeof advisorSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 interface ApplicationFormProps {
@@ -168,7 +205,10 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     [initialData],
   );
 
-  const schema = useMemo(() => createApplicationSchema(advisorsRequired), [advisorsRequired]);
+  const schema = useMemo(
+    () => createApplicationSchema(advisorsRequired, competition.subTracks.length > 0, isTeamMode),
+    [advisorsRequired, competition.subTracks.length, isTeamMode],
+  );
 
   const form = useForm<ApplicationValues>({
     resolver: zodResolver(schema),
@@ -185,6 +225,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     control: form.control,
     name: "advisors",
   });
+  const replaceAdvisors = advisorsFieldArray.replace;
   const maxAdvisors = Math.max(1, competition.maxAdvisors ?? 2);
 
   useEffect(() => {
@@ -226,13 +267,21 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
         }
       }
       if (draft.advisors && draft.advisors.length > 0) {
-        advisorsFieldArray.replace(draft.advisors);
+        replaceAdvisors(draft.advisors);
       }
       toast.success("已恢复本地草稿");
     } catch {
       removeSafeStorageItem(draftStorageKey);
     }
-  }, [competition.subTracks, draftStorageKey, form, isTeamMode, replaceTeamMembers, isEditMode]);
+  }, [
+    competition.subTracks,
+    draftStorageKey,
+    form,
+    isTeamMode,
+    replaceAdvisors,
+    replaceTeamMembers,
+    isEditMode,
+  ]);
 
   const saveDraft = () => {
     const current = form.getValues();
@@ -300,7 +349,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
         }
       }
       if (draft.advisors && draft.advisors.length > 0) {
-        advisorsFieldArray.replace(draft.advisors);
+        replaceAdvisors(draft.advisors);
       }
       toast.success("已恢复本地草稿");
     } catch {
@@ -317,13 +366,6 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   }, [competition.subTracks, form]);
 
   const onSubmit = async (values: ApplicationValues) => {
-    if (isTeamMode && !values.teamName?.trim()) {
-      form.setError("teamName", {
-        message: "团队报名必须填写团队名称",
-      });
-      return;
-    }
-
     if (isTeamMode && values.teamMembers.length > maxAdditionalMembers) {
       form.setError("teamMembers", {
         message: `队伍总人数不能超过 ${maxTeamSize} 人`,
@@ -421,7 +463,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="applicantName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>队长姓名</FormLabel>
+                    <RequiredFormLabel>队长姓名</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder={tt("请输入队长姓名")} {...field} />
                     </FormControl>
@@ -434,7 +476,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="studentId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>队长学号</FormLabel>
+                    <RequiredFormLabel>队长学号</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder="2023123456" {...field} />
                     </FormControl>
@@ -447,7 +489,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="college"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>学院</FormLabel>
+                    <RequiredFormLabel>学院</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder={tt("请输入学院名称")} {...field} />
                     </FormControl>
@@ -460,7 +502,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="major"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>专业</FormLabel>
+                    <RequiredFormLabel>专业</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder={tt("请输入专业名称")} {...field} />
                     </FormControl>
@@ -473,7 +515,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="grade"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>年级</FormLabel>
+                    <RequiredFormLabel>年级</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder={tt("如：2023 级")} {...field} />
                     </FormControl>
@@ -486,7 +528,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="phone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>手机号</FormLabel>
+                    <RequiredFormLabel>手机号</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder="13800000000" {...field} />
                     </FormControl>
@@ -499,7 +541,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                 name="email"
                 render={({ field }) => (
                   <FormItem className="md:col-span-2">
-                    <FormLabel>邮箱</FormLabel>
+                    <RequiredFormLabel>邮箱</RequiredFormLabel>
                     <FormControl>
                       <Input placeholder="name@stu.example.edu" {...field} />
                     </FormControl>
@@ -513,20 +555,14 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   name="selectedSubTrack"
                   render={({ field }) => (
                     <FormItem className="md:col-span-2">
-                      <FormLabel>子赛道</FormLabel>
-                      <Select
-                        value={field.value?.trim() ? field.value : NO_SUB_TRACK_VALUE}
-                        onValueChange={(value) =>
-                          field.onChange(value === NO_SUB_TRACK_VALUE ? "" : value)
-                        }
-                      >
+                      <RequiredFormLabel>子赛道</RequiredFormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder={tt("请选择子赛道（可选）")} />
+                            <SelectValue placeholder="请选择子赛道" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value={NO_SUB_TRACK_VALUE}>{tt("暂不选择子赛道")}</SelectItem>
                           {competition.subTracks.map((track) => (
                             <SelectItem key={track} value={track}>
                               {track}
@@ -535,10 +571,10 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                         </SelectContent>
                       </Select>
                       <FormDescription>
-                        每条报名仅对应一个子赛项；如需报名多个子赛项，请分别提交，系统会保留原报名记录。
+                        每条报名必须选择一个子赛项；如需报名多个子赛项，请分别提交，系统会保留原报名记录。
                         {isEditMode
                           ? " 当前若改为其他子赛项，提交后会新建报名，不覆盖本条记录。"
-                          : " 不选择时会按默认通用报名处理。"}
+                          : ""}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -554,7 +590,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                   name="teamName"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>团队名称</FormLabel>
+                      <RequiredFormLabel>团队名称</RequiredFormLabel>
                       <FormControl>
                         <Input placeholder={tt("请输入团队名称")} {...field} />
                       </FormControl>
@@ -567,7 +603,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                     <div>
                       <p className="text-sm font-semibold">队员信息</p>
                       <p className="text-xs text-muted-foreground">
-                        队长统一为同组成员报名，可动态增加队员。
+                        队长统一为同组成员报名，至少添加 1 名队员。
                       </p>
                       <p className="text-xs text-muted-foreground">
                         当前比赛每队最多 {maxTeamSize} 人（含队长）。
@@ -612,7 +648,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.name` as const}
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>姓名</FormLabel>
+                              <RequiredFormLabel>姓名</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员姓名" {...field} />
                               </FormControl>
@@ -625,7 +661,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.studentId` as const}
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>学号</FormLabel>
+                              <RequiredFormLabel>学号</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员学号" {...field} />
                               </FormControl>
@@ -638,7 +674,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.college` as const}
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>学院</FormLabel>
+                              <RequiredFormLabel>学院</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员学院" {...field} />
                               </FormControl>
@@ -651,7 +687,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.major` as const}
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>专业</FormLabel>
+                              <RequiredFormLabel>专业</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员专业" {...field} />
                               </FormControl>
@@ -664,7 +700,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.grade` as const}
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>年级</FormLabel>
+                              <RequiredFormLabel>年级</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员年级" {...field} />
                               </FormControl>
@@ -677,7 +713,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.phone` as const}
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>手机号</FormLabel>
+                              <RequiredFormLabel>手机号</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员手机号" {...field} />
                               </FormControl>
@@ -690,7 +726,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                           name={`teamMembers.${index}.email` as const}
                           render={({ field }) => (
                             <FormItem className="md:col-span-2">
-                              <FormLabel>邮箱</FormLabel>
+                              <RequiredFormLabel>邮箱</RequiredFormLabel>
                               <FormControl>
                                 <Input placeholder="队员邮箱" {...field} />
                               </FormControl>
@@ -764,7 +800,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                       name={`advisors.${advisorIndex}.name` as const}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>指导老师姓名</FormLabel>
+                          <RequiredFormLabel>指导老师姓名</RequiredFormLabel>
                           <FormControl>
                             <Input placeholder="请输入指导老师姓名" {...field} />
                           </FormControl>
@@ -777,7 +813,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                       name={`advisors.${advisorIndex}.college` as const}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>所在学院</FormLabel>
+                          <RequiredFormLabel>所在学院</RequiredFormLabel>
                           <FormControl>
                             <Input placeholder="请输入指导老师所在学院" {...field} />
                           </FormControl>
@@ -790,7 +826,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                       name={`advisors.${advisorIndex}.major` as const}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>专业</FormLabel>
+                          <RequiredFormLabel>专业</RequiredFormLabel>
                           <FormControl>
                             <Input placeholder="请输入指导老师专业" {...field} />
                           </FormControl>
@@ -803,7 +839,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                       name={`advisors.${advisorIndex}.phone` as const}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>手机号</FormLabel>
+                          <RequiredFormLabel>手机号</RequiredFormLabel>
                           <FormControl>
                             <Input placeholder="请输入指导老师手机号" {...field} />
                           </FormControl>
@@ -816,7 +852,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
                       name={`advisors.${advisorIndex}.email` as const}
                       render={({ field }) => (
                         <FormItem className="md:col-span-2">
-                          <FormLabel>邮箱</FormLabel>
+                          <RequiredFormLabel>邮箱</RequiredFormLabel>
                           <FormControl>
                             <Input placeholder="teacher@example.edu" {...field} />
                           </FormControl>
@@ -834,11 +870,10 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
               name="statement"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>报名说明</FormLabel>
+                  <FormLabel>备注（选填）</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={6}
-                      placeholder={tt("请说明参赛动机、基础能力与项目方向。")}
                       {...field}
                     />
                   </FormControl>

@@ -9,35 +9,35 @@ const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
 const MAX_ADVISORS_PER_REQUEST = 5;
 
 const teamMemberSchema = z.object({
-  name: z.string().min(2),
-  studentId: z.string().min(6),
-  college: z.string().min(2),
-  major: z.string().min(2),
-  grade: z.string().min(1),
-  phone: z.string().min(6),
-  email: z.string().email(),
+  name: z.string().trim().min(2),
+  studentId: z.string().trim().min(6),
+  college: z.string().trim().min(2),
+  major: z.string().trim().min(2),
+  grade: z.string().trim().min(1),
+  phone: z.string().trim().min(6),
+  email: z.string().trim().email(),
 });
 
 const advisorSchema = z.object({
-  name: z.string().min(2, "请输入指导老师姓名"),
-  college: z.string().min(2, "请输入指导老师所在学院"),
-  major: z.string().min(2, "请输入指导老师专业"),
-  phone: z.string().min(6, "请输入有效手机号"),
-  email: z.string().email("请输入有效邮箱地址"),
+  name: z.string().trim().min(2, "请输入指导老师姓名"),
+  college: z.string().trim().min(2, "请输入指导老师所在学院"),
+  major: z.string().trim().min(2, "请输入指导老师专业"),
+  phone: z.string().trim().min(6, "请输入有效手机号"),
+  email: z.string().trim().email("请输入有效邮箱地址"),
 });
 
 const submitSchema = z
   .object({
-    competitionId: z.string().min(1),
-    applicantName: z.string().min(2),
-    studentId: z.string().min(6),
-    college: z.string().min(2),
-    major: z.string().min(2),
-    grade: z.string().min(1),
-    phone: z.string().min(6),
-    email: z.string().email(),
-    selectedSubTrack: z.string().max(120).optional(),
-    statement: z.string().optional(),
+    competitionId: z.string().trim().min(1),
+    applicantName: z.string().trim().min(2),
+    studentId: z.string().trim().min(6),
+    college: z.string().trim().min(2),
+    major: z.string().trim().min(2),
+    grade: z.string().trim().min(1),
+    phone: z.string().trim().min(6),
+    email: z.string().trim().email(),
+    selectedSubTrack: z.string().trim().max(120).optional(),
+    statement: z.string().trim().optional(),
     teamName: z.string().optional(),
     teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
     advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
@@ -50,6 +50,13 @@ const submitSchema = z
           code: z.ZodIssueCode.custom,
           path: ["teamName"],
           message: "团队报名必须填写团队名称。",
+        });
+      }
+      if ((value.teamMembers?.length ?? 0) < 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["teamMembers"],
+          message: "团队报名至少填写 1 名队员信息。",
         });
       }
       return;
@@ -69,6 +76,7 @@ const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
   "当前比赛不在报名阶段。",
   "报名模式与比赛配置不一致。",
   "所选子赛道不存在。",
+  "请选择子赛道。",
   "该比赛已存在一条活跃报名记录。",
   "登录会话已失效，请重新登录后重试。",
   "报名邮箱必须与当前登录账号一致。",
@@ -76,6 +84,7 @@ const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
   "该比赛的该子赛道已存在一条活跃报名记录。",
   "该比赛未选择子赛道的报名已存在一条活跃记录。",
   "团队报名必须填写团队名称。",
+  "团队报名至少填写 1 名队员信息。",
   "个人报名不能包含团队信息。",
   "本比赛要求必须填写至少一位指导老师信息。",
   "报名尚未开始。",

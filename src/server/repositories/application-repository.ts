@@ -589,6 +589,15 @@ function normalizeExportValue(value: string | null | undefined) {
   return trimmed ? trimmed : null;
 }
 
+function extractPlainTextField(source: unknown, key: string) {
+  if (!source || typeof source !== "object" || Array.isArray(source)) {
+    return null;
+  }
+
+  const value = (source as Record<string, unknown>)[key];
+  return typeof value === "string" ? normalizeExportValue(value) : null;
+}
+
 function extractTeamName(payload: Record<string, unknown>) {
   const raw = payload.teamName;
   return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
@@ -677,15 +686,35 @@ export async function getApplicationDetailForReview(
   if (!row) return undefined;
 
   const payload = row.payloadJson as Record<string, unknown>;
+  const applicantSnapshot = row.applicantSnapshotJson;
+  const applicantName =
+    extractPlainTextField(applicantSnapshot, "name") ??
+    extractPlainTextField(payload, "applicantName") ??
+    application.applicantName;
+  const college =
+    extractPlainTextField(applicantSnapshot, "college") ??
+    extractPlainTextField(payload, "college") ??
+    normalizeExportValue(application.college) ??
+    "-";
+  const major =
+    extractPlainTextField(applicantSnapshot, "major") ??
+    extractPlainTextField(payload, "major") ??
+    normalizeExportValue(application.major) ??
+    "-";
+  const grade =
+    extractPlainTextField(applicantSnapshot, "grade") ??
+    extractPlainTextField(payload, "grade") ??
+    normalizeExportValue(application.grade) ??
+    "-";
   const teamMembers = payload.teamMembers;
   const memberList: ApplicationDetailForReview["teamMembers"] =
     application.mode === "team"
       ? [
           {
-            name: application.applicantName,
-            college: application.college,
-            major: application.major,
-            grade: application.grade,
+            name: applicantName,
+            college,
+            major,
+            grade,
           },
         ]
       : [];
@@ -716,6 +745,10 @@ export async function getApplicationDetailForReview(
 
   return {
     ...application,
+    applicantName,
+    college,
+    major,
+    grade,
     selectedSubTrack: extractSelectedSubTrack(payload),
     statement: extractStatement(payload),
     teamName: extractTeamName(payload),
@@ -997,6 +1030,25 @@ export async function listApplicationsForExport(filters: QueryFilters) {
   return rows.map<ApplicationExportRecord>((row) => {
     const payload = row.payloadJson as Record<string, unknown>;
     const applicantSnapshot = row.applicantSnapshotJson;
+    const applicantName =
+      extractPlainTextField(applicantSnapshot, "name") ??
+      extractPlainTextField(payload, "applicantName") ??
+      row.applicantName;
+    const college =
+      extractPlainTextField(applicantSnapshot, "college") ??
+      extractPlainTextField(payload, "college") ??
+      normalizeExportValue(row.applicantCollege) ??
+      "-";
+    const major =
+      extractPlainTextField(applicantSnapshot, "major") ??
+      extractPlainTextField(payload, "major") ??
+      normalizeExportValue(row.applicantMajor) ??
+      "-";
+    const grade =
+      extractPlainTextField(applicantSnapshot, "grade") ??
+      extractPlainTextField(payload, "grade") ??
+      normalizeExportValue(row.applicantGrade) ??
+      "-";
     const studentNo =
       normalizeExportValue(resolveSnapshotStudentNo(applicantSnapshot)) ??
       normalizeExportValue(
@@ -1026,11 +1078,11 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       id: row.registrationNo,
       competitionId: row.competitionId,
       competitionTitle: row.competitionTitle,
-      applicantName: row.applicantName,
+      applicantName,
       studentNo,
-      college: row.applicantCollege ?? "-",
-      major: row.applicantMajor ?? "-",
-      grade: row.applicantGrade ?? "-",
+      college,
+      major,
+      grade,
       phone,
       email,
       submittedAt: formatAppDateTime(row.submittedAt, "未提交"),
@@ -1149,6 +1201,9 @@ export async function submitApplication(input: SubmitApplicationInput) {
     }
 
     const availableSubTracks = competition.subTracksJson ?? [];
+    if (availableSubTracks.length > 0 && !input.selectedSubTrack?.trim()) {
+      throw new Error("请选择子赛道。");
+    }
     if (
       input.selectedSubTrack &&
       !availableSubTracks.includes(input.selectedSubTrack)
@@ -1164,6 +1219,9 @@ export async function submitApplication(input: SubmitApplicationInput) {
         throw new Error("团队报名必须填写团队名称。");
       }
       const additionalTeamMemberCount = input.teamMembers?.length ?? 0;
+      if (additionalTeamMemberCount < 1) {
+        throw new Error("团队报名至少填写 1 名队员信息。");
+      }
 
       const totalTeamSize = 1 + additionalTeamMemberCount;
       if (totalTeamSize > competitionMaxTeamSize) {
@@ -1502,6 +1560,25 @@ export async function getApplicationForEdit(
   const payload = reg.payloadJson as Record<string, unknown>;
   const teamMembersPayload = payload.teamMembers as Array<Record<string, unknown>> | undefined;
   const applicantSnapshot = reg.applicantSnapshotJson as Record<string, unknown> | undefined;
+  const applicantName =
+    extractPlainTextField(applicantSnapshot, "name") ??
+    extractPlainTextField(payload, "applicantName") ??
+    r.applicant.name;
+  const college =
+    extractPlainTextField(applicantSnapshot, "college") ??
+    extractPlainTextField(payload, "college") ??
+    normalizeExportValue(r.applicant.college) ??
+    "";
+  const major =
+    extractPlainTextField(applicantSnapshot, "major") ??
+    extractPlainTextField(payload, "major") ??
+    normalizeExportValue(r.applicant.major) ??
+    "";
+  const grade =
+    extractPlainTextField(applicantSnapshot, "grade") ??
+    extractPlainTextField(payload, "grade") ??
+    normalizeExportValue(r.applicant.grade) ??
+    "";
 
   const email =
     resolveSnapshotEmail(applicantSnapshot) ??
@@ -1597,11 +1674,11 @@ export async function getApplicationForEdit(
     id: reg.registrationNo,
     competitionId: reg.competitionId,
     competitionTitle: r.competitionTitle,
-    applicantName: r.applicant.name,
+    applicantName,
     studentNo,
-    college: r.applicant.college ?? "",
-    major: r.applicant.major ?? "",
-    grade: r.applicant.grade ?? "",
+    college,
+    major,
+    grade,
     phone,
     email,
     selectedSubTrack: extractSelectedSubTrack(payload),
@@ -1678,6 +1755,9 @@ export async function updateApplication(
     }
 
     const availableSubTracks = competition.subTracksJson ?? [];
+    if (availableSubTracks.length > 0 && !input.selectedSubTrack?.trim()) {
+      throw new Error("请选择子赛道。");
+    }
     if (
       input.selectedSubTrack &&
       !availableSubTracks.includes(input.selectedSubTrack)
@@ -1690,6 +1770,9 @@ export async function updateApplication(
 
     if (input.mode === "team") {
       const additionalTeamMemberCount = input.teamMembers?.length ?? 0;
+      if (additionalTeamMemberCount < 1) {
+        throw new Error("团队报名至少填写 1 名队员信息。");
+      }
       const totalTeamSize = 1 + additionalTeamMemberCount;
       if (totalTeamSize > competitionMaxTeamSize) {
         throw new Error(`队伍总人数不能超过 ${competitionMaxTeamSize} 人。`);
