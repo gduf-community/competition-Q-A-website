@@ -6,10 +6,7 @@ import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
-import {
-  logContentOperation,
-  unbindClubAdmin,
-} from "@/server/repositories/club-repository";
+import { unbindClubAdmin } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
 
 export async function DELETE(
@@ -49,19 +46,12 @@ export async function DELETE(
         throw new ClubNotFoundError("社团不存在。");
       }
 
-      await unbindClubAdmin(clubSlug, userId);
-
-      await logContentOperation(
-        null,
-        sessionUser.id!,
-        "admin_unbind",
-        null,
-        null,
-        `解绑社团管理员：club=${clubSlug} user=${userId}`,
-        resolveClientIp(guardedRequest) ?? undefined,
-        guardedRequest.headers.get("user-agent") ?? undefined,
-        sessionUser.name ?? undefined,
-      );
+      await unbindClubAdmin(clubSlug, userId, {
+        operatorId: sessionUser.id!,
+        ipAddress: resolveClientIp(guardedRequest) ?? null,
+        userAgent: guardedRequest.headers.get("user-agent"),
+        operatorName: sessionUser.name ?? null,
+      });
 
       return jsonWithPrivateNoStore({ data: { clubSlug, userId } });
     },

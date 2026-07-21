@@ -95,20 +95,77 @@ const baseContentFields = {
  * 但校验必须前移到 Zod：一是尽早给出可读的中文错误提示，
  * 二是避免不合法请求先落库触发 CHECK 约束报错、污染事务与日志。
  */
-function refineTimeWindow<
-  T extends { [K in StartKey | EndKey]?: string | null },
-  StartKey extends string,
-  EndKey extends string,
->(schema: z.ZodType<T>, startKey: StartKey, endKey: EndKey, message: string) {
+function refineTimeWindow<S extends z.ZodObject<z.ZodRawShape>>(
+  schema: S,
+  startKey: string,
+  endKey: string,
+  message: string,
+): S {
   return schema.refine(
     (body) => {
-      const start = body[startKey];
-      const end = body[endKey];
-      if (!start || !end) return true;
+      const record = body as Record<string, unknown>;
+      const start = record[startKey];
+      const end = record[endKey];
+      if (typeof start !== "string" || typeof end !== "string" || !start || !end) {
+        return true;
+      }
       return new Date(start).getTime() <= new Date(end).getTime();
     },
     { message, path: [endKey] },
-  );
+  ) as S;
+}
+
+/** PATCH 时合并请求体与数据库现有值后校验时间窗口。 */
+export function assertMergedRecruitmentTimeWindow(
+  existing: { recruitmentStartAt: Date | null; recruitmentEndAt: Date | null },
+  patch: {
+    recruitmentStartAt?: string | null;
+    recruitmentEndAt?: string | null;
+  },
+) {
+  const start =
+    patch.recruitmentStartAt !== undefined
+      ? patch.recruitmentStartAt
+      : existing.recruitmentStartAt?.toISOString() ?? null;
+  const end =
+    patch.recruitmentEndAt !== undefined
+      ? patch.recruitmentEndAt
+      : existing.recruitmentEndAt?.toISOString() ?? null;
+  if (start && end && new Date(start).getTime() > new Date(end).getTime()) {
+    throw new z.ZodError([
+      {
+        code: "custom",
+        message: "招新开始时间不能晚于结束时间。",
+        path: ["recruitmentEndAt"],
+      },
+    ]);
+  }
+}
+
+export function assertMergedActivityTimeWindow(
+  existing: { eventStartAt: Date | null; eventEndAt: Date | null },
+  patch: {
+    eventStartAt?: string | null;
+    eventEndAt?: string | null;
+  },
+) {
+  const start =
+    patch.eventStartAt !== undefined
+      ? patch.eventStartAt
+      : existing.eventStartAt?.toISOString() ?? null;
+  const end =
+    patch.eventEndAt !== undefined
+      ? patch.eventEndAt
+      : existing.eventEndAt?.toISOString() ?? null;
+  if (start && end && new Date(start).getTime() > new Date(end).getTime()) {
+    throw new z.ZodError([
+      {
+        code: "custom",
+        message: "活动开始时间不能晚于结束时间。",
+        path: ["eventEndAt"],
+      },
+    ]);
+  }
 }
 
 const recruitmentSchema = refineTimeWindow(

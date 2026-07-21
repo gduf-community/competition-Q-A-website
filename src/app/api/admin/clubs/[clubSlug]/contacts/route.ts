@@ -9,7 +9,6 @@ import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import {
   getClubContacts,
-  logContentOperation,
   upsertClubContacts,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
@@ -93,19 +92,12 @@ export async function PUT(
           value: sanitizePlainText(contact.value, { allowNewline: false }),
           displayOrder: contact.displayOrder,
         })),
-      );
-
-      // 覆盖式更新此前未记录操作日志，补齐审计轨迹（操作人、IP、User-Agent）。
-      await logContentOperation(
-        null,
-        sessionUser.id!,
-        "contacts_update",
-        null,
-        null,
-        `覆盖社团联系方式：club=${clubSlug} count=${body.length}`,
-        resolveClientIp(guardedRequest) ?? undefined,
-        guardedRequest.headers.get("user-agent") ?? undefined,
-        sessionUser.name ?? undefined,
+        {
+          operatorId: sessionUser.id!,
+          ipAddress: resolveClientIp(guardedRequest) ?? null,
+          userAgent: guardedRequest.headers.get("user-agent"),
+          operatorName: sessionUser.name ?? null,
+        },
       );
 
       const contacts = await getClubContacts(clubSlug);
