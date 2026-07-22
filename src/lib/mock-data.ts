@@ -422,7 +422,11 @@ export interface HallOfFameEntry {
   college: string;
   tag: string;
   bio: string;
+  adminBio: string | null;
+  status: "active" | "hidden" | "invited" | "candidate";
   displayOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface ExperiencePost {
@@ -439,6 +443,7 @@ export interface ExperiencePost {
   publishedAt: string;
 }
 
+const now = new Date();
 export const hallOfFameEntries: HallOfFameEntry[] = [
   {
     id: "HOF-001",
@@ -448,7 +453,11 @@ export const hallOfFameEntries: HallOfFameEntry[] = [
     college: "数学学院",
     tag: "国赛一等奖",
     bio: "连续两年参加数学建模竞赛，2025 年获全国一等奖，擅长优化建模与数据分析。",
+    adminBio: null,
+    status: "active",
     displayOrder: 1,
+    createdAt: now,
+    updatedAt: now,
   },
   {
     id: "HOF-002",
@@ -458,7 +467,11 @@ export const hallOfFameEntries: HallOfFameEntry[] = [
     college: "数学学院",
     tag: "省赛一等奖",
     bio: "统计学专业，数学建模省赛一等奖，专注时间序列分析与预测模型。",
+    adminBio: null,
+    status: "active",
     displayOrder: 2,
+    createdAt: now,
+    updatedAt: now,
   },
   {
     id: "HOF-003",
@@ -468,7 +481,11 @@ export const hallOfFameEntries: HallOfFameEntry[] = [
     college: "智能制造学院",
     tag: "最佳创新奖",
     bio: "机器人工程专业，智能机器人创新挑战赛最佳创新奖，主攻视觉导航与路径规划。",
+    adminBio: null,
+    status: "active",
     displayOrder: 3,
+    createdAt: now,
+    updatedAt: now,
   },
   {
     id: "HOF-004",
@@ -478,7 +495,11 @@ export const hallOfFameEntries: HallOfFameEntry[] = [
     college: "计算机学院",
     tag: "金牌选手",
     bio: "ACM/ICPC 区域赛金牌，校赛连续两年第一名，算法竞赛教练组成员。",
+    adminBio: null,
+    status: "active",
     displayOrder: 4,
+    createdAt: now,
+    updatedAt: now,
   },
   {
     id: "HOF-005",
@@ -488,7 +509,11 @@ export const hallOfFameEntries: HallOfFameEntry[] = [
     college: "商学院",
     tag: "全国二等奖",
     bio: "商业分析案例大赛全国二等奖，擅长市场调研与商业模型构建。",
+    adminBio: null,
+    status: "active",
     displayOrder: 5,
+    createdAt: now,
+    updatedAt: now,
   },
   {
     id: "HOF-006",
@@ -498,7 +523,11 @@ export const hallOfFameEntries: HallOfFameEntry[] = [
     college: "计算机学院",
     tag: "省赛特等奖",
     bio: "程序设计竞赛省赛特等奖，全栈开发能力突出，开源项目贡献者。",
+    adminBio: null,
+    status: "active",
     displayOrder: 6,
+    createdAt: now,
+    updatedAt: now,
   },
 ];
 
