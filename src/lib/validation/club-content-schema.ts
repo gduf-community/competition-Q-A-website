@@ -100,7 +100,7 @@ function refineTimeWindow<S extends z.ZodObject<z.ZodRawShape>>(
   startKey: string,
   endKey: string,
   message: string,
-): S {
+) {
   return schema.refine(
     (body) => {
       const record = body as Record<string, unknown>;
@@ -112,7 +112,7 @@ function refineTimeWindow<S extends z.ZodObject<z.ZodRawShape>>(
       return new Date(start).getTime() <= new Date(end).getTime();
     },
     { message, path: [endKey] },
-  ) as S;
+  );
 }
 
 /** PATCH 时合并请求体与数据库现有值后校验时间窗口。 */
@@ -228,35 +228,33 @@ const baseUpdateFields = {
   coverImages: coverImagesSchema,
 };
 
+const recruitmentUpdateShape = z.object({
+  ...baseUpdateFields,
+  recruitmentStartAt: nullableIsoDatetime,
+  recruitmentEndAt: nullableIsoDatetime,
+  registrationUrl: nullableHttpsUrl,
+}).strict();
 export const updateRecruitmentContentSchema = refineTimeWindow(
-  z
-    .object({
-      ...baseUpdateFields,
-      recruitmentStartAt: nullableIsoDatetime,
-      recruitmentEndAt: nullableIsoDatetime,
-      registrationUrl: nullableHttpsUrl,
-    })
-    .strict(),
+  recruitmentUpdateShape,
   "recruitmentStartAt",
   "recruitmentEndAt",
   "招新开始时间不能晚于结束时间。",
-).refine((body) => Object.keys(body).length > 0, {
+).refine((body: z.infer<typeof recruitmentUpdateShape>) => Object.keys(body).length > 0, {
   message: "没有可更新的字段。",
 });
 
+const activityUpdateShape = z.object({
+  ...baseUpdateFields,
+  eventStartAt: nullableIsoDatetime,
+  eventEndAt: nullableIsoDatetime,
+  eventLocation: nullableEventLocation,
+}).strict();
 export const updateActivityContentSchema = refineTimeWindow(
-  z
-    .object({
-      ...baseUpdateFields,
-      eventStartAt: nullableIsoDatetime,
-      eventEndAt: nullableIsoDatetime,
-      eventLocation: nullableEventLocation,
-    })
-    .strict(),
+  activityUpdateShape,
   "eventStartAt",
   "eventEndAt",
   "活动开始时间不能晚于结束时间。",
-).refine((body) => Object.keys(body).length > 0, {
+).refine((body: z.infer<typeof activityUpdateShape>) => Object.keys(body).length > 0, {
   message: "没有可更新的字段。",
 });
 

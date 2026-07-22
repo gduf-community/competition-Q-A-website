@@ -197,22 +197,8 @@ function buildHomepageFaqs(
 
 async function getHomepageHallOfFame(): Promise<HallOfFameRow[]> {
   if (!isDatabaseConfigured()) {
-    // 使用mock数据
     const { hallOfFameEntries } = await import("@/lib/mock-data");
-    return hallOfFameEntries.map((entry) => ({
-      id: entry.id,
-      userId: entry.userId,
-      userName: entry.userName,
-      userImage: entry.userImage,
-      college: entry.college,
-      tag: entry.tag,
-      bio: entry.bio,
-      adminBio: null,
-      status: "active" as const,
-      displayOrder: entry.displayOrder,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }));
+    return hallOfFameEntries;
   }
   return listActive();
 }
