@@ -92,3 +92,7 @@ export function clubApiErrorResponse(error: unknown, fallback: string) {
   }
   return NextResponse.json({ message: fallback }, { status: 500 });
 }
+
+export function createClubErrorHandler(fallbackMessage: string) {
+  return (error: unknown) => clubApiErrorResponse(error, fallbackMessage);
+}

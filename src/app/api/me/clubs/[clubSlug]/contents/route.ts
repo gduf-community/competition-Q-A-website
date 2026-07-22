@@ -16,7 +16,7 @@ import {
   getManagedClubSlugsForUser,
   listClubContents,
 } from "@/server/repositories/club-repository";
-import { mapClubErrorToStatus } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/server/errors/club-errors";
 import { createClubContentSchema } from "@/lib/validation/club-content-schema";
 
 const listQuerySchema = z.object({
@@ -29,17 +29,7 @@ const listQuerySchema = z.object({
 });
 
 function onClubError(error: unknown, fallbackMessage: string) {
-  const status = mapClubErrorToStatus(error);
-  if (status) {
-    return NextResponse.json({ message: (error as Error).message }, { status });
-  }
-  if (isMissingRelationError(error)) {
-    return NextResponse.json(
-      { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-      { status: 503 },
-    );
-  }
-  return NextResponse.json({ message: fallbackMessage }, { status: 500 });
+  return createClubErrorHandler(fallbackMessage)(error);
 }
 
 export async function GET(
