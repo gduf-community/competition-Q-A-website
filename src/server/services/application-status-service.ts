@@ -14,7 +14,7 @@ const allowedTransitions: Record<ApplicationStatus, ApplicationStatus[]> = {
   submitted: ["approved", "rejected", "withdrawn", "cancelled"],
   approved: ["rejected", "withdrawn", "cancelled"],
   rejected: ["submitted", "withdrawn", "cancelled"],
-  withdrawn: ["submitted", "cancelled"],
+  withdrawn: ["submitted", "approved", "rejected", "cancelled"],
   cancelled: [],
 };
 
