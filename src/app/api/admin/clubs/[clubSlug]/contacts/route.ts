@@ -1,8 +1,5 @@
-import { NextResponse } from "next/server";
-
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
@@ -13,20 +10,6 @@ import {
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
 import { upsertContactsSchema } from "@/lib/validation/club-content-schema";
-
-function onClubError(error: unknown, fallbackMessage: string) {
-  const status = mapClubErrorToStatus(error);
-  if (status) {
-    return NextResponse.json({ message: (error as Error).message }, { status });
-  }
-  if (isMissingRelationError(error)) {
-    return NextResponse.json(
-      { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-      { status: 503 },
-    );
-  }
-  return NextResponse.json({ message: fallbackMessage }, { status: 500 });
-}
 
 export async function GET(
   request: Request,

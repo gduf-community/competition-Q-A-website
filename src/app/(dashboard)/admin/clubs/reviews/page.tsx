@@ -88,27 +88,68 @@ export default function AdminClubReviewsPage() {
 
 
 
-    async function load(status: string) {
-    try {
-      const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(body.message ?? "获取待审核内容失败");
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        useEffect(() => {
+    let active = true;
+    const load = async (status: string) => {
+      try {
+        const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
+        const body = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (!res.ok) {
+          throw new Error(body.message ?? "获取待审核内容失败");
+        }
+        setItems(body.data ?? []);
+      } catch (error) {
+        if (!active) return;
+        toast.error(error instanceof Error ? error.message : "获取失败");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
       }
-      setItems(body.data ?? []);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "获取失败");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-
-
-    useEffect(() => {
-    queueMicrotask(() => {
-      load(statusFilter);
-    });
+    };
+    void load(statusFilter);
+    return () => {
+      active = false;
+    };
   }, [statusFilter]);
 
   async function handleReviewAction(

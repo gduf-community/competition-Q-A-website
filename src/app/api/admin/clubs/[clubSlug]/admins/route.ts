@@ -79,7 +79,7 @@ export async function POST(
       const rawBody = await guardedRequest.json();
       const body = bindClubAdminSchema.parse(rawBody);
 
-      const targetUser = await bindClubAdminByEmail(
+            await bindClubAdminByEmail(
         clubSlug,
         body.email,
         sessionUser.id!,
