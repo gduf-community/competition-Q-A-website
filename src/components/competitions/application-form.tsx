@@ -208,9 +208,9 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           replaceTeamMembers(draft.teamMembers);
         }
       }
-      if (draft.advisor) {
+            if (draft.advisor) {
         form.setValue("advisor", draft.advisor, { shouldDirty: true });
-        setShowAdvisor(true);
+        queueMicrotask(() => setShowAdvisor(true));
       }
       toast.success("已恢复本地草稿");
     } catch {
