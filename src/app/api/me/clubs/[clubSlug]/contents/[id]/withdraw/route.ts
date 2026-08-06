@@ -1,7 +1,4 @@
-import { NextResponse } from "next/server";
-
 import { withApiGuard } from "@/lib/security/api-guard";
-import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {

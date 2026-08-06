@@ -1,5 +1,3 @@
-import { NextResponse } from "next/server";
-
 import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
@@ -7,12 +5,8 @@ import {
   assertCanManageClubContent,
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
-import {
-  getClubContentById,
-  getManagedClubSlugsForUser,
-  offlineClubContent,
-} from "@/server/repositories/club-repository";
-import { createClubErrorHandler } from "@/server/errors/club-errors";
+import { getClubContentById, getManagedClubSlugsForUser, offlineClubContent } from "@/server/repositories/club-repository";
+import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
 
 export async function POST(
   request: Request,
