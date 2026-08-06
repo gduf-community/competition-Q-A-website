@@ -20,8 +20,26 @@ export default function AdminClubsPage() {
   const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    const load = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/clubs");
       const body = await res.json();
@@ -37,8 +55,12 @@ export default function AdminClubsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
+
+
+    useEffect(() => {
+    queueMicrotask(() => {
+      load();
+    });
   }, [load]);
 
   return (
