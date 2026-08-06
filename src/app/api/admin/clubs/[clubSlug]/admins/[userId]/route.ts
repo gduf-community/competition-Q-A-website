@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import { unbindClubAdmin } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
+import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
 
 export async function DELETE(
   request: Request,
@@ -27,19 +26,7 @@ export async function DELETE(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-      onError(error) {
-        const status = mapClubErrorToStatus(error);
-        if (status) {
-          return NextResponse.json({ message: (error as Error).message }, { status });
-        }
-        if (isMissingRelationError(error)) {
-          return NextResponse.json(
-            { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-            { status: 503 },
-          );
-        }
-        return NextResponse.json({ message: "解绑社团管理员失败。" }, { status: 500 });
-      },
+            onError: createClubErrorHandler("解绑社团管理员失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       if (!clubsData.find((c) => c.id === clubSlug)) {

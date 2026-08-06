@@ -26,9 +26,7 @@ const listQuerySchema = z.object({
     .optional(),
 });
 
-function onClubError(error: unknown, fallbackMessage: string) {
-  return createClubErrorHandler(fallbackMessage)(error);
-}
+
 
 export async function GET(
   request: Request,
@@ -41,7 +39,7 @@ export async function GET(
     {
       scope: "api:me:clubs:contents:list",
       auth: true,
-      onError: (error) => onClubError(error, "获取社团内容失败。"),
+      onError: createClubErrorHandler("获取社团内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
@@ -79,7 +77,7 @@ export async function POST(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-      onError: (error) => onClubError(error, "创建内容失败。"),
+      onError: createClubErrorHandler("创建内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       // 校验 slug 属于固定社团

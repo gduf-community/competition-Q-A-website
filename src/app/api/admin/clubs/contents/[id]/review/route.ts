@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 
 import { withApiGuard } from "@/lib/security/api-guard";
-import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
 import { reviewClubContent } from "@/server/repositories/club-repository";
-import { mapClubErrorToStatus } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/server/errors/club-errors";
 import { reviewActionSchema } from "@/lib/validation/club-content-schema";
 
 export async function POST(
@@ -28,22 +27,7 @@ export async function POST(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-      onError(error) {
-        const status = mapClubErrorToStatus(error);
-        if (status) {
-          return NextResponse.json(
-            { message: (error as Error).message },
-            { status },
-          );
-        }
-        if (isMissingRelationError(error)) {
-          return NextResponse.json(
-            { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-            { status: 503 },
-          );
-        }
-        return NextResponse.json({ message: "审核操作失败。" }, { status: 500 });
-      },
+            onError: createClubErrorHandler("审核操作失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const rawBody = await guardedRequest.json();
