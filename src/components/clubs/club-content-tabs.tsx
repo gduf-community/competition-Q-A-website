@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClubContentList } from "@/components/clubs/club-content-list";
 import type { ClubContentSummaryRow } from "@/server/repositories/club-repository";
+import { translateText, type AppLocale } from "@/lib/i18n";
 
 interface ClubContentTabsProps {
   clubSlug: string;
@@ -8,6 +9,12 @@ interface ClubContentTabsProps {
   activity: ClubContentSummaryRow[];
   announcement: ClubContentSummaryRow[];
   eventSummary: ClubContentSummaryRow[];
+  locale: AppLocale;
+}
+
+function formatCount(count: number, locale: AppLocale): string {
+  if (count <= 0) return "";
+  return locale === "en-US" ? ` (${count})` : `（${count}）`;
 }
 
 export function ClubContentTabs({
@@ -16,6 +23,7 @@ export function ClubContentTabs({
   activity,
   announcement,
   eventSummary,
+  locale
 }: ClubContentTabsProps) {
   return (
     <Tabs defaultValue="recruitment" className="gap-6">
@@ -24,29 +32,29 @@ export function ClubContentTabs({
           value="recruitment"
           className="rounded-lg px-3 py-2 text-sm data-[state=active]:bg-background"
         >
-          招新信息
-          {recruitment.length > 0 ? `（${recruitment.length}）` : ""}
+          {translateText("招新信息", locale)}
+          {formatCount(recruitment.length, locale)}
         </TabsTrigger>
         <TabsTrigger
           value="activity"
           className="rounded-lg px-3 py-2 text-sm data-[state=active]:bg-background"
         >
-          近期活动
-          {activity.length > 0 ? `（${activity.length}）` : ""}
+          {translateText("近期活动", locale)}
+          {formatCount(activity.length, locale)}
         </TabsTrigger>
         <TabsTrigger
           value="announcement"
           className="rounded-lg px-3 py-2 text-sm data-[state=active]:bg-background"
         >
-          社团公告
-          {announcement.length > 0 ? `（${announcement.length}）` : ""}
+          {translateText("社团公告", locale)}
+          {formatCount(announcement.length, locale)}
         </TabsTrigger>
         <TabsTrigger
           value="event_summary"
           className="rounded-lg px-3 py-2 text-sm data-[state=active]:bg-background"
         >
-          往期活动
-          {eventSummary.length > 0 ? `（${eventSummary.length}）` : ""}
+          {translateText("往期活动", locale)}
+          {formatCount(eventSummary.length, locale)}
         </TabsTrigger>
       </TabsList>
 
@@ -54,34 +62,35 @@ export function ClubContentTabs({
         <ClubContentList
           clubSlug={clubSlug}
           items={recruitment}
-          emptyTitle="暂无招新信息"
-          emptyText="请关注社团后续发布。"
+          emptyTitle={translateText("暂无招新信息", locale)}
+          emptyText={translateText("请关注社团后续发布。", locale)}
         />
       </TabsContent>
       <TabsContent value="activity">
         <ClubContentList
           clubSlug={clubSlug}
           items={activity}
-          emptyTitle="暂无近期活动"
-          emptyText="敬请期待。"
+          emptyTitle={translateText("暂无近期活动", locale)}
+          emptyText={translateText("敬请期待。", locale)}
         />
       </TabsContent>
       <TabsContent value="announcement">
         <ClubContentList
           clubSlug={clubSlug}
           items={announcement}
-          emptyTitle="暂无社团公告"
-          emptyText="社团发布公告后将在此展示。"
+          emptyTitle={translateText("暂无社团公告", locale)}
+          emptyText={translateText("社团发布公告后将在此展示。", locale)}
         />
       </TabsContent>
       <TabsContent value="event_summary">
         <ClubContentList
           clubSlug={clubSlug}
           items={eventSummary}
-          emptyTitle="暂无往期活动回顾"
-          emptyText="社团发布活动总结后将在此展示。"
+          emptyTitle={translateText("暂无往期活动回顾", locale)}
+          emptyText={translateText("社团发布活动总结后将在此展示。", locale)}
         />
       </TabsContent>
     </Tabs>
   );
 }
+

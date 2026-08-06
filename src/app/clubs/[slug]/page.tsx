@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
+import { cookies, headers } from "next/headers";
 
 import { auth } from "@/lib/auth/auth";
 import { clubsData } from "@/lib/data/clubs";
+import { normalizeLocale, type AppLocale } from "@/lib/i18n";
 import { ClubContentTabs } from "@/components/clubs/club-content-tabs";
 import { ClubDetailHero } from "@/components/clubs/club-detail-hero";
 import { NewFooter } from "@/components/marketing/new-footer";
@@ -55,6 +57,11 @@ export default async function ClubDetailPage({
     },
   });
 
+  const locale: AppLocale = normalizeLocale(
+    (await cookies()).get("locale")?.value ??
+      (await headers()).get("Accept-Language")
+  );
+
   return (
     <div className="relative min-h-screen bg-background">
       <NewNavbar currentUser={currentUser} />
@@ -68,6 +75,7 @@ export default async function ClubDetailPage({
               activity={activity}
               announcement={announcement}
               eventSummary={eventSummary}
+              locale={locale}
             />
           </div>
         </section>
@@ -76,3 +84,4 @@ export default async function ClubDetailPage({
     </div>
   );
 }
+
