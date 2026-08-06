@@ -1,9 +1,5 @@
-import { NextResponse } from "next/server";
-import { z } from "zod";
-
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizePlainText, sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
