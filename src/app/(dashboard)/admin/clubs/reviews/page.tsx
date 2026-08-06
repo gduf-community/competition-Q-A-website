@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 
 import { ClubReviewDialog } from "@/components/admin/club-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
@@ -126,31 +127,28 @@ export default function AdminClubReviewsPage() {
 
 
 
-        useEffect(() => {
-    let active = true;
-    const load = async (status: string) => {
+          const load = useCallback(
+    async (status: string) => {
+      setLoading(true);
       try {
         const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
         const body = await res.json().catch(() => ({}));
-        if (!active) return;
         if (!res.ok) {
           throw new Error(body.message ?? "获取待审核内容失败");
         }
         setItems(body.data ?? []);
       } catch (error) {
-        if (!active) return;
         toast.error(error instanceof Error ? error.message : "获取失败");
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        setLoading(false);
       }
-    };
+    },
+    [],
+  );
+
+  useEffect(() => {
     void load(statusFilter);
-    return () => {
-      active = false;
-    };
-  }, [statusFilter]);
+  }, [statusFilter, load]);
 
   async function handleReviewAction(
     action: "approve" | "reject" | "offline",

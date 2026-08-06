@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { NextResponse } from "next/server";
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
