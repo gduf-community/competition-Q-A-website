@@ -73,7 +73,6 @@ const applicationSchema = z.object({
 });
 
 type TeamMemberValues = z.infer<typeof teamMemberSchema>;
-type AdvisorValues = z.infer<typeof advisorSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 interface ApplicationFormProps {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 
@@ -16,52 +16,128 @@ interface ClubListItem {
   shortName: string | null;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export default function AdminClubsPage() {
   const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/admin/clubs");
-      const body = await res.json();
-      if (res.ok) {
-        setClubs(body.data ?? []);
-      } else {
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/admin/clubs");
+        const body = await res.json();
+        if (!active) return;
+        if (res.ok) {
+          setClubs(body.data ?? []);
+        } else {
+          setClubs([]);
+        }
+      } catch {
+        if (!active) return;
         setClubs([]);
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
       }
-    } catch {
-      setClubs([]);
-    } finally {
-      setLoading(false);
-    }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
   }, []);
 
 
 
-    useEffect(() => {
-    queueMicrotask(() => {
-      load();
-    });
-  }, [load]);
+
 
   return (
     <div className="space-y-6 px-4 lg:px-6">
