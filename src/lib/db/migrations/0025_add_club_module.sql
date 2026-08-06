@@ -137,8 +137,6 @@ CREATE INDEX IF NOT EXISTS club_content_logs_content_idx
   ON club_content_logs(content_id);
 CREATE INDEX IF NOT EXISTS club_content_logs_operator_idx
   ON club_content_logs(operator_id);
-
--- 回滚（手动执行，逆序）：
 -- DROP INDEX IF EXISTS club_content_logs_operator_idx;
 -- DROP INDEX IF EXISTS club_content_logs_content_idx;
 -- DROP TABLE IF EXISTS club_content_logs;
