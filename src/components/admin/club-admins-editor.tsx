@@ -98,7 +98,7 @@ export function ClubAdminsEditor({
 
         {admins.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            暂无社团管理员，绑定后对方即可在"我的-社团管理"中发布内容。
+            暂无社团管理员，绑定后对方即可在&ldquo;我的-社团管理&rdquo;中发布内容。
           </p>
         ) : (
           <div className="space-y-2">
