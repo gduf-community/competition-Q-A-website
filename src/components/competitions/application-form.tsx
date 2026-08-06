@@ -266,8 +266,14 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           replaceTeamMembers(draft.teamMembers);
         }
       }
+<<<<<<< HEAD
       if (draft.advisors && draft.advisors.length > 0) {
         replaceAdvisors(draft.advisors);
+=======
+            if (draft.advisor) {
+        form.setValue("advisor", draft.advisor, { shouldDirty: true });
+        queueMicrotask(() => setShowAdvisor(true));
+>>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
       }
       toast.success("已恢复本地草稿");
     } catch {

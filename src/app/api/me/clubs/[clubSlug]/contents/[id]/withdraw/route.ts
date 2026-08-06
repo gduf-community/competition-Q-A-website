@@ -10,7 +10,11 @@ import {
   getManagedClubSlugsForUser,
   withdrawClubContent,
 } from "@/server/repositories/club-repository";
+<<<<<<< HEAD
 import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
+=======
+import { createClubErrorHandler } from "@/server/errors/club-errors";
+>>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 
 export async function POST(
   request: Request,
