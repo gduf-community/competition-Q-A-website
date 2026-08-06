@@ -1,3 +1,4 @@
+// 社团模块：club-errors.ts 默认错误信息 + 常用提示，统一登记以便 toast/tt() 翻译。
 export const defaultLocale = "zh-CN" as const;
 
 export const supportedLocales = ["zh-CN", "en-US"] as const;
@@ -727,6 +728,23 @@ const exactMessages: Record<string, MessageMap> = {
     "en-US": "Explain why this action is needed for future auditing and rollback.",
   },
   // 社团模块：club-errors.ts 默认错误信息 + 常用提示，统一登记以便 toast/tt() 翻译。
+  // 社团内容标签页标题
+  "招新信息": {
+    "zh-CN": "招新信息",
+    "en-US": "Recruitment"
+  },
+  "近期活动": {
+    "zh-CN": "近期活动",
+    "en-US": "Recent Activities"
+  },
+  "社团公告": {
+    "zh-CN": "社团公告",
+    "en-US": "Announcements"
+  },
+  "往期活动": {
+    "zh-CN": "往期活动",
+    "en-US": "Past Events"
+  },
   "请先登录。": {
     "zh-CN": "请先登录。",
     "en-US": "Please sign in first.",
