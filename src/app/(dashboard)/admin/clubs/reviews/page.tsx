@@ -69,8 +69,26 @@ export default function AdminClubReviewsPage() {
   );
   const [archivingId, setArchivingId] = useState<string | null>(null);
 
-  async function load(status: string) {
-    setLoading(true);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    async function load(status: string) {
     try {
       const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
       const body = await res.json().catch(() => ({}));
@@ -85,9 +103,12 @@ export default function AdminClubReviewsPage() {
     }
   }
 
-  useEffect(() => {
-    load(statusFilter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+
+    useEffect(() => {
+    queueMicrotask(() => {
+      load(statusFilter);
+    });
   }, [statusFilter]);
 
   async function handleReviewAction(
