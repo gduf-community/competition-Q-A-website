@@ -11,7 +11,7 @@ import {
   getClubContacts,
   upsertClubContacts,
 } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
+import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
 import { upsertContactsSchema } from "@/lib/validation/club-content-schema";
 
 function onClubError(error: unknown, fallbackMessage: string) {
@@ -40,7 +40,7 @@ export async function GET(
       scope: "api:admin:clubs:contacts:list",
       auth: true,
       permission: (sessionUser) => assertCanManageClubAdmins(sessionUser),
-      onError: (error) => onClubError(error, "获取联系方式失败。"),
+      onError: createClubErrorHandler("获取联系方式失败。"),
     },
     async () => {
       if (!clubsData.find((c) => c.id === clubSlug)) {
@@ -71,7 +71,7 @@ export async function PUT(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-      onError: (error) => onClubError(error, "更新联系方式失败。"),
+      onError: createClubErrorHandler("更新联系方式失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       if (!clubsData.find((c) => c.id === clubSlug)) {
@@ -105,3 +105,4 @@ export async function PUT(
     },
   );
 }
+
