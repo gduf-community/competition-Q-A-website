@@ -13,7 +13,7 @@ import {
   getManagedClubSlugsForUser,
   withdrawClubContent,
 } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/server/errors/club-errors";
 
 export async function POST(
   request: Request,
@@ -32,19 +32,7 @@ export async function POST(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-      onError(error) {
-        const status = mapClubErrorToStatus(error);
-        if (status) {
-          return NextResponse.json({ message: (error as Error).message }, { status });
-        }
-        if (isMissingRelationError(error)) {
-          return NextResponse.json(
-            { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-            { status: 503 },
-          );
-        }
-        return NextResponse.json({ message: "撤回审核失败。" }, { status: 500 });
-      },
+      onError: createClubErrorHandler("撤回审核失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
@@ -68,3 +56,4 @@ export async function POST(
     },
   );
 }
+
