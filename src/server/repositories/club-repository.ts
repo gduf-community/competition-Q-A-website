@@ -390,7 +390,7 @@ export async function unbindClubAdmin(
 ): Promise<void> {
   const db = assertDb();
   await db.transaction(async (tx) => {
-    await tx
+    const updatedRows = await tx
       .update(clubAdmins)
       .set({ revokedAt: new Date() })
       .where(
@@ -399,7 +399,12 @@ export async function unbindClubAdmin(
           eq(clubAdmins.userId, userId),
           isNull(clubAdmins.revokedAt),
         ),
-      );
+      )
+      .returning({ id: clubAdmins.id });
+
+    if (updatedRows.length === 0) {
+      throw new ClubNotFoundError("该用户不是当前社团的有效管理员或已解绑。");
+    }
 
     if (audit) {
       await tx.insert(clubContentLogs).values({
