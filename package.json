@@ -19,8 +19,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "drizzle-kit migrate && next build",
-    "start": "next start",
+    "build": "next build",
+    "start": "node scripts/apply-migration.mjs && next start",
     "lint": "eslint .",
     "test:permissions": "tsx scripts/permission-regression.mjs",
     "admin:create-debug": "node scripts/create-debug-admin.mjs",
