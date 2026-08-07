@@ -13,7 +13,8 @@ export type UploadScope =
   | "avatar"
   | "experience_cover"
   | "award"
-  | "rich_text";
+  | "rich_text"
+  | "club";
 
 export interface SaveUploadedFileInput {
   file: File;

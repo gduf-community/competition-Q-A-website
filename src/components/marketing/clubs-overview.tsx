@@ -1,4 +1,8 @@
+import Link from "next/link";
+
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { getClubThemeGradientClass } from "@/lib/data/club-theme";
 import type { ClubRecord } from "@/lib/data/clubs";
 
 interface ClubsOverviewProps {
@@ -13,7 +17,7 @@ export function ClubsOverview({ clubs }: ClubsOverviewProps) {
           {clubs.map((club) => (
             <article
               key={club.id}
-              className={`glass-3 rounded-xl border border-border/50 bg-linear-to-br p-5 ${club.themeColor}`}
+              className={`glass-3 flex flex-col rounded-xl border border-border/50 bg-linear-to-br p-5 ${getClubThemeGradientClass(club.themeColor)}`}
             >
               <div className="mb-4 flex items-center justify-between">
                 <Badge variant="secondary" className="rounded-full">
@@ -24,6 +28,14 @@ export function ClubsOverview({ clubs }: ClubsOverviewProps) {
               <h3 className="mb-1 text-lg font-semibold text-foreground">{club.name}</h3>
               <p className="mb-3 text-sm text-muted-foreground">{club.slogan}</p>
               <p className="text-sm leading-6 text-muted-foreground">{club.description}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                asChild
+                className="mt-4 w-fit"
+              >
+                <Link href={`/clubs/${club.id}`}>进入社团主页</Link>
+              </Button>
             </article>
           ))}
         </div>

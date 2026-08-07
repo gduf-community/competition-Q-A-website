@@ -178,3 +178,115 @@ run("security action target matrix and values are constrained", () => {
 });
 
 console.log("Permission regression checks completed.");
+
+// ---------------------------------------------------------------------------
+// 社团权限（club-permissions.ts）
+// 新增社团权限体系时未补充任何回归测试，这里至少覆盖：
+//   1. 次要平台角色（role=student_user, roles 含 business_admin）
+//   2. 普通用户的 scoped club_admin（仅限自己绑定的社团）
+//   3. 跨社团访问拒绝
+//   4. 已撤销绑定（binding 不在 managedClubSlugs 内）
+//   5. 审核权限（business_admin 可审核，普通 club_admin 不可）
+//   6. 上传权限所依赖的平台管理员判断（isPlatformAdminRole）
+// ---------------------------------------------------------------------------
+
+const {
+  assertCanEditContent,
+  assertCanManageClubAdmins,
+  assertCanManageClubContent,
+  assertCanReviewClubContent,
+  buildClubPermissionActor,
+  isClubManager,
+  isPlatformAdminRole,
+} = await import("../src/server/permissions/club-permissions.ts");
+
+run("isPlatformAdminRole honors secondary roles, not just primary role", () => {
+  assert.equal(
+    isPlatformAdminRole({ role: "student_user", roles: ["business_admin"] }),
+    true,
+  );
+  assert.equal(isPlatformAdminRole({ role: "student_user" }), false);
+});
+
+const platformAdminActor = await buildClubPermissionActor(
+  { id: "u-1", role: "student_user", roles: ["temporary_admin"] },
+  async () => [],
+);
+run("buildClubPermissionActor grants full access to platform admins regardless of binding", () => {
+  assert.equal(isClubManager(platformAdminActor, "any-club"), true);
+});
+
+const scopedClubAdminActor = await buildClubPermissionActor(
+  { id: "u-2", role: "student_user" },
+  async () => ["club-a"],
+);
+run("scoped club_admin (student_user) can only manage their own bound club", () => {
+  assert.doesNotThrow(() =>
+    assertCanManageClubContent(scopedClubAdminActor, "club-a"),
+  );
+  assert.throws(() => assertCanManageClubContent(scopedClubAdminActor, "club-b"));
+});
+
+run("cross-club access is rejected even for a real club admin of another club", () => {
+  assert.equal(isClubManager(scopedClubAdminActor, "club-a"), true);
+  assert.equal(isClubManager(scopedClubAdminActor, "club-b"), false);
+});
+
+// 模拟绑定已被撤销：loader 不再返回该社团，等价于 managedClubSlugs 中移除。
+const revokedActor = await buildClubPermissionActor(
+  { id: "u-4", role: "student_user" },
+  async () => [],
+);
+run("revoked club_admin binding loses access immediately", () => {
+  assert.throws(() => assertCanManageClubContent(revokedActor, "club-a"));
+});
+
+run("assertCanReviewClubContent: business_admin can review, plain club_admin cannot", () => {
+  assert.doesNotThrow(() => assertCanReviewClubContent({ role: "business_admin" }));
+  assert.throws(() => assertCanReviewClubContent({ role: "student_user" }));
+  assert.doesNotThrow(() =>
+    assertCanReviewClubContent({ role: "student_user", roles: ["business_admin"] }),
+  );
+});
+
+run("assertCanManageClubAdmins: business_admin (review-only) cannot bind admins", () => {
+  assert.doesNotThrow(() => assertCanManageClubAdmins({ role: "super_admin" }));
+  assert.throws(() => assertCanManageClubAdmins({ role: "business_admin" }));
+});
+
+const { ClubForbiddenError, ClubStatusConflictError } = await import(
+  "../src/server/errors/club-errors.ts"
+);
+const editableContentActor = await buildClubPermissionActor(
+  { id: "u-5", role: "student_user" },
+  async () => ["club-a"],
+);
+run("assertCanEditContent: non-editable status is a 409 conflict, not a 403", () => {
+  assert.throws(
+    () =>
+      assertCanEditContent(
+        editableContentActor,
+        { clubSlug: "club-a", status: "published" },
+        "club-a",
+      ),
+    ClubStatusConflictError,
+  );
+  assert.throws(
+    () =>
+      assertCanEditContent(
+        editableContentActor,
+        { clubSlug: "club-a", status: "draft" },
+        "club-b",
+      ),
+    ClubForbiddenError,
+  );
+  assert.doesNotThrow(() =>
+    assertCanEditContent(
+      editableContentActor,
+      { clubSlug: "club-a", status: "draft" },
+      "club-a",
+    ),
+  );
+});
+
+console.log("Club permission regression checks completed.");

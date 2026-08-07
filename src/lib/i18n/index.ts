@@ -1,3 +1,4 @@
+// 社团模块：club-errors.ts 默认错误信息 + 常用提示，统一登记以便 toast/tt() 翻译。
 export const defaultLocale = "zh-CN" as const;
 
 export const supportedLocales = ["zh-CN", "en-US"] as const;
@@ -725,6 +726,108 @@ const exactMessages: Record<string, MessageMap> = {
   "说明为什么要执行这次处置，便于后续审计和回滚。": {
     "zh-CN": "说明为什么要执行这次处置，便于后续审计和回滚。",
     "en-US": "Explain why this action is needed for future auditing and rollback.",
+  },
+  // 社团模块：club-errors.ts 默认错误信息 + 常用提示，统一登记以便 toast/tt() 翻译。
+  // 社团内容标签页标题
+  "招新信息": {
+    "zh-CN": "招新信息",
+    "en-US": "Recruitment"
+  },
+  "近期活动": {
+    "zh-CN": "近期活动",
+    "en-US": "Recent Activities"
+  },
+  "社团公告": {
+    "zh-CN": "社团公告",
+    "en-US": "Announcements"
+  },
+  "往期活动": {
+    "zh-CN": "往期活动",
+    "en-US": "Past Events"
+  },
+  "请先登录。": {
+    "zh-CN": "请先登录。",
+    "en-US": "Please sign in first.",
+  },
+  "无权执行该操作。": {
+    "zh-CN": "无权执行该操作。",
+    "en-US": "You do not have permission to perform this action.",
+  },
+  "资源不存在。": {
+    "zh-CN": "资源不存在。",
+    "en-US": "The resource does not exist.",
+  },
+  "内容状态已变更，请刷新后重试。": {
+    "zh-CN": "内容状态已变更，请刷新后重试。",
+    "en-US": "The content status has changed. Please refresh and try again.",
+  },
+  "无权管理该社团内容。": {
+    "zh-CN": "无权管理该社团内容。",
+    "en-US": "You do not have permission to manage this club's content.",
+  },
+  "当前角色无权审核社团内容。": {
+    "zh-CN": "当前角色无权审核社团内容。",
+    "en-US": "Your current role cannot review club content.",
+  },
+  "当前角色无权管理社团管理员。": {
+    "zh-CN": "当前角色无权管理社团管理员。",
+    "en-US": "Your current role cannot manage club admins.",
+  },
+  "内容不属于该社团。": {
+    "zh-CN": "内容不属于该社团。",
+    "en-US": "This content does not belong to this club.",
+  },
+  "当前状态不可编辑。": {
+    "zh-CN": "当前状态不可编辑。",
+    "en-US": "This content cannot be edited in its current status.",
+  },
+  "招新开始时间不能晚于结束时间。": {
+    "zh-CN": "招新开始时间不能晚于结束时间。",
+    "en-US": "The recruitment start time cannot be later than the end time.",
+  },
+  "活动开始时间不能晚于结束时间。": {
+    "zh-CN": "活动开始时间不能晚于结束时间。",
+    "en-US": "The event start time cannot be later than the end time.",
+  },
+  "没有可更新的字段。": {
+    "zh-CN": "没有可更新的字段。",
+    "en-US": "No fields to update.",
+  },
+  "社团功能尚未就绪，请联系管理员执行数据库迁移。": {
+    "zh-CN": "社团功能尚未就绪，请联系管理员执行数据库迁移。",
+    "en-US": "The club feature is not ready yet. Please ask an admin to run the database migration.",
+  },
+  "暂无招新信息": {
+    "zh-CN": "暂无招新信息",
+    "en-US": "No recruitment posts yet",
+  },
+  "请关注社团后续发布。": {
+    "zh-CN": "请关注社团后续发布。",
+    "en-US": "Check back for upcoming posts from this club.",
+  },
+  "暂无近期活动": {
+    "zh-CN": "暂无近期活动",
+    "en-US": "No upcoming activities yet",
+  },
+  "敬请期待。": {
+    "zh-CN": "敬请期待。",
+    "en-US": "Stay tuned.",
+  },
+  "暂无社团公告": {
+    "zh-CN": "暂无社团公告",
+    "en-US": "No announcements yet",
+  },
+  "社团发布公告后将在此展示。": {
+    "zh-CN": "社团发布公告后将在此展示。",
+    "en-US": "Announcements will appear here once the club publishes one.",
+  },
+  "暂无往期活动回顾": {
+    "zh-CN": "暂无往期活动回顾",
+    "en-US": "No past activity recaps yet",
+  },
+  "社团发布活动总结后将在此展示。": {
+    "zh-CN": "社团发布活动总结后将在此展示。",
+    "en-US": "Recaps will appear here once the club publishes one.",
   },
 };
 

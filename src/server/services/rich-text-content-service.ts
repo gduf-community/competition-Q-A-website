@@ -4,7 +4,12 @@ import {
   sanitizeRichTextHtml,
 } from "@/lib/security/html-sanitize";
 
-export type RichTextEntityType = "notice" | "competition" | "experience_post";
+export type RichTextEntityType =
+  | "notice"
+  | "competition"
+  | "experience_post"
+  | "club"
+  | "club_content";
 
 interface ResolveRichTextContentInput {
   storageKey?: string | null;

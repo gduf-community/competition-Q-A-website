@@ -55,6 +55,7 @@ const ALLOWED_EXTENSIONS_BY_SCOPE: Record<UploadScope, string[]> = {
   experience_cover: [".png"],
   award: [".png", ".jpg", ".jpeg", ".webp"],
   rich_text: [".html"],
+  club: [".png", ".jpg", ".jpeg", ".webp"],
 };
 
 export const MAX_SINGLE_FILE_SIZE_BYTES =
@@ -119,11 +120,30 @@ export function getAllowedExtensionsForScope(scope: UploadScope) {
   return allowedByScope.filter((ext) => envSet.has(ext));
 }
 
+export const MAX_CLUB_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+
 export function assertUploadAllowedForScope(
   scope: UploadScope,
   name: string,
   sizeBytes: number,
 ) {
+  if (scope === "club") {
+    if (sizeBytes <= 0) {
+      throw new Error("Empty file is not allowed.");
+    }
+    if (sizeBytes > MAX_CLUB_FILE_SIZE_BYTES) {
+      throw new Error(
+        `Single file exceeds limit (${Math.floor(MAX_CLUB_FILE_SIZE_BYTES / 1024 / 1024)}MB).`,
+      );
+    }
+    const ext = getFileExtension(name);
+    const allowedByScope = getAllowedExtensionsForScope(scope);
+    if (!allowedByScope.includes(ext)) {
+      throw new Error(`File type "${ext || "unknown"}" is not allowed for ${scope}.`);
+    }
+    return;
+  }
+
   assertUploadAllowed(name, sizeBytes);
 
   const ext = getFileExtension(name);

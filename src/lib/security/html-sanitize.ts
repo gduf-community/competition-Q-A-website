@@ -19,6 +19,13 @@ const ALLOWED_RICH_TEXT_TAGS = [
   "code",
   "pre",
   "a",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "img",
 ];
 
 const ALLOWED_RICH_TEXT_SCHEMES = ["http", "https", "mailto"];
@@ -62,15 +69,18 @@ export function sanitizeRichTextHtml(raw: string) {
     allowedTags: ALLOWED_RICH_TEXT_TAGS,
     allowedAttributes: {
       a: ["href", "title"],
+      img: ["src", "alt", "width", "height"],
     },
     allowedSchemes: ALLOWED_RICH_TEXT_SCHEMES,
-    allowedSchemesAppliedToAttributes: ["href"],
+    allowedSchemesAppliedToAttributes: ["href", "src"],
     allowProtocolRelative: false,
     enforceHtmlBoundary: true,
     disallowedTagsMode: "discard",
     nonTextTags: ["script", "style", "textarea", "option", "noscript", "iframe"],
     exclusiveFilter(frame) {
-      return frame.tag === "a" && !frame.attribs.href;
+      if (frame.tag === "a" && !frame.attribs.href) return true;
+      if (frame.tag === "img" && !frame.attribs.src) return true;
+      return false;
     },
     transformTags: {
       a(tagName, attribs) {
@@ -83,6 +93,17 @@ export function sanitizeRichTextHtml(raw: string) {
             ...(title ? { title } : {}),
             target: "_blank",
             rel: "noopener noreferrer nofollow",
+          },
+        };
+      },
+      img(tagName, attribs) {
+        const src = sanitizeRichTextHref(attribs.src ?? "");
+        const alt = sanitizeRichTextTitle(attribs.alt);
+        return {
+          tagName,
+          attribs: {
+            ...(src ? { src } : {}),
+            ...(alt ? { alt } : {}),
           },
         };
       },
