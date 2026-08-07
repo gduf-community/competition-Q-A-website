@@ -1,11 +1,6 @@
 "use client";
 
-<<<<<<< HEAD
-
 import { useCallback, useEffect, useState } from "react";
-=======
-import { useEffect, useState } from "react";
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 
 import { ClubReviewDialog } from "@/components/admin/club-review-dialog";
 import { PageHeader } from "@/components/shared/page-header";
@@ -74,85 +69,17 @@ export default function AdminClubReviewsPage() {
   );
   const [archivingId, setArchivingId] = useState<string | null>(null);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<<<<<<< HEAD
-          const load = useCallback(
+  const load = useCallback(
     async (status: string) => {
       setLoading(true);
       try {
         const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
         const body = await res.json().catch(() => ({}));
-=======
-        useEffect(() => {
-    let active = true;
-    const load = async (status: string) => {
-      try {
-        const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
-        const body = await res.json().catch(() => ({}));
-        if (!active) return;
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
         if (!res.ok) {
           throw new Error(body.message ?? "获取待审核内容失败");
         }
         setItems(body.data ?? []);
       } catch (error) {
-<<<<<<< HEAD
         toast.error(error instanceof Error ? error.message : "获取失败");
       } finally {
         setLoading(false);
@@ -164,21 +91,6 @@ export default function AdminClubReviewsPage() {
   useEffect(() => {
     void load(statusFilter);
   }, [statusFilter, load]);
-=======
-        if (!active) return;
-        toast.error(error instanceof Error ? error.message : "获取失败");
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-    void load(statusFilter);
-    return () => {
-      active = false;
-    };
-  }, [statusFilter]);
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 
   async function handleReviewAction(
     action: "approve" | "reject" | "offline",

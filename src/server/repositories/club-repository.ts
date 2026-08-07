@@ -266,14 +266,9 @@ export async function listClubAdmins(
       userId: clubAdmins.userId,
       grantedBy: clubAdmins.grantedBy,
       createdAt: clubAdmins.createdAt,
-<<<<<<< HEAD
             userName: users.name,
       userEmail: users.email,
       userEmailCiphertext: users.emailCiphertext,
-=======
-      userName: users.name,
-      userEmail: users.email,
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     })
     .from(clubAdmins)
     .innerJoin(users, eq(clubAdmins.userId, users.id))
@@ -286,16 +281,11 @@ export async function listClubAdmins(
     id: row.id,
     clubSlug: row.clubSlug,
     userId: row.userId,
-<<<<<<< HEAD
         userName: row.userName,
     userEmail: resolveStoredEmail({
       email: row.userEmail,
       emailCiphertext: row.userEmailCiphertext,
     }),
-=======
-    userName: row.userName,
-    userEmail: row.userEmail,
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     grantedBy: row.grantedBy,
     createdAt: row.createdAt,
   }));

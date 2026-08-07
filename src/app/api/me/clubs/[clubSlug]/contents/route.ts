@@ -1,8 +1,5 @@
-<<<<<<< HEAD
 import { z } from "zod";
 import { NextResponse } from "next/server";
-=======
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
@@ -29,13 +26,6 @@ const listQuerySchema = z.object({
     .optional(),
 });
 
-<<<<<<< HEAD
-
-=======
-function onClubError(error: unknown, fallbackMessage: string) {
-  return createClubErrorHandler(fallbackMessage)(error);
-}
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 
 export async function GET(
   request: Request,
@@ -48,11 +38,7 @@ export async function GET(
     {
       scope: "api:me:clubs:contents:list",
       auth: true,
-<<<<<<< HEAD
       onError: createClubErrorHandler("获取社团内容失败。"),
-=======
-      onError: (error) => onClubError(error, "获取社团内容失败。"),
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
@@ -90,11 +76,7 @@ export async function POST(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-<<<<<<< HEAD
       onError: createClubErrorHandler("创建内容失败。"),
-=======
-      onError: (error) => onClubError(error, "创建内容失败。"),
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     },
     async ({ request: guardedRequest, sessionUser }) => {
       // 校验 slug 属于固定社团

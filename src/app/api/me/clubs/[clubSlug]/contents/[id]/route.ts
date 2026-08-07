@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 
 import { withApiGuard } from "@/lib/security/api-guard";
-<<<<<<< HEAD
-=======
-import { isMissingRelationError } from "@/lib/db/errors";
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 import { resolveClientIp } from "@/lib/security/security-event";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
@@ -19,29 +15,9 @@ import {
   getManagedClubSlugsForUser,
   updateClubContent,
 } from "@/server/repositories/club-repository";
-<<<<<<< HEAD
 import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
 import { getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
 
-=======
-import { ClubNotFoundError, mapClubErrorToStatus } from "@/server/errors/club-errors";
-import { getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
-
-function onClubError(error: unknown, fallbackMessage: string) {
-  const status = mapClubErrorToStatus(error);
-  if (status) {
-    return NextResponse.json({ message: (error as Error).message }, { status });
-  }
-  if (isMissingRelationError(error)) {
-    return NextResponse.json(
-      { message: "社团功能尚未就绪，请联系管理员执行数据库迁移。" },
-      { status: 503 },
-    );
-  }
-  return NextResponse.json({ message: fallbackMessage }, { status: 500 });
-}
-
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ clubSlug: string; id: string }> },
@@ -53,11 +29,7 @@ export async function GET(
     {
       scope: "api:me:clubs:contents:get",
       auth: true,
-<<<<<<< HEAD
       onError: createClubErrorHandler("获取内容失败。"),
-=======
-      onError: (error) => onClubError(error, "获取内容失败。"),
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     },
     async ({ sessionUser }) => {
       const actor = await buildClubPermissionActor(
@@ -92,11 +64,7 @@ export async function PATCH(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-<<<<<<< HEAD
       onError: createClubErrorHandler("更新内容失败。"),
-=======
-      onError: (error) => onClubError(error, "更新内容失败。"),
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
@@ -181,11 +149,7 @@ export async function DELETE(
         windowMs: 60_000,
         message: "操作过于频繁，请稍后再试。",
       },
-<<<<<<< HEAD
       onError: createClubErrorHandler("删除内容失败。"),
-=======
-      onError: (error) => onClubError(error, "删除内容失败。"),
->>>>>>> ee84ca287294dd12ab11bc23600868bd28b01822
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = await buildClubPermissionActor(
