@@ -17,10 +17,10 @@
       "last 1 safari version"
     ]
   },
-  "scripts": {
+    "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "npm run db:migrate && next start",
     "lint": "eslint .",
     "test:permissions": "tsx scripts/permission-regression.mjs",
     "admin:create-debug": "node scripts/create-debug-admin.mjs",
