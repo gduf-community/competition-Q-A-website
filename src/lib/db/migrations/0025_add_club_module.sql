@@ -137,24 +137,3 @@ CREATE INDEX IF NOT EXISTS club_content_logs_content_idx
   ON club_content_logs(content_id);
 CREATE INDEX IF NOT EXISTS club_content_logs_operator_idx
   ON club_content_logs(operator_id);
--- DROP INDEX IF EXISTS club_content_logs_operator_idx;
--- DROP INDEX IF EXISTS club_content_logs_content_idx;
--- DROP TABLE IF EXISTS club_content_logs;
--- DROP INDEX IF EXISTS club_contact_club_idx;
--- DROP TABLE IF EXISTS club_contact;
--- DROP INDEX IF EXISTS club_content_type_status_idx;
--- DROP INDEX IF EXISTS club_content_club_status_pub_idx;
--- DROP INDEX IF EXISTS club_content_published_idx;
--- DROP INDEX IF EXISTS club_content_author_idx;
--- DROP INDEX IF EXISTS club_content_club_status_idx;
--- DROP INDEX IF EXISTS club_content_status_idx;
--- DROP INDEX IF EXISTS club_content_club_type_idx;
--- DROP TABLE IF EXISTS club_content;
--- DROP INDEX IF EXISTS club_admin_user_revoked_idx;
--- DROP INDEX IF EXISTS club_admin_slug_idx;
--- DROP INDEX IF EXISTS club_admin_user_idx;
--- DROP INDEX IF EXISTS club_admin_unique_active_idx;
--- DROP TABLE IF EXISTS club_admin;
--- DROP TYPE IF EXISTS club_contact_type;
--- DROP TYPE IF EXISTS club_content_status;
--- DROP TYPE IF EXISTS club_content_type;
