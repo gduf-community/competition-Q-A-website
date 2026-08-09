@@ -194,9 +194,17 @@ CREATE TABLE IF NOT EXISTS registration (
 CREATE UNIQUE INDEX IF NOT EXISTS registration_no_unique ON registration(registration_no);
 CREATE INDEX IF NOT EXISTS registration_status_idx ON registration(status);
 CREATE INDEX IF NOT EXISTS registration_competition_status_idx ON registration(competition_id, status);
-CREATE UNIQUE INDEX IF NOT EXISTS registration_competition_applicant_active_unique
-  ON registration(competition_id, applicant_user_id)
-  WHERE status IN ('draft', 'submitted', 'approved', 'rejected', 'withdrawn');
+-- 0023 已用“比赛 + 用户 + 子赛道”索引替代该旧索引。
+-- 历史迁移会在启动时重放：新版索引存在时不能重新建立旧约束，否则合法的
+-- 多子赛道报名会触发 23505。新库尚未执行 0023 时仍先创建旧索引。
+DO $$
+BEGIN
+  IF to_regclass('registration_competition_applicant_sub_track_active_unique') IS NULL THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS registration_competition_applicant_active_unique
+      ON registration(competition_id, applicant_user_id)
+      WHERE status IN ('draft', 'submitted', 'approved', 'rejected', 'withdrawn');
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS registration_team_member (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
