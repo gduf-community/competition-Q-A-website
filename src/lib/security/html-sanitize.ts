@@ -33,6 +33,9 @@ const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
 const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_RICH_TEXT_HREF_LENGTH = 2048;
 const MAX_RICH_TEXT_TITLE_LENGTH = 200;
+const MAX_UPLOAD_STORAGE_KEY_LENGTH = 512;
+const RICH_TEXT_IMAGE_STORAGE_KEY_PATTERN =
+  /^uploads\/(?:(?:public|private)\/)?(?:registration|notice|competition|avatar|experience_cover|award|rich_text|club)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
 function safeDecodeURIComponent(value: string) {
   try {
@@ -97,7 +100,7 @@ export function sanitizeRichTextHtml(raw: string) {
         };
       },
       img(tagName, attribs) {
-        const src = sanitizeRichTextHref(attribs.src ?? "");
+        const src = sanitizeRichTextImageSrc(attribs.src ?? "");
         const alt = sanitizeRichTextTitle(attribs.alt);
         return {
           tagName,
@@ -109,6 +112,44 @@ export function sanitizeRichTextHtml(raw: string) {
       },
     },
   });
+}
+
+export function sanitizeRichTextImageSrc(raw: string) {
+  const normalizedInput = normalizeRichTextHrefInput(raw);
+  if (
+    !normalizedInput.startsWith("/api/uploads?") ||
+    normalizedInput.length > MAX_RICH_TEXT_HREF_LENGTH ||
+    CONTROL_CHAR_PATTERN.test(normalizedInput)
+  ) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(normalizedInput, "https://rich-text.invalid");
+    const queryEntries = [...parsed.searchParams.entries()];
+    if (
+      parsed.origin !== "https://rich-text.invalid" ||
+      parsed.pathname !== "/api/uploads" ||
+      parsed.hash ||
+      queryEntries.length !== 1 ||
+      queryEntries[0]?.[0] !== "key"
+    ) {
+      return null;
+    }
+
+    const storageKey = queryEntries[0]?.[1] ?? "";
+    if (
+      !storageKey ||
+      storageKey.length > MAX_UPLOAD_STORAGE_KEY_LENGTH ||
+      !RICH_TEXT_IMAGE_STORAGE_KEY_PATTERN.test(storageKey)
+    ) {
+      return null;
+    }
+
+    return `/api/uploads?key=${encodeURIComponent(storageKey)}`;
+  } catch {
+    return null;
+  }
 }
 
 export function sanitizeRichTextHref(raw: string) {

@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
+  RateLimitConfigurationError,
   type RateLimitExceededError,
   resolveRateLimitClientKey,
 } from "@/lib/security/rate-limit";
@@ -17,6 +18,7 @@ interface ApiGuardRateLimitOption {
   windowMs: number;
   message?: string;
   key?: string;
+  requireDistributedInProduction?: boolean;
 }
 
 interface ApiGuardOptions {
@@ -136,6 +138,8 @@ export async function withApiGuard(
         limit: options.rateLimit.limit,
         windowMs: options.rateLimit.windowMs,
         message: options.rateLimit.message,
+        requireDistributedInProduction:
+          options.rateLimit.requireDistributedInProduction,
       });
     } catch (error) {
       if (isRateLimitExceededError(error)) {
@@ -160,6 +164,19 @@ export async function withApiGuard(
             status: 429,
             headers: { "Retry-After": String(retryAfterSeconds) },
           },
+        );
+      }
+
+      if (error instanceof RateLimitConfigurationError) {
+        await reportApiError(error, {
+          scope: options.scope,
+          request,
+          userId: sessionUser.id ?? null,
+          statusCode: 503,
+        });
+        return NextResponse.json(
+          { message: "安全限流服务暂不可用，请稍后重试。" },
+          { status: 503 },
         );
       }
 

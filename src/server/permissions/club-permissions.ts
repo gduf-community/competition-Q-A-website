@@ -60,16 +60,21 @@ export async function buildClubPermissionActor(
 }
 
 /**
- * 平台级管理员（可管理所有社团，无需 club_admin 绑定）。
- * 同时校验主角色（role）与次要角色（roles），任一命中即视为平台管理员，
- * 避免主角色为 student_user、次要角色为管理角色的用户被错误拒绝。
+ * 可全局管理社团内容的管理员（无需 club_admin 绑定）。
+ * business_admin 只有审核与强制下线权限，不能进入社团侧 CRUD 链路。
  */
 export function isPlatformAdminRole(actor: ClubRoleCarrier | UserRole) {
   return (
     hasRole(actor, "super_admin") ||
-    hasRole(actor, "temporary_admin") ||
-    hasRole(actor, "business_admin")
+    hasRole(actor, "temporary_admin")
   );
+}
+
+/** 可审核社团内容的后台角色。 */
+export function isClubContentReviewerRole(
+  actor: ClubRoleCarrier | UserRole,
+) {
+  return isPlatformAdminRole(actor) || hasRole(actor, "business_admin");
 }
 
 /** 判断当前 actor 是否是某社团的管理员（含平台管理员） */
@@ -90,8 +95,15 @@ export function assertCanManageClubContent(
 
 /** 断言：可以审核社团内容（平台管理员：super_admin / temporary_admin / business_admin） */
 export function assertCanReviewClubContent(actor: ClubRoleCarrier) {
-  if (!isPlatformAdminRole(actor)) {
+  if (!isClubContentReviewerRole(actor)) {
     throw new ClubForbiddenError("当前角色无权审核社团内容。");
+  }
+}
+
+/** 归档会结束内容生命周期，仅全局社团内容管理员可执行。 */
+export function assertCanArchiveClubContent(actor: ClubRoleCarrier) {
+  if (!isPlatformAdminRole(actor)) {
+    throw new ClubForbiddenError("当前角色无权归档社团内容。");
   }
 }
 

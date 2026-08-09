@@ -1,8 +1,29 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 
 const SIGNUP_EMAIL_CODE_IDENTIFIER_PREFIX = "signup-email-code";
 const DEFAULT_SIGNUP_EMAIL_CODE_EXPIRE_MINUTES = 10;
 const DEFAULT_SIGNUP_EMAIL_CODE_DAILY_LIMIT = 5;
+const MIN_EMAIL_CODE_HASH_SECRET_LENGTH = 32;
+const DEVELOPMENT_EMAIL_CODE_HASH_SECRET =
+  "competition-qa-platform-email-code-development-only";
+
+function resolveEmailCodeHashSecret() {
+  const secret =
+    process.env.EMAIL_CODE_HASH_SECRET?.trim() ||
+    process.env.AUTH_SECRET?.trim();
+
+  if (secret && secret.length >= MIN_EMAIL_CODE_HASH_SECRET_LENGTH) {
+    return secret;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "EMAIL_CODE_HASH_SECRET 或 AUTH_SECRET 未配置，或长度不足 32。",
+    );
+  }
+
+  return DEVELOPMENT_EMAIL_CODE_HASH_SECRET;
+}
 
 function parsePositiveInt(raw: string | undefined, fallback: number) {
   const value = Number(raw);
@@ -46,7 +67,9 @@ export function hashSignupEmailCode(rawCode: string) {
 }
 
 export function hashEmailVerificationCode(rawCode: string) {
-  return createHash("sha256").update(rawCode).digest("hex");
+  return createHmac("sha256", resolveEmailCodeHashSecret())
+    .update(rawCode)
+    .digest("hex");
 }
 
 export function createSignupEmailCode() {

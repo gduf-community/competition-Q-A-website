@@ -12,6 +12,11 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { authVerificationTokens, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import {
+  enforceRateLimit,
+  RateLimitConfigurationError,
+  RateLimitExceededError,
+} from "@/lib/security/rate-limit";
 import { hashEmailLookup } from "@/lib/security/personal-data";
 import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security-event";
 
@@ -43,6 +48,7 @@ const resetPasswordSchema = z
   });
 
 const RESET_PASSWORD_IP_WINDOW_MS = 60 * 60 * 1000;
+const RESET_PASSWORD_ACCOUNT_WINDOW_MS = 10 * 60 * 1000;
 
 async function logResetPasswordEvent(input: {
   request: Request;
@@ -84,6 +90,7 @@ export async function POST(request: Request) {
         limit: 20,
         windowMs: RESET_PASSWORD_IP_WINDOW_MS,
         message: "重置密码请求过于频繁，请稍后再试。",
+        requireDistributedInProduction: true,
       },
     },
     async ({ request: guardedRequest }) => {
@@ -97,6 +104,14 @@ export async function POST(request: Request) {
 
         const body = resetPasswordSchema.parse(await guardedRequest.json());
         const email = body.email;
+        await enforceRateLimit({
+          namespace: "auth:reset-password:account",
+          key: `email:${hashSecurityIdentifier(email)}`,
+          limit: 10,
+          windowMs: RESET_PASSWORD_ACCOUNT_WINDOW_MS,
+          message: "该账号的重置尝试过于频繁，请稍后再试。",
+          requireDistributedInProduction: true,
+        });
         const identifier = buildPasswordResetIdentifier(email);
         const tokenHash = hashPasswordResetCode(
           body.token ?? body.verificationCode ?? "",
@@ -179,6 +194,33 @@ export async function POST(request: Request) {
           { status: 200 },
         );
       } catch (error) {
+        if (error instanceof RateLimitExceededError) {
+          await logResetPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            reason: "account_rate_limited",
+          });
+          return NextResponse.json(
+            { message: error.message },
+            {
+              status: 429,
+              headers: { "Retry-After": String(error.retryAfterSeconds) },
+            },
+          );
+        }
+
+        if (error instanceof RateLimitConfigurationError) {
+          await logResetPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            reason: "rate_limit_unavailable",
+          });
+          return NextResponse.json(
+            { message: "安全限流服务暂不可用，请稍后重试。" },
+            { status: 503 },
+          );
+        }
+
         if (error instanceof z.ZodError) {
           await logResetPasswordEvent({
             request: guardedRequest,

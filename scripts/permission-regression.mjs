@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 const {
   assertCanEditCompetitionContent,
@@ -19,6 +20,15 @@ const {
   isCompatibleSecurityActionTarget,
   isValidSecurityTargetValue,
 } = await import("../src/lib/security/security-action-policy.ts");
+const { neutralizeSpreadsheetCell } = await import(
+  "../src/lib/security/spreadsheet.ts"
+);
+const { sanitizeRichTextHtml, sanitizeRichTextImageSrc } = await import(
+  "../src/lib/security/html-sanitize.ts"
+);
+const { hashEmailVerificationCode } = await import(
+  "../src/lib/auth/email-verification.ts"
+);
 
 function run(name, fn) {
   try {
@@ -191,21 +201,56 @@ console.log("Permission regression checks completed.");
 // ---------------------------------------------------------------------------
 
 const {
+  assertCanArchiveClubContent,
   assertCanEditContent,
   assertCanManageClubAdmins,
   assertCanManageClubContent,
   assertCanReviewClubContent,
   buildClubPermissionActor,
+  isClubContentReviewerRole,
   isClubManager,
   isPlatformAdminRole,
 } = await import("../src/server/permissions/club-permissions.ts");
 
-run("isPlatformAdminRole honors secondary roles, not just primary role", () => {
+run("global club management honors secondary roles but excludes business_admin", () => {
   assert.equal(
-    isPlatformAdminRole({ role: "student_user", roles: ["business_admin"] }),
+    isPlatformAdminRole({ role: "student_user", roles: ["temporary_admin"] }),
     true,
   );
+  assert.equal(isPlatformAdminRole({ role: "business_admin" }), false);
   assert.equal(isPlatformAdminRole({ role: "student_user" }), false);
+});
+
+run("spreadsheet cells neutralize formula prefixes", () => {
+  assert.equal(neutralizeSpreadsheetCell("=1+1"), "'=1+1");
+  assert.equal(neutralizeSpreadsheetCell("  @SUM(A1:A2)"), "'  @SUM(A1:A2)");
+  assert.equal(neutralizeSpreadsheetCell("\t=1+1"), "'\t=1+1");
+  assert.equal(neutralizeSpreadsheetCell("普通文本"), "普通文本");
+});
+
+run("rich text images only allow canonical internal upload URLs", () => {
+  const internal =
+    "/api/uploads?key=uploads%2Fpublic%2Fclub%2Fclub-a%2Fcover.png";
+  assert.equal(sanitizeRichTextImageSrc(internal), internal);
+  assert.equal(sanitizeRichTextImageSrc("https://tracker.example/pixel.gif"), null);
+  assert.equal(
+    sanitizeRichTextImageSrc(
+      "/api/uploads?key=uploads/public/club/club-a/cover.png&next=evil",
+    ),
+    null,
+  );
+  assert.equal(
+    sanitizeRichTextHtml('<p>正文</p><img src="https://tracker.example/p.gif">'),
+    "<p>正文</p>",
+  );
+});
+
+run("email verification codes use a keyed deterministic digest", () => {
+  const code = "123456";
+  const digest = hashEmailVerificationCode(code);
+  assert.equal(digest, hashEmailVerificationCode(code));
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  assert.notEqual(digest, createHash("sha256").update(code).digest("hex"));
 });
 
 const platformAdminActor = await buildClubPermissionActor(
@@ -242,6 +287,7 @@ run("revoked club_admin binding loses access immediately", () => {
 });
 
 run("assertCanReviewClubContent: business_admin can review, plain club_admin cannot", () => {
+  assert.equal(isClubContentReviewerRole({ role: "business_admin" }), true);
   assert.doesNotThrow(() => assertCanReviewClubContent({ role: "business_admin" }));
   assert.throws(() => assertCanReviewClubContent({ role: "student_user" }));
   assert.doesNotThrow(() =>
@@ -249,9 +295,29 @@ run("assertCanReviewClubContent: business_admin can review, plain club_admin can
   );
 });
 
+const unboundBusinessAdminActor = await buildClubPermissionActor(
+  { id: "u-6", role: "business_admin", roles: ["business_admin"] },
+  async () => [],
+);
+run("business_admin cannot manage arbitrary club content", () => {
+  assert.equal(isClubManager(unboundBusinessAdminActor, "club-a"), false);
+  assert.throws(() =>
+    assertCanManageClubContent(unboundBusinessAdminActor, "club-a"),
+  );
+});
+
 run("assertCanManageClubAdmins: business_admin (review-only) cannot bind admins", () => {
   assert.doesNotThrow(() => assertCanManageClubAdmins({ role: "super_admin" }));
   assert.throws(() => assertCanManageClubAdmins({ role: "business_admin" }));
+});
+
+run("business_admin cannot archive club content", () => {
+  assert.doesNotThrow(() =>
+    assertCanArchiveClubContent({ role: "temporary_admin" }),
+  );
+  assert.throws(() =>
+    assertCanArchiveClubContent({ role: "business_admin" }),
+  );
 });
 
 const { ClubForbiddenError, ClubStatusConflictError } = await import(

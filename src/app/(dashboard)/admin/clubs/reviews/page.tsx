@@ -71,7 +71,6 @@ export default function AdminClubReviewsPage() {
 
   const load = useCallback(
     async (status: string) => {
-      setLoading(true);
       try {
         const res = await fetch(`/api/admin/clubs/contents?status=${status}`);
         const body = await res.json().catch(() => ({}));
@@ -89,7 +88,11 @@ export default function AdminClubReviewsPage() {
   );
 
   useEffect(() => {
-    void load(statusFilter);
+    const timeoutId = window.setTimeout(() => {
+      void load(statusFilter);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [statusFilter, load]);
 
   async function handleReviewAction(
@@ -120,6 +123,7 @@ export default function AdminClubReviewsPage() {
         action === "approve" ? "已通过审核" : action === "reject" ? "已驳回" : "已强制下线",
       );
       setReviewTarget(null);
+      setLoading(true);
       await load(statusFilter);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "操作失败");
@@ -137,6 +141,7 @@ export default function AdminClubReviewsPage() {
         throw new Error(body.message ?? "归档失败");
       }
       toast.success("已归档");
+      setLoading(true);
       await load(statusFilter);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "归档失败");
@@ -161,7 +166,11 @@ export default function AdminClubReviewsPage() {
               type="button"
               size="sm"
               variant={statusFilter === option.value ? "default" : "outline"}
-              onClick={() => setStatusFilter(option.value)}
+              onClick={() => {
+                if (option.value === statusFilter) return;
+                setLoading(true);
+                setStatusFilter(option.value);
+              }}
             >
               {option.label}
             </Button>

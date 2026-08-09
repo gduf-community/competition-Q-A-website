@@ -6,6 +6,7 @@ import {
   hasGlobalDashboardScope,
 } from "@/lib/auth/authorization";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { neutralizeSpreadsheetCell } from "@/lib/security/spreadsheet";
 import {
   jsonWithPrivateNoStore,
   withPrivateNoStoreHeaders,
@@ -20,7 +21,7 @@ const MAX_EXPORT_ROWS = 500;
 const FINAL_EXPORT_STATUSES = new Set(["submitted", "approved"]);
 
 function csvEscape(value: string) {
-  const escaped = value.replace(/"/g, "\"\"");
+  const escaped = neutralizeSpreadsheetCell(value).replace(/"/g, "\"\"");
   return `"${escaped}"`;
 }
 
@@ -260,10 +261,18 @@ export async function GET(request: Request) {
       );
 
       if (format === "xlsx") {
+        const xlsxRows = summaryRows.map((row) =>
+          Object.fromEntries(
+            Object.entries(row).map(([key, value]) => [
+              key,
+              neutralizeSpreadsheetCell(value),
+            ]),
+          ),
+        );
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(
           workbook,
-          XLSX.utils.json_to_sheet(summaryRows),
+          XLSX.utils.json_to_sheet(xlsxRows),
           "报名名单",
         );
 

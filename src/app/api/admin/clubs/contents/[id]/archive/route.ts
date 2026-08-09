@@ -4,7 +4,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
+import { assertCanArchiveClubContent } from "@/server/permissions/club-permissions";
 import { archiveClubContent } from "@/server/repositories/club-repository";
 import { mapClubErrorToStatus } from "@/server/errors/club-errors";
 
@@ -19,7 +19,7 @@ export async function POST(
     {
       scope: "api:admin:clubs:contents:archive",
       auth: true,
-      permission: (sessionUser) => assertCanReviewClubContent(sessionUser),
+      permission: (sessionUser) => assertCanArchiveClubContent(sessionUser),
       rateLimit: {
         namespace: "api:admin:clubs:contents:archive",
         limit: 30,

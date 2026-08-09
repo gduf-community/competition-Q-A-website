@@ -24,6 +24,13 @@ export class RateLimitExceededError extends Error {
   }
 }
 
+export class RateLimitConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RateLimitConfigurationError";
+  }
+}
+
 class MapRateLimitStore implements RateLimitStore {
   private cleanup(now: number, windowMs: number) {
     if (inMemoryRateLimitStore.size <= MAX_RATE_LIMIT_KEYS) {
@@ -169,9 +176,20 @@ interface EnforceRateLimitInput {
   limit: number;
   windowMs: number;
   message?: string;
+  requireDistributedInProduction?: boolean;
 }
 
 export async function enforceRateLimit(input: EnforceRateLimitInput) {
+  if (
+    isProduction &&
+    input.requireDistributedInProduction &&
+    !resolveUpstashConfig()
+  ) {
+    throw new RateLimitConfigurationError(
+      "Sensitive rate limit requires Upstash Redis in production.",
+    );
+  }
+
   const namespace = input.namespace.trim();
   const key = input.key.trim();
   const compositeKey = `${namespace}:${key}`;

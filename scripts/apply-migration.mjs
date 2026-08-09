@@ -6,9 +6,17 @@ import { config as loadEnv } from "dotenv";
 import pg from "pg";
 
 const { Client } = pg;
+const EXISTING_OBJECT_CONFLICT_CODES = new Set([
+  "42P07", // duplicate_table / duplicate relation
+  "42710", // duplicate_object
+  "42701", // duplicate_column
+]);
 
 loadEnv({ path: ".env.local" });
 loadEnv({ path: ".env" });
+
+const ALLOW_EXISTING_OBJECT_CONFLICTS =
+  process.env.MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS === "true";
 
 function buildDatabaseUrl() {
   if (process.env.DATABASE_URL?.trim()) {
@@ -69,13 +77,7 @@ async function main() {
     "migrations",
   );
 
-  let files = [];
-  try {
-    files = await readdir(migrationsDir);
-  } catch (err) {
-    console.warn("[migration] Read dir error:", err.message);
-    return;
-  }
+  const files = await readdir(migrationsDir);
 
   const sqlFiles = files
     .filter((f) => f.endsWith(".sql"))
@@ -105,8 +107,21 @@ async function main() {
         console.log(`[migration] ✅ ${file} applied successfully.`);
       } catch (error) {
         await client.query("ROLLBACK");
-        // 关键改动：跳过历史存在的索引/表冲突，打出警告提示，保证不阻塞后面的新 SQL 迁移和 Next.js 启动！
-        console.warn(`[migration] ⚠️ ${file} skipped/warning: ${error.message}`);
+        const errorCode =
+          error && typeof error === "object" && typeof error.code === "string"
+            ? error.code
+            : null;
+        if (
+          ALLOW_EXISTING_OBJECT_CONFLICTS &&
+          errorCode &&
+          EXISTING_OBJECT_CONFLICT_CODES.has(errorCode)
+        ) {
+          console.warn(
+            `[migration] ⚠️ ${file} skipped due to explicitly allowed existing-object conflict (${errorCode}).`,
+          );
+          continue;
+        }
+        throw error;
       }
     }
     console.log("[migration] All migration checks completed.");
@@ -116,6 +131,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.warn("[migration] Connection or execution warning:", error.message);
-  // 确保即使数据库暂时有问题，也不抛出 exit code 1 强行终止服务
+  console.error("[migration] Fatal error:", error.message);
+  process.exitCode = 1;
 });
