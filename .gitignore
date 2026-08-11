@@ -51,3 +51,5 @@ nextjs-startup.log
 run-dev.bat
 run-dev.ps1
 start-dev.bat
+
+.waylog/
