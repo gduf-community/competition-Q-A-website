@@ -28,7 +28,6 @@ export async function GET(request: Request) {
           name: club.name,
           shortName: club.shortName,
           slogan: club.slogan,
-          coverImage: club.coverImage,
           themeColor: club.themeColor,
           focusAreas: club.focusAreas,
         })),

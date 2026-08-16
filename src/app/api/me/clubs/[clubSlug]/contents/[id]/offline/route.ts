@@ -5,7 +5,7 @@ import {
   assertCanManageClubContent,
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
-import { getClubContentById, getManagedClubSlugsForUser, offlineClubContent } from "@/server/repositories/club-repository";
+import { getClubContentById, offlineClubContent } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
 
 export async function POST(
@@ -28,10 +28,7 @@ export async function POST(
       onError: createClubErrorHandler("下线内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
 
       const existing = await getClubContentById(id);
       if (!existing || existing.clubSlug !== clubSlug) {

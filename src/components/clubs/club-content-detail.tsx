@@ -3,7 +3,7 @@ import { ArrowLeft, CalendarClock, ExternalLink, MapPin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ClubContentTypeBadge } from "@/components/clubs/club-content-list";
-import { ClubImage } from "@/components/clubs/club-image";
+import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import { RichTextContent } from "@/components/shared/rich-text-content";
 import { formatAppDate } from "@/lib/date-time";
 import type { ClubContentRow } from "@/server/repositories/club-repository";
@@ -33,7 +33,11 @@ export function ClubContentDetail({
         <div className="glass-3 overflow-hidden rounded-2xl border border-border/50">
           {content.coverImage ? (
             <div className="relative aspect-[21/9] w-full">
-              <ClubImage src={content.coverImage} alt={content.title} />
+              <LazyFillImage
+                src={content.coverImage}
+                alt={content.title}
+                fallbackText="暂无封面图"
+              />
             </div>
           ) : null}
 

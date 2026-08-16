@@ -1,4 +1,4 @@
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -7,7 +7,6 @@ import { getDb } from "@/lib/db/client";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { users } from "@/lib/db/schema";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { hashEmailLookup } from "@/lib/security/personal-data";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -16,7 +15,7 @@ import { getCompetitionById } from "@/server/repositories/competition-repository
 import { createExperiencePost } from "@/server/repositories/experience-post-repository";
 
 const inviteSchema = z.object({
-  email: z.string().email("请输入有效邮箱地址。"),
+  userId: z.string().uuid("请选择有效的学生。"),
   competitionId: z.string().uuid("请选择有效的比赛。"),
   awardLevel: z.string().max(120).optional(),
   title: z
@@ -77,15 +76,12 @@ export async function POST(request: Request) {
 
       const db = getDb();
       const userRow = await db.query.users.findFirst({
-        where: or(
-          eq(users.emailHash, hashEmailLookup(body.email)),
-          eq(users.email, body.email),
-        ),
+        where: eq(users.id, body.userId),
       });
 
       if (!userRow) {
         return NextResponse.json(
-          { message: "未找到对应用户，请确认该邮箱已完成注册。" },
+          { message: "未找到对应用户，请确认该学生已完成注册。" },
           { status: 404 },
         );
       }

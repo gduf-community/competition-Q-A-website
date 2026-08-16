@@ -1,6 +1,9 @@
 import type { UserRole } from "@/lib/types";
 
-export type AssignableUserRole = Exclude<UserRole, "content_editor">;
+export type AssignableUserRole = Exclude<
+  UserRole,
+  "content_editor" | "club_admin"
+>;
 
 export const assignableUserRoles: AssignableUserRole[] = [
   "super_admin",
@@ -49,6 +52,10 @@ const primaryRoleOrder: AssignableUserRole[] = [
 export function normalizeUserRole(role: UserRole): AssignableUserRole {
   if (role === "content_editor") {
     return "business_admin";
+  }
+  // 社团管理员是社团范围内的角色，其平台主角色视为学生用户。
+  if (role === "club_admin") {
+    return "student_user";
   }
   return role;
 }

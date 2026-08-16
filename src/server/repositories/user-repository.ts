@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
 import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
@@ -67,6 +67,9 @@ function buildActiveAssignmentFilter(userId?: string) {
   const baseConditions = [
     isNull(roleAssignments.revokedAt),
     or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, now)),
+    // 社团管理员绑定（scope_type = 'club'）由 club_admin 接口单独管理，
+    // 不进入后台用户管理的角色列表。
+    ne(roleAssignments.scopeType, "club"),
   ];
 
   if (userId) {
@@ -220,6 +223,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
 
   const assignmentMap = new Map<string, AdminRoleAssignmentRecord[]>();
   for (const row of roleRows) {
+    if (row.scopeType === "club") continue;
     const list = assignmentMap.get(row.userId) ?? [];
     const normalizedRole = normalizeUserRole(row.role);
     list.push({
@@ -364,7 +368,13 @@ export async function replaceUserRoleAssignments(
     await tx
       .update(roleAssignments)
       .set({ revokedAt: now })
-      .where(eq(roleAssignments.userId, input.userId));
+      .where(
+        and(
+          eq(roleAssignments.userId, input.userId),
+          // 社团管理员绑定由 club_admin 接口管理，替换后台角色时不得一并撤销。
+          ne(roleAssignments.scopeType, "club"),
+        ),
+      );
 
     await tx.insert(roleAssignments).values(
       normalizedAssignments.map((assignment) => ({

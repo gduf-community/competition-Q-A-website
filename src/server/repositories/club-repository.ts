@@ -4,10 +4,10 @@ import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import {
-  clubAdmins,
   clubContacts,
   clubContentLogs,
   clubContents,
+  roleAssignments,
   users,
 } from "@/lib/db/schema";
 import type {
@@ -243,17 +243,8 @@ function toContactRow(row: typeof clubContacts.$inferSelect): ClubContactRow {
 // ---------------------------------------------------------------------------
 // 社团管理员
 // ---------------------------------------------------------------------------
-
-export async function getManagedClubSlugsForUser(
-  userId: string,
-): Promise<string[]> {
-  const db = assertDb();
-  const rows = await db
-    .select({ clubSlug: clubAdmins.clubSlug })
-    .from(clubAdmins)
-    .where(and(eq(clubAdmins.userId, userId), isNull(clubAdmins.revokedAt)));
-  return rows.map((row) => row.clubSlug);
-}
+// 社团管理员绑定已泛化为 role_assignment（role=club_admin, scope_type=club,
+// club_slug=固定社团 slug），与比赛管理员的 competition 作用域保持一致。
 
 export async function listClubAdmins(
   clubSlug: string,
@@ -261,27 +252,32 @@ export async function listClubAdmins(
   const db = assertDb();
   const rows = await db
     .select({
-      id: clubAdmins.id,
-      clubSlug: clubAdmins.clubSlug,
-      userId: clubAdmins.userId,
-      grantedBy: clubAdmins.grantedBy,
-      createdAt: clubAdmins.createdAt,
-            userName: users.name,
+      id: roleAssignments.id,
+      clubSlug: roleAssignments.clubSlug,
+      userId: roleAssignments.userId,
+      grantedBy: roleAssignments.grantedBy,
+      createdAt: roleAssignments.createdAt,
+      userName: users.name,
       userEmail: users.email,
       userEmailCiphertext: users.emailCiphertext,
     })
-    .from(clubAdmins)
-    .innerJoin(users, eq(clubAdmins.userId, users.id))
+    .from(roleAssignments)
+    .innerJoin(users, eq(roleAssignments.userId, users.id))
     .where(
-      and(eq(clubAdmins.clubSlug, clubSlug), isNull(clubAdmins.revokedAt)),
+      and(
+        eq(roleAssignments.scopeType, "club"),
+        eq(roleAssignments.role, "club_admin"),
+        eq(roleAssignments.clubSlug, clubSlug),
+        isNull(roleAssignments.revokedAt),
+      ),
     )
-    .orderBy(desc(clubAdmins.createdAt));
+    .orderBy(desc(roleAssignments.createdAt));
 
   return rows.map((row) => ({
     id: row.id,
-    clubSlug: row.clubSlug,
+    clubSlug: row.clubSlug ?? "",
     userId: row.userId,
-        userName: row.userName,
+    userName: row.userName,
     userEmail: resolveStoredEmail({
       email: row.userEmail,
       emailCiphertext: row.userEmailCiphertext,
@@ -344,16 +340,24 @@ async function bindClubAdmin(
     if (!targetUser) {
       throw new ClubNotFoundError("用户不存在。");
     }
-    const existing = await tx.query.clubAdmins.findFirst({
+    const existing = await tx.query.roleAssignments.findFirst({
       where: and(
-        eq(clubAdmins.clubSlug, clubSlug),
-        eq(clubAdmins.userId, userId),
-        isNull(clubAdmins.revokedAt),
+        eq(roleAssignments.scopeType, "club"),
+        eq(roleAssignments.role, "club_admin"),
+        eq(roleAssignments.clubSlug, clubSlug),
+        eq(roleAssignments.userId, userId),
+        isNull(roleAssignments.revokedAt),
       ),
     });
     if (existing) return;
 
-    await tx.insert(clubAdmins).values({ clubSlug, userId, grantedBy });
+    await tx.insert(roleAssignments).values({
+      userId,
+      role: "club_admin",
+      scopeType: "club",
+      clubSlug,
+      grantedBy,
+    });
 
     if (audit) {
       await tx.insert(clubContentLogs).values({
@@ -381,16 +385,18 @@ export async function unbindClubAdmin(
   const db = assertDb();
   await db.transaction(async (tx) => {
     const updatedRows = await tx
-      .update(clubAdmins)
+      .update(roleAssignments)
       .set({ revokedAt: new Date() })
       .where(
         and(
-          eq(clubAdmins.clubSlug, clubSlug),
-          eq(clubAdmins.userId, userId),
-          isNull(clubAdmins.revokedAt),
+          eq(roleAssignments.scopeType, "club"),
+          eq(roleAssignments.role, "club_admin"),
+          eq(roleAssignments.clubSlug, clubSlug),
+          eq(roleAssignments.userId, userId),
+          isNull(roleAssignments.revokedAt),
         ),
       )
-      .returning({ id: clubAdmins.id });
+      .returning({ id: roleAssignments.id });
 
     if (updatedRows.length === 0) {
       throw new ClubNotFoundError("该用户不是当前社团的有效管理员或已解绑。");

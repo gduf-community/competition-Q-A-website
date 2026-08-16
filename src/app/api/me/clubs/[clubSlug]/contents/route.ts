@@ -11,7 +11,6 @@ import {
 } from "@/server/permissions/club-permissions";
 import {
   createClubContent,
-  getManagedClubSlugsForUser,
   listClubContents,
 } from "@/server/repositories/club-repository";
 import { createClubErrorHandler } from "@/server/errors/club-errors";
@@ -41,10 +40,7 @@ export async function GET(
       onError: createClubErrorHandler("获取社团内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
       assertCanManageClubContent(actor, clubSlug);
 
       const { searchParams } = new URL(guardedRequest.url);
@@ -85,10 +81,7 @@ export async function POST(
         return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
       }
 
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
       assertCanManageClubContent(actor, clubSlug);
 
       const rawBody = await guardedRequest.json();

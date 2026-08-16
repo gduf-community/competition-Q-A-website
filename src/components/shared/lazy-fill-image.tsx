@@ -2,11 +2,12 @@ import Image from "next/image";
 
 import { cn } from "@/lib/utils";
 
-interface ClubImageProps {
+interface LazyFillImageProps {
   src?: string | null;
   alt: string;
   className?: string;
   sizes?: string;
+  fallbackText?: string;
   fallbackClassName?: string;
 }
 
@@ -14,14 +15,15 @@ function isExternalUrl(src: string) {
   return src.startsWith("http://") || src.startsWith("https://");
 }
 
-/** 用于社团封面 / 内容封面等展示位，兼容站内上传路由与外部 https 链接。 */
-export function ClubImage({
+/** 通用懒加载填充图，兼容站内上传路由与外部 https 链接，空图显示占位文案。 */
+export function LazyFillImage({
   src,
   alt,
   className,
   sizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw",
+  fallbackText = "暂无图片",
   fallbackClassName,
-}: ClubImageProps) {
+}: LazyFillImageProps) {
   if (!src) {
     return (
       <div
@@ -30,7 +32,7 @@ export function ClubImage({
           fallbackClassName,
         )}
       >
-        暂无封面图
+        {fallbackText}
       </div>
     );
   }

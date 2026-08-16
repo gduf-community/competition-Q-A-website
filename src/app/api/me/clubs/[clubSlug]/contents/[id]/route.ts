@@ -12,7 +12,6 @@ import {
 import {
   deleteClubContent,
   getClubContentById,
-  getManagedClubSlugsForUser,
   updateClubContent,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
@@ -32,10 +31,7 @@ export async function GET(
       onError: createClubErrorHandler("获取内容失败。"),
     },
     async ({ sessionUser }) => {
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
       assertCanManageClubContent(actor, clubSlug);
 
       const content = await getClubContentById(id);
@@ -67,10 +63,7 @@ export async function PATCH(
       onError: createClubErrorHandler("更新内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
 
       const existing = await getClubContentById(id);
       if (!existing) throw new ClubNotFoundError("内容不存在。");
@@ -152,10 +145,7 @@ export async function DELETE(
       onError: createClubErrorHandler("删除内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
 
       const existing = await getClubContentById(id);
       if (!existing || existing.clubSlug !== clubSlug) {

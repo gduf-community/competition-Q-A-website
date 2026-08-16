@@ -19,14 +19,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 interface CompetitionOption {
   id: string;
   title: string;
 }
 
-export interface ExperienceInviteFormData {
+interface UserCandidate {
+  id: string;
+  name: string;
   email: string;
+  college: string;
+  status: string;
+}
+
+export interface ExperienceInviteFormData {
+  userId: string;
   competitionId: string;
   awardLevel: string;
   title: string;
@@ -39,7 +48,7 @@ interface ExperienceInviteDialogProps {
 }
 
 const emptyValues: ExperienceInviteFormData = {
-  email: "",
+  userId: "",
   competitionId: "",
   awardLevel: "",
   title: "经验文章",
@@ -55,6 +64,11 @@ export function ExperienceInviteDialog({
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
   const [loadingCompetitions, setLoadingCompetitions] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  const [userQuery, setUserQuery] = useState("");
+  const [candidates, setCandidates] = useState<UserCandidate[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<UserCandidate | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -86,8 +100,68 @@ export function ExperienceInviteDialog({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const query = userQuery.trim();
+    if (query.length < 2) {
+      setCandidates([]);
+      setSearching(false);
+      return;
+    }
+
+    setSearching(true);
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ keyword: query });
+      fetch(`/api/admin/users?${params.toString()}`, { cache: "no-store" })
+        .then((res) => res.json())
+        .then((data: { users?: UserCandidate[] }) => {
+          if (!cancelled) {
+            setCandidates(data.users ?? []);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCandidates([]);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setSearching(false);
+          }
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [userQuery, open]);
+
+  function handleUserQueryChange(value: string) {
+    setUserQuery(value);
+    setSelectedUser(null);
+    setFormData((current) => ({ ...current, userId: "" }));
+  }
+
+  function handleSelectUser(user: UserCandidate) {
+    setSelectedUser(user);
+    setUserQuery("");
+    setCandidates([]);
+    setFormData((current) => ({ ...current, userId: user.id }));
+  }
+
+  function handleResetUser() {
+    setSelectedUser(null);
+    setFormData((current) => ({ ...current, userId: "" }));
+  }
+
   async function handleSubmit() {
-    if (!formData.email.trim() || !formData.competitionId) return;
+    if (!formData.userId || !formData.competitionId) return;
     setSubmitting(true);
     try {
       await onInvite({
@@ -95,6 +169,9 @@ export function ExperienceInviteDialog({
         title: formData.title.trim() || "经验文章",
       });
       setFormData(emptyValues);
+      setSelectedUser(null);
+      setUserQuery("");
+      setCandidates([]);
     } finally {
       setSubmitting(false);
     }
@@ -108,6 +185,9 @@ export function ExperienceInviteDialog({
           setFormData(emptyValues);
           setCompetitions([]);
           setLoadingCompetitions(true);
+          setUserQuery("");
+          setCandidates([]);
+          setSelectedUser(null);
         }
         onOpenChange(next);
       }}
@@ -118,19 +198,62 @@ export function ExperienceInviteDialog({
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
-            <Label htmlFor="email">用户邮箱 *</Label>
-            <Input
-              id="email"
-              type="email"
-              value={formData.email}
-              onChange={(event) =>
-                setFormData((current) => ({
-                  ...current,
-                  email: event.target.value,
-                }))
-              }
-              placeholder="user@example.com"
-            />
+            <Label>学生姓名 *</Label>
+            {selectedUser ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 p-3">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="truncate text-sm font-medium">
+                    {selectedUser.name}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {selectedUser.college}
+                    {selectedUser.email ? ` · ${selectedUser.email}` : ""}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetUser}
+                >
+                  更换
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Input
+                  value={userQuery}
+                  onChange={(event) => handleUserQueryChange(event.target.value)}
+                  placeholder="输入学生姓名，如：张伟"
+                />
+                {searching ? (
+                  <p className="text-xs text-muted-foreground">搜索中...</p>
+                ) : userQuery.trim().length >= 2 && candidates.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">未找到匹配的学生</p>
+                ) : candidates.length > 0 ? (
+                  <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border/60 p-1">
+                    {candidates.map((user) => (
+                      <button
+                        key={user.id}
+                        type="button"
+                        onClick={() => handleSelectUser(user)}
+                        className={cn(
+                          "w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-accent",
+                        )}
+                      >
+                        <span className="block truncate text-sm font-medium">
+                          {user.name}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {user.college}
+                          {user.email ? ` · ${user.email}` : ""}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
           <div className="grid gap-2">
             <Label htmlFor="title">文章标题</Label>
@@ -198,7 +321,12 @@ export function ExperienceInviteDialog({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={submitting || loadingCompetitions || competitions.length === 0}
+            disabled={
+              submitting ||
+              loadingCompetitions ||
+              competitions.length === 0 ||
+              !formData.userId
+            }
           >
             {submitting ? "邀请中..." : "发送邀请"}
           </Button>

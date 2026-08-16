@@ -3,7 +3,6 @@ import { ArrowLeft, Mail, MessageCircle, UserRound, Users } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ClubImage } from "@/components/clubs/club-image";
 import { RichTextContent } from "@/components/shared/rich-text-content";
 import { getClubThemeGradientClass } from "@/lib/data/club-theme";
 import type { ClubRecord } from "@/lib/data/clubs";
@@ -46,11 +45,6 @@ export function ClubDetailHero({ club, contacts }: ClubDetailHeroProps) {
           <div
             className={`glass-3 overflow-hidden rounded-2xl border border-border/50 bg-linear-to-br ${getClubThemeGradientClass(club.themeColor)}`}
           >
-            {club.coverImage ? (
-              <div className="relative aspect-[21/9] w-full">
-                <ClubImage src={club.coverImage} alt={club.name} />
-              </div>
-            ) : null}
             <div className="p-6 sm:p-8">
               <Badge variant="secondary" className="mb-3 rounded-full">
                 {club.shortName ?? club.name}

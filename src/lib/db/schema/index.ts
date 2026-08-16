@@ -32,9 +32,14 @@ export const userRoleEnum = pgEnum("user_role", [
   "content_editor",
   "supervisor",
   "student_user",
+  "club_admin",
 ]);
 
-export const roleScopeEnum = pgEnum("role_scope", ["global", "competition"]);
+export const roleScopeEnum = pgEnum("role_scope", [
+  "global",
+  "competition",
+  "club",
+]);
 
 export const competitionStatusEnum = pgEnum("competition_status", [
   "draft",
@@ -251,6 +256,7 @@ export const roleAssignments = pgTable(
     competitionId: uuid("competition_id").references(() => competitions.id, {
       onDelete: "cascade",
     }),
+    clubSlug: varchar("club_slug", { length: 128 }),
     grantedBy: uuid("granted_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -264,6 +270,9 @@ export const roleAssignments = pgTable(
     userRoleScopeUnique: uniqueIndex("role_assignment_user_role_scope_unique")
       .on(table.userId, table.role, table.scopeType, table.competitionId)
       .where(sql`${table.revokedAt} is null`),
+    userRoleClubUnique: uniqueIndex("role_assignment_user_role_club_unique")
+      .on(table.userId, table.role, table.clubSlug)
+      .where(sql`${table.scopeType} = 'club' and ${table.revokedAt} is null`),
     userIdx: index("role_assignment_user_idx").on(table.userId),
     competitionIdx: index("role_assignment_competition_idx").on(
       table.competitionId,
@@ -1368,35 +1377,6 @@ export const clubContentStatusEnum = pgEnum("club_content_status", [
   "archived",
   "offline",
 ]);
-
-/** 社团管理员绑定表：club_slug 对应 clubs.ts 中固定配置，不引用独立 club 表 */
-export const clubAdmins = pgTable(
-  "club_admin",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    clubSlug: varchar("club_slug", { length: 128 }).notNull(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    grantedBy: uuid("granted_by").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-  },
-  (table) => ({
-    uniqueActive: uniqueIndex("club_admin_unique_active_idx")
-      .on(table.clubSlug, table.userId)
-      .where(sql`${table.revokedAt} is null`),
-    userIdx: index("club_admin_user_idx").on(table.userId),
-    slugIdx: index("club_admin_slug_idx").on(table.clubSlug),
-    userRevokedIdx: index("club_admin_user_revoked_idx")
-      .on(table.userId, table.revokedAt)
-      .where(sql`${table.revokedAt} is null`),
-  }),
-);
 
 /** 社团内容表：招新推文、活动宣发、社团公告、活动总结 */
 export const clubContents = pgTable(

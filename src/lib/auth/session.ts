@@ -7,6 +7,7 @@ export interface SessionUser {
   role: UserRole;
   roles: UserRole[];
   scopedCompetitionIds: string[];
+  scopedClubSlugs: string[];
   source: "authjs" | "env_fallback" | "anonymous";
 }
 
@@ -54,6 +55,7 @@ function getAnonymousSessionUser(): SessionUser {
     role: "student_user",
     roles: ["student_user"],
     scopedCompetitionIds: [],
+    scopedClubSlugs: [],
     source: "anonymous",
   };
 }
@@ -70,6 +72,7 @@ export async function getSessionUser(): Promise<SessionUser> {
         role: session.user.role,
         roles: session.user.roles ?? [session.user.role],
         scopedCompetitionIds: session.user.scopedCompetitionIds ?? [],
+        scopedClubSlugs: session.user.scopedClubSlugs ?? [],
         source: "authjs",
       };
     }
@@ -89,6 +92,7 @@ export async function getSessionUser(): Promise<SessionUser> {
     process.env.MVP_SESSION_USER_ID?.trim() ||
     "00000000-0000-0000-0000-000000000001";
   const fallbackScopes = process.env.MVP_SESSION_SCOPED_COMPETITIONS?.trim();
+  const fallbackClubScopes = process.env.MVP_SESSION_SCOPED_CLUBS?.trim();
   const fallbackResolvedRole = resolveFallbackRole();
 
   return {
@@ -98,6 +102,9 @@ export async function getSessionUser(): Promise<SessionUser> {
     roles: [fallbackResolvedRole],
     scopedCompetitionIds: fallbackScopes
       ? fallbackScopes.split(",").map((s) => s.trim())
+      : [],
+    scopedClubSlugs: fallbackClubScopes
+      ? fallbackClubScopes.split(",").map((s) => s.trim())
       : [],
     source: "env_fallback",
   };

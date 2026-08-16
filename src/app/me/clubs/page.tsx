@@ -9,7 +9,6 @@ import { clubsData } from "@/lib/data/clubs";
 import { getSessionUser } from "@/lib/auth/session";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
-import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 
 export default async function MyClubsPage() {
   const sessionUser = await getSessionUser();
@@ -30,14 +29,9 @@ export default async function MyClubsPage() {
     );
   }
 
-  let managedSlugs: string[] = [];
-  try {
-    managedSlugs = isPlatformAdminRole(sessionUser)
-      ? clubsData.map((club) => club.id)
-      : await getManagedClubSlugsForUser(sessionUser.id!);
-  } catch {
-    // 数据表可能尚未创建（迁移未执行）。
-  }
+  const managedSlugs = isPlatformAdminRole(sessionUser)
+    ? clubsData.map((club) => club.id)
+    : sessionUser.scopedClubSlugs;
 
   const managedClubs = clubsData.filter((club) =>
     managedSlugs.includes(club.id),

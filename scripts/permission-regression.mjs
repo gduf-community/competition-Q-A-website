@@ -195,7 +195,7 @@ console.log("Permission regression checks completed.");
 //   1. 次要平台角色（role=student_user, roles 含 business_admin）
 //   2. 普通用户的 scoped club_admin（仅限自己绑定的社团）
 //   3. 跨社团访问拒绝
-//   4. 已撤销绑定（binding 不在 managedClubSlugs 内）
+//   4. 已撤销绑定（binding 不在 scopedClubSlugs 内）
 //   5. 审核权限（business_admin 可审核，普通 club_admin 不可）
 //   6. 上传权限所依赖的平台管理员判断（isPlatformAdminRole）
 // ---------------------------------------------------------------------------
@@ -253,18 +253,22 @@ run("email verification codes use a keyed deterministic digest", () => {
   assert.notEqual(digest, createHash("sha256").update(code).digest("hex"));
 });
 
-const platformAdminActor = await buildClubPermissionActor(
-  { id: "u-1", role: "student_user", roles: ["temporary_admin"] },
-  async () => [],
-);
+const platformAdminActor = buildClubPermissionActor({
+  id: "u-1",
+  role: "student_user",
+  roles: ["student_user", "temporary_admin"],
+  scopedClubSlugs: [],
+});
 run("buildClubPermissionActor grants full access to platform admins regardless of binding", () => {
   assert.equal(isClubManager(platformAdminActor, "any-club"), true);
 });
 
-const scopedClubAdminActor = await buildClubPermissionActor(
-  { id: "u-2", role: "student_user" },
-  async () => ["club-a"],
-);
+const scopedClubAdminActor = buildClubPermissionActor({
+  id: "u-2",
+  role: "student_user",
+  roles: ["student_user"],
+  scopedClubSlugs: ["club-a"],
+});
 run("scoped club_admin (student_user) can only manage their own bound club", () => {
   assert.doesNotThrow(() =>
     assertCanManageClubContent(scopedClubAdminActor, "club-a"),
@@ -277,11 +281,13 @@ run("cross-club access is rejected even for a real club admin of another club", 
   assert.equal(isClubManager(scopedClubAdminActor, "club-b"), false);
 });
 
-// 模拟绑定已被撤销：loader 不再返回该社团，等价于 managedClubSlugs 中移除。
-const revokedActor = await buildClubPermissionActor(
-  { id: "u-4", role: "student_user" },
-  async () => [],
-);
+// 模拟绑定已被撤销：session 的 scopedClubSlugs 中不再包含该社团。
+const revokedActor = buildClubPermissionActor({
+  id: "u-4",
+  role: "student_user",
+  roles: ["student_user"],
+  scopedClubSlugs: [],
+});
 run("revoked club_admin binding loses access immediately", () => {
   assert.throws(() => assertCanManageClubContent(revokedActor, "club-a"));
 });
@@ -295,10 +301,12 @@ run("assertCanReviewClubContent: business_admin can review, plain club_admin can
   );
 });
 
-const unboundBusinessAdminActor = await buildClubPermissionActor(
-  { id: "u-6", role: "business_admin", roles: ["business_admin"] },
-  async () => [],
-);
+const unboundBusinessAdminActor = buildClubPermissionActor({
+  id: "u-6",
+  role: "business_admin",
+  roles: ["business_admin"],
+  scopedClubSlugs: [],
+});
 run("business_admin cannot manage arbitrary club content", () => {
   assert.equal(isClubManager(unboundBusinessAdminActor, "club-a"), false);
   assert.throws(() =>
@@ -323,10 +331,12 @@ run("business_admin cannot archive club content", () => {
 const { ClubForbiddenError, ClubStatusConflictError } = await import(
   "../src/server/errors/club-errors.ts"
 );
-const editableContentActor = await buildClubPermissionActor(
-  { id: "u-5", role: "student_user" },
-  async () => ["club-a"],
-);
+const editableContentActor = buildClubPermissionActor({
+  id: "u-5",
+  role: "student_user",
+  roles: ["student_user"],
+  scopedClubSlugs: ["club-a"],
+});
 run("assertCanEditContent: non-editable status is a 409 conflict, not a 403", () => {
   assert.throws(
     () =>

@@ -35,7 +35,6 @@ export async function GET(
         shortName: club.shortName,
         slogan: club.slogan,
         description: club.description,
-        coverImage: club.coverImage,
         themeColor: club.themeColor,
         focusAreas: club.focusAreas,
         joinGuide: club.joinGuide,

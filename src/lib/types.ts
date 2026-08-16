@@ -31,7 +31,8 @@ export type UserRole =
   | "temporary_admin"
   | "content_editor"
   | "supervisor"
-  | "student_user";
+  | "student_user"
+  | "club_admin";
 
 export interface Competition {
   id: string;

@@ -12,7 +12,6 @@ import {
   isClubManager,
 } from "@/server/permissions/club-permissions";
 import {
-  getManagedClubSlugsForUser,
   listClubContents,
   type ClubContentRow,
 } from "@/server/repositories/club-repository";
@@ -30,10 +29,7 @@ export default async function ManageClubContentsPage({
   }
 
   const sessionUser = await getSessionUser();
-  const actor = await buildClubPermissionActor(
-    sessionUser,
-    getManagedClubSlugsForUser,
-  );
+  const actor = buildClubPermissionActor(sessionUser);
 
   if (!isClubManager(actor, clubSlug)) {
     notFound();

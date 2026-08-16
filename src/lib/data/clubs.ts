@@ -28,7 +28,6 @@ export interface ClubRecord {
   relatedCompetitions: ClubDirection[];
   advisorOrContact: ClubContact;
   joinGuide: string;
-  coverImage: string;
   themeColor: string;
 }
 
@@ -85,7 +84,6 @@ export const clubsData: ClubRecord[] = [
       email: "84025375@qq.com",
     },
     joinGuide: "关注每学期招新通知，欢迎对量化、AI、数学建模感兴趣的同学加入。",
-    coverImage: "/images/clubs/quant-club.jpg",
     themeColor: "from-cyan-500/20 to-blue-500/10",
   },
   {
@@ -128,7 +126,6 @@ export const clubsData: ClubRecord[] = [
       email: "java-tribe@college.example",
     },
     joinGuide: "欢迎所有对IT技术感兴趣的同学加入，关注每学期招新信息。",
-    coverImage: "/images/clubs/java-tribe.jpg",
     themeColor: "from-orange-500/20 to-red-500/10",
   },
   {
@@ -177,7 +174,6 @@ export const clubsData: ClubRecord[] = [
       email: "ai-studio@college.example",
     },
     joinGuide: "对AI技术感兴趣的同学均可报名，关注学期招新通知。",
-    coverImage: "/images/clubs/ai-studio.jpg",
     themeColor: "from-violet-500/20 to-purple-500/10",
   },
   {
@@ -230,7 +226,6 @@ export const clubsData: ClubRecord[] = [
       email: "1619907038@qq.com",
     },
     joinGuide: "欢迎机械、嵌入式、视觉算法、宣传运营各方向同学加入，详情关注招新公告。",
-    coverImage: "/images/clubs/bricks-team.jpg",
     themeColor: "from-rose-500/20 to-red-500/10",
   },
   {
@@ -273,7 +268,6 @@ export const clubsData: ClubRecord[] = [
       email: "acm@college.example",
     },
     joinGuide: "欢迎对ACM-ICPC/CCPC比赛等算法比赛感兴趣的同学加入，关注每学期招新信息。",
-    coverImage: "/images/clubs/acm-team.jpg",
     themeColor: "from-emerald-500/20 to-green-500/10",
   },
 ];

@@ -7,7 +7,6 @@ import {
   buildClubPermissionActor,
   isClubManager,
 } from "@/server/permissions/club-permissions";
-import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 
 export default async function NewClubContentPage({
   params,
@@ -22,10 +21,7 @@ export default async function NewClubContentPage({
   }
 
   const sessionUser = await getSessionUser();
-  const actor = await buildClubPermissionActor(
-    sessionUser,
-    getManagedClubSlugsForUser,
-  );
+  const actor = buildClubPermissionActor(sessionUser);
 
   if (!isClubManager(actor, clubSlug)) {
     notFound();

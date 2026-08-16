@@ -3,8 +3,8 @@ import { CalendarClock, ExternalLink, MapPin } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ClubImage } from "@/components/clubs/club-image";
 import { EmptyState } from "@/components/shared/empty-state";
+import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import { formatAppDate } from "@/lib/date-time";
 import type { ClubContentSummaryRow } from "@/server/repositories/club-repository";
 
@@ -83,10 +83,11 @@ export function ClubContentList({
             href={`/clubs/${clubSlug}/${item.id}`}
             className="relative aspect-[16/9] w-full overflow-hidden bg-muted/30"
           >
-            <ClubImage
+            <LazyFillImage
               src={item.coverImage}
               alt={item.title}
               className="transition-transform duration-500 group-hover:scale-105"
+              fallbackText="暂无封面图"
             />
           </Link>
           <div className="flex flex-1 flex-col gap-3 p-4">

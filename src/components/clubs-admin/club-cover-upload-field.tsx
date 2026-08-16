@@ -5,7 +5,7 @@ import { ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "@/lib/i18n/toast";
 
 import { Button } from "@/components/ui/button";
-import { ClubImage } from "@/components/clubs/club-image";
+import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
 
 interface ClubCoverUploadFieldProps {
@@ -81,7 +81,7 @@ export function ClubCoverUploadField({
     <div className="space-y-2">
       <p className="text-sm font-medium">{label}</p>
       <div className="relative aspect-[16/9] w-full max-w-sm overflow-hidden rounded-lg border border-border bg-muted/30">
-        <ClubImage src={value} alt={label} />
+        <LazyFillImage src={value} alt={label} fallbackText="暂无封面图" />
         {uploading ? (
           <div className="absolute inset-0 flex items-center justify-center bg-black/40">
             <Loader2 className="size-6 animate-spin text-white" />

@@ -8,10 +8,7 @@ import {
   EDITABLE_CLUB_CONTENT_STATUSES,
   isClubManager,
 } from "@/server/permissions/club-permissions";
-import {
-  getClubContentById,
-  getManagedClubSlugsForUser,
-} from "@/server/repositories/club-repository";
+import { getClubContentById } from "@/server/repositories/club-repository";
 
 /** Date -> ISO 字符串，供 ClubContentEditor 的 defaultValues 使用；空值转为空字符串。 */
 function toIsoOrEmpty(value: Date | null) {
@@ -31,10 +28,7 @@ export default async function EditClubContentPage({
   }
 
   const sessionUser = await getSessionUser();
-  const actor = await buildClubPermissionActor(
-    sessionUser,
-    getManagedClubSlugsForUser,
-  );
+  const actor = buildClubPermissionActor(sessionUser);
 
   if (!isClubManager(actor, clubSlug)) {
     notFound();

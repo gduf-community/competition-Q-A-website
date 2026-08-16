@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
 import {
@@ -12,39 +11,22 @@ import {
 } from "framer-motion";
 import { Award } from "lucide-react";
 
+import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import type { AwardShowcaseRow } from "@/server/repositories/award-showcase-repository";
 
 interface AwardWallProps {
   awards: AwardShowcaseRow[];
 }
 
-function isExternalUrl(src: string) {
-  return src.startsWith("http://") || src.startsWith("https://");
-}
-
 function AwardWallImage({ src, alt }: { src: string; alt: string }) {
-  if (!src) {
-    return (
-      <div className="flex size-full items-center justify-center bg-muted/40 px-4 text-center text-xs text-muted-foreground">
-        奖状图片暂不可用
-      </div>
-    );
-  }
-
-  const isDynamicUploadRoute =
-    src.startsWith("/api/uploads?") || src.includes("/api/uploads?");
-  const isExternal = isExternalUrl(src);
-
   return (
-    <Image
+    <LazyFillImage
       src={src}
       alt={alt}
-      fill
-      unoptimized={isDynamicUploadRoute || isExternal}
-      loading="lazy"
-      quality={70}
       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-      className="object-cover transition-transform duration-500 group-hover:scale-105"
+      className="transition-transform duration-500 group-hover:scale-105"
+      fallbackText="奖状图片暂不可用"
+      fallbackClassName="px-4 text-center"
     />
   );
 }

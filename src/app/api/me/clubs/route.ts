@@ -5,11 +5,10 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
-import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 
 /**
  * 返回当前登录用户可管理的社团列表。
- * 平台管理员返回全部固定社团；普通用户返回在 club_admin 表中绑定的社团。
+ * 平台管理员返回全部固定社团；普通用户返回在 role_assignment 中 club 作用域绑定的社团。
  * GET /api/me/clubs
  */
 export async function GET(request: Request) {
@@ -49,7 +48,7 @@ export async function GET(request: Request) {
         });
       }
 
-      const managedSlugs = await getManagedClubSlugsForUser(sessionUser.id);
+      const managedSlugs = sessionUser.scopedClubSlugs;
       if (managedSlugs.length === 0) {
         return jsonWithPrivateNoStore({ data: [] });
       }

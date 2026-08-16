@@ -7,7 +7,6 @@ import {
 } from "@/server/permissions/club-permissions";
 import {
   getClubContentById,
-  getManagedClubSlugsForUser,
   withdrawClubContent,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
@@ -32,10 +31,7 @@ export async function POST(
       onError: createClubErrorHandler("撤回审核失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const actor = await buildClubPermissionActor(
-        sessionUser,
-        getManagedClubSlugsForUser,
-      );
+      const actor = buildClubPermissionActor(sessionUser);
 
       const existing = await getClubContentById(id);
       if (!existing || existing.clubSlug !== clubSlug) {

@@ -19,7 +19,6 @@ import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
-import { getManagedClubSlugsForUser } from "@/server/repositories/club-repository";
 import { uploadFilesService } from "@/server/services/upload-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "club"]);
@@ -365,7 +364,7 @@ export async function POST(request: Request) {
         if (clubScopedUploads && effectiveClubKey) {
           const isAllowed =
             isPlatformAdminRole(sessionUser) ||
-            (await getManagedClubSlugsForUser(sessionUser.id!)).includes(effectiveClubKey);
+            sessionUser.scopedClubSlugs.includes(effectiveClubKey);
           if (!isAllowed) {
             await logUploadRejected({
               request: guardedRequest,

@@ -397,6 +397,7 @@ const sqlConsoleRoleTables: Record<UserRole, string[]> = {
   security_admin: ["ops_error_summary", "security_access_summary"],
   supervisor: [],
   student_user: [],
+  club_admin: [],
   content_editor: [
     "analytics_competitions",
     "analytics_registration_summary",

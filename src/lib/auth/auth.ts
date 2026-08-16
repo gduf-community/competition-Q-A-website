@@ -151,6 +151,7 @@ async function resolveUserRole(userId: string) {
       role: "student_user" as AuthUserRole,
       roles: ["student_user"] as AuthUserRole[],
       scopedCompetitionIds: [],
+      scopedClubSlugs: [],
     };
   }
 
@@ -159,6 +160,7 @@ async function resolveUserRole(userId: string) {
     .select({
       role: roleAssignments.role,
       competitionId: roleAssignments.competitionId,
+      clubSlug: roleAssignments.clubSlug,
     })
     .from(roleAssignments)
     .where(
@@ -174,11 +176,16 @@ async function resolveUserRole(userId: string) {
   const scopedCompetitionIds = records
     .map((item) => item.competitionId)
     .filter((item): item is string => Boolean(item));
+  const scopedClubSlugs = records
+    .filter((item) => item.role === "club_admin")
+    .map((item) => item.clubSlug)
+    .filter((item): item is string => Boolean(item));
 
   return {
     role,
     roles: roles.length > 0 ? roles : (["student_user"] as AuthUserRole[]),
     scopedCompetitionIds,
+    scopedClubSlugs,
   };
 }
 
@@ -300,7 +307,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email,
         });
 
-        const { role, roles, scopedCompetitionIds } = await resolveUserRole(user.id);
+        const { role, roles, scopedCompetitionIds, scopedClubSlugs } =
+          await resolveUserRole(user.id);
         return {
           id: user.id,
           name: user.name,
@@ -308,6 +316,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           role,
           roles,
           scopedCompetitionIds,
+          scopedClubSlugs,
         };
       },
     }),
@@ -319,6 +328,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         role?: AuthUserRole;
         roles?: AuthUserRole[];
         scopedCompetitionIds?: string[];
+        scopedClubSlugs?: string[];
       };
       if (user) {
         mutableToken.uid = user.id;
@@ -328,6 +338,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           [mutableToken.role];
         mutableToken.scopedCompetitionIds =
           (user as { scopedCompetitionIds?: string[] }).scopedCompetitionIds ?? [];
+        mutableToken.scopedClubSlugs =
+          (user as { scopedClubSlugs?: string[] }).scopedClubSlugs ?? [];
       }
       return mutableToken;
     },
@@ -337,11 +349,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         role?: AuthUserRole;
         roles?: AuthUserRole[];
         scopedCompetitionIds?: string[];
+        scopedClubSlugs?: string[];
       };
 
       const role = typedToken.role ?? "student_user";
       const roles = typedToken.roles ?? [role];
       const scopedCompetitionIds = typedToken.scopedCompetitionIds ?? [];
+      const scopedClubSlugs = typedToken.scopedClubSlugs ?? [];
       const userId = typedToken.uid ?? typedToken.sub;
 
       if (session.user) {
@@ -349,6 +363,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.role = role;
         session.user.roles = roles;
         session.user.scopedCompetitionIds = scopedCompetitionIds;
+        session.user.scopedClubSlugs = scopedClubSlugs;
       }
       return session;
     },
@@ -362,6 +377,7 @@ declare module "next-auth" {
       role: AuthUserRole;
       roles: AuthUserRole[];
       scopedCompetitionIds: string[];
+      scopedClubSlugs: string[];
     };
   }
 
@@ -369,5 +385,6 @@ declare module "next-auth" {
     role?: AuthUserRole;
     roles?: AuthUserRole[];
     scopedCompetitionIds?: string[];
+    scopedClubSlugs?: string[];
   }
 }

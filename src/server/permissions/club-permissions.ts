@@ -26,41 +26,38 @@ export interface ClubPermissionActor {
   userId: string;
   role: UserRole;
   roles: UserRole[];
-  /** 该用户当前有效管理的社团 slug 列表，来自 club_admin 表，一次请求内查询一次并缓存 */
-  managedClubSlugs: string[];
+  /** 当前用户有效管理的社团 slug 列表，来自 session 的 club 作用域 role_assignment。 */
+  scopedClubSlugs: string[];
 }
 
 export interface ClubSessionUserLike {
   id?: string;
   role: UserRole;
   roles: UserRole[];
+  scopedClubSlugs?: string[];
 }
 
 /**
  * 根据 session 用户构建 ClubPermissionActor。
- * 平台管理员跳过 club_admin 表查询，因为其管理范围不依赖绑定关系。
+ * 社团管理员范围由 session 的 scopedClubSlugs 提供（复用 role_assignment，
+ * 与 scopedCompetitionIds 一致），无需再查询 club_admin 表。
  */
-export async function buildClubPermissionActor(
+export function buildClubPermissionActor(
   sessionUser: ClubSessionUserLike,
-  loadManagedClubSlugs: (userId: string) => Promise<string[]>,
-): Promise<ClubPermissionActor> {
+): ClubPermissionActor {
   if (!sessionUser.id) {
     throw new ClubForbiddenError("请先登录。");
   }
-  const managedClubSlugs = isPlatformAdminRole(sessionUser)
-    ? []
-    : await loadManagedClubSlugs(sessionUser.id);
-
   return {
     userId: sessionUser.id,
     role: sessionUser.role,
     roles: sessionUser.roles,
-    managedClubSlugs,
+    scopedClubSlugs: sessionUser.scopedClubSlugs ?? [],
   };
 }
 
 /**
- * 可全局管理社团内容的管理员（无需 club_admin 绑定）。
+ * 可全局管理社团内容的管理员（无需 club 作用域绑定）。
  * business_admin 只有审核与强制下线权限，不能进入社团侧 CRUD 链路。
  */
 export function isPlatformAdminRole(actor: ClubRoleCarrier | UserRole) {
@@ -80,7 +77,7 @@ export function isClubContentReviewerRole(
 /** 判断当前 actor 是否是某社团的管理员（含平台管理员） */
 export function isClubManager(actor: ClubPermissionActor, clubSlug: string) {
   if (isPlatformAdminRole(actor)) return true;
-  return actor.managedClubSlugs.includes(clubSlug);
+  return actor.scopedClubSlugs.includes(clubSlug);
 }
 
 /** 断言：可以管理指定社团的内容（创建 / 列表 / CRUD 入口） */
