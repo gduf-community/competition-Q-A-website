@@ -15,8 +15,3 @@ END $$;
 
 ALTER TABLE role_assignment
   ADD COLUMN IF NOT EXISTS club_slug VARCHAR(128);
-
--- 同一用户、同一角色、同一社团的唯一有效绑定（与 competition 侧唯一索引并列）
-CREATE UNIQUE INDEX IF NOT EXISTS role_assignment_user_role_club_unique
-  ON role_assignment(user_id, role, club_slug)
-  WHERE scope_type = 'club' AND revoked_at IS NULL;
