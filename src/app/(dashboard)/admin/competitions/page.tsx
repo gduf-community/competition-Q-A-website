@@ -12,6 +12,7 @@ import { confirmI18n, useI18nText } from "@/lib/i18n/client";
 import { toast } from "@/lib/i18n/toast";
 import {
   formatRegistrationWindow,
+  fromDateTimeLocalValue,
   toDateTimeLocalValue,
 } from "@/lib/competition-date";
 import { Button } from "@/components/ui/button";
@@ -304,10 +305,10 @@ export default function AdminCompetitionsPage() {
       ctaLabelOverride: normalizeText(formValues.ctaLabelOverride),
       statusReason: editingId ? "后台管理台更新" : undefined,
 
-      registrationStartAt: formValues.registrationStartAt.trim() || undefined,
-      registrationEndAt: formValues.registrationEndAt.trim() || undefined,
-      eventStartAt: formValues.eventStartAt.trim() || undefined,
-      eventEndAt: formValues.eventEndAt.trim() || undefined,
+      registrationStartAt: fromDateTimeLocalValue(formValues.registrationStartAt),
+      registrationEndAt: fromDateTimeLocalValue(formValues.registrationEndAt),
+      eventStartAt: fromDateTimeLocalValue(formValues.eventStartAt),
+      eventEndAt: fromDateTimeLocalValue(formValues.eventEndAt),
       location: normalizeText(formValues.location) || undefined,
       coverLabel: normalizeText(formValues.coverLabel) || undefined,
       description: normalizeText(formValues.description) || undefined,
