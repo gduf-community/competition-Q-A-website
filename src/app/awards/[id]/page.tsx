@@ -42,11 +42,11 @@ export default async function AwardDetailPage({
       <main className="mx-auto max-w-6xl px-4 py-10 md:px-6 md:py-14">
         <div className="space-y-6">
           <Link
-            href="/#honor-showcase"
+            href="/awards"
             className="inline-flex items-center gap-1.5 text-sm text-slate-500 transition-colors hover:text-slate-900"
           >
             <ArrowLeft className="size-4" />
-            返回首页荣誉展示
+            返回荣誉展示
           </Link>
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_360px]">
@@ -78,7 +78,7 @@ export default async function AwardDetailPage({
                       {award.competitionTitle}
                     </h1>
                     <p className="text-sm leading-6 text-slate-600">
-                      首页作品墙展示的获奖证书，可查看证书大图与基础获奖信息。
+                      荣誉展示中的获奖证书，可查看证书大图与基础获奖信息。
                     </p>
                   </div>
                 </div>
@@ -109,7 +109,7 @@ export default async function AwardDetailPage({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-sm text-slate-600">
-                  该奖状已通过审核，并被管理员选入首页荣誉展示区。
+                  该奖状已通过审核，并展示在荣誉展示中。
                 </div>
 
                 <div className="mt-auto flex flex-wrap gap-3">

@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { awardCertificates, users } from "@/lib/db/schema";
+import { awardCertificates, competitions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 export type AwardStatus = "pending" | "approved" | "rejected";
@@ -23,6 +23,19 @@ export interface PublicAwardDetail {
   userName: string;
   competitionId: string;
   competitionTitle: string;
+  awardLevel: string | null;
+  imageUrl: string;
+  imageLargeUrl: string | null;
+  createdAt: string;
+}
+
+export interface AwardGalleryRow {
+  id: string;
+  userId: string;
+  userName: string;
+  competitionId: string;
+  competitionTitle: string;
+  competitionYear: number;
   awardLevel: string | null;
   imageUrl: string;
   imageLargeUrl: string | null;
@@ -189,7 +202,6 @@ export async function getVisibleAwardById(
         and(
           eq(awardCertificates.id, id),
           eq(awardCertificates.status, "approved"),
-          eq(awardCertificates.showOnHomepage, true),
         ),
       )
       .limit(1);
@@ -222,6 +234,62 @@ export async function getVisibleAwardById(
     };
   } catch {
     return null;
+  }
+}
+
+export async function listApprovedAwardsForGallery(): Promise<
+  AwardGalleryRow[]
+> {
+  if (!isDatabaseConfigured()) {
+    return [];
+  }
+
+  try {
+    const db = getDb();
+    const rows = await db
+      .select({
+        id: awardCertificates.id,
+        userId: awardCertificates.userId,
+        userName: users.name,
+        competitionId: awardCertificates.competitionId,
+        competitionTitle: awardCertificates.competitionTitle,
+        competitionYear: competitions.competitionYear,
+        awardLevel: awardCertificates.awardLevel,
+        imageThumbUrl: awardCertificates.imageThumbUrl,
+        imageUrl: awardCertificates.imageUrl,
+        imageLargeUrl: awardCertificates.imageLargeUrl,
+        createdAt: awardCertificates.createdAt,
+      })
+      .from(awardCertificates)
+      .innerJoin(users, eq(users.id, awardCertificates.userId))
+      .innerJoin(
+        competitions,
+        sql`${competitions.id}::text = ${awardCertificates.competitionId}`,
+      )
+      .where(eq(awardCertificates.status, "approved"))
+      .orderBy(
+        desc(competitions.competitionYear),
+        asc(awardCertificates.competitionTitle),
+        asc(awardCertificates.displayOrder),
+        desc(awardCertificates.createdAt),
+      );
+
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      userName: row.userName ?? "匿名",
+      competitionId: row.competitionId,
+      competitionTitle: row.competitionTitle,
+      competitionYear: row.competitionYear,
+      awardLevel: row.awardLevel,
+      imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
+      imageLargeUrl: row.imageLargeUrl
+        ? normalizeAwardImageUrl(row.imageLargeUrl)
+        : null,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  } catch {
+    return [];
   }
 }
 
