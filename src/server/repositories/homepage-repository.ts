@@ -164,7 +164,7 @@ export async function getHomepagePortalData(): Promise<HomepagePortalData> {
     await Promise.all([
       listPublishedNotices(4),
       listHomepageResources(6),
-      listVisibleAwards(8),
+      listVisibleAwards(20),
     ]);
 
   return {

@@ -201,7 +201,7 @@ export default function AdminAwardReviewsPage() {
         <PageHeader
           eyebrow="奖状审核"
           title="奖状审核"
-          description="审核学生上传的获奖证书，并单独决定哪些奖状可以展示到首页作品墙。首页最多建议维护 8 张以内。"
+          description="审核学生上传的获奖证书，并单独决定哪些奖状可以展示到首页作品墙。首页最多建议维护 20 张以内。"
         />
 
         {canManage === false ? (

@@ -113,7 +113,7 @@ function toAwardForReviewRow(row: {
   };
 }
 
-export async function listVisibleAwards(limit = 8): Promise<AwardShowcaseRow[]> {
+export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]> {
   if (!isDatabaseConfigured()) {
     return [];
   }
