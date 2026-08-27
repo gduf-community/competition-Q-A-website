@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type SqlConsoleFieldPermission =
   | "queryable"
   | "masked"
@@ -114,3 +116,72 @@ export interface SqlConsoleSchemaPayload {
   roleTables: string[];
   maxLimit: number;
 }
+
+const sqlConsoleScalarSchema = z.union([
+  z.string().max(500),
+  z.number().finite(),
+  z.boolean(),
+  z.null(),
+]);
+
+const sqlConsoleConditionSchema = z
+  .object({
+    field: z.string().trim().min(1).max(200),
+    operator: z.enum([
+      "=",
+      "!=",
+      ">",
+      ">=",
+      "<",
+      "<=",
+      "like",
+      "in",
+      "not in",
+      "between",
+      "is null",
+      "is not null",
+    ]),
+    value: z
+      .union([
+        sqlConsoleScalarSchema,
+        z
+          .array(z.union([z.string().max(500), z.number().finite(), z.boolean()]))
+          .max(100),
+      ])
+      .optional(),
+    secondValue: sqlConsoleScalarSchema.optional(),
+    logic: z.enum(["AND", "OR"]).optional(),
+  })
+  .strict();
+
+export const sqlConsoleQueryDraftSchema = z
+  .object({
+    select: z.array(z.string().trim().min(1).max(300)).max(100),
+    from: z.string().trim().min(1).max(120).nullable(),
+    joins: z
+      .array(
+        z
+          .object({
+            type: z.enum(["left", "inner"]),
+            table: z.string().trim().min(1).max(120),
+            on: z.string().trim().min(1).max(500),
+          })
+          .strict(),
+      )
+      .max(10),
+    where: z.array(sqlConsoleConditionSchema).max(100),
+    groupBy: z.array(z.string().trim().min(1).max(200)).max(100),
+    having: z.array(sqlConsoleConditionSchema).max(100),
+    orderBy: z
+      .array(
+        z
+          .object({
+            field: z.string().trim().min(1).max(200),
+            direction: z.enum(["asc", "desc"]),
+          })
+          .strict(),
+      )
+      .max(100),
+    limit: z.number().int().min(1).max(1000),
+  })
+  .strict() satisfies z.ZodType<SqlConsoleQueryDraft>;

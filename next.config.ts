@@ -20,7 +20,23 @@ const cspDirectives = [
 
 const contentSecurityPolicy = cspDirectives.join("; ");
 
+const privateNoStoreHeaders = [
+  {
+    key: "Cache-Control",
+    value: "private, no-store, max-age=0",
+  },
+  {
+    key: "Pragma",
+    value: "no-cache",
+  },
+  {
+    key: "Expires",
+    value: "0",
+  },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   experimental: {
     optimizePackageImports: ["lucide-react", "@radix-ui/react-icons", "framer-motion"],
   },
@@ -59,13 +75,38 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Referrer-Policy',
-            value: 'origin-when-cross-origin',
+            value: 'strict-origin-when-cross-origin',
+          },
+          {
+            key: "Permissions-Policy",
+            value:
+              "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+          {
+            key: "X-Permitted-Cross-Domain-Policies",
+            value: "none",
           },
           {
             key: "Content-Security-Policy",
             value: contentSecurityPolicy,
           },
+          ...(isProduction
+            ? [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=63072000; includeSubDomains; preload",
+                },
+              ]
+            : []),
         ],
+      },
+      {
+        source: "/api/admin/:path*",
+        headers: privateNoStoreHeaders,
+      },
+      {
+        source: "/api/me/:path*",
+        headers: privateNoStoreHeaders,
       },
     ];
   },
