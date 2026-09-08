@@ -7,6 +7,7 @@ import {
   buildPasswordResetIdentifier,
   hashPasswordResetCode,
 } from "@/lib/auth/password-reset";
+import { clearLoginRateLimits } from "@/lib/auth/login-rate-limit";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { authVerificationTokens, users } from "@/lib/db/schema";
@@ -182,6 +183,7 @@ export async function POST(request: Request) {
             .where(eq(authVerificationTokens.identifier, identifier));
         });
 
+        await clearLoginRateLimits(guardedRequest, email);
         await logResetPasswordEvent({
           request: guardedRequest,
           eventType: "auth.password_reset.completed",

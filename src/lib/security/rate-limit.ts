@@ -12,6 +12,7 @@ interface RateLimitIncrResult {
 
 export interface RateLimitStore {
   incr(key: string, windowMs: number): Promise<RateLimitIncrResult>;
+  reset(key: string): Promise<void>;
 }
 
 export class RateLimitExceededError extends Error {
@@ -63,6 +64,10 @@ class MapRateLimitStore implements RateLimitStore {
       count: existing.count,
       resetAt: existing.windowStart + windowMs,
     };
+  }
+
+  async reset(key: string) {
+    inMemoryRateLimitStore.delete(key);
   }
 }
 
@@ -127,6 +132,10 @@ class UpstashRateLimitStore implements RateLimitStore {
       resetAt: Date.now() + ttlMs,
     };
   }
+
+  async reset(key: string) {
+    await this.pipeline([["DEL", key]]);
+  }
 }
 
 let resolvedRateLimitStore: RateLimitStore | null = null;
@@ -179,6 +188,15 @@ interface EnforceRateLimitInput {
   requireDistributedInProduction?: boolean;
 }
 
+interface ResetRateLimitInput {
+  namespace: string;
+  key: string;
+}
+
+function buildRateLimitKey(namespace: string, key: string) {
+  return `${namespace.trim()}:${key.trim()}`;
+}
+
 export async function enforceRateLimit(input: EnforceRateLimitInput) {
   if (
     isProduction &&
@@ -190,9 +208,7 @@ export async function enforceRateLimit(input: EnforceRateLimitInput) {
     );
   }
 
-  const namespace = input.namespace.trim();
-  const key = input.key.trim();
-  const compositeKey = `${namespace}:${key}`;
+  const compositeKey = buildRateLimitKey(input.namespace, input.key);
   const store = getRateLimitStore();
   const { count, resetAt } = await store.incr(compositeKey, input.windowMs);
 
@@ -203,6 +219,11 @@ export async function enforceRateLimit(input: EnforceRateLimitInput) {
       Math.ceil(retryAfterMs / 1000),
     );
   }
+}
+
+export async function resetRateLimit(input: ResetRateLimitInput) {
+  const store = getRateLimitStore();
+  await store.reset(buildRateLimitKey(input.namespace, input.key));
 }
 
 export function resolveRateLimitClientKey(

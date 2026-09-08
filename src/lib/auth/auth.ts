@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { pickPrimaryRole } from "@/lib/auth/role-utils";
+import { clearLoginRateLimits } from "@/lib/auth/login-rate-limit";
 import { reportEvent } from "@/lib/server/observability";
 import { hashEmailLookup, resolveStoredEmail } from "@/lib/security/personal-data";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
@@ -300,6 +301,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
+        await clearLoginRateLimits(request, email);
         await logLoginEvent({
           request,
           eventType: "auth.login.success",
