@@ -65,19 +65,12 @@
 ### 当前主路径
 
 - `/`
-- `/competitions`
-- `/competitions/[id]`
-- `/competitions/[id]/apply`
-- `/me/applications`
-- `/sign-in`
-- `/sign-up`
-- `/forgot-password`
-- `/admin`
-- `/admin/competitions`
-- `/admin/applications`
-- `/admin/notices`
-- `/admin/users`
-- `/admin/schedule`
+- `/competitions/**`：比赛、报名与问答
+- `/clubs/**`：社团展示与公开内容
+- `/awards/**`、`/hall-of-fame`、`/profile/**`：成果与人物展示
+- `/me/**`：个人资料、报名、成果、经验、名人堂资料与社团内容工作台
+- `/sign-in`、`/sign-up/**`、`/forgot-password`、`/reset-password`
+- `/admin/**`：业务管理、分析、社团审核与安全中心
 
 当前根项目已清理模板演示路由，仅保留与竞赛平台 MVP 相关页面。
 
@@ -88,6 +81,10 @@
 - `src/components/admin`：后台业务组件
 - `src/components/shared`：跨页面复用组件
 - `src/components/forms`：表单与上传组件
+- `src/components/profile`：个人中心与公开资料组件
+- `src/components/questions`：问答组件
+- `src/components/clubs`、`src/components/clubs-admin`：社团展示与内容管理
+- `src/components/security`：安全中心组件
 - `src/components/ui`：`shadcn/ui` 底座组件
 
 新增业务组件时，优先放到以上目录，不要继续把业务组件塞回模板演示目录。
@@ -100,15 +97,17 @@
 - `build`
 - `start`
 - `lint`
+- `test:permissions`
+- `db:migrate:sql`
 
 执行前先确认依赖是否已安装。
 
 ## 当前阶段约束
 
-- 第一阶段优先做纯前端 Mock 和业务组件骨架。
-- 报名链路、审核工作台、比赛门户优先级高于问答和花哨动效。
+- 项目已进入现有业务闭环的稳定、治理和运营完善阶段，不再以纯前端 Mock 为默认目标。
+- 报名链路、审核工作台和比赛门户仍是核心；社团、成果、问答、分析与安全能力应沿用现有权限和状态边界。
 - 首页可做展示增强，但后台页不要引入营销化特效。
-- 不要把模板自带的演示页语义继续扩散到新代码里。
+- 新增路由、角色、迁移或环境约束时，同步更新现行文档；不要把模板演示语义带回业务代码。
 
 ## GitHub Review
 

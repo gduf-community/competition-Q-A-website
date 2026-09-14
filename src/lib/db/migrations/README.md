@@ -1,49 +1,66 @@
-# Migrations
+# 数据库迁移目录说明
 
-## 2026-06-13 New Migrations
+最后更新：2026-09-14
 
-- `0023_allow_multi_sub_track_registrations.sql`
-  - Allow one applicant to keep active registrations for different sub tracks in the same competition.
-- `0024_use_sequence_for_registration_no.sql`
-  - Use a PostgreSQL sequence for `registration_no` generation instead of `count(*) + 1`.
+## 当前基线
 
-当前仓库已包含以下 SQL 迁移：
+- 当前最新 SQL：`0028_migrate_club_admin_bindings.sql`
+- 生产服务器状态：截至 2026-09-14，当前目录全部 SQL 已迁移；服务器事实以 `docs/服务器迁移说明.md` 为准。
+- 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
-- `0000_init.sql`：初始化核心表与枚举
-- `0001_add_qa.sql`：问答模块基础表
-- `0002_add_user_profile.sql`：个人中心扩展资料表
-- `0003_add_experience_post.sql`：经验文章表
-- `0004_repair_profile_and_notice.sql`：修复历史库缺失/漂移的 `user_profile` 与 `competition_notice`
-- `0005_add_hall_of_fame.sql`：名人堂相关表
-- `0006_optimize_competition_queries.sql`：比赛查询优化索引
-- `0007_add_competition_cta_and_notice_meta.sql`：比赛 CTA 与通知元数据字段
-- `0008_add_user_class_and_competition_team_size.sql`：新增用户班级字段与比赛队伍人数上限字段
-- `0008_allow_global_notice_without_competition.sql`：允许全站通知不绑定单个比赛
-- `0009_add_observability_logs.sql`：新增事件埋点与 API 报错日志表
-- `0010_add_security_center.sql`：新增安全中心事件、告警、动作、回执表
-- `0011_add_security_situation.sql`：新增态势感知访问日志、IP 白名单、访问策略表
-- `0012_add_previous_recording_status.sql`：为 `competition_status` 枚举新增 `previous_recording`
-- `0013_add_security_admin_role.sql`：新增 `security_admin` 角色
-- `0014_expand_admin_roles.sql`：扩展后台角色、作用域与到期时间
-- `0015_encrypt_sensitive_fields.sql`：为用户与报名成员补充敏感字段哈希/密文字段
-- `0016_add_award_showcase.sql`：新增奖状展示相关表
-- `0017_add_admin_search.sql`：新增后台搜索能力
-- `0018_award_showcase_image_variants.sql`：新增奖状图片变体字段
-- `0019_add_competition_year_and_recognition.sql`：新增比赛年份与认定字段
-- `0020_add_rich_text_storage_keys.sql`：新增富文本资源存储 key
-- `0020_add_school_and_national_recognition.sql`：新增校级/国家级认定字段
-- `0021_add_hall_of_fame_invited_status.sql`：为名人堂状态枚举新增 `invited`
-- `0022_add_competition_sub_tracks.sql`：为比赛增加子赛道数组字段
-- `0023_allow_multi_sub_track_registrations.sql`：允许同一用户按不同子赛道分别报名
-- `0024_use_sequence_for_registration_no.sql`：使用数据库序列生成报名编号
-- `0025_add_notice_read_state.sql`：新增登录用户的通知已读状态表
+## 迁移清单
 
-说明：
+| 文件 | 作用 |
+|:---|:---|
+| `0000_init.sql` | 初始化核心表与枚举 |
+| `0001_add_qa.sql` | 问答模块基础表 |
+| `0002_add_user_profile.sql` | 个人中心扩展资料表 |
+| `0003_add_experience_post.sql` | 经验文章表 |
+| `0004_repair_profile_and_notice.sql` | 修复历史库缺失或漂移的个人资料与通知结构 |
+| `0005_add_hall_of_fame.sql` | 名人堂相关表 |
+| `0006_optimize_competition_queries.sql` | 比赛查询优化索引 |
+| `0007_add_competition_cta_and_notice_meta.sql` | 比赛 CTA 与通知元数据字段 |
+| `0008_add_user_class_and_competition_team_size.sql` | 用户班级与比赛队伍人数上限 |
+| `0008_allow_global_notice_without_competition.sql` | 允许全站通知不绑定比赛 |
+| `0009_add_competition_max_advisors.sql` | 比赛指导老师人数上限 |
+| `0009_add_observability_logs.sql` | 事件埋点与 API 报错日志 |
+| `0010_add_security_center.sql` | 安全中心事件、告警、动作与回执 |
+| `0011_add_security_situation.sql` | 访问日志、IP 白名单与访问策略 |
+| `0012_add_previous_recording_status.sql` | 比赛状态增加 `previous_recording` |
+| `0013_add_security_admin_role.sql` | 增加 `security_admin` 角色 |
+| `0014_expand_admin_roles.sql` | 扩展后台角色、作用域与到期时间 |
+| `0015_encrypt_sensitive_fields.sql` | 敏感字段哈希和密文列 |
+| `0016_add_award_showcase.sql` | 奖状展示相关表 |
+| `0017_add_admin_search.sql` | 后台搜索能力 |
+| `0018_award_showcase_image_variants.sql` | 奖状图片变体字段 |
+| `0019_add_competition_year_and_recognition.sql` | 比赛年份与认定字段 |
+| `0020_add_rich_text_storage_keys.sql` | 富文本资源存储 key |
+| `0020_add_school_and_national_recognition.sql` | 校级和国家级认定字段 |
+| `0021_add_hall_of_fame_invited_status.sql` | 名人堂状态增加 `invited` |
+| `0022_add_competition_sub_tracks.sql` | 比赛子赛道数组字段 |
+| `0023_allow_multi_sub_track_registrations.sql` | 允许同一用户按不同子赛道分别报名 |
+| `0024_use_sequence_for_registration_no.sql` | 使用数据库序列生成报名编号 |
+| `0025_add_club_module.sql` | 社团内容、联系方式和操作日志 |
+| `0025_add_notice_read_state.sql` | 通知已读状态 |
+| `0026_add_competition_advisors_required.sql` | 指导老师必填开关 |
+| `0027_generalize_role_assignment_for_club.sql` | 为统一角色分配增加 `club_admin`、`club` 作用域和 `club_slug` |
+| `0028_migrate_club_admin_bindings.sql` | 将旧社团管理员绑定迁入 `role_assignment` 并删除旧表 |
 
-- 当前仓库以手写 SQL 迁移为主，并保持与 `src/lib/db/schema/index.ts` 对齐。
-- 仓库历史上存在重复编号文件名，如 `0008_*` 与 `0020_*`；它们都是有效迁移文件，不能因为编号重复而省略维护。
-- 截至当前，服务器迁移状态请以 `docs/服务器迁移说明.md` 为准；如果新增 SQL，必须同步更新这两处文档。
-- 若在本地具备完整权限，可运行 `npm run db:generate` 生成/校对 drizzle 产物。
-- `npm run db:migrate:sql` 现在遇到目录读取、数据库连接或 SQL 执行错误会以非零状态退出；`npm start` 因此不会在迁移失败后继续启动应用。
-- 历史数据库若已经人工确认包含对应对象，可在单次基线处理时显式设置 `MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true`，仅跳过 PostgreSQL 的重复表/关系、重复对象和重复列冲突。该开关会跳过发生冲突的整份 SQL，必须先核对该文件其余语句均已生效，不能作为生产常驻配置。
-- `0000_init.sql` 的旧报名唯一索引会在 `0023` 的“比赛 + 用户 + 子赛道”新版索引已存在时跳过，保证历史迁移重放不会把已升级数据库降回单赛道约束；新数据库仍按 `0000` → `0023` 顺序正常升级。
+## 命名与顺序约束
+
+- 历史上存在重复数字前缀：`0008_*`、`0009_*`、`0020_*`、`0025_*`。这些文件都有效，必须按完整文件名排序和核对。
+- `0027` 与 `0028` 不可合并到同一事务：PostgreSQL 在提交前不能使用本事务中新加入的枚举值。
+- `0000_init.sql` 在新版多子赛道唯一索引已存在时会跳过旧的单赛道索引，避免重放导致约束倒退。
+
+## 执行方式
+
+- 生产启动命令 `npm start` 会先运行 `scripts/apply-migration.mjs`，再启动 Next.js。
+- 可单独运行 `npm run db:migrate:sql` 执行同一脚本。
+- 脚本按文件名排序逐份运行，每份 SQL 使用独立事务，目前没有独立迁移账本；SQL 必须可安全重放。
+- `npm run db:generate` 用于生成或校对 Drizzle 产物，不等于生产迁移已执行。
+
+## 失败处理
+
+- 目录读取、连接和 SQL 执行错误都会导致非零退出。
+- 历史库已人工确认存在对应对象时，可在单次基线处理中临时设置 `MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true`。
+- 该开关只放行 PostgreSQL 的重复表或关系、重复对象、重复列冲突，并会跳过冲突所在的整份 SQL；必须先核对该文件其余语句均已生效，且不得作为生产常驻配置。
