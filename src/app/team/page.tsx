@@ -34,6 +34,7 @@ const founders = [
   },
 ];
 
+/*
 const siteMaintainers = [
   {
     name: "简健怡",
@@ -44,6 +45,7 @@ const siteMaintainers = [
     college: "金融数学与统计学院",
   },
 ];
+*/
 
 const competitionAdmins = [
   { name: "梁至" },
@@ -203,6 +205,7 @@ export default async function TeamPage() {
               ))}
             </div>
 
+            {/*
             <div className="space-y-4">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Wrench className="size-5 text-emerald-600" />
@@ -241,6 +244,7 @@ export default async function TeamPage() {
                 </Card>
               ))}
             </div>
+            */}
 
             <div className="space-y-4">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
