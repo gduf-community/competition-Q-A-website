@@ -107,15 +107,12 @@ export function ExperienceInviteDialog({
 
     const query = userQuery.trim();
     if (query.length < 2) {
-      setCandidates([]);
-      setSearching(false);
       return;
     }
 
-    setSearching(true);
-
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      setSearching(true);
       const params = new URLSearchParams({ keyword: query });
       fetch(`/api/admin/users?${params.toString()}`, { cache: "no-store" })
         .then((res) => res.json())
@@ -144,6 +141,8 @@ export function ExperienceInviteDialog({
 
   function handleUserQueryChange(value: string) {
     setUserQuery(value);
+    setCandidates([]);
+    setSearching(value.trim().length >= 2);
     setSelectedUser(null);
     setFormData((current) => ({ ...current, userId: "" }));
   }
@@ -152,6 +151,7 @@ export function ExperienceInviteDialog({
     setSelectedUser(user);
     setUserQuery("");
     setCandidates([]);
+    setSearching(false);
     setFormData((current) => ({ ...current, userId: user.id }));
   }
 
@@ -172,6 +172,7 @@ export function ExperienceInviteDialog({
       setSelectedUser(null);
       setUserQuery("");
       setCandidates([]);
+      setSearching(false);
     } finally {
       setSubmitting(false);
     }
@@ -187,6 +188,7 @@ export function ExperienceInviteDialog({
           setLoadingCompetitions(true);
           setUserQuery("");
           setCandidates([]);
+          setSearching(false);
           setSelectedUser(null);
         }
         onOpenChange(next);
