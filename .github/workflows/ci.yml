@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel a main push while it may be updating the production ref.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  # Synthetic build/test value only. Never add production secrets to this workflow.
+  AUTH_SECRET: ci-only-placeholder-not-a-production-secret
+  MVP_ALLOW_ENV_SESSION_FALLBACK: "false"
+
+jobs:
+  quality:
+    name: Code quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run lint
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run typecheck
+      - name: Permission regression tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run test:permissions
+
+  build:
+    name: Production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Build without production services
+        # Do not use pnpm start here: the production start command runs migrations.
+        run: pnpm run build
+
+  required:
+    name: CI required
+    if: ${{ always() }}
+    needs: [quality, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require every check to succeed
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          echo "quality=${QUALITY_RESULT}, build=${BUILD_RESULT}"
+          if [[ "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" ]]; then
+            echo "A required check failed, was cancelled, or was skipped." >&2
+            exit 1
+          fi
+
+  promote:
+    name: Promote verified commit to production
+    needs: [required]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'gduf-community/competition-Q-A-website' &&
+      needs.required.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: zeabur-production-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      # Do not check out or execute repository code in this write-enabled job.
+      - name: Fast-forward production to this exact validated SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CANDIDATE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "${CANDIDATE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid candidate SHA." >&2
+            exit 1
+          fi
+
+          main_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "${main_sha}" != "${CANDIDATE_SHA}" ]]; then
+            echo "Main has advanced; skip this older successful run." >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          if ! production_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/production" --jq '.object.sha')"; then
+            echo "production must already exist at an approved, verified production SHA; this job never creates it." >&2
+            exit 1
+          fi
+          if [[ ! "${production_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid production ref." >&2
+            exit 1
+          fi
+          if [[ "${production_sha}" == "${CANDIDATE_SHA}" ]]; then
+            echo "production already points to ${CANDIDATE_SHA}; no update needed." >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          comparison="$(gh api "repos/${GH_REPO}/compare/${production_sha}...${CANDIDATE_SHA}" --jq '.status')"
+          if [[ "${comparison}" != "ahead" ]]; then
+            echo "Refusing non-fast-forward promotion (comparison: ${comparison})." >&2
+            exit 1
+          fi
+
+          # Recheck after the ancestry query, immediately before the atomic ref update.
+          main_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "${main_sha}" != "${CANDIDATE_SHA}" ]]; then
+            echo "Main advanced during verification; skip this older run." >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          gh api --method PATCH "repos/${GH_REPO}/git/refs/heads/production" \
+            -f "sha=${CANDIDATE_SHA}" -F force=false --silent
+
+          actual_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/production" --jq '.object.sha')"
+          if [[ "${actual_sha}" != "${CANDIDATE_SHA}" ]]; then
+            echo "production changed after promotion; inspect concurrent manual writes." >&2
+            exit 1
+          fi
+          echo "production now points to verified commit ${CANDIDATE_SHA}. Check the matching Zeabur deployment and smoke tests before declaring release success." >> "${GITHUB_STEP_SUMMARY}"

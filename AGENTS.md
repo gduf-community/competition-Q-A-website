@@ -91,13 +91,18 @@
 
 ## 命令入口
 
+根项目统一使用 Node.js `22.23.3` 与 pnpm `10.34.5`（与 Zeabur 已核对的生产工具链一致），使用唯一 `pnpm-lock.yaml` 做冻结安装。
+
 当前根项目已具备以下脚本定义：
 
 - `dev`
 - `build`
 - `start`
 - `lint`
+- `typecheck`
+- `test`
 - `test:permissions`
+- `ci`
 - `db:migrate:sql`
 
 执行前先确认依赖是否已安装。
