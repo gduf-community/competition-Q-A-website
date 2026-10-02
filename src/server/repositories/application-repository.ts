@@ -12,6 +12,10 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import type { ApplicationSubmission } from "@/lib/contracts/applications";
+import type { SessionUser } from "@/lib/auth/session";
+import { canReadCompetitionApplications, hasGlobalApplicationReadScope } from "@/server/permissions/competition-permissions";
+
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import {
@@ -131,37 +135,7 @@ async function nextRegistrationNo(tx: DbTx) {
   return buildApplicationId(sequence);
 }
 
-export interface SubmitApplicationInput {
-  competitionId: string;
-  applicantUserId?: string;
-  applicantName: string;
-  studentId: string;
-  college: string;
-  major: string;
-  grade: string;
-  phone: string;
-  email: string;
-  selectedSubTrack?: string;
-  statement?: string;
-  teamName?: string;
-  teamMembers?: Array<{
-    name: string;
-    studentId: string;
-    college: string;
-    major: string;
-    grade: string;
-    phone: string;
-    email: string;
-  }>;
-  advisors?: Array<{
-    name: string;
-    college: string;
-    major: string;
-    phone: string;
-    email: string;
-  }>;
-  mode: ApplicationRecord["mode"];
-}
+export type SubmitApplicationInput = ApplicationSubmission & { applicantUserId?: string };
 
 export interface ApplicationExportRecord extends ApplicationRecord {
   studentNo: string | null;
@@ -758,10 +732,10 @@ export async function getApplicationDetailForReview(
 }
 
 export async function canUserDownloadRegistrationAttachment(
-  userId: string,
+  actor: SessionUser,
   storageKey: string,
 ) {
-  if (!isDatabaseConfigured()) {
+  if (!actor.id || !isDatabaseConfigured()) {
     return false;
   }
 
@@ -769,11 +743,17 @@ export async function canUserDownloadRegistrationAttachment(
   const rows = await db
     .select({
       payloadJson: registrations.payloadJson,
+      applicantUserId: registrations.applicantUserId,
+      competitionId: registrations.competitionId,
     })
     .from(registrations)
-    .where(eq(registrations.applicantUserId, userId));
+    .where(hasGlobalApplicationReadScope(actor) ? undefined : or(
+      eq(registrations.applicantUserId, actor.id),
+      inArray(registrations.competitionId, actor.scopedCompetitionIds),
+    ));
 
   return rows.some((row) =>
+    (row.applicantUserId === actor.id || canReadCompetitionApplications(actor, row.competitionId)) &&
     extractAttachmentStorageKeys(row.payloadJson).includes(storageKey),
   );
 }

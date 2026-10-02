@@ -151,6 +151,7 @@ export async function POST(request: Request) {
           userId: operatorUserId,
           name: sessionUser.name,
           role: sessionUser.role,
+          roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
         },
       });

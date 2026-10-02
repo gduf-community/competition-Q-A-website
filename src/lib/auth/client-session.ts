@@ -1,4 +1,5 @@
 import type { UserRole } from "@/lib/types";
+import type { SessionCapabilities } from "@/lib/auth/session-capabilities";
 
 export interface ClientSessionUser {
   id: string;
@@ -6,6 +7,10 @@ export interface ClientSessionUser {
   email: string;
   image: string | null;
   role: UserRole;
+  roles: UserRole[];
+  scopedCompetitionIds: string[];
+  scopedClubSlugs: string[];
+  capabilities: SessionCapabilities;
 }
 
 export async function fetchClientSessionUser() {

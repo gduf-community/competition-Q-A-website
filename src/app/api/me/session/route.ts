@@ -18,6 +18,7 @@ export async function GET() {
       role: sessionUser.role,
       roles: sessionUser.roles,
       scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+      scopedClubSlugs: sessionUser.scopedClubSlugs,
       capabilities: getSessionCapabilities(sessionUser),
     },
   });

@@ -82,6 +82,7 @@ export async function POST(
           userId: operatorUserId,
           name: sessionUser.name,
           role: sessionUser.role,
+          roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
         },
         comment: sanitizePlainText(body.comment),

@@ -153,6 +153,7 @@ function assertCompetitionScope(
   assertCanManageCompetitions(
     {
       role: sessionUser.role,
+      roles: sessionUser.roles,
       scopedCompetitionIds: sessionUser.scopedCompetitionIds,
     },
     competitionId,
@@ -392,6 +393,7 @@ export async function PATCH(
           operator: {
             userId: sessionUser.id!,
             role: sessionUser.role,
+            roles: sessionUser.roles,
             scopedCompetitionIds: sessionUser.scopedCompetitionIds,
           },
         });

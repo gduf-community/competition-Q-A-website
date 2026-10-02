@@ -1,3 +1,5 @@
+import { applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
+import type { SessionUser } from "@/lib/auth/session";
 import type { UserRole } from "@/lib/types";
 import {
   sanitizeOptionalText,
@@ -21,8 +23,8 @@ import {
   toNextStatus,
 } from "@/server/services/application-status-service";
 
-export async function submitApplicationService(input: SubmitApplicationInput) {
-  const normalizedInput: SubmitApplicationInput = {
+function normalizeApplicationInput(input: SubmitApplicationInput): SubmitApplicationInput {
+  return {
     ...input,
     applicantName: sanitizePlainText(input.applicantName, {
       allowNewline: false,
@@ -64,58 +66,19 @@ export async function submitApplicationService(input: SubmitApplicationInput) {
       email: sanitizePlainText(advisor.email, { allowNewline: false }),
     })),
   };
-
-  return submitApplication(normalizedInput);
 }
 
-export async function updateApplicationService(
-  id: string,
-  input: SubmitApplicationInput,
-) {
-  const normalizedInput: SubmitApplicationInput = {
-    ...input,
-    applicantName: sanitizePlainText(input.applicantName, {
-      allowNewline: false,
-    }),
-    studentId: sanitizePlainText(input.studentId, { allowNewline: false }),
-    college: sanitizePlainText(input.college, { allowNewline: false }),
-    major: sanitizePlainText(input.major, { allowNewline: false }),
-    grade: sanitizePlainText(input.grade, { allowNewline: false }),
-    phone: sanitizePlainText(input.phone, { allowNewline: false }),
-    email: sanitizePlainText(input.email, { allowNewline: false }),
-    selectedSubTrack:
-      sanitizeOptionalText(input.selectedSubTrack, {
-        allowNewline: false,
-        emptyToNull: true,
-      }) ?? undefined,
-    statement: sanitizeOptionalText(input.statement, {
-      allowNewline: false,
-      emptyToNull: true,
-    }) ?? undefined,
-    teamName:
-      sanitizeOptionalText(input.teamName, {
-        allowNewline: false,
-        emptyToNull: true,
-      }) ?? undefined,
-    teamMembers: input.teamMembers?.map((member) => ({
-      name: sanitizePlainText(member.name, { allowNewline: false }),
-      studentId: sanitizePlainText(member.studentId, { allowNewline: false }),
-      college: sanitizePlainText(member.college, { allowNewline: false }),
-      major: sanitizePlainText(member.major, { allowNewline: false }),
-      grade: sanitizePlainText(member.grade, { allowNewline: false }),
-      phone: sanitizePlainText(member.phone, { allowNewline: false }),
-      email: sanitizePlainText(member.email, { allowNewline: false }),
-    })),
-    advisors: input.advisors?.map((advisor) => ({
-      name: sanitizePlainText(advisor.name, { allowNewline: false }),
-      college: sanitizePlainText(advisor.college, { allowNewline: false }),
-      major: sanitizePlainText(advisor.major, { allowNewline: false }),
-      phone: sanitizePlainText(advisor.phone, { allowNewline: false }),
-      email: sanitizePlainText(advisor.email, { allowNewline: false }),
-    })),
-  };
+function prepareApplicationInput(input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
+  if (!actor.id) throw new Error("登录会话已失效，请重新登录后重试。");
+  return normalizeApplicationInput({ ...applicationSubmissionSchema.parse(input), applicantUserId: actor.id });
+}
 
-  return updateApplication(id, normalizedInput);
+export async function submitApplicationService(input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
+  return submitApplication(prepareApplicationInput(input, actor));
+}
+
+export async function updateApplicationService(id: string, input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
+  return updateApplication(id, prepareApplicationInput(input, actor));
 }
 
 interface ReviewServiceInput {
@@ -126,6 +89,7 @@ interface ReviewServiceInput {
     userId?: string;
     name: string;
     role: UserRole;
+    roles?: UserRole[];
     scopedCompetitionIds?: string[];
   };
   comment: string;
@@ -141,6 +105,7 @@ interface ReviewServiceInput {
 export async function reviewApplicationService(input: ReviewServiceInput) {
   const actor: PermissionActor = {
     role: input.operator.role,
+    roles: input.operator.roles,
     scopedCompetitionIds: input.operator.scopedCompetitionIds,
   };
   assertCanReviewApplications(actor, input.competitionId);
@@ -167,6 +132,7 @@ interface BulkReviewServiceInput {
     userId?: string;
     name: string;
     role: UserRole;
+    roles?: UserRole[];
     scopedCompetitionIds?: string[];
   };
   comment: string;
@@ -175,6 +141,7 @@ interface BulkReviewServiceInput {
 export async function bulkReviewApplicationsService(input: BulkReviewServiceInput) {
   const actor: PermissionActor = {
     role: input.operator.role,
+    roles: input.operator.roles,
     scopedCompetitionIds: input.operator.scopedCompetitionIds,
   };
   assertCanReviewApplications(actor, input.competitionId);

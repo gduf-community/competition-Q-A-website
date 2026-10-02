@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { resolveCurrentSessionUser } from "@/lib/auth/session";
+import { canAccessDashboard } from "@/lib/auth/authorization";
 
 import { CSRF_COOKIE_NAME, createCsrfToken } from "@/lib/security/csrf";
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
@@ -13,15 +15,6 @@ import {
   getAccessPolicy,
 } from "@/server/repositories/security-situation-repository";
 
-const ADMIN_ROLES = new Set([
-  "super_admin",
-  "business_admin",
-  "competition_admin",
-  "analytics_viewer",
-  "supervisor",
-  "security_admin",
-  "temporary_admin",
-]);
 const SKIP_PATH_PREFIXES = ["/_next", "/favicon.ico", "/robots.txt", "/sitemap.xml"];
 
 function shouldSkip(pathname: string) {
@@ -98,14 +91,15 @@ export async function proxy(request: NextRequest) {
     getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
   ]);
 
-  const role = typeof token?.role === "string" ? token.role : null;
   const userId =
     typeof token?.uid === "string"
       ? token.uid
       : typeof token?.sub === "string"
         ? token.sub
         : null;
-  const isAdmin = role ? ADMIN_ROLES.has(role) : false;
+  const currentUser = userId ? await resolveCurrentSessionUser(userId).catch(() => undefined) : undefined;
+  const role = currentUser?.role ?? null;
+  const isAdmin = currentUser ? canAccessDashboard(currentUser) : false;
   const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
   const decision = evaluateSituationAccessDecision({
     country: geo.country,

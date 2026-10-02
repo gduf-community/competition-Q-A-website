@@ -5,7 +5,8 @@ import { after, before, test } from "node:test";
 import { Pool } from "pg";
 
 import { submitApplicationService } from "@/server/services/application-service";
-import { getApplicationDetailForUser, type SubmitApplicationInput } from "@/server/repositories/application-repository";
+import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
+import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 
 // Never read .env files or accept the application's DATABASE_URL as a fallback.
 const rawUrl = process.env.TEST_DATABASE_URL;
@@ -29,6 +30,8 @@ before(async () => {
   process.env.DATABASE_URL = url.toString();
   process.env.PG_SSL = "false";
   process.env.PERSONAL_DATA_ENCRYPTION_KEY = "registration-regression-synthetic-key";
+  process.env.AUTH_SECRET = "synthetic-registration-regression-secret-32-chars";
+  process.env.AUTH_URL = "http://localhost:3000";
   const client = await testPool.connect();
   try {
     const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
@@ -86,7 +89,7 @@ async function fixture(): Promise<SubmitApplicationInput> {
 
 test("submission commits canonical profile, encrypted members, revision and audit together", async () => {
   const input = await fixture();
-  const application = await submitApplicationService(input);
+  const application = await submitApplicationService(input, { id: input.applicantUserId });
   assert.equal(application.status, "submitted");
   const { rows: [registration] } = await query("SELECT * FROM registration WHERE registration_no=$1", [application.id]);
   assert.equal(registration.applicant_snapshot_json.name, "账号姓名");
@@ -111,7 +114,7 @@ for (const table of ["registration_team_member", "registration_revision", "regis
     await query(`CREATE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected regression failure'; END $$`);
     await query(`CREATE TRIGGER regression_failure BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION fail_insert()`);
     try {
-      await assert.rejects(submitApplicationService(input));
+      await assert.rejects(submitApplicationService(input, { id: input.applicantUserId }));
       assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
       assert.equal((await query("SELECT count(*)::int AS count FROM registration_form WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
     } finally {
@@ -124,18 +127,89 @@ for (const table of ["registration_team_member", "registration_revision", "regis
 test("same-track concurrent submissions have one winner; a different track remains available", async () => {
   const input = await fixture();
   // Initialize the form to isolate the registration uniqueness constraint from form creation races.
-  await submitApplicationService({ ...input, selectedSubTrack: "B" });
-  const results = await Promise.allSettled([submitApplicationService(input), submitApplicationService(input)]);
+  await submitApplicationService({ ...input, selectedSubTrack: "B" }, { id: input.applicantUserId });
+  const results = await Promise.allSettled([submitApplicationService(input, { id: input.applicantUserId }), submitApplicationService(input, { id: input.applicantUserId })]);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 2);
 });
 
 test("identity mismatch and closed window perform no registration write", async () => {
   const input = await fixture();
-  await assert.rejects(submitApplicationService({ ...input, email: "forged@example.invalid" }), /报名邮箱/);
+  await assert.rejects(submitApplicationService({ ...input, email: "forged@example.invalid" }, { id: input.applicantUserId }), /报名邮箱/);
   await query("UPDATE competition SET registration_end_at=now()-interval '1 minute' WHERE id=$1", [input.competitionId]);
-  await assert.rejects(submitApplicationService(input), /报名已截止/);
+  await assert.rejects(submitApplicationService(input, { id: input.applicantUserId }), /报名已截止/);
   assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
+});
+
+test("persisted assignments resolve only active matching role scopes", async () => {
+  const input = await fixture();
+  await query(`INSERT INTO role_assignment (user_id,role,scope_type,competition_id,club_slug,expires_at,revoked_at) VALUES
+    ($1,'competition_admin','competition',$2,null,null,null),
+    ($1,'club_admin','club',null,'math',null,null),
+    ($1,'temporary_admin','global',null,null,now()-interval '1 minute',null),
+    ($1,'business_admin','global',null,null,null,now()),
+    ($1,'super_admin','club',null,'wrong-scope',null,null)`, [input.applicantUserId, input.competitionId]);
+  const current = await resolveCurrentSessionUser(input.applicantUserId!);
+  assert.equal(current?.role, "competition_admin");
+  assert.deepEqual(current?.scopedCompetitionIds, [input.competitionId]);
+  assert.deepEqual(current?.scopedClubSlugs, ["math"]);
+  assert.equal(current?.roles.includes("super_admin"), false);
+  assert.equal(current?.roles.includes("temporary_admin"), false);
+  assert.equal(current?.roles.includes("business_admin"), false);
+  await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [input.applicantUserId]);
+  const revoked = await resolveCurrentSessionUser(input.applicantUserId!);
+  assert.deepEqual(revoked?.roles, ["student_user"]);
+  assert.deepEqual(revoked?.scopedClubSlugs, []);
+  await query('UPDATE "user" SET status=\'disabled\' WHERE id=$1', [input.applicantUserId]);
+  assert.equal(await resolveCurrentSessionUser(input.applicantUserId!), undefined);
+});
+
+test("old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler", async () => {
+  const input = await fixture();
+  await query("INSERT INTO role_assignment (user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club','math')", [input.applicantUserId]);
+  const { encode } = await import("next-auth/jwt");
+  const { NextRequest } = await import("next/server");
+  const { handlers } = await import("@/lib/auth/auth");
+  const jwt = await encode({ token: { uid: input.applicantUserId, role: "super_admin", roles: ["super_admin"], scopedClubSlugs: ["math"] },
+    secret: process.env.AUTH_SECRET!, salt: "authjs.session-token" });
+  async function readOldSession() {
+    const response = await handlers.GET(new NextRequest("http://localhost:3000/api/auth/session", { headers: { cookie: `authjs.session-token=${jwt}` } }));
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  const active = await readOldSession();
+  assert.equal(active.user.role, "student_user");
+  assert.deepEqual(active.user.scopedClubSlugs, ["math"]);
+  await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [input.applicantUserId]);
+  assert.deepEqual((await readOldSession()).user.scopedClubSlugs, []);
+  await query('UPDATE "user" SET status=\'disabled\' WHERE id=$1', [input.applicantUserId]);
+  assert.equal(await readOldSession(), null);
+});
+
+test("resource download requires a referenced key and owner or competition read scope", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService(input, { id: input.applicantUserId });
+  const key = `uploads/private/registration/${input.competitionId}/document.pdf`;
+  await query("UPDATE registration SET payload_json=payload_json || $1::jsonb WHERE registration_no=$2", [JSON.stringify({ attachments: [{ storageKey: key }] }), application.id]);
+  const actor = (role: SessionUser["role"], scopes: string[] = []): SessionUser => ({
+    id: randomUUID(), name: "测试访问者", role, roles: [role], scopedCompetitionIds: scopes, scopedClubSlugs: [], source: "authjs",
+  });
+  assert.equal(await canUserDownloadRegistrationAttachment({ ...actor("student_user"), id: input.applicantUserId }, key), true);
+  assert.equal(await canUserDownloadRegistrationAttachment(actor("competition_admin", [input.competitionId]), key), true);
+  assert.equal(await canUserDownloadRegistrationAttachment(actor("competition_admin", [randomUUID()]), key), false);
+  for (const role of ["student_user", "analytics_viewer", "security_admin"] as const) {
+    assert.equal(await canUserDownloadRegistrationAttachment(actor(role), key), false);
+  }
+  assert.equal(await canUserDownloadRegistrationAttachment(actor("supervisor"), key), true);
+  assert.equal(await canUserDownloadRegistrationAttachment(actor("business_admin"), key.replace("document.pdf", "unreferenced.pdf")), false);
+});
+
+test("service identity comes from the session argument even when the payload contains another ID", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService({ ...input, applicantUserId: randomUUID() } as SubmitApplicationInput,
+    { id: input.applicantUserId });
+  assert.equal((await query("SELECT applicant_user_id FROM registration WHERE registration_no=$1", [application.id])).rows[0].applicant_user_id, input.applicantUserId);
+  await assert.rejects(submitApplicationService(input, {}), /登录会话已失效/);
 });
 
 test.todo("R2: serialize review, withdrawal and resubmission using current transaction state");

@@ -1,47 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { applicationFieldsSchema } from "@/lib/contracts/applications";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { getApplicationForEdit } from "@/server/repositories/application-repository";
 import { updateApplicationService } from "@/server/services/application-service";
 import { assertRegistrationTransition } from "@/server/services/application-status-service";
-
-const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
-const MAX_ADVISORS_PER_REQUEST = 5;
-
-const teamMemberSchema = z.object({
-  name: z.string().trim().min(2),
-  studentId: z.string().trim().min(6),
-  college: z.string().trim().min(2),
-  major: z.string().trim().min(2),
-  grade: z.string().trim().min(1),
-  phone: z.string().trim().min(6),
-  email: z.string().trim().email(),
-});
-
-const advisorSchema = z.object({
-  name: z.string().trim().min(2, "请输入指导老师姓名"),
-  college: z.string().trim().min(2, "请输入指导老师所在学院"),
-  major: z.string().trim().min(2, "请输入指导老师专业"),
-  phone: z.string().trim().min(6, "请输入有效手机号"),
-  email: z.string().trim().email("请输入有效邮箱地址"),
-});
-
-const updateSchema = z.object({
-  applicantName: z.string().trim().min(2),
-  studentId: z.string().trim().min(6),
-  college: z.string().trim().min(2),
-  major: z.string().trim().min(2),
-  grade: z.string().trim().min(1),
-  phone: z.string().trim().min(6),
-  email: z.string().trim().email(),
-  selectedSubTrack: z.string().trim().max(120).optional(),
-  statement: z.string().trim().optional(),
-  teamName: z.string().optional(),
-  teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
-  advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
-});
 
 const SAFE_UPDATE_ERROR_MESSAGES = new Set([
   "比赛不存在。",
@@ -140,7 +105,7 @@ export async function PUT(
 
       assertRegistrationTransition(editData.status, "submitted");
 
-      const body = updateSchema.parse(await guardedRequest.json());
+      const body = applicationFieldsSchema.parse(await guardedRequest.json());
       if (editData.mode === "team" && !body.teamName?.trim()) {
         return NextResponse.json(
           { message: "团队报名必须填写团队名称。" },
@@ -163,8 +128,7 @@ export async function PUT(
         ...body,
         competitionId: editData.competitionId,
         mode: editData.mode,
-        applicantUserId: sessionUser.id!,
-      });
+      }, sessionUser);
 
       await reportEvent({
         userId: sessionUser.id!,

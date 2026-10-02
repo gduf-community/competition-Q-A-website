@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
@@ -6,8 +6,8 @@ import { z } from "zod";
 
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { roleAssignments, users } from "@/lib/db/schema";
-import { pickPrimaryRole } from "@/lib/auth/role-utils";
+import { users } from "@/lib/db/schema";
+import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { clearLoginRateLimits } from "@/lib/auth/login-rate-limit";
 import { reportEvent } from "@/lib/server/observability";
 import { hashEmailLookup, resolveStoredEmail } from "@/lib/security/personal-data";
@@ -146,50 +146,6 @@ if (isProduction && (!authSecret || authSecret.length < 32)) {
   throw new Error("AUTH_SECRET 未配置或长度不足 32，生产环境拒绝启动。");
 }
 
-async function resolveUserRole(userId: string) {
-  if (!db) {
-    return {
-      role: "student_user" as AuthUserRole,
-      roles: ["student_user"] as AuthUserRole[],
-      scopedCompetitionIds: [],
-      scopedClubSlugs: [],
-    };
-  }
-
-  const now = new Date();
-  const records = await db
-    .select({
-      role: roleAssignments.role,
-      competitionId: roleAssignments.competitionId,
-      clubSlug: roleAssignments.clubSlug,
-    })
-    .from(roleAssignments)
-    .where(
-      and(
-        eq(roleAssignments.userId, userId),
-        isNull(roleAssignments.revokedAt),
-        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, now)),
-      ),
-    );
-
-  const roles = records.map((item) => item.role as AuthUserRole);
-  const role = pickPrimaryRole(roles) as AuthUserRole;
-  const scopedCompetitionIds = records
-    .map((item) => item.competitionId)
-    .filter((item): item is string => Boolean(item));
-  const scopedClubSlugs = records
-    .filter((item) => item.role === "club_admin")
-    .map((item) => item.clubSlug)
-    .filter((item): item is string => Boolean(item));
-
-  return {
-    role,
-    roles: roles.length > 0 ? roles : (["student_user"] as AuthUserRole[]),
-    scopedCompetitionIds,
-    scopedClubSlugs,
-  };
-}
-
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: authSecret,
   trustHost: true,
@@ -309,8 +265,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email,
         });
 
-        const { role, roles, scopedCompetitionIds, scopedClubSlugs } =
-          await resolveUserRole(user.id);
+        const context = await resolveCurrentSessionUser(user.id);
+        if (!context) return null;
+        const { role, roles, scopedCompetitionIds, scopedClubSlugs } = context;
         return {
           id: user.id,
           name: user.name,
@@ -332,17 +289,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         scopedCompetitionIds?: string[];
         scopedClubSlugs?: string[];
       };
-      if (user) {
-        mutableToken.uid = user.id;
-        mutableToken.role = (user as { role?: AuthUserRole }).role ?? "student_user";
-        mutableToken.roles =
-          (user as { roles?: AuthUserRole[] }).roles ??
-          [mutableToken.role];
-        mutableToken.scopedCompetitionIds =
-          (user as { scopedCompetitionIds?: string[] }).scopedCompetitionIds ?? [];
-        mutableToken.scopedClubSlugs =
-          (user as { scopedClubSlugs?: string[] }).scopedClubSlugs ?? [];
-      }
+      const userId = user?.id ?? mutableToken.uid ?? mutableToken.sub;
+      if (!userId) return null;
+      const current = await resolveCurrentSessionUser(userId);
+      if (!current) return null;
+      mutableToken.uid = current.id;
+      mutableToken.name = current.name;
+      mutableToken.email = current.email;
+      mutableToken.role = current.role;
+      mutableToken.roles = current.roles;
+      mutableToken.scopedCompetitionIds = current.scopedCompetitionIds;
+      mutableToken.scopedClubSlugs = current.scopedClubSlugs;
       return mutableToken;
     },
     async session({ session, token }) {

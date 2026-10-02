@@ -67,12 +67,13 @@ const deleteCommentSchema = z.object({
 });
 
 function assertCanManageQaContent(
-  actor: { role: UserRole; scopedCompetitionIds?: string[] },
+  actor: { role: UserRole; roles?: UserRole[]; scopedCompetitionIds?: string[] },
   competitionId: string,
 ) {
   assertCanModerateQA(
     {
       role: actor.role,
+      roles: actor.roles,
       scopedCompetitionIds: actor.scopedCompetitionIds,
     },
     competitionId,
@@ -85,6 +86,7 @@ async function getActor() {
   return {
     userId: session.id,
     role: session.role,
+    roles: session.roles,
     scopedCompetitionIds: session.scopedCompetitionIds,
   };
 }
