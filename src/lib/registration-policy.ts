@@ -87,27 +87,30 @@ export function assertCompetitionRegistrationWindow(
   }
 }
 
+// Safe business validation failures that HTTP and Action adapters may show to applicants.
+export class RegistrationInputError extends Error {}
+
 export function assertApplicationInputForCompetition(
   competition: { registrationMode: string; maxTeamSize: number | null; maxAdvisors: number | null;
     advisorsRequired: boolean | null; subTracksJson: string[] | null },
   input: ApplicationSubmission,
 ) {
   const expectedMode = competition.registrationMode === "team" ? "team" : "individual";
-  if (input.mode !== expectedMode) throw new Error("报名模式与比赛配置不一致。");
+  if (input.mode !== expectedMode) throw new RegistrationInputError("报名模式与比赛配置不一致。");
   const availableSubTracks = competition.subTracksJson ?? [];
-  if (availableSubTracks.length > 0 && !input.selectedSubTrack?.trim()) throw new Error("请选择子赛道。");
-  if (input.selectedSubTrack && !availableSubTracks.includes(input.selectedSubTrack)) throw new Error("所选子赛道不存在。");
+  if (availableSubTracks.length > 0 && !input.selectedSubTrack?.trim()) throw new RegistrationInputError("请选择子赛道。");
+  if (input.selectedSubTrack && !availableSubTracks.includes(input.selectedSubTrack)) throw new RegistrationInputError("所选子赛道不存在。");
   const maxTeamSize = competition.maxTeamSize ?? (expectedMode === "team" ? 5 : 1);
   if (input.mode === "team") {
-    if (!input.teamName?.trim()) throw new Error("团队报名必须填写团队名称。");
-    if ((input.teamMembers?.length ?? 0) < 1) throw new Error("团队报名至少填写 1 名队员信息。");
-    if (1 + (input.teamMembers?.length ?? 0) > maxTeamSize) throw new Error(`队伍总人数不能超过 ${maxTeamSize} 人。`);
+    if (!input.teamName?.trim()) throw new RegistrationInputError("团队报名必须填写团队名称。");
+    if ((input.teamMembers?.length ?? 0) < 1) throw new RegistrationInputError("团队报名至少填写 1 名队员信息。");
+    if (1 + (input.teamMembers?.length ?? 0) > maxTeamSize) throw new RegistrationInputError(`队伍总人数不能超过 ${maxTeamSize} 人。`);
   } else if ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim()) {
-    throw new Error("个人报名不能包含团队信息。");
+    throw new RegistrationInputError("个人报名不能包含团队信息。");
   }
   const advisorCount = input.advisors?.length ?? 0;
-  if (competition.advisorsRequired && advisorCount === 0) throw new Error("本比赛要求必须填写至少一位指导老师信息。");
+  if (competition.advisorsRequired && advisorCount === 0) throw new RegistrationInputError("本比赛要求必须填写至少一位指导老师信息。");
   const maxAdvisors = competition.maxAdvisors ?? 2;
-  if (advisorCount > maxAdvisors) throw new Error(`指导老师人数不能超过 ${maxAdvisors} 人。`);
+  if (advisorCount > maxAdvisors) throw new RegistrationInputError(`指导老师人数不能超过 ${maxAdvisors} 人。`);
   return maxTeamSize;
 }
