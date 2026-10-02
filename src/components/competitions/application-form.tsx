@@ -9,10 +9,10 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { applicationFieldsSchema, applicationTeamMemberSchema, applicationAdvisorSchema } from "@/lib/contracts/applications";
 
-import type { Competition } from "@/lib/mock-data";
+import type { Competition } from "@/lib/types";
 import { useI18nText } from "@/lib/i18n/client";
 import { toast } from "@/lib/i18n/toast";
-import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import { requestJSON } from "@/lib/http-client";
 import {
   getSafeStorageItem,
   removeSafeStorageItem,
@@ -49,14 +49,15 @@ function createApplicationSchema(
   advisorsRequired: boolean,
   subTrackRequired: boolean,
   teamMembersRequired: boolean,
+  maxAdvisors: number,
 ) {
   return applicationSchema.extend({
     advisors: advisorsRequired
       ? z
           .array(advisorSchema)
           .min(1, "本比赛要求至少填写一位指导老师信息")
-          .max(5, "指导老师最多 5 人")
-      : z.array(advisorSchema).max(5, "指导老师最多 5 人"),
+          .max(maxAdvisors, `指导老师最多 ${maxAdvisors} 人`)
+      : z.array(advisorSchema).max(maxAdvisors, `指导老师最多 ${maxAdvisors} 人`),
   }).superRefine((value, ctx) => {
     if (subTrackRequired && !value.selectedSubTrack) {
       ctx.addIssue({
@@ -134,6 +135,20 @@ interface SafeApplicationDraft {
   savedAt?: number;
 }
 
+// One complete RHF value replaces both scalar and array state, including empty arrays.
+function draftValues(draft: SafeApplicationDraft, isTeamMode: boolean, subTracks: string[]): ApplicationValues {
+  if (!draft || typeof draft !== "object") throw new Error("Invalid draft");
+  return {
+    applicantName: draft.applicantName ?? "", studentId: draft.studentId ?? "",
+    college: draft.college ?? "", major: draft.major ?? "", grade: draft.grade ?? "",
+    phone: draft.phone ?? "", email: draft.email ?? "", statement: draft.statement ?? "",
+    selectedSubTrack: subTracks.includes(draft.selectedSubTrack ?? "") ? draft.selectedSubTrack ?? "" : "",
+    teamName: isTeamMode ? draft.teamName ?? "" : "",
+    teamMembers: isTeamMode && Array.isArray(draft.teamMembers) ? draft.teamMembers : [],
+    advisors: Array.isArray(draft.advisors) ? draft.advisors : [],
+  };
+}
+
 function createEmptyTeamMember(): TeamMemberValues {
   return {
     name: "",
@@ -156,6 +171,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     : `application-draft:${competition.id}`;
   const isTeamMode = competition.registrationMode === "team";
   const advisorsRequired = competition.advisorsRequired ?? false;
+  const maxAdvisors = Math.max(1, competition.maxAdvisors ?? 2);
   const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
   const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
   const initialSelectedSubTrack = initialData?.selectedSubTrack?.trim() ?? "";
@@ -180,8 +196,8 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
   );
 
   const schema = useMemo(
-    () => createApplicationSchema(advisorsRequired, competition.subTracks.length > 0, isTeamMode),
-    [advisorsRequired, competition.subTracks.length, isTeamMode],
+    () => createApplicationSchema(advisorsRequired, competition.subTracks.length > 0, isTeamMode, maxAdvisors),
+    [advisorsRequired, competition.subTracks.length, isTeamMode, maxAdvisors],
   );
 
   const form = useForm<ApplicationValues>({
@@ -193,69 +209,22 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     control: form.control,
     name: "teamMembers",
   });
-  const replaceTeamMembers = teamMembersFieldArray.replace;
 
   const advisorsFieldArray = useFieldArray({
     control: form.control,
     name: "advisors",
   });
-  const replaceAdvisors = advisorsFieldArray.replace;
-  const maxAdvisors = Math.max(1, competition.maxAdvisors ?? 2);
 
   useEffect(() => {
-    if (!isEditMode) {
-      form.reset(defaultValues);
-      replaceTeamMembers(defaultValues.teamMembers);
-    }
-  }, [competition.id, defaultValues, form, replaceTeamMembers, isEditMode]);
-
-  useEffect(() => {
+    form.reset(defaultValues);
     if (isEditMode) return;
-
     const raw = getSafeStorageItem(draftStorageKey);
-    if (!raw) {
-      return;
-    }
-
+    if (!raw) return;
     try {
-      const draft = JSON.parse(raw) as SafeApplicationDraft;
-      form.setValue("applicantName", draft.applicantName ?? "", { shouldDirty: true });
-      form.setValue("studentId", draft.studentId ?? "", { shouldDirty: true });
-      form.setValue("college", draft.college ?? "", { shouldDirty: true });
-      form.setValue("major", draft.major ?? "", { shouldDirty: true });
-      form.setValue("grade", draft.grade ?? "", { shouldDirty: true });
-      form.setValue("phone", draft.phone ?? "", { shouldDirty: true });
-      form.setValue("email", draft.email ?? "", { shouldDirty: true });
-      form.setValue(
-        "selectedSubTrack",
-        competition.subTracks.includes(draft.selectedSubTrack ?? "")
-          ? (draft.selectedSubTrack ?? "")
-          : "",
-        { shouldDirty: true },
-      );
-      form.setValue("statement", draft.statement ?? "", { shouldDirty: true });
-      if (isTeamMode) {
-        form.setValue("teamName", draft.teamName ?? "", { shouldDirty: true });
-        if (draft.teamMembers && draft.teamMembers.length > 0) {
-          replaceTeamMembers(draft.teamMembers);
-        }
-      }
-      if (draft.advisors && draft.advisors.length > 0) {
-        replaceAdvisors(draft.advisors);
-      }
+      form.reset(draftValues(JSON.parse(raw) as SafeApplicationDraft, isTeamMode, competition.subTracks), { keepDefaultValues: true });
       toast.success("已恢复本地草稿");
-    } catch {
-      removeSafeStorageItem(draftStorageKey);
-    }
-  }, [
-    competition.subTracks,
-    draftStorageKey,
-    form,
-    isTeamMode,
-    replaceAdvisors,
-    replaceTeamMembers,
-    isEditMode,
-  ]);
+    } catch { removeSafeStorageItem(draftStorageKey); }
+  }, [draftStorageKey, defaultValues, form, isEditMode, isTeamMode, competition.subTracks]);
 
   const saveDraft = () => {
     const current = form.getValues();
@@ -301,30 +270,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     }
 
     try {
-      const draft = JSON.parse(raw) as SafeApplicationDraft;
-      form.setValue("applicantName", draft.applicantName ?? "");
-      form.setValue("studentId", draft.studentId ?? "");
-      form.setValue("college", draft.college ?? "");
-      form.setValue("major", draft.major ?? "");
-      form.setValue("grade", draft.grade ?? "");
-      form.setValue("phone", draft.phone ?? "");
-      form.setValue("email", draft.email ?? "");
-      form.setValue(
-        "selectedSubTrack",
-        competition.subTracks.includes(draft.selectedSubTrack ?? "")
-          ? (draft.selectedSubTrack ?? "")
-          : "",
-      );
-      form.setValue("statement", draft.statement ?? "");
-      if (isTeamMode) {
-        form.setValue("teamName", draft.teamName ?? "");
-        if (draft.teamMembers && draft.teamMembers.length > 0) {
-          replaceTeamMembers(draft.teamMembers);
-        }
-      }
-      if (draft.advisors && draft.advisors.length > 0) {
-        replaceAdvisors(draft.advisors);
-      }
+      form.reset(draftValues(JSON.parse(raw) as SafeApplicationDraft, isTeamMode, competition.subTracks), { keepDefaultValues: true });
       toast.success("已恢复本地草稿");
     } catch {
       removeSafeStorageItem(draftStorageKey);
@@ -363,7 +309,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
 
     setSubmitting(true);
     try {
-      const response = await fetchWithCsrf(url, {
+      const payload = await requestJSON<{ application?: { id: string } }>(url, {
         method,
         headers: {
           "Content-Type": "application/json",
@@ -386,13 +332,6 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
           mode: competition.registrationMode,
         }),
       });
-      const payload = (await response.json()) as {
-        message?: string;
-        application?: { id: string };
-      };
-      if (!response.ok) {
-        throw new Error(payload.message ?? "操作失败");
-      }
 
       if (isEditMode) {
         if (shouldCreateNewRegistration) {
@@ -414,7 +353,6 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
         return;
       }
       form.reset(defaultValues);
-      teamMembersFieldArray.replace([]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "操作失败";
       toast.error(message);
