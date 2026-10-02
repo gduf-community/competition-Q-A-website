@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { after, before, test } from "node:test";
+import { Pool } from "pg";
+import { encode } from "next-auth/jwt";
+
+const rawUrl = process.env.TEST_DATABASE_URL;
+if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
+const dbUrl = new URL(rawUrl);
+if (!["postgres:", "postgresql:"].includes(dbUrl.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(dbUrl.hostname) || !/^\/[a-z0-9_]+_test$/.test(dbUrl.pathname) || dbUrl.search) {
+  throw new Error("HTTP tests require a disposable loopback PostgreSQL *_test database without URL options.");
+}
+const databaseName = `http_${randomUUID().replaceAll("-", "")}_test`;
+const setupPool = new Pool({ connectionString: rawUrl });
+dbUrl.pathname = `/${databaseName}`;
+const pool = new Pool({ connectionString: dbUrl.toString() });
+const port = 55440;
+const origin = `http://127.0.0.1:${port}`;
+const secret = "http-regression-synthetic-secret-32-characters";
+const cookieName = "__Secure-authjs.session-token";
+const csrf = "synthetic-csrf-token";
+let child: ChildProcess | undefined;
+let databaseCreated = false;
+let storageRoot: string | undefined;
+let serverOutput = "";
+let adminCookie = "";
+let studentCookie = "";
+let avatarKey = "";
+let redisRequests = 0;
+const syntheticRedis = createServer((_request, response) => {
+  redisRequests++;
+  response.writeHead(500).end("External Redis must not be used by HTTP tests");
+});
+
+before(async () => {
+  // Build explicitly first. Never invoke the migration-running application start script.
+  await readFile(path.join(process.cwd(), ".next", "BUILD_ID"));
+  await setupPool.query(`CREATE DATABASE "${databaseName}"`);
+  databaseCreated = true;
+  const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
+  const client = await pool.connect();
+  try {
+    for (const file of (await readdir(directory)).filter(name => name.endsWith(".sql")).sort()) {
+      await client.query("BEGIN");
+      try { await client.query(await readFile(new URL(file, directory), "utf8")); await client.query("COMMIT"); }
+      catch (error) { await client.query("ROLLBACK"); throw error; }
+    }
+  } finally { client.release(); }
+  const adminId = randomUUID(), studentId = randomUUID();
+  await pool.query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3),($4,$5,$6)', [adminId, "HTTP管理员", `${adminId}@example.invalid`, studentId, "HTTP学生", `${studentId}@example.invalid`]);
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [adminId]);
+  const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  adminCookie = await cookieFor(adminId);
+  studentCookie = await cookieFor(studentId);
+  storageRoot = await mkdtemp(path.join(tmpdir(), "competition-http-storage-"));
+  const avatarDir = path.join(storageRoot, "private", "avatar", `user-${studentId}`);
+  await mkdir(avatarDir, { recursive: true });
+  await writeFile(path.join(avatarDir, "http.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=", "base64"));
+  avatarKey = `uploads/private/avatar/user-${studentId}/http.png`;
+  await new Promise<void>(resolve => syntheticRedis.listen(0, "127.0.0.1", resolve));
+  const address = syntheticRedis.address();
+  if (!address || typeof address === "string") throw new Error("Synthetic Redis did not start");
+  const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
+  child = spawn(process.execPath, [path.join(process.cwd(), "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    env: { ...inheritedEnv, NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
+      NEXT_PUBLIC_APP_URL: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
+      // Explicit empty strings also prevent Next dotenv from restoring external credentials.
+      UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
+      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
+  let spawnError: Error | undefined;
+  child.on("error", error => { spawnError = error; });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (spawnError) throw spawnError;
+    if (child.exitCode !== null) throw new Error(`HTTP server exited: ${serverOutput}`);
+    try { if ((await request("/api/me/session")).status === 401) return; } catch { /* Await only this newly spawned local server. */ }
+    await delay(100);
+  }
+  throw new Error(`HTTP server did not become ready: ${serverOutput}`);
+});
+
+after(async () => {
+  if (child && child.exitCode === null) {
+    const stopped = new Promise<void>(resolve => child!.once("exit", () => resolve()));
+    child.kill();
+    await Promise.race([stopped, delay(5000).then(() => { throw new Error("Local HTTP server did not stop"); })]);
+  }
+  if (syntheticRedis.listening) await new Promise<void>((resolve, reject) => syntheticRedis.close(error => error ? reject(error) : resolve()));
+  await pool.end();
+  try { if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`); }
+  finally {
+    await setupPool.end();
+    if (storageRoot) {
+      const resolved = path.resolve(storageRoot);
+      if (path.dirname(resolved) !== path.resolve(tmpdir()) || !path.basename(resolved).startsWith("competition-http-storage-")) throw new Error("Unexpected storage cleanup target");
+      await rm(resolved, { recursive: true, force: true });
+    }
+  }
+});
+
+function request(route: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
+  return fetch(origin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
+}
+function assertSecurity(response: Response, privateResponse = false) {
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("strict-transport-security"), "max-age=63072000; includeSubDomains; preload");
+  assert.ok(response.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
+  assert.ok(!response.headers.get("content-security-policy")?.includes("'unsafe-eval'"));
+  assert.equal(response.headers.get("x-powered-by"), null);
+  if (privateResponse) {
+    const cache = response.headers.get("cache-control") ?? "";
+    assert.ok(cache.includes("private") && cache.includes("no-store") && cache.includes("max-age=0"));
+  }
+}
+
+test("actual HTTP success, auth denial and proxy redirect share production headers", async () => {
+  const session = await request("/api/me/session", { headers: { cookie: adminCookie } });
+  assert.equal(session.status, 200); assertSecurity(session, true);
+  assert.equal((await session.json()).user.role, "super_admin");
+  const denied = await request("/api/me/session");
+  assert.equal(denied.status, 401); assertSecurity(denied, true);
+  const redirect = await request("/login");
+  assert.equal(redirect.status, 307); assertSecurity(redirect, true);
+  assert.equal(new URL(redirect.headers.get("location")!).pathname, "/sign-in");
+  assert.ok(redirect.headers.get("set-cookie")?.includes("competition_csrf_token="));
+});
+
+test("actual guard origin, token, authentication, permission and handler failures retain headers", async () => {
+  const cases: Array<[number, HeadersInit, string?]> = [
+    [403, { origin: "https://foreign.invalid", cookie: adminCookie, "x-csrf-token": csrf }],
+    [403, { origin, cookie: adminCookie }],
+    [401, { origin, cookie: `competition_csrf_token=${csrf}`, "x-csrf-token": csrf }],
+    [403, { origin, cookie: studentCookie, "x-csrf-token": csrf }],
+    [400, { origin, cookie: adminCookie, "x-csrf-token": csrf, "Content-Type": "application/json" }, "{broken"],
+  ];
+  for (const [status, headers, body] of cases) {
+    const response = await request("/api/admin/competitions", { method: "POST", headers, body });
+    assert.equal(response.status, status, await response.text()); assertSecurity(response, true);
+  }
+});
+
+test("actual regional proxy block returns JSON or redirect with private security headers", async () => {
+  const headers = { "x-forwarded-for": "203.0.113.42", "x-geo-country": "CN", "x-geo-province": "BJ" };
+  const api = await request("/api/me/session", { headers });
+  assert.equal(api.status, 403); assertSecurity(api, true);
+  assert.ok((await api.json()).reason);
+  const page = await request("/competitions", { headers });
+  assert.equal(page.status, 307); assertSecurity(page, true);
+  assert.equal(new URL(page.headers.get("location")!).pathname, "/errors/forbidden");
+});
+
+test("actual authenticated download preserves private caching and MIME", async () => {
+  const response = await request(`/api/uploads?key=${encodeURIComponent(avatarKey)}`, { headers: { cookie: studentCookie } });
+  assert.equal(response.status, 200); assertSecurity(response);
+  assert.equal(response.headers.get("cache-control"), "private, max-age=60");
+  assert.equal(response.headers.get("content-type"), "image/png");
+  assert.ok(response.headers.get("content-disposition")?.includes("http.png"));
+  assert.ok((await response.arrayBuffer()).byteLength > 0);
+});
+
+test("actual guarded rate-limit response retains Retry-After and private headers", async () => {
+  for (let attempt = 0; attempt < 13; attempt++) {
+    const response = await request("/api/uploads", { method: "POST", body: new FormData(),
+      headers: { origin, cookie: studentCookie, "x-csrf-token": csrf } });
+    assertSecurity(response, true);
+    assert.equal(response.status, attempt < 12 ? 400 : 429, await response.text());
+    if (attempt === 12) assert.ok(Number(response.headers.get("retry-after")) > 0);
+  }
+  assert.equal(redisRequests, 0, "HTTP tests must never contact the inherited Redis endpoint");
+});
+
+test("submission and resubmission return actionable 400s for competition policy errors", async () => {
+  const userId = randomUUID(), competitionId = randomUUID();
+  const email = `${userId}@example.invalid`;
+  await pool.query('INSERT INTO "user" (id,name,email,student_no,college,major,grade,phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [userId, "HTTP报名学生", email, "20260001", "金融学院", "金融学", "2026", "13800000000"]);
+  await pool.query(`INSERT INTO competition (id,slug,title,category,status,summary,department,registration_mode,max_team_size,max_advisors,advisors_required)
+    VALUES ($1,$2,'HTTP报名比赛','数学','registration_open','测试','学院','individual',1,1,true)`, [competitionId, competitionId]);
+  const cookie = `${cookieName}=${await encode({ token: { uid: userId }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  const headers = { origin, cookie, "x-csrf-token": csrf, "Content-Type": "application/json" };
+  const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
+  const input = { competitionId, mode: "individual", applicantName: "HTTP报名学生", email, studentId: "20260001",
+    college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", advisors: [advisor] };
+  const failures = [
+    { changes: { advisors: [advisor, advisor] }, message: "指导老师人数不能超过 1 人。" },
+    { changes: { advisors: [] }, message: "本比赛要求必须填写至少一位指导老师信息。" },
+  ];
+  for (const { changes, message } of failures) {
+    const response = await request("/api/applications", { method: "POST", headers, body: JSON.stringify({ ...input, ...changes }) });
+    assert.equal(response.status, 400); assertSecurity(response, true);
+    assert.equal((await response.json()).message, message);
+  }
+  await pool.query("UPDATE competition SET registration_mode='team' WHERE id=$1", [competitionId]);
+  const mismatch = await request("/api/applications", { method: "POST", headers, body: JSON.stringify(input) });
+  assert.equal(mismatch.status, 400); assert.equal((await mismatch.json()).message, "报名模式与比赛配置不一致。");
+  await pool.query("UPDATE competition SET registration_mode='individual' WHERE id=$1", [competitionId]);
+  const submitted = await request("/api/applications", { method: "POST", headers, body: JSON.stringify(input) });
+  assert.equal(submitted.status, 201);
+  const id = (await submitted.json()).application.id;
+  await pool.query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [id]);
+  for (const { changes, message } of failures) {
+    const response = await request(`/api/applications/${id}`, { method: "PUT", headers, body: JSON.stringify({ ...input, ...changes }) });
+    assert.equal(response.status, 400); assertSecurity(response, true);
+    assert.equal((await response.json()).message, message);
+  }
+  await pool.query("UPDATE competition SET registration_mode='team' WHERE id=$1", [competitionId]);
+  const updated = await request(`/api/applications/${id}`, { method: "PUT", headers, body: JSON.stringify(input) });
+  assert.equal(updated.status, 400); assert.equal((await updated.json()).message, "报名模式与比赛配置不一致。");
+  assert.deepEqual((await pool.query("SELECT status,revision_no FROM registration WHERE registration_no=$1", [id])).rows[0], { status: "rejected", revision_no: 1 });
+});
+
+test("actual SSE retains no-transform, ready event and cancellation", async () => {
+  const denied = await request("/api/admin/security/situation/live");
+  assert.equal(denied.status, 403); assertSecurity(denied, true);
+  const controller = new AbortController();
+  const response = await request("/api/admin/security/situation/live", { headers: { cookie: adminCookie }, signal: controller.signal });
+  const reader = response.body!.getReader();
+  try {
+    assert.equal(response.status, 200); assertSecurity(response);
+    assert.equal(response.headers.get("cache-control"), "private, no-store, no-cache, no-transform, max-age=0");
+    assert.equal(response.headers.get("x-accel-buffering"), "no");
+    assert.ok(response.headers.get("content-type")?.startsWith("text/event-stream"));
+    assert.ok(new TextDecoder().decode((await reader.read()).value).includes("event: ready"));
+  }
+  finally { controller.abort(); await reader.cancel().catch(() => undefined); }
+});

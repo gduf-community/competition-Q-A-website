@@ -127,6 +127,10 @@ jobs:
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Test migrations, transactions and registration boundaries
         run: pnpm run test:db
+      - name: Build for local HTTP regression
+        run: pnpm run build
+      - name: Test actual production-mode HTTP with disposable local data
+        run: pnpm run test:http
 
   required:
     name: CI required

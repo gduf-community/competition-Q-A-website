@@ -1,39 +1,5 @@
 import type { NextConfig } from "next";
-
-const isProduction = process.env.NODE_ENV === "production";
-
-const cspDirectives = [
-  "default-src 'self'",
-  isProduction
-    ? "script-src 'self' 'unsafe-inline'"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https:",
-  "object-src 'none'",
-  "frame-src 'none'",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-];
-
-const contentSecurityPolicy = cspDirectives.join("; ");
-
-const privateNoStoreHeaders = [
-  {
-    key: "Cache-Control",
-    value: "private, no-store, max-age=0",
-  },
-  {
-    key: "Pragma",
-    value: "no-cache",
-  },
-  {
-    key: "Expires",
-    value: "0",
-  },
-];
+import { CACHE_HEADERS, getSecurityHeaders, PATH_CACHE_OVERRIDES, PRIVATE_API_PATHS, PRIVATE_NO_STORE_HEADERS, toConfigHeaders } from "./src/lib/security/header-policy";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -64,50 +30,15 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/(.*)',
-        headers: [
-          {
-            key: 'X-Frame-Options',
-            value: 'DENY',
-          },
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
-          {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
-          },
-          {
-            key: "Permissions-Policy",
-            value:
-              "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-          },
-          {
-            key: "X-Permitted-Cross-Domain-Policies",
-            value: "none",
-          },
-          {
-            key: "Content-Security-Policy",
-            value: contentSecurityPolicy,
-          },
-          ...(isProduction
-            ? [
-                {
-                  key: "Strict-Transport-Security",
-                  value: "max-age=63072000; includeSubDomains; preload",
-                },
-              ]
-            : []),
-        ],
+        headers: toConfigHeaders(getSecurityHeaders(process.env.NODE_ENV === "production")),
       },
-      {
-        source: "/api/admin/:path*",
-        headers: privateNoStoreHeaders,
-      },
-      {
-        source: "/api/me/:path*",
-        headers: privateNoStoreHeaders,
-      },
+      ...PRIVATE_API_PATHS.map(path => ({
+        source: `${path}/:path*`,
+        headers: toConfigHeaders(PRIVATE_NO_STORE_HEADERS),
+      })),
+      ...Object.entries(PATH_CACHE_OVERRIDES).map(([source, policy]) => ({
+        source, headers: toConfigHeaders(CACHE_HEADERS[policy]),
+      })),
     ];
   },
 

@@ -39,7 +39,8 @@
     "test": "pnpm run test:permissions && node --import tsx --test tests/unit/*.test.ts",
     "ci": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build",
     "test:db": "node --import tsx --test tests/database/*.test.ts",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm test"
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test",
+    "test:http": "node --import tsx --test tests/runtime/*.test.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.0",

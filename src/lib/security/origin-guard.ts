@@ -4,7 +4,7 @@ import {
   readCsrfHeaderToken,
 } from "@/lib/security/csrf";
 
-const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+import { requiresCsrfProtection } from "@/lib/security/csrf-shared";
 
 function safeOrigin(raw: string | null | undefined) {
   if (!raw) return null;
@@ -100,7 +100,7 @@ function safeOriginFromParts(
 
 export function assertSameOrigin(request: Request) {
   const method = request.method.toUpperCase();
-  if (READ_METHODS.has(method)) {
+  if (!requiresCsrfProtection(method)) {
     return;
   }
 

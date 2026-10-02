@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard } from "@/lib/auth/authorization";
+import { secureResponse } from "@/lib/security/response-headers";
 
 import { CSRF_COOKIE_NAME, createCsrfToken } from "@/lib/security/csrf";
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
@@ -32,6 +33,9 @@ function isApiPath(pathname: string) {
 }
 
 function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
+  // Forwarded responses retain the route's cache policy (in particular SSE no-transform).
+  // Only responses terminated by this proxy need a cache policy here.
+  secureResponse(response, response.status >= 300 ? "privateNoStore" : undefined);
   if (request.cookies.get(CSRF_COOKIE_NAME)?.value) {
     return response;
   }

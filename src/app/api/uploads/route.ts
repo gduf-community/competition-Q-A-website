@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withSecurityHeaders } from "@/lib/security/response-headers";
 import { z } from "zod";
 
 import { canReadPrivateUserUploads, isContentManagerRole } from "@/lib/auth/authorization";
@@ -241,12 +242,10 @@ export async function GET(request: Request) {
 
     return new NextResponse(new Uint8Array(file), {
       status: 200,
-      headers: {
+      ...withSecurityHeaders({ headers: {
         "Content-Type": mimeType,
         "Content-Disposition": `${dispositionType}; filename="${encodeURIComponent(fileName)}"`,
-        "Cache-Control": "private, max-age=60",
-        "X-Content-Type-Options": "nosniff",
-      },
+      } }, "privateDownload"),
     });
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
