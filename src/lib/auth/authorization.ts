@@ -47,6 +47,11 @@ export function canAccessDashboard(input: RoleCarrier) {
   );
 }
 
+// Preserve the current private user-file reader set independently of dashboard navigation.
+export function canReadPrivateUserUploads(input: RoleCarrier) {
+  return resolveRoles(input).some((role) => ["super_admin", "temporary_admin", "business_admin", "competition_admin", "analytics_viewer", "security_admin", "supervisor"].includes(role));
+}
+
 export function canReadAnalytics(input: RoleCarrier) {
   const roles = resolveRoles(input);
   return roles.some((role) =>

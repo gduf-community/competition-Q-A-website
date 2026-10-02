@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
+import { applicationFieldsSchema, applicationTeamMemberSchema, applicationAdvisorSchema } from "@/lib/contracts/applications";
 
 import type { Competition } from "@/lib/mock-data";
 import { useI18nText } from "@/lib/i18n/client";
@@ -38,37 +39,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-const teamMemberSchema = z.object({
-  name: z.string().trim().min(2, "请输入队员姓名"),
-  studentId: z.string().trim().min(6, "请输入有效学号"),
-  college: z.string().trim().min(2, "请输入学院"),
-  major: z.string().trim().min(2, "请输入专业"),
-  grade: z.string().trim().min(1, "请输入年级"),
-  phone: z.string().trim().min(6, "请输入有效手机号"),
-  email: z.string().trim().email("请输入有效邮箱地址"),
-});
-
-const advisorSchema = z.object({
-  name: z.string().trim().min(2, "请输入指导老师姓名"),
-  college: z.string().trim().min(2, "请输入指导老师所在学院"),
-  major: z.string().trim().min(2, "请输入指导老师专业"),
-  phone: z.string().trim().min(6, "请输入有效手机号"),
-  email: z.string().trim().email("请输入有效邮箱地址"),
-});
-
-const applicationSchema = z.object({
-  applicantName: z.string().trim().min(2, "请输入姓名"),
-  studentId: z.string().trim().min(6, "请输入有效学号"),
-  college: z.string().trim().min(2, "请输入学院"),
-  major: z.string().trim().min(2, "请输入专业"),
-  grade: z.string().trim().min(1, "请输入年级"),
-  phone: z.string().trim().min(6, "请输入有效手机号"),
-  email: z.string().trim().email("请输入有效邮箱地址"),
-  selectedSubTrack: z.string().trim().optional(),
-  teamName: z.string().trim().optional(),
-  statement: z.string().trim().optional(),
-  teamMembers: z.array(teamMemberSchema),
-  advisors: z.array(advisorSchema).max(5, "指导老师最多 5 人"),
+const advisorSchema = applicationAdvisorSchema;
+const applicationSchema = applicationFieldsSchema.extend({
+  teamMembers: applicationFieldsSchema.shape.teamMembers.unwrap(),
+  advisors: applicationFieldsSchema.shape.advisors.unwrap(),
 });
 
 function createApplicationSchema(
@@ -121,7 +95,7 @@ function RequiredFormLabel({ children }: { children: ReactNode }) {
   );
 }
 
-type TeamMemberValues = z.infer<typeof teamMemberSchema>;
+type TeamMemberValues = z.infer<typeof applicationTeamMemberSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 interface ApplicationFormProps {

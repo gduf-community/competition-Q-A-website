@@ -162,6 +162,7 @@ export async function POST(request: Request) {
 
         assertCanManageCompetitions({
           role: sessionUser.role,
+          roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
         });
       },

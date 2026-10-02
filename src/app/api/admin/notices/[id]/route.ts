@@ -87,6 +87,7 @@ export async function PATCH(
         assertCanEditCompetitionContent(
           {
             role: sessionUser.role,
+            roles: sessionUser.roles,
             scopedCompetitionIds: sessionUser.scopedCompetitionIds,
           },
           nextCompetitionId,
@@ -162,6 +163,7 @@ export async function DELETE(
         assertCanEditCompetitionContent(
           {
             role: sessionUser.role,
+            roles: sessionUser.roles,
             scopedCompetitionIds: sessionUser.scopedCompetitionIds,
           },
           current.competitionId,

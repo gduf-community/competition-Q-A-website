@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { CompetitionStatus, UserRole } from "@/lib/types";
+import { hasRole } from "@/lib/auth/authorization";
 import { getDb } from "@/lib/db/client";
 import {
   competitionStatusLogs,
@@ -45,6 +46,7 @@ interface ChangeCompetitionStatusInput {
   operator: {
     userId?: string;
     role: UserRole;
+    roles?: UserRole[];
     scopedCompetitionIds?: string[];
   };
 }
@@ -57,6 +59,7 @@ export async function changeCompetitionStatusService(
   assertCanManageCompetitions(
     {
       role: input.operator.role,
+      roles: input.operator.roles,
       scopedCompetitionIds: input.operator.scopedCompetitionIds,
     },
     input.competitionId,
@@ -128,7 +131,7 @@ export async function changeCompetitionStatusService(
   if (
     current.status === "registration_open" &&
     input.toStatus === "archived" &&
-    input.operator.role !== "super_admin"
+    !hasRole(input.operator, "super_admin")
   ) {
     throw new Error("仅 super_admin 可执行比赛异常终止");
   }

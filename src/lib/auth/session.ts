@@ -1,4 +1,10 @@
 import type { UserRole } from "@/lib/types";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { getDb } from "@/lib/db/client";
+import { isDatabaseConfigured } from "@/lib/db/config";
+import { roleAssignments, users } from "@/lib/db/schema";
+import { pickPrimaryRole } from "@/lib/auth/role-utils";
+import { resolveStoredEmail } from "@/lib/security/personal-data";
 
 export interface SessionUser {
   id?: string;
@@ -22,6 +28,32 @@ const validRoles: UserRole[] = [
   "supervisor",
   "student_user",
 ];
+
+/** Rebuild authorization from persisted active assignments, never from client/JWT role claims. */
+export async function resolveCurrentSessionUser(userId: string): Promise<SessionUser | undefined> {
+  if (!isDatabaseConfigured()) return undefined;
+  const db = getDb();
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user || user.status !== "active") return undefined;
+  const records = await db.select().from(roleAssignments).where(and(
+    eq(roleAssignments.userId, userId),
+    isNull(roleAssignments.revokedAt),
+    or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
+  ));
+  const validAssignments = records.filter((item) =>
+    (item.scopeType === "global" && item.role !== "club_admin" && item.role !== "competition_admin") ||
+    (item.scopeType === "competition" && item.role === "competition_admin" && item.competitionId) ||
+    (item.scopeType === "club" && item.role === "club_admin" && item.clubSlug),
+  );
+  const roles: UserRole[] = [...new Set(validAssignments.map((item) => item.role))];
+  return {
+    id: user.id, name: user.name, email: resolveStoredEmail(user),
+    role: pickPrimaryRole(roles), roles: roles.length ? roles : ["student_user"],
+    scopedCompetitionIds: [...new Set(validAssignments.filter((item) => item.scopeType === "competition").map((item) => item.competitionId!))],
+    scopedClubSlugs: [...new Set(validAssignments.filter((item) => item.scopeType === "club").map((item) => item.clubSlug!))],
+    source: "authjs",
+  };
+}
 
 function parseBooleanEnv(raw: string | undefined, defaultValue: boolean) {
   if (raw === undefined) {

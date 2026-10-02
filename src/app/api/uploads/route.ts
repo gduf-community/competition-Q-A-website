@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { canAccessDashboard, isContentManagerRole } from "@/lib/auth/authorization";
+import { canReadPrivateUserUploads, isContentManagerRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
@@ -209,7 +209,7 @@ export async function GET(request: Request) {
         scope === "avatar" &&
         parsedStorageKey.bucket.startsWith("user-") &&
         parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
-        !canAccessDashboard(sessionUser)
+        !canReadPrivateUserUploads(sessionUser)
       ) {
         return NextResponse.json({ message: "Forbidden." }, { status: 403 });
       }
@@ -218,14 +218,14 @@ export async function GET(request: Request) {
         scope === "experience_cover" &&
         parsedStorageKey.bucket.startsWith("user-") &&
         parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
-        !canAccessDashboard(sessionUser)
+        !canReadPrivateUserUploads(sessionUser)
       ) {
         return NextResponse.json({ message: "Forbidden." }, { status: 403 });
       }
 
-      if (scope === "registration" && !canAccessDashboard(sessionUser)) {
+      if (scope === "registration") {
         const canDownload = await canUserDownloadRegistrationAttachment(
-          sessionUser.id,
+          sessionUser,
           storageKey,
         );
         if (!canDownload) {

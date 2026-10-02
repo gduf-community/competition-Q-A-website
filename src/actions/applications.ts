@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { applicationSubmissionSchema } from "@/lib/contracts/applications";
 
 import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
@@ -16,63 +17,6 @@ import {
   reviewApplicationService,
   submitApplicationService,
 } from "@/server/services/application-service";
-
-const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
-
-const teamMemberSchema = z.object({
-  name: z.string().min(2),
-  studentId: z.string().min(6),
-  college: z.string().min(2),
-  major: z.string().min(2),
-  grade: z.string().min(1),
-  phone: z.string().min(6),
-  email: z.string().email(),
-});
-
-const submitSchema = z
-  .object({
-    competitionId: z.string().min(1),
-    applicantName: z.string().min(2),
-    studentId: z.string().min(6),
-    college: z.string().min(2),
-    major: z.string().min(2),
-    grade: z.string().min(1),
-    phone: z.string().min(6),
-    email: z.string().email(),
-    selectedSubTrack: z.string().trim().max(120).optional(),
-    statement: z.string().trim().optional(),
-    teamName: z.string().optional(),
-    teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
-    mode: z.enum(["individual", "team"]),
-  })
-  .superRefine((value, ctx) => {
-    if (value.mode === "team") {
-      if (!value.teamName?.trim()) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["teamName"],
-          message: "团队报名必须填写团队名称。",
-        });
-      }
-
-      if ((value.teamMembers?.length ?? 0) < 1) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["teamMembers"],
-          message: "团队报名至少填写 1 名队员信息。",
-        });
-      }
-      return;
-    }
-
-    if ((value.teamMembers?.length ?? 0) > 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["teamMembers"],
-        message: "个人报名不应包含队员信息。",
-      });
-    }
-  });
 
 const reviewSchema = z.object({
   id: z.string().min(1),
@@ -103,6 +47,7 @@ async function assertBulkReviewCompetitionScope(
 ) {
   const actor = {
     role: sessionUser.role,
+    roles: sessionUser.roles,
     scopedCompetitionIds: sessionUser.scopedCompetitionIds,
   };
 
@@ -120,7 +65,7 @@ async function assertBulkReviewCompetitionScope(
 }
 
 export async function submitApplicationAction(input: unknown) {
-  const payload = submitSchema.parse(input);
+  const payload = applicationSubmissionSchema.parse(input);
   const sessionUser = await getSessionUser();
   if (!sessionUser.id) {
     throw new Error("请先登录后再提交报名。");
@@ -134,8 +79,7 @@ export async function submitApplicationAction(input: unknown) {
   });
   const application = await submitApplicationService({
     ...payload,
-    applicantUserId: sessionUser.id,
-  });
+  }, sessionUser);
   revalidatePath("/me/applications");
   revalidatePath("/admin/applications");
   return application;
@@ -169,6 +113,7 @@ export async function reviewApplicationAction(input: unknown) {
   }
   const reviewActor = {
     role: sessionUser.role,
+    roles: sessionUser.roles,
     scopedCompetitionIds: sessionUser.scopedCompetitionIds,
   };
   assertCanReviewApplications(reviewActor, application.competitionId);
@@ -181,6 +126,7 @@ export async function reviewApplicationAction(input: unknown) {
       userId: sessionUser.id,
       name: sessionUser.name,
       role: sessionUser.role,
+      roles: sessionUser.roles,
       scopedCompetitionIds: sessionUser.scopedCompetitionIds,
     },
     comment: payload.comment,
@@ -210,6 +156,7 @@ export async function bulkReviewApplicationsAction(input: unknown) {
       userId: sessionUser.id,
       name: sessionUser.name,
       role: sessionUser.role,
+      roles: sessionUser.roles,
       scopedCompetitionIds: sessionUser.scopedCompetitionIds,
     },
   });

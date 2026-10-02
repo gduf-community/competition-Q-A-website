@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { applicationFieldsSchema, applicationSubmissionSchema } from "@/lib/contracts/applications";
+import { assertCanReviewApplications, canReadCompetitionApplications } from "@/server/permissions/competition-permissions";
+import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
+import { canAccessDashboard, canReadPrivateUserUploads } from "@/lib/auth/authorization";
+
+const fields = { applicantName: "学生", studentId: "20260001", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", email: "student@example.invalid" };
+const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
+
+test("shared contract strips supplied identity and authorization while preserving advisors", () => {
+  const parsed = applicationSubmissionSchema.parse({ ...fields, competitionId: "competition", mode: "individual", advisors: [advisor], applicantUserId: "forged", roles: ["super_admin"], status: "approved" });
+  assert.deepEqual(parsed.advisors, [advisor]);
+  assert.equal("applicantUserId" in parsed, false);
+  assert.equal("roles" in parsed, false);
+  assert.equal("status" in parsed, false);
+  assert.equal("competitionId" in applicationFieldsSchema.parse({ ...fields, competitionId: "forged" }), false);
+});
+
+test("every submission path shares whitespace, team and array limits", () => {
+  const parsed = applicationSubmissionSchema.parse({ ...fields, applicantName: " 学生 ", competitionId: "competition", mode: "individual" });
+  assert.equal(parsed.applicantName, "学生");
+  for (const input of [
+    { mode: "team" }, { mode: "team", teamName: "   " },
+    { mode: "individual", teamMembers: [{ ...fields, name: "队员" }] },
+    { mode: "individual", advisors: Array(6).fill(advisor) },
+    { mode: "team", teamName: "队伍", teamMembers: Array(31).fill({ ...fields, name: "队员" }) },
+    { mode: "individual", selectedSubTrack: "x".repeat(121) },
+  ]) assert.equal(applicationSubmissionSchema.safeParse({ ...fields, competitionId: "competition", ...input }).success, false);
+});
+
+test("secondary competition roles grant only their actual scope in both business domains", () => {
+  const actor = { role: "student_user" as const, roles: ["student_user", "competition_admin"] as const, scopedCompetitionIds: ["A"] };
+  const mutableActor = { ...actor, roles: [...actor.roles] };
+  for (const authorize of [assertCanReviewApplications, assertCanModerateQA]) {
+    assert.doesNotThrow(() => authorize(mutableActor, "A"));
+    assert.throws(() => authorize(mutableActor, "B"));
+  }
+  assert.doesNotThrow(() => assertCanReviewApplications({ role: "student_user", roles: ["student_user", "business_admin"] }, "B"));
+});
+
+test("dashboard entry does not confer registration attachment visibility", () => {
+  for (const role of ["analytics_viewer", "security_admin"] as const) {
+    assert.equal(canAccessDashboard(role), true);
+    assert.equal(canReadCompetitionApplications({ role }, "A"), false);
+  }
+  assert.equal(canReadCompetitionApplications({ role: "competition_admin", scopedCompetitionIds: ["A"] }, "A"), true);
+  assert.equal(canReadCompetitionApplications({ role: "competition_admin", scopedCompetitionIds: ["A"] }, "B"), false);
+  assert.equal(canReadPrivateUserUploads({ role: "student_user", roles: ["club_admin"] }), false);
+  assert.throws(() => assertCanReviewApplications({ role: "supervisor" }, "A"));
+});

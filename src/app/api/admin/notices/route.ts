@@ -124,6 +124,7 @@ export async function POST(request: Request) {
         assertCanEditCompetitionContent(
           {
             role: sessionUser.role,
+            roles: sessionUser.roles,
             scopedCompetitionIds: sessionUser.scopedCompetitionIds,
           },
           body.competitionId,

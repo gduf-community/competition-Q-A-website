@@ -1,75 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { applicationSubmissionSchema } from "@/lib/contracts/applications";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { submitApplicationService } from "@/server/services/application-service";
-
-const MAX_TEAM_MEMBERS_PER_REQUEST = 30;
-const MAX_ADVISORS_PER_REQUEST = 5;
-
-const teamMemberSchema = z.object({
-  name: z.string().trim().min(2),
-  studentId: z.string().trim().min(6),
-  college: z.string().trim().min(2),
-  major: z.string().trim().min(2),
-  grade: z.string().trim().min(1),
-  phone: z.string().trim().min(6),
-  email: z.string().trim().email(),
-});
-
-const advisorSchema = z.object({
-  name: z.string().trim().min(2, "请输入指导老师姓名"),
-  college: z.string().trim().min(2, "请输入指导老师所在学院"),
-  major: z.string().trim().min(2, "请输入指导老师专业"),
-  phone: z.string().trim().min(6, "请输入有效手机号"),
-  email: z.string().trim().email("请输入有效邮箱地址"),
-});
-
-const submitSchema = z
-  .object({
-    competitionId: z.string().trim().min(1),
-    applicantName: z.string().trim().min(2),
-    studentId: z.string().trim().min(6),
-    college: z.string().trim().min(2),
-    major: z.string().trim().min(2),
-    grade: z.string().trim().min(1),
-    phone: z.string().trim().min(6),
-    email: z.string().trim().email(),
-    selectedSubTrack: z.string().trim().max(120).optional(),
-    statement: z.string().trim().optional(),
-    teamName: z.string().optional(),
-    teamMembers: z.array(teamMemberSchema).max(MAX_TEAM_MEMBERS_PER_REQUEST).optional(),
-    advisors: z.array(advisorSchema).max(MAX_ADVISORS_PER_REQUEST).optional(),
-    mode: z.enum(["individual", "team"]),
-  })
-  .superRefine((value, ctx) => {
-    if (value.mode === "team") {
-      if (!value.teamName?.trim()) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["teamName"],
-          message: "团队报名必须填写团队名称。",
-        });
-      }
-      if ((value.teamMembers?.length ?? 0) < 1) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["teamMembers"],
-          message: "团队报名至少填写 1 名队员信息。",
-        });
-      }
-      return;
-    }
-
-    if ((value.teamMembers?.length ?? 0) > 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["teamMembers"],
-        message: "个人报名不应包含队员信息。",
-      });
-    }
-  });
 
 const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
   "比赛不存在。",
@@ -135,11 +70,10 @@ export async function POST(request: Request) {
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const body = submitSchema.parse(await guardedRequest.json());
+      const body = applicationSubmissionSchema.parse(await guardedRequest.json());
       const application = await submitApplicationService({
         ...body,
-        applicantUserId: sessionUser.id!,
-      });
+      }, sessionUser);
 
       await reportEvent({
         userId: sessionUser.id!,
