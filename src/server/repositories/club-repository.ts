@@ -1,4 +1,6 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubContentForReviewRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
+export type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubContentForReviewRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
+import { and, asc, desc, eq, isNull, sql, getTableColumns } from "drizzle-orm";
 
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
@@ -17,7 +19,7 @@ import type {
 } from "@/lib/types";
 import {
   resolveRichTextContent,
-  storeRichTextContent,
+  type StoredRichTextContent,
 } from "@/lib/storage/rich-text";
 import { resolveStoredEmail } from "@/lib/security/personal-data";
 import {
@@ -29,75 +31,6 @@ import {
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-export interface ClubContactRow {
-  id: string;
-  clubSlug: string;
-  contactType: ClubContactType;
-  label: string | null;
-  value: string;
-  displayOrder: number;
-}
-
-export interface ClubContentRow {
-  id: string;
-  clubSlug: string;
-  authorId: string;
-  contentType: ClubContentType;
-  title: string;
-  content: string;
-  coverImage: string | null;
-  coverImages: string[];
-  status: ClubContentStatus;
-  recruitmentStartAt: Date | null;
-  recruitmentEndAt: Date | null;
-  registrationUrl: string | null;
-  eventStartAt: Date | null;
-  eventEndAt: Date | null;
-  eventLocation: string | null;
-  reviewerId: string | null;
-  reviewComment: string | null;
-  reviewedAt: Date | null;
-  publishedAt: Date | null;
-  archivedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface ClubContentSummaryRow {
-  id: string;
-  clubSlug: string;
-  contentType: ClubContentType;
-  title: string;
-  coverImage: string | null;
-  coverImages: string[];
-  status: ClubContentStatus;
-  recruitmentStartAt: Date | null;
-  recruitmentEndAt: Date | null;
-  registrationUrl: string | null;
-  eventStartAt: Date | null;
-  eventEndAt: Date | null;
-  eventLocation: string | null;
-  publishedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface ClubContentForReviewRow extends ClubContentRow {
-  authorName: string;
-  clubId: string;
-  clubName: string;
-}
-
-export interface ClubAdminRow {
-  id: string;
-  clubSlug: string;
-  userId: string;
-  userName: string;
-  userEmail: string;
-  grantedBy: string | null;
-  createdAt: Date;
-}
 
 export interface OperationMeta {
   ipAddress?: string | null;
@@ -286,12 +219,6 @@ export async function listClubAdmins(
     grantedBy: row.grantedBy,
     createdAt: row.createdAt,
   }));
-}
-
-export interface ClubAdminCandidateUser {
-  id: string;
-  name: string;
-  email: string;
 }
 
 /** 通过邮箱查找用户（用于绑定管理员时按邮箱查找）。 */
@@ -526,11 +453,12 @@ export async function getPublishedClubContentById(
   return row ? toClubContentRow(row) : null;
 }
 
-export async function createClubContent(
+export async function createClubContentRecord(
+  id: string,
   authorId: string,
-  input: CreateClubContentInput,
+  input: Omit<CreateClubContentInput, "content"> & { content: StoredRichTextContent },
   meta: OperationMeta = {},
-): Promise<ClubContentRow> {
+): Promise<void> {
   const db = assertDb();
 
   const recruitmentStartAt = toDateOrNull(input.recruitmentStartAt) ?? null;
@@ -538,15 +466,17 @@ export async function createClubContent(
   const eventStartAt = toDateOrNull(input.eventStartAt) ?? null;
   const eventEndAt = toDateOrNull(input.eventEndAt) ?? null;
 
-  const contentId = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(clubContents)
       .values({
+        id,
         clubSlug: input.clubSlug,
         authorId,
         contentType: input.contentType,
         title: input.title,
-        content: "",
+        content: input.content.plainText,
+        contentStorageKey: input.content.storageKey,
         coverImage: input.coverImage ?? null,
         coverImagesJson: input.coverImages ?? [],
         status: "draft",
@@ -559,22 +489,6 @@ export async function createClubContent(
       })
       .returning();
     if (!row) throw new Error("Failed to create club content.");
-
-    const storedContent = await storeRichTextContent({
-      entityType: "club_content",
-      entityId: row.id,
-      fieldName: "content",
-      html: input.content ?? "",
-    });
-
-    await tx
-      .update(clubContents)
-      .set({
-        content: storedContent.plainText,
-        contentStorageKey: storedContent.storageKey,
-        updatedAt: new Date(),
-      })
-      .where(eq(clubContents.id, row.id));
 
     await tx.insert(clubContentLogs).values({
       contentId: row.id,
@@ -591,13 +505,10 @@ export async function createClubContent(
     return row.id;
   });
 
-  const created = await getClubContentById(contentId);
-  if (!created) throw new Error("Failed to load created club content.");
-  return created;
 }
 
 function buildUpdateDescription(
-  existing: ClubContentRow,
+  existing: Pick<ClubContentRow, "title" | "coverImage">,
   input: UpdateClubContentInput,
 ) {
   const parts: string[] = [];
@@ -629,16 +540,17 @@ function buildUpdateDescription(
 /**
  * 编辑内容。仅 draft / rejected / offline 状态可编辑。
  * rejected 和 offline 编辑后自动回退为 draft。
- * 权限校验由 API 层负责，本函数只保证状态机正确。
+ * 权限及存储编排由 club-content-service 负责，本函数检查状态与行版本并原子记录日志。
  */
-export async function updateClubContent(
+export async function updateClubContentRecord(
   contentId: string,
+  version: string,
   operatorId: string,
-  input: UpdateClubContentInput,
+  input: Omit<UpdateClubContentInput, "content"> & { content?: StoredRichTextContent },
   meta: OperationMeta = {},
-): Promise<ClubContentRow> {
+): Promise<void> {
   const db = assertDb();
-  const existing = await getClubContentById(contentId);
+  const existing = await getClubContentWriteState(contentId);
   if (!existing) throw new ClubNotFoundError("内容不存在。");
   if (!["draft", "rejected", "offline"].includes(existing.status)) {
     throw new ClubStatusConflictError("当前状态不可编辑。");
@@ -670,17 +582,11 @@ export async function updateClubContent(
   }
 
   if (input.content !== undefined) {
-    const storedContent = await storeRichTextContent({
-      entityType: "club_content",
-      entityId: contentId,
-      fieldName: "content",
-      html: input.content,
-    });
-    updates.content = storedContent.plainText;
-    updates.contentStorageKey = storedContent.storageKey;
+    updates.content = input.content.plainText;
+    updates.contentStorageKey = input.content.storageKey;
   }
 
-  const description = buildUpdateDescription(existing, input);
+  const description = buildUpdateDescription(existing, { ...input, content: input.content?.html });
 
   await db.transaction(async (tx) => {
     const rows = await tx
@@ -690,6 +596,7 @@ export async function updateClubContent(
         and(
           eq(clubContents.id, contentId),
           eq(clubContents.status, existing.status),
+          sql`xmin::text = ${version}`,
         ),
       )
       .returning({ id: clubContents.id });
@@ -710,9 +617,6 @@ export async function updateClubContent(
     });
   });
 
-  const updated = await getClubContentById(contentId);
-  if (!updated) throw new Error("Failed to load updated club content.");
-  return updated;
 }
 
 export async function submitClubContentForReview(
@@ -1114,4 +1018,9 @@ export async function logContentOperation(
     ipAddress: ipAddress ?? null,
     userAgent: userAgent ?? null,
   });
+}
+
+export async function getClubContentWriteState(id: string) {
+  const [row] = await assertDb().select({ ...getTableColumns(clubContents), version: sql<string>`xmin::text` }).from(clubContents).where(eq(clubContents.id, id));
+  return row;
 }

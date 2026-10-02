@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { compressImage } from "@/lib/image/compress";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
-import type { MyAwardRow } from "@/server/repositories/award-showcase-repository";
+import type { MyAwardRow } from "@/lib/contracts/profiles";
 
 const statusConfig: Record<
   string,

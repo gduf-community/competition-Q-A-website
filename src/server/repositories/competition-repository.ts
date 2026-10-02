@@ -2,11 +2,8 @@ import { asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb, type Database } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import {
-  competitions as mockCompetitions,
-  type Competition,
-  type RegistrationMode,
-} from "@/lib/mock-data";
+import type { Competition, RegistrationMode } from "@/lib/types";
+import { competitions as mockCompetitions } from "@/lib/mock-data";
 import {
   competitionAttachments,
   competitionFaqs,

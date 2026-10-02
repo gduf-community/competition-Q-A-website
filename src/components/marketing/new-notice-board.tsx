@@ -6,7 +6,7 @@ import { StaggerChildren } from "@/components/motion/stagger-children";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashedLine } from "@/components/ui/dashed-line";
-import type { PublishedNoticeRecord } from "@/server/repositories/notice-repository";
+import type { PublishedNoticeRecord } from "@/lib/contracts/portal";
 import { formatNoticeDate, getNoticeHref } from "@/lib/notice-format";
 
 interface NewNoticeBoardProps {

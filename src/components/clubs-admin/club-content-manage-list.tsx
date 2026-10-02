@@ -9,10 +9,8 @@ import { toast } from "@/lib/i18n/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { fetchWithCsrf } from "@/lib/security/csrf-client";
-import type {
-  ClubContentRow,
-} from "@/server/repositories/club-repository";
+import { requestJSON } from "@/lib/http-client";
+import type { ClubContentRow } from "@/lib/contracts/clubs";
 
 const STATUS_CONFIG: Record<
   string,
@@ -72,11 +70,7 @@ export function ClubContentManageList({
           ? `/api/me/clubs/${clubId}/contents/${contentId}`
           : `/api/me/clubs/${clubId}/contents/${contentId}/${action}`;
       const method = action === "delete" ? "DELETE" : "POST";
-      const res = await fetchWithCsrf(url, { method });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "操作失败" }));
-        throw new Error(err.message);
-      }
+      await requestJSON(url, { method, expect: "empty" });
       toast.success(
         action === "submit"
           ? "已提交审核"

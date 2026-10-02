@@ -3,10 +3,8 @@ import { NextResponse } from "next/server";
 import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
-import {
-  listForReview,
-  type ExperiencePostStatus,
-} from "@/server/repositories/experience-post-repository";
+import type { ExperiencePostStatus } from "@/lib/contracts/profiles";
+import { listForReview } from "@/server/repositories/experience-post-repository";
 
 export async function GET(request: Request) {
   try {

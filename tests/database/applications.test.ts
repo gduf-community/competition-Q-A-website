@@ -1,5 +1,11 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { clubsData } from "@/lib/data/clubs";
+import { createClubContent, updateClubContent } from "@/server/services/club-content-service";
+import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
+import { createExperiencePost, updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
+import { getMyExperiencePost, submitExperiencePost } from "@/server/repositories/experience-post-repository";
+import { ClubForbiddenError, ClubStatusConflictError } from "@/server/errors/club-errors";
 import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
@@ -568,4 +574,120 @@ test("a queued notice service rejects a concurrent scope move after its initial 
     assert.ok(error instanceof NoticeMutationError && error.status === 409);
     assert.equal((await getNoticeById(old!.id))?.content, "<p>原文</p>");
   } finally { await blocker.query("ROLLBACK"); await operation; blocker.release(); }
+});
+
+
+async function editableContentFixture() {
+  const input = await fixture();
+  const actor = { userId: input.applicantUserId!, role: "club_admin" as const, roles: ["club_admin" as const], scopedClubSlugs: [clubsData[0].id] };
+  const clubInput = { clubSlug: clubsData[0].id, contentType: "announcement" as const, title: "社团原文", content: "<p>原文</p>" };
+  const club = await createClubContent(actor, clubInput);
+  const post = await createExperiencePost(actor.userId, { title: "经验原文", content: "<p>原文</p>" }, contentAdmin);
+  assert.ok(club); assert.ok(post);
+  return { actor, clubInput, club, post };
+}
+
+test("club and experience storage failures leave no partial rows and preserve old references", async () => {
+  const { actor, clubInput, club, post } = await editableContentFixture();
+  const beforeClub = (await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0];
+  const beforePost = (await query('SELECT * FROM experience_post WHERE id=$1', [post.id])).rows[0];
+  const blocked = path.join(storageRoot!, "blocked-content-storage");
+  await writeFile(blocked, "storage failure fixture");
+  process.env.UPLOAD_LOCAL_DIR = blocked;
+  try {
+    await assert.rejects(createClubContent(actor, { ...clubInput, title: "失败社团创建" }));
+    await assert.rejects(createExperiencePost(actor.userId, { title: "失败经验创建", content: "<p>不能写</p>" }, contentAdmin));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { content: "<p>不能写</p>" }));
+    await assert.rejects(updateExperiencePost(actor.userId, post.id, { content: "<p>不能写</p>" }));
+    assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='失败社团创建'")).rows[0].n, 0);
+    assert.equal((await query("SELECT count(*)::int AS n FROM experience_post WHERE title='失败经验创建'")).rows[0].n, 0);
+    assert.deepEqual((await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0], beforeClub);
+    assert.deepEqual((await query('SELECT * FROM experience_post WHERE id=$1', [post.id])).rows[0], beforePost);
+  } finally { process.env.UPLOAD_LOCAL_DIR = storageRoot; }
+  assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+  assert.equal((await getMyExperiencePost(actor.userId, post.id))?.content, "<p>原文</p>");
+});
+
+test("club audit failure rolls back creation and update while recording unreferenced objects", async t => {
+  const { actor, clubInput, club } = await editableContentFixture();
+  const before = (await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0];
+  const log = t.mock.method(console, "error", () => undefined);
+  await query("CREATE FUNCTION fail_club_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected club log failure'; END $$");
+  await query("CREATE TRIGGER content_failure BEFORE INSERT ON club_content_logs FOR EACH ROW EXECUTE FUNCTION fail_club_log()");
+  try {
+    await assert.rejects(createClubContent(actor, { ...clubInput, title: "回滚社团" }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { title: "不能覆盖", content: "<p>不能覆盖</p>" }));
+    assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='回滚社团'")).rows[0].n, 0);
+    assert.deepEqual((await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0], before);
+    assert.equal((await query('SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1', [club.id])).rows[0].n, 1);
+    const failures = log.mock.calls.filter(call => call.arguments[0] === "[rich-text] uncommitted object");
+    assert.equal(failures.length, 2);
+    for (const call of failures) assert.notEqual((call.arguments[1] as { storageKey: string }).storageKey, before.content_storage_key);
+  } finally { await query("DROP TRIGGER content_failure ON club_content_logs"); await query("DROP FUNCTION fail_club_log()"); }
+});
+
+test("experience SQL failure rolls back creation and update while preserving old content", async t => {
+  const { actor, post } = await editableContentFixture();
+  const before = (await query('SELECT * FROM experience_post WHERE id=$1', [post.id])).rows[0];
+  const log = t.mock.method(console, "error", () => undefined);
+  await query("CREATE FUNCTION fail_post_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected post failure'; END $$");
+  await query("CREATE TRIGGER content_failure BEFORE INSERT OR UPDATE ON experience_post FOR EACH ROW EXECUTE FUNCTION fail_post_write()");
+  try {
+    await assert.rejects(createExperiencePost(actor.userId, { title: "回滚经验", content: "<p>新</p>" }, contentAdmin));
+    await assert.rejects(updateExperiencePost(actor.userId, post.id, { title: "不能覆盖", content: "<p>新</p>" }));
+    assert.equal((await query("SELECT count(*)::int AS n FROM experience_post WHERE title='回滚经验'")).rows[0].n, 0);
+    assert.deepEqual((await query('SELECT * FROM experience_post WHERE id=$1', [post.id])).rows[0], before);
+    assert.equal(log.mock.calls.filter(call => call.arguments[0] === "[rich-text] uncommitted object").length, 2);
+  } finally { await query("DROP TRIGGER content_failure ON experience_post"); await query("DROP FUNCTION fail_post_write()"); }
+});
+
+test("club scope and experience ownership are denied before object writes", async () => {
+  const { actor, clubInput, club, post } = await editableContentFixture();
+  const before = await readdir(storageRoot!, { recursive: true });
+  const deniedActor = { ...actor, scopedClubSlugs: [] };
+  await assert.rejects(createClubContent(deniedActor, clubInput), ClubForbiddenError);
+  await assert.rejects(updateClubContent(club.id, deniedActor, club.clubSlug, { content: "<p>越界</p>" }), ClubForbiddenError);
+  await assert.rejects(updateClubContent(club.id, actor, "other-club", { content: "<p>越界</p>" }), ClubForbiddenError);
+  await assert.rejects(createExperiencePost(actor.userId, { title: "越权", content: "<p>越界</p>" }, actor), /Forbidden/);
+  await assert.rejects(updateExperiencePost(randomUUID(), post.id, { content: "<p>越界</p>" }), /文章不存在/);
+  assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
+});
+
+for (const domain of ["club", "experience"] as const) {
+  test(domain + " queued edit cannot overwrite a concurrent submission", async t => {
+    const { actor, club, post } = await editableContentFixture();
+    const table = domain === "club" ? "club_content" : "experience_post";
+    const id = domain === "club" ? club.id : post.id;
+    const before = (await query('SELECT content_storage_key FROM ' + table + ' WHERE id=$1', [id])).rows[0];
+    const blocker = await testPool.connect();
+    t.mock.method(console, "error", () => undefined);
+    let operation: Promise<unknown> | undefined;
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query('UPDATE ' + table + " SET status='pending_review' WHERE id=$1", [id]);
+      operation = (domain === "club"
+        ? updateClubContent(id, actor, club.clubSlug, { content: "<p>过时内容</p>" })
+        : updateExperiencePost(actor.userId, id, { content: "<p>过时内容</p>" }))
+        .then(() => null, error => error);
+      await waitForDatabaseLock('%update "' + table + '"%', 'transactionid');
+      await blocker.query("COMMIT");
+      const error = await operation;
+      assert.ok(domain === "club" ? error instanceof ClubStatusConflictError : error instanceof ExperienceConflictError);
+      const fresh = (await query('SELECT status,content_storage_key FROM ' + table + ' WHERE id=$1', [id])).rows[0];
+      assert.equal(fresh.status, "pending_review");
+      assert.equal(fresh.content_storage_key, before.content_storage_key);
+    } finally { await blocker.query("ROLLBACK"); await operation; blocker.release(); }
+  });
+}
+
+test("club and experience refreshed bodies are sanitized and existing submission remains available", async () => {
+  const { actor, club, post } = await editableContentFixture();
+  await updateClubContent(club.id, actor, club.clubSlug, { content: "<p>社团新文<script>bad()</script></p>" });
+  await updateExperiencePost(actor.userId, post.id, { content: "<p>经验新文<script>bad()</script></p>" });
+  assert.equal((await getClubContentById(club.id))?.content, "<p>社团新文</p>");
+  assert.equal((await getMyExperiencePost(actor.userId, post.id))?.content, "<p>经验新文</p>");
+  await submitClubContentForReview(club.id, actor.userId);
+  await submitExperiencePost(actor.userId, post.id);
+  assert.equal((await getClubContentById(club.id))?.status, "pending_review");
+  assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });

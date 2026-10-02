@@ -5,7 +5,7 @@ import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
 import { reviewClubContent } from "@/server/repositories/club-repository";
-import { createClubErrorHandler } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/app/api/club-error-response";
 import { reviewActionSchema } from "@/lib/validation/club-content-schema";
 
 export async function POST(

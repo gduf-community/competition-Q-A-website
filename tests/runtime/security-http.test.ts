@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { encode } from "next-auth/jwt";
+import { clubsData } from "@/lib/data/clubs";
 
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
@@ -31,6 +32,7 @@ let serverOutput = "";
 let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
+let studentId = "";
 
 before(async () => {
   // Build explicitly first. Never invoke the migration-running application start script.
@@ -46,7 +48,8 @@ before(async () => {
       catch (error) { await client.query("ROLLBACK"); throw error; }
     }
   } finally { client.release(); }
-  const adminId = randomUUID(), studentId = randomUUID();
+  const adminId = randomUUID();
+  studentId = randomUUID();
   await pool.query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3),($4,$5,$6)', [adminId, "HTTP管理员", `${adminId}@example.invalid`, studentId, "HTTP学生", `${studentId}@example.invalid`]);
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [adminId]);
   const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
@@ -203,4 +206,43 @@ test("actual content routes create, update and read the stored competition and n
   assert.equal(result.competitionId, null); assert.equal(result.content, "<p>更新正文</p>");
   const fresh = await request("/api/admin/notices", { headers: { cookie: adminCookie } });
   assert.equal((await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id).content, "<p>更新正文</p>");
+});
+
+
+test("actual club and experience adapters retain ownership, conflict status and shared security headers", async () => {
+  const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const studentHeaders = { ...adminHeaders, cookie: studentCookie };
+  const clubPath = '/api/me/clubs/' + clubsData[0].id + '/contents';
+  const denied = await request(clubPath, { method: "POST", headers: studentHeaders,
+    body: JSON.stringify({ contentType: "announcement", title: "无权限", content: "<p>正文</p>" }) });
+  assert.equal(denied.status, 403); assertSecurity(denied, true);
+  const createClub = await request(clubPath, { method: "POST", headers: adminHeaders,
+    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: "<p>社团正文</p>" }) });
+  assert.equal(createClub.status, 201); assertSecurity(createClub, true);
+  const club = (await createClub.json()).data;
+  const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
+    body: JSON.stringify({ content: "<p>社团修改</p>" }) });
+  assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
+  const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
+  assert.equal((await freshClub.json()).data.content, "<p>社团修改</p>");
+  await pool.query("UPDATE club_content SET status='pending_review' WHERE id=$1", [club.id]);
+  const clubConflict = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ title: "不能覆盖" }) });
+  assert.equal(clubConflict.status, 409); assertSecurity(clubConflict, true);
+
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department) VALUES ($1,$2,'HTTP经验比赛','数学','摘要','学院')", [competitionId, competitionId]);
+  const invite = await request('/api/admin/experience-posts/invite', { method: "POST", headers: adminHeaders,
+    body: JSON.stringify({ userId: studentId, competitionId, title: "HTTP经验" }) });
+  assert.equal(invite.status, 201); assertSecurity(invite, true);
+  const post = (await invite.json()).data;
+  const postPath = '/api/me/experience-posts/' + post.id;
+  const wrongOwner = await request(postPath, { method: "PUT", headers: adminHeaders, body: JSON.stringify({ content: "<p>越权</p>" }) });
+  assert.equal(wrongOwner.status, 404); assertSecurity(wrongOwner, true);
+  const updatePost = await request(postPath, { method: "PUT", headers: studentHeaders, body: JSON.stringify({ content: "<p>经验正文</p>" }) });
+  assert.equal(updatePost.status, 200); assertSecurity(updatePost, true);
+  const freshPost = await request(postPath, { headers: studentHeaders });
+  assert.equal((await freshPost.json()).data.content, "<p>经验正文</p>");
+  await pool.query("UPDATE experience_post SET status='pending_review' WHERE id=$1", [post.id]);
+  const postConflict = await request(postPath, { method: "PUT", headers: studentHeaders, body: JSON.stringify({ content: "<p>不能覆盖</p>" }) });
+  assert.equal(postConflict.status, 409); assertSecurity(postConflict, true);
 });

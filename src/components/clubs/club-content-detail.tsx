@@ -6,7 +6,7 @@ import { ClubContentTypeBadge } from "@/components/clubs/club-content-list";
 import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import { RichTextContent } from "@/components/shared/rich-text-content";
 import { formatAppDate } from "@/lib/date-time";
-import type { ClubContentRow } from "@/server/repositories/club-repository";
+import type { ClubContentRow } from "@/lib/contracts/clubs";
 
 interface ClubContentDetailProps {
   clubSlug: string;

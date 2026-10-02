@@ -5,7 +5,8 @@ import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageClubAdmins } from "@/server/permissions/club-permissions";
 import { unbindClubAdmin } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
+import { ClubNotFoundError } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/app/api/club-error-response";
 
 export async function DELETE(
   request: Request,

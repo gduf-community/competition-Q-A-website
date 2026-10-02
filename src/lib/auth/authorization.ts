@@ -2,7 +2,7 @@ import type { UserRole } from "@/lib/types";
 
 import { dedupeRoles, normalizeUserRole } from "@/lib/auth/role-utils";
 
-type RoleCarrier =
+export type RoleCarrier =
   | UserRole
   | UserRole[]
   | {

@@ -17,10 +17,8 @@ import { canReadCompetitionApplications, hasGlobalApplicationReadScope } from "@
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import {
-  applications as mockApplications,
-  type ApplicationRecord,
-} from "@/lib/mock-data";
+import type { ApplicationRecord } from "@/lib/types";
+import { applications as mockApplications } from "@/lib/mock-data";
 import {
   competitions,
   registrationAuditLogs,

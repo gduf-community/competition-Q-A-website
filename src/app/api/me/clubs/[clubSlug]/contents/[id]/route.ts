@@ -1,20 +1,18 @@
+import { updateClubContent } from "@/server/services/club-content-service";
 
 import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
-import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
-  assertCanEditContent,
   assertCanManageClubContent,
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
   deleteClubContent,
   getClubContentById,
-  updateClubContent,
 } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
-import { getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
+import { ClubNotFoundError } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/app/api/club-error-response";
 
 export async function GET(
   request: Request,
@@ -64,54 +62,11 @@ export async function PATCH(
     async ({ request: guardedRequest, sessionUser }) => {
       const actor = buildClubPermissionActor(sessionUser);
 
-      const existing = await getClubContentById(id);
-      if (!existing) throw new ClubNotFoundError("内容不存在。");
-
-      assertCanEditContent(actor, existing, clubSlug);
-
-      // contentType 创建后不可变更，按现有内容的类型选取对应的局部 Schema，
-      // 这样公告/往期活动就无法写入招新的 registrationUrl，活动也无法写入招新时间等专属字段。
-      const schema = getUpdateClubContentSchema(existing.contentType);
-      const body = schema.parse(await guardedRequest.json()) as {
-        title?: string;
-        content?: string;
-        coverImage?: string | null;
-        coverImages?: string[];
-        recruitmentStartAt?: string | null;
-        recruitmentEndAt?: string | null;
-        registrationUrl?: string | null;
-        eventStartAt?: string | null;
-        eventEndAt?: string | null;
-        eventLocation?: string | null;
-      };
-
-      if (existing.contentType === "recruitment") {
-        assertMergedRecruitmentTimeWindow(existing, body);
-      } else if (existing.contentType === "activity") {
-        assertMergedActivityTimeWindow(existing, body);
-      }
-
       const updated = await updateClubContent(
         id,
-        actor.userId,
-        {
-          title:
-            body.title !== undefined
-              ? sanitizePlainText(body.title, { allowNewline: false })
-              : undefined,
-          content: body.content,
-          coverImage: body.coverImage,
-          coverImages: body.coverImages,
-          recruitmentStartAt: body.recruitmentStartAt,
-          recruitmentEndAt: body.recruitmentEndAt,
-          registrationUrl: body.registrationUrl,
-          eventStartAt: body.eventStartAt,
-          eventEndAt: body.eventEndAt,
-          eventLocation:
-            body.eventLocation !== undefined
-              ? sanitizeOptionalText(body.eventLocation, { allowNewline: false })
-              : undefined,
-        },
+        actor,
+        clubSlug,
+        await guardedRequest.json(),
         {
           ipAddress: resolveClientIp(guardedRequest),
           userAgent: guardedRequest.headers.get("user-agent"),

@@ -3,10 +3,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { ExperiencePostList } from "@/components/profile/experience-post-list";
 import { getSessionUser } from "@/lib/auth/session";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import {
-  listMyExperiencePosts,
-  type ExperiencePostRow,
-} from "@/server/repositories/experience-post-repository";
+import type { ExperiencePostRow } from "@/lib/contracts/profiles";
+import { listMyExperiencePosts } from "@/server/repositories/experience-post-repository";
 
 export default async function MyExperiencesPage() {
   const sessionUser = await getSessionUser();

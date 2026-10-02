@@ -6,7 +6,8 @@ import {
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import { getClubContentById, offlineClubContent } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
+import { ClubNotFoundError } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/app/api/club-error-response";
 
 export async function POST(
   request: Request,

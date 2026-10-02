@@ -1,3 +1,5 @@
+import type { MeProfileData } from "@/lib/contracts/profiles";
+export type { MeProfileData } from "@/lib/contracts/profiles";
 import { eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
@@ -14,35 +16,6 @@ import {
   resolveStoredStudentNo,
 } from "@/lib/security/personal-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-
-export interface MeProfileData {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    image: string | null;
-    studentNo: string | null;
-    college: string | null;
-    major: string | null;
-    grade: string | null;
-    phone: string | null;
-  };
-  profile: {
-    nickname: string | null;
-    gender: "male" | "female" | "other" | null;
-    birthday: string | null;
-    schoolName: string | null;
-    department: string | null;
-    enrollmentYear: number | null;
-    educationLevel: string | null;
-    inSchoolStatus: "yes" | "no" | "graduated" | null;
-    publicBio: string | null;
-    skillTags: string[];
-    publicShowAvatar: boolean;
-    publicShowCollegeMajor: boolean;
-    publicShowTitles: boolean;
-  } | null;
-}
 
 export async function getMeProfile(
   userId: string,

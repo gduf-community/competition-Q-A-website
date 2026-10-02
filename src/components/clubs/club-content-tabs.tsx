@@ -1,6 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClubContentList } from "@/components/clubs/club-content-list";
-import type { ClubContentSummaryRow } from "@/server/repositories/club-repository";
+import type { ClubContentSummaryRow } from "@/lib/contracts/clubs";
 import { translateText, type AppLocale } from "@/lib/i18n";
 
 interface ClubContentTabsProps {

@@ -1,7 +1,7 @@
 import { FadeInOnScroll } from "@/components/motion/fade-in-on-scroll";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { DashedLine } from "@/components/ui/dashed-line";
-import type { HomepageFaqRecord } from "@/server/repositories/homepage-repository";
+import type { HomepageFaqRecord } from "@/lib/contracts/portal";
 
 interface NewFaqProps {
   faqs: HomepageFaqRecord[];

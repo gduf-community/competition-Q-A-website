@@ -12,7 +12,7 @@ import {
   sanitizePlainText,
 } from "@/lib/security/text-sanitize";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
-import { createExperiencePost } from "@/server/repositories/experience-post-repository";
+import { createExperiencePost } from "@/server/services/experience-post-service";
 
 const inviteSchema = z.object({
   userId: z.string().uuid("请选择有效的学生。"),
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
         );
       },
     },
-    async ({ request: guardedRequest }) => {
+    async ({ request: guardedRequest, sessionUser }) => {
       const body = inviteSchema.parse(await guardedRequest.json());
 
       const db = getDb();
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
           allowNewline: false,
           emptyToNull: true,
         }),
-      });
+      }, sessionUser);
 
       return NextResponse.json({ data: post }, { status: 201 });
     },

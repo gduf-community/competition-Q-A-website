@@ -31,8 +31,8 @@ import {
 } from "@/components/ui/form";
 import { UserTitleBadges } from "@/components/profile/user-title-badges";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
-import type { MeProfileData } from "@/server/repositories/me-profile-repository";
-import type { TitleInfo } from "@/server/services/user-title-service";
+import type { MeProfileData } from "@/lib/contracts/profiles";
+import type { TitleInfo } from "@/lib/contracts/profiles";
 
 /* --- PLACEHOLDER_SCHEMA --- */
 

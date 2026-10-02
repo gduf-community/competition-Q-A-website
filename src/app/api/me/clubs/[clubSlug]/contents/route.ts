@@ -1,3 +1,4 @@
+import { createClubContent } from "@/server/services/club-content-service";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { clubsData } from "@/lib/data/clubs";
@@ -10,10 +11,9 @@ import {
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
-  createClubContent,
   listClubContents,
 } from "@/server/repositories/club-repository";
-import { createClubErrorHandler } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/app/api/club-error-response";
 import { createClubContentSchema } from "@/lib/validation/club-content-schema";
 
 const listQuerySchema = z.object({
@@ -24,7 +24,6 @@ const listQuerySchema = z.object({
     .enum(["draft", "pending_review", "published", "rejected", "archived", "offline"])
     .optional(),
 });
-
 
 export async function GET(
   request: Request,
@@ -88,7 +87,7 @@ export async function POST(
       const body = createClubContentSchema.parse(rawBody);
 
       const content = await createClubContent(
-        actor.userId,
+        actor,
         {
           clubSlug,
           contentType: body.contentType,
