@@ -64,7 +64,8 @@ export interface CompetitionFormValues {
   attachments: string[];
 }
 
-const defaultFormValues: CompetitionFormValues = {
+export function createDefaultCompetitionFormValues(): CompetitionFormValues {
+  return {
   title: "",
   category: "",
   competitionYear: 2026,
@@ -93,7 +94,8 @@ const defaultFormValues: CompetitionFormValues = {
   relatedQuestions: [],
   faqs: [],
   attachments: [],
-};
+  };
+}
 
 /* ---------- dynamic list helpers ---------- */
 
@@ -205,7 +207,7 @@ export function CompetitionEditor({ competition, submitting, onSave, onCancel }:
   onSave: (input: CompetitionFormRequest) => Promise<void>; onCancel: () => void;
 }) {
   const { tt } = useI18nText();
-  const [formValues, setFormValues] = useState<CompetitionFormValues>(() => competition ? competitionToForm(competition) : structuredClone(defaultFormValues));
+  const [formValues, setFormValues] = useState<CompetitionFormValues>(() => competition ? competitionToForm(competition) : createDefaultCompetitionFormValues());
   const [subTrackInput, setSubTrackInput] = useState("");
   function commitSubTrackInput() {
     const nextValue = normalizeText(subTrackInput);
