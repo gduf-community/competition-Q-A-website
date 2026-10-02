@@ -151,6 +151,7 @@ export interface CompetitionWriteInput {
 }
 
 export type CompetitionUpdateInput = Partial<CompetitionWriteInput>;
+export type CompetitionTransaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 function assertDbConfigured() {
   if (!isDatabaseConfigured()) {
@@ -397,12 +398,15 @@ export async function createCompetition(input: CompetitionWriteInput) {
   return competition;
 }
 
-export async function updateCompetition(
+export async function updateCompetitionInTransaction(
+  tx: CompetitionTransaction,
   id: string,
   input: CompetitionUpdateInput,
 ) {
-  assertDbConfigured();
-  const db = getDb();
+  const db = tx;
+  const [current] = await db.select().from(competitionsTable)
+    .where(eq(competitionsTable.id, id)).limit(1).for("update");
+  if (!current) throw new Error("Competition not found.");
 
   const values: Partial<typeof competitionsTable.$inferInsert> = {
     updatedAt: new Date(),
@@ -459,6 +463,11 @@ export async function updateCompetition(
     values.ctaLabelOverride = input.ctaLabelOverride;
   }
 
+  const candidate = { ...current, ...values };
+  if (candidate.registrationMode === "team" && candidate.maxTeamSize < 2) throw new Error("团队报名比赛的每队人数不能小于 2");
+  if (candidate.registrationStartAt && candidate.registrationEndAt && candidate.registrationStartAt >= candidate.registrationEndAt) throw new Error("报名开始时间必须早于报名截止时间");
+  if (candidate.eventStartAt && candidate.eventEndAt && candidate.eventStartAt >= candidate.eventEndAt) throw new Error("比赛开始时间必须早于比赛结束时间");
+
   const descriptionUpdate =
     input.description === undefined
       ? null
@@ -486,7 +495,7 @@ export async function updateCompetition(
   const effectiveRegistrationMode =
     (input.registrationMode as RegistrationMode | undefined) ?? undefined;
   const effectiveMaxTeamSize = values.maxTeamSize;
-  if (effectiveRegistrationMode !== undefined || effectiveMaxTeamSize !== undefined || input.advisorsRequired !== undefined) {
+  if (effectiveRegistrationMode !== undefined || effectiveMaxTeamSize !== undefined || input.maxAdvisors !== undefined || input.advisorsRequired !== undefined) {
     const refreshedCompetition = await db.query.competitions.findFirst({
       where: eq(competitionsTable.id, id),
     });
@@ -520,7 +529,7 @@ export async function updateCompetition(
   }
 
   if (input.faqs !== undefined) {
-    await db.transaction(async (tx) => {
+    {
       await tx.delete(competitionFaqs).where(eq(competitionFaqs.competitionId, id));
       if (input.faqs && input.faqs.length > 0) {
         await tx.insert(competitionFaqs).values(
@@ -532,11 +541,11 @@ export async function updateCompetition(
           })),
         );
       }
-    });
+    }
   }
 
   if (input.attachments !== undefined) {
-    await db.transaction(async (tx) => {
+    {
       await tx
         .delete(competitionAttachments)
         .where(eq(competitionAttachments.competitionId, id));
@@ -549,13 +558,18 @@ export async function updateCompetition(
           })),
         );
       }
-    });
+    }
   }
 
+  return id;
+}
+
+// Existing callers keep the same DTO; all SQL now shares one transaction.
+export async function updateCompetition(id: string, input: CompetitionUpdateInput) {
+  assertDbConfigured();
+  await getDb().transaction(tx => updateCompetitionInTransaction(tx, id, input));
   const refreshed = await getCompetitionById(id);
-  if (!refreshed) {
-    throw new Error("Competition updated, but fetch failed.");
-  }
+  if (!refreshed) throw new Error("Competition updated, but fetch failed.");
   return refreshed;
 }
 

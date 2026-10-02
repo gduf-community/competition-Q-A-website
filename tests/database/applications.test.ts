@@ -1,10 +1,14 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
+import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, mkdtemp, rm } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 
-import { submitApplicationService } from "@/server/services/application-service";
+import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 
@@ -23,10 +27,14 @@ const setupPool = new Pool({ connectionString: rawUrl, connectionTimeoutMillis: 
 url.pathname = `/${databaseName}`;
 const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 let databaseCreated = false;
+let storageRoot: string | undefined;
 
 before(async () => {
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
+  storageRoot = await mkdtemp(path.join(tmpdir(), "competition-regression-content-"));
+  process.env.UPLOAD_STORAGE_DRIVER = "local";
+  process.env.UPLOAD_LOCAL_DIR = storageRoot;
   process.env.DATABASE_URL = url.toString();
   process.env.PG_SSL = "false";
   process.env.PERSONAL_DATA_ENCRYPTION_KEY = "registration-regression-synthetic-key";
@@ -62,6 +70,11 @@ after(async () => {
     if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`);
   } finally {
     await setupPool.end();
+    if (storageRoot) {
+      const resolved = path.resolve(storageRoot);
+      if (path.dirname(resolved) !== path.resolve(tmpdir()) || !path.basename(resolved).startsWith("competition-regression-content-")) throw new Error("Unexpected storage cleanup target");
+      await rm(resolved, { recursive: true, force: true });
+    }
   }
 });
 
@@ -212,4 +225,227 @@ test("service identity comes from the session argument even when the payload con
   await assert.rejects(submitApplicationService(input, {}), /登录会话已失效/);
 });
 
-test.todo("R2: serialize review, withdrawal and resubmission using current transaction state");
+
+
+function reviewInput(input: SubmitApplicationInput, id: string, action: "approve" | "reject" | "cancel" | "withdraw") {
+  return { id, competitionId: input.competitionId, action, comment: "合成审核原因",
+    operator: { userId: input.applicantUserId, name: "审核者", role: "super_admin" },
+    // A legacy caller may still send this stale hint; the domain must read current state.
+    currentStatus: "submitted" } as Parameters<typeof reviewApplicationService>[0];
+}
+
+test("stale caller status cannot reject an already approved registration", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService(input, { id: input.applicantUserId });
+  await reviewApplicationService(reviewInput(input, application.id, "approve"));
+  await assert.rejects(reviewApplicationService(reviewInput(input, application.id, "reject")), /非法状态流转/);
+  assert.equal((await query("SELECT status FROM registration WHERE registration_no=$1", [application.id])).rows[0].status, "approved");
+});
+
+test("advisor count obeys the actual competition configuration before any write", async () => {
+  const input = await fixture();
+  input.advisors = Array.from({ length: 3 }, (_, index) => ({ ...input.advisors![0], name: "老师" + index }));
+  await assert.rejects(submitApplicationService(input, { id: input.applicantUserId }), /指导老师.*超过.*2/);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration_form WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
+});
+
+async function waitForDatabaseLock(pattern: string, event: string) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const found = await query("SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query ILIKE $2 AND wait_event=$3", [databaseName, pattern, event]);
+    if (found.rows[0].count > 0) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error("Expected blocked transaction did not arrive: " + pattern);
+}
+
+test("withdrawal owns the row lock and a queued review observes withdrawn state", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService(input, { id: input.applicantUserId });
+  const blocker = await testPool.connect();
+  const operations: Promise<unknown>[] = [];
+  await query("CREATE FUNCTION pause_withdrawal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.status='withdrawn' THEN PERFORM pg_advisory_xact_lock(77112001); END IF; RETURN NEW; END $$");
+  await query("CREATE TRIGGER pause_withdrawal BEFORE UPDATE ON registration FOR EACH ROW EXECUTE FUNCTION pause_withdrawal()");
+  try {
+    await blocker.query("SELECT pg_advisory_lock(77112001)");
+    const withdrawal = withdrawApplicationService(application.id, undefined, { id: input.applicantUserId });
+    operations.push(withdrawal);
+    await waitForDatabaseLock('%registration%', 'advisory');
+    const review = reviewApplicationService(reviewInput(input, application.id, 'approve')).then(
+      value => ({ value, error: null }), error => ({ value: null, error }));
+    operations.push(review);
+    await waitForDatabaseLock('%registration%for update%', 'transactionid');
+    await blocker.query("SELECT pg_advisory_unlock(77112001)");
+    await withdrawal;
+    assert.match(String((await review).error), /非法状态流转/);
+    assert.equal((await query("SELECT status FROM registration WHERE registration_no=$1", [application.id])).rows[0].status, 'withdrawn');
+    const audits = await query("SELECT from_status,to_status FROM registration_audit_log WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) ORDER BY created_at", [application.id]);
+    assert.deepEqual(audits.rows.at(-1), { from_status: 'submitted', to_status: 'withdrawn' });
+    assert.equal(audits.rows.length, 2);
+  } finally {
+    await blocker.query("SELECT pg_advisory_unlock(77112001)");
+    await Promise.allSettled(operations);
+    await query("DROP TRIGGER pause_withdrawal ON registration");
+    await query("DROP FUNCTION pause_withdrawal()");
+    blocker.release();
+  }
+});
+
+test("two concurrent resubmissions produce one revision and a complete winning snapshot", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService(input, { id: input.applicantUserId });
+  await reviewApplicationService(reviewInput(input, application.id, 'reject'));
+  const results = await Promise.allSettled(['first','second'].map(statement =>
+    updateApplicationService(application.id, { ...input, statement }, { id: input.applicantUserId })));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  const registration = (await query("SELECT id,status,revision_no,payload_json FROM registration WHERE registration_no=$1", [application.id])).rows[0];
+  assert.equal(registration.status, 'submitted');
+  assert.equal(registration.revision_no, 2);
+  assert.ok(['first','second'].includes(registration.payload_json.statement));
+  const revision = (await query("SELECT payload_snapshot_json FROM registration_revision WHERE registration_id=$1 AND revision_no=2", [registration.id])).rows[0];
+  assert.deepEqual(revision.payload_snapshot_json, registration.payload_json);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration_team_member WHERE registration_id=$1", [registration.id])).rows[0].count, 3);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration_audit_log WHERE registration_id=$1 AND action='resubmit'", [registration.id])).rows[0].count, 1);
+});
+
+test("first submissions on different tracks share one form and version without a creation race", async () => {
+  const input = await fixture();
+  const results = await Promise.allSettled(['A','B'].map(selectedSubTrack => submitApplicationService({ ...input, selectedSubTrack }, { id: input.applicantUserId })));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 2);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration_form WHERE competition_id=$1", [input.competitionId])).rows[0].count, 1);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration_form_version WHERE form_id=(SELECT id FROM registration_form WHERE competition_id=$1)", [input.competitionId])).rows[0].count, 1);
+});
+
+for (const table of ['registration_team_member','registration_revision','registration_audit_log']) {
+  test('resubmission failure in ' + table + ' restores previous members, snapshot and revision', async () => {
+    const input = await fixture();
+    const application = await submitApplicationService(input, { id: input.applicantUserId });
+    await reviewApplicationService(reviewInput(input, application.id, 'reject'));
+    const before = (await query('SELECT * FROM registration WHERE registration_no=$1', [application.id])).rows[0];
+    const members = (await query('SELECT * FROM registration_team_member WHERE registration_id=$1 ORDER BY sort_order', [before.id])).rows;
+    await query("CREATE FUNCTION fail_resubmission() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected resubmission failure'; END $$");
+    await query('CREATE TRIGGER fail_resubmission BEFORE INSERT ON ' + table + ' FOR EACH ROW EXECUTE FUNCTION fail_resubmission()');
+    try {
+      await assert.rejects(updateApplicationService(application.id, { ...input, statement: 'new snapshot' }, { id: input.applicantUserId }));
+      assert.deepEqual((await query('SELECT * FROM registration WHERE id=$1', [before.id])).rows[0], before);
+      assert.deepEqual((await query('SELECT * FROM registration_team_member WHERE registration_id=$1 ORDER BY sort_order', [before.id])).rows, members);
+      assert.equal((await query('SELECT count(*)::int AS count FROM registration_revision WHERE registration_id=$1', [before.id])).rows[0].count, 1);
+      assert.equal((await query('SELECT count(*)::int AS count FROM registration_audit_log WHERE registration_id=$1', [before.id])).rows[0].count, 2);
+    } finally {
+      await query('DROP TRIGGER fail_resubmission ON ' + table);
+      await query('DROP FUNCTION fail_resubmission()');
+    }
+  });
+}
+
+test("bulk review retains per-record transactions when another record is withdrawn after preflight", async () => {
+  const firstInput = await fixture();
+  const secondInput = await fixture();
+  const first = await submitApplicationService(firstInput, { id: firstInput.applicantUserId });
+  const second = await submitApplicationService(secondInput, { id: secondInput.applicantUserId });
+  const blocker = await testPool.connect();
+  let operation: Promise<unknown> | undefined;
+  await query("CREATE FUNCTION pause_bulk_review() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.registration_no='" + first.id + "' AND NEW.status='approved' THEN PERFORM pg_advisory_xact_lock(77112002); END IF; RETURN NEW; END $$");
+  await query("CREATE TRIGGER pause_bulk_review BEFORE UPDATE ON registration FOR EACH ROW EXECUTE FUNCTION pause_bulk_review()");
+  try {
+    await blocker.query('SELECT pg_advisory_lock(77112002)');
+    const bulk = bulkReviewApplicationsService({ ids: [first.id,second.id], action: 'approve', comment: '批量审核', operator: reviewInput(firstInput, first.id, 'approve').operator });
+    operation = bulk;
+    await waitForDatabaseLock('%registration%', 'advisory');
+    await withdrawApplicationService(second.id, undefined, { id: secondInput.applicantUserId });
+    await blocker.query('SELECT pg_advisory_unlock(77112002)');
+    assert.deepEqual(await bulk, { updated: 1 });
+    assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [second.id])).rows[0].status, 'withdrawn');
+  } finally {
+    await blocker.query('SELECT pg_advisory_unlock(77112002)');
+    if (operation) await Promise.allSettled([operation]);
+    await query('DROP TRIGGER pause_bulk_review ON registration');
+    await query('DROP FUNCTION pause_bulk_review()');
+    blocker.release();
+  }
+});
+
+test("competition save rejects an illegal status without changing fields, form or rich-text reference", async () => {
+  const input = await fixture();
+  await submitApplicationService(input, { id: input.applicantUserId });
+  const content = await storeRichTextContent({ entityType: 'competition', entityId: input.competitionId, fieldName: 'description', html: '<p>Original content</p>' });
+  await query('UPDATE competition SET description=$1,description_storage_key=$2 WHERE id=$3', [content.plainText,content.storageKey,input.competitionId]);
+  const before = (await query('SELECT * FROM competition WHERE id=$1', [input.competitionId])).rows[0];
+  const form = (await query('SELECT * FROM registration_form WHERE competition_id=$1', [input.competitionId])).rows[0];
+  await assert.rejects(updateCompetitionService({ competitionId: input.competitionId, changes: { title: '新标题', description: '<p>New content</p>', maxAdvisors: 4, faqs: [{ question: 'new',answer: 'answer' }] }, toStatus: 'upcoming', reason: 'invalid transition', operator: reviewInput(input, '', 'approve').operator }), /非法比赛状态流转/);
+  assert.deepEqual((await query('SELECT * FROM competition WHERE id=$1', [input.competitionId])).rows[0], before);
+  assert.deepEqual((await query('SELECT * FROM registration_form WHERE competition_id=$1', [input.competitionId])).rows[0], form);
+  assert.equal((await query('SELECT count(*)::int AS count FROM competition_faq WHERE competition_id=$1', [input.competitionId])).rows[0].count, 0);
+  assert.equal(await resolveRichTextContent({ storageKey: content.storageKey }), '<p>Original content</p>');
+});
+
+test("archive audit failure rolls back competition save and cancellation of all registrations", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService(input, { id: input.applicantUserId });
+  const before = (await query('SELECT * FROM competition WHERE id=$1', [input.competitionId])).rows[0];
+  const form = (await query('SELECT * FROM registration_form WHERE competition_id=$1', [input.competitionId])).rows[0];
+  await query("CREATE FUNCTION fail_archive_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='system_cancel' THEN RAISE EXCEPTION 'injected archive failure'; END IF; RETURN NEW; END $$");
+  await query('CREATE TRIGGER fail_archive_audit BEFORE INSERT ON registration_audit_log FOR EACH ROW EXECUTE FUNCTION fail_archive_audit()');
+  try {
+    await assert.rejects(updateCompetitionService({ competitionId: input.competitionId, changes: { title: '归档保存', maxTeamSize: 4, maxAdvisors: 3, faqs: [{ question: 'q',answer: 'a' }], attachments: ['test.pdf'] }, toStatus: 'archived', reason: '测试取消', operator: reviewInput(input, '', 'approve').operator }));
+    assert.deepEqual((await query('SELECT * FROM competition WHERE id=$1', [input.competitionId])).rows[0], before);
+    assert.deepEqual((await query('SELECT * FROM registration_form WHERE competition_id=$1', [input.competitionId])).rows[0], form);
+    assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [application.id])).rows[0].status, 'submitted');
+    for (const table of ['competition_status_log','competition_faq','competition_attachment']) {
+      assert.equal((await query('SELECT count(*)::int AS count FROM ' + table + ' WHERE competition_id=$1', [input.competitionId])).rows[0].count, 0);
+    }
+  } finally {
+    await query('DROP TRIGGER fail_archive_audit ON registration_audit_log');
+    await query('DROP FUNCTION fail_archive_audit()');
+  }
+});
+
+test("an archive holds the competition lock and a queued submission observes archived state", async () => {
+  const input = await fixture();
+  const existing = await submitApplicationService(input, { id: input.applicantUserId });
+  const blocker = await testPool.connect();
+  const operations: Promise<unknown>[] = [];
+  await query("CREATE FUNCTION pause_archive() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(77112003); RETURN NEW; END $$");
+  await query('CREATE TRIGGER pause_archive BEFORE INSERT ON competition_status_log FOR EACH ROW EXECUTE FUNCTION pause_archive()');
+  try {
+    await blocker.query('SELECT pg_advisory_lock(77112003)');
+    const archive = changeCompetitionStatusService({ competitionId: input.competitionId, toStatus: 'archived', reason: '测试终止', operator: reviewInput(input, '', 'approve').operator });
+    operations.push(archive);
+    await waitForDatabaseLock('%competition_status_log%', 'advisory');
+    const submission = submitApplicationService({ ...input, selectedSubTrack: 'B' }, { id: input.applicantUserId }).then(value => ({ value,error: null }), error => ({ value: null,error }));
+    operations.push(submission);
+    await waitForDatabaseLock('%competition%for share%', 'transactionid');
+    await blocker.query('SELECT pg_advisory_unlock(77112003)');
+    await archive;
+    assert.match(String((await submission).error), /不在报名阶段/);
+    assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [existing.id])).rows[0].status, 'cancelled');
+    assert.equal((await query('SELECT count(*)::int AS count FROM registration WHERE competition_id=$1', [input.competitionId])).rows[0].count, 1);
+  } finally {
+    await blocker.query('SELECT pg_advisory_unlock(77112003)');
+    await Promise.allSettled(operations);
+    await query('DROP TRIGGER pause_archive ON competition_status_log');
+    await query('DROP FUNCTION pause_archive()');
+    blocker.release();
+  }
+});
+
+
+test("review resolves actual scope and failed audit preserves the original status", async () => {
+  const input = await fixture();
+  const app = await submitApplicationService(input, { id: input.applicantUserId });
+  const command = reviewInput(input, app.id, 'approve');
+  await assert.rejects(reviewApplicationService({ ...command, competitionId: randomUUID() }), /不属于/);
+  await assert.rejects(reviewApplicationService({ ...command, operator: { ...command.operator, role: 'competition_admin', roles: ['competition_admin'], scopedCompetitionIds: [randomUUID()] } }), /作用域|权限|授权/);
+  await query("CREATE FUNCTION fail_review_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='approve' THEN RAISE EXCEPTION 'injected review failure'; END IF; RETURN NEW; END $$");
+  await query('CREATE TRIGGER fail_review_audit BEFORE INSERT ON registration_audit_log FOR EACH ROW EXECUTE FUNCTION fail_review_audit()');
+  try {
+    await assert.rejects(reviewApplicationService(command));
+    const row = (await query('SELECT status, approved_at, last_reviewed_at FROM registration WHERE registration_no=$1', [app.id])).rows[0];
+    assert.deepEqual(row, { status: 'submitted', approved_at: null, last_reviewed_at: null });
+    assert.equal((await query('SELECT count(*)::int AS count FROM registration_audit_log WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1)', [app.id])).rows[0].count, 1);
+  } finally {
+    await query('DROP TRIGGER fail_review_audit ON registration_audit_log');
+    await query('DROP FUNCTION fail_review_audit()');
+  }
+});

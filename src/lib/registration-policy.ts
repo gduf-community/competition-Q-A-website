@@ -1,0 +1,116 @@
+import type { ApplicationSubmission } from "@/lib/contracts/applications";
+import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
+import type { ApplicationStatus } from "@/lib/types";
+
+export type ReviewAction =
+  | "submit"
+  | "resubmit"
+  | "approve"
+  | "reject"
+  | "withdraw"
+  | "cancel"
+  | "update";
+
+const allowedTransitions: Record<ApplicationStatus, ApplicationStatus[]> = {
+  draft: ["submitted", "cancelled"],
+  submitted: ["approved", "rejected", "withdrawn", "cancelled"],
+  approved: ["withdrawn", "cancelled"],
+  rejected: ["submitted", "withdrawn", "cancelled"],
+  withdrawn: ["submitted", "cancelled"],
+  cancelled: [],
+};
+
+export function toNextStatus(
+  currentStatus: ApplicationStatus,
+  action: ReviewAction,
+): ApplicationStatus {
+  const candidate: Record<ReviewAction, ApplicationStatus> = {
+    submit: "submitted",
+    resubmit: "submitted",
+    approve: "approved",
+    reject: "rejected",
+    withdraw: "withdrawn",
+    cancel: "cancelled",
+    update: "submitted",
+  };
+
+  const nextStatus = candidate[action];
+  if (!allowedTransitions[currentStatus].includes(nextStatus)) {
+    throw new Error(`非法状态流转: ${currentStatus} -> ${nextStatus}`);
+  }
+  return nextStatus;
+}
+
+export function isActiveRegistration(status: ApplicationStatus): boolean {
+  return (
+    status === "draft" ||
+    status === "submitted" ||
+    status === "approved" ||
+    status === "rejected"
+  );
+}
+
+export function assertRegistrationTransition(
+  from: ApplicationStatus,
+  to: ApplicationStatus,
+) {
+  if (!allowedTransitions[from].includes(to)) {
+    throw new Error(`非法状态流转: ${from} -> ${to}`);
+  }
+}
+
+type CompetitionRegistrationWindow = {
+  status: Parameters<typeof isCompetitionRegistrationAvailable>[0];
+  registrationStartAt: Date | null;
+  registrationEndAt: Date | null;
+};
+
+export function assertCompetitionRegistrationWindow(
+  competition: CompetitionRegistrationWindow,
+  action: "submit" | "resubmit" | "withdraw",
+  now = new Date(),
+) {
+  if (!isCompetitionRegistrationAvailable(competition.status)) {
+    throw new Error(
+      action === "withdraw"
+        ? "当前比赛阶段不允许撤回报名。"
+        : "当前比赛不在报名阶段。",
+    );
+  }
+  if (competition.registrationStartAt && now < competition.registrationStartAt) {
+    throw new Error("报名尚未开始。");
+  }
+  if (competition.registrationEndAt && now > competition.registrationEndAt) {
+    throw new Error(
+      action === "withdraw" ? "报名已截止，不能撤回报名。" : "报名已截止。",
+    );
+  }
+}
+
+// Safe business validation failures that HTTP and Action adapters may show to applicants.
+export class RegistrationInputError extends Error {}
+
+export function assertApplicationInputForCompetition(
+  competition: { registrationMode: string; maxTeamSize: number | null; maxAdvisors: number | null;
+    advisorsRequired: boolean | null; subTracksJson: string[] | null },
+  input: ApplicationSubmission,
+) {
+  const expectedMode = competition.registrationMode === "team" ? "team" : "individual";
+  if (input.mode !== expectedMode) throw new RegistrationInputError("报名模式与比赛配置不一致。");
+  const availableSubTracks = competition.subTracksJson ?? [];
+  if (availableSubTracks.length > 0 && !input.selectedSubTrack?.trim()) throw new RegistrationInputError("请选择子赛道。");
+  if (input.selectedSubTrack && !availableSubTracks.includes(input.selectedSubTrack)) throw new RegistrationInputError("所选子赛道不存在。");
+  const maxTeamSize = competition.maxTeamSize ?? (expectedMode === "team" ? 5 : 1);
+  if (input.mode === "team") {
+    if (!input.teamName?.trim()) throw new RegistrationInputError("团队报名必须填写团队名称。");
+    if ((input.teamMembers?.length ?? 0) < 1) throw new RegistrationInputError("团队报名至少填写 1 名队员信息。");
+    if (1 + (input.teamMembers?.length ?? 0) > maxTeamSize) throw new RegistrationInputError(`队伍总人数不能超过 ${maxTeamSize} 人。`);
+  } else if ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim()) {
+    throw new RegistrationInputError("个人报名不能包含团队信息。");
+  }
+  const advisorCount = input.advisors?.length ?? 0;
+  if (competition.advisorsRequired && advisorCount === 0) throw new RegistrationInputError("本比赛要求必须填写至少一位指导老师信息。");
+  const maxAdvisors = competition.maxAdvisors ?? 2;
+  if (advisorCount > maxAdvisors) throw new RegistrationInputError(`指导老师人数不能超过 ${maxAdvisors} 人。`);
+  return maxTeamSize;
+}

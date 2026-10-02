@@ -1,3 +1,4 @@
+import { getCompetitionById, updateCompetitionInTransaction, type CompetitionTransaction, type CompetitionUpdateInput } from "@/server/repositories/competition-repository";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { CompetitionStatus, UserRole } from "@/lib/types";
@@ -20,6 +21,8 @@ const ACTIVE_REGISTRATION_STATUSES = [
   "withdrawn",
 ] as const;
 
+export class CompetitionStatusConflictError extends Error {}
+
 const competitionTransitions: Record<CompetitionStatus, CompetitionStatus[]> = {
   draft: ["upcoming", "archived", "previous_recording"],
   upcoming: ["draft", "registration_open", "archived"],
@@ -35,7 +38,7 @@ export function assertCompetitionTransition(
   to: CompetitionStatus,
 ) {
   if (!competitionTransitions[from].includes(to)) {
-    throw new Error(`非法比赛状态流转: ${from} -> ${to}`);
+    throw new CompetitionStatusConflictError(`非法比赛状态流转: ${from} -> ${to}`);
   }
 }
 
@@ -51,10 +54,11 @@ interface ChangeCompetitionStatusInput {
   };
 }
 
-export async function changeCompetitionStatusService(
+async function changeCompetitionStatusInTransaction(
+  tx: CompetitionTransaction,
   input: ChangeCompetitionStatusInput,
 ) {
-  const db = getDb();
+  const db = tx;
 
   assertCanManageCompetitions(
     {
@@ -65,18 +69,17 @@ export async function changeCompetitionStatusService(
     input.competitionId,
   );
 
-  const current = await db.query.competitions.findFirst({
-    where: eq(competitions.id, input.competitionId),
-  });
+  const [current] = await db.select().from(competitions)
+    .where(eq(competitions.id, input.competitionId)).limit(1).for("update");
   if (!current) {
-    throw new Error("比赛不存在");
+    throw new Error("Competition not found.");
   }
 
   assertCompetitionTransition(current.status, input.toStatus);
 
   const reason = input.reason.trim();
   if (!reason) {
-    throw new Error("比赛状态变更必须填写原因");
+    throw new CompetitionStatusConflictError("比赛状态变更必须填写原因");
   }
 
   const registrationForm = await db.query.registrationForms.findFirst({
@@ -91,10 +94,10 @@ export async function changeCompetitionStatusService(
       !current.summary.trim() ||
       !current.department.trim()
     ) {
-      throw new Error("比赛基础信息不完整，不能发布为即将开始");
+      throw new CompetitionStatusConflictError("比赛基础信息不完整，不能发布为即将开始");
     }
     if (!registrationForm) {
-      throw new Error("比赛缺少报名表单，不能发布");
+      throw new CompetitionStatusConflictError("比赛缺少报名表单，不能发布");
     }
   }
 
@@ -103,19 +106,19 @@ export async function changeCompetitionStatusService(
       where: eq(registrations.competitionId, input.competitionId),
     });
     if (existingRegistration) {
-      throw new Error("已有报名记录的比赛不能退回草稿");
+      throw new CompetitionStatusConflictError("已有报名记录的比赛不能退回草稿");
     }
   }
 
   if (current.status === "upcoming" && input.toStatus === "registration_open") {
     if (!registrationForm) {
-      throw new Error("比赛缺少有效报名表单，不能开启报名");
+      throw new CompetitionStatusConflictError("比赛缺少有效报名表单，不能开启报名");
     }
     if (current.registrationStartAt && now < current.registrationStartAt) {
-      throw new Error("尚未到报名开始时间");
+      throw new CompetitionStatusConflictError("尚未到报名开始时间");
     }
     if (current.registrationEndAt && now >= current.registrationEndAt) {
-      throw new Error("报名截止时间已过，不能开启报名");
+      throw new CompetitionStatusConflictError("报名截止时间已过，不能开启报名");
     }
   }
 
@@ -125,7 +128,7 @@ export async function changeCompetitionStatusService(
     current.registrationEndAt &&
     now < current.registrationEndAt
   ) {
-    throw new Error("报名尚未截止，不能进入下一比赛阶段");
+    throw new CompetitionStatusConflictError("报名尚未截止，不能进入下一比赛阶段");
   }
 
   if (
@@ -133,10 +136,10 @@ export async function changeCompetitionStatusService(
     input.toStatus === "archived" &&
     !hasRole(input.operator, "super_admin")
   ) {
-    throw new Error("仅 super_admin 可执行比赛异常终止");
+    throw new CompetitionStatusConflictError("仅 super_admin 可执行比赛异常终止");
   }
 
-  await db.transaction(async (tx) => {
+  {
     await tx
       .update(competitions)
       .set({
@@ -169,7 +172,7 @@ export async function changeCompetitionStatusService(
             eq(registrations.competitionId, input.competitionId),
             inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
           ),
-        );
+        ).for("update");
 
       if (activeRegistrations.length > 0) {
         await tx
@@ -204,11 +207,42 @@ export async function changeCompetitionStatusService(
         );
       }
     }
-  });
+  }
 
   return {
     competitionId: input.competitionId,
     fromStatus: current.status,
     toStatus: input.toStatus,
   };
+}
+
+export async function changeCompetitionStatusService(input: ChangeCompetitionStatusInput) {
+  return getDb().transaction(tx => changeCompetitionStatusInTransaction(tx, input));
+}
+
+export async function updateCompetitionService(input: {
+  competitionId: string;
+  changes: CompetitionUpdateInput;
+  toStatus?: CompetitionStatus;
+  reason?: string;
+  operator: ChangeCompetitionStatusInput["operator"];
+}) {
+  assertCanManageCompetitions(input.operator, input.competitionId);
+  await getDb().transaction(async tx => {
+    const [current] = await tx.select().from(competitions)
+      .where(eq(competitions.id, input.competitionId)).limit(1).for("update");
+    if (!current) throw new CompetitionStatusConflictError("比赛不存在");
+    if (Object.values(input.changes).some(value => value !== undefined)) {
+      await updateCompetitionInTransaction(tx, input.competitionId, input.changes);
+    }
+    if (input.toStatus && input.toStatus !== current.status) {
+      await changeCompetitionStatusInTransaction(tx, {
+        competitionId: input.competitionId, toStatus: input.toStatus,
+        reason: input.reason ?? "Status updated by admin.", operator: input.operator,
+      });
+    }
+  });
+  const competition = await getCompetitionById(input.competitionId);
+  if (!competition) throw new Error("比赛已更新，但读取最新记录失败。");
+  return competition;
 }

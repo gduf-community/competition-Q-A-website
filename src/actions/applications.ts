@@ -130,7 +130,6 @@ export async function reviewApplicationAction(input: unknown) {
       scopedCompetitionIds: sessionUser.scopedCompetitionIds,
     },
     comment: payload.comment,
-    currentStatus: application.status,
   });
 
   revalidatePath("/admin/applications");

@@ -1,3 +1,4 @@
+import { assertCompetitionRegistrationWindow } from "@/lib/registration-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -59,4 +60,16 @@ test("approval and cancellation retain terminal-state semantics", () => {
   }
 });
 
-test.todo("R2: resolve approved -> rejected and withdrawn -> approved/rejected differences against the state document");
+test("reviewed and withdrawn records reject illegal review transitions", () => {
+  assert.throws(() => toNextStatus("approved", "reject"));
+  assert.throws(() => toNextStatus("withdrawn", "approve"));
+  assert.throws(() => toNextStatus("withdrawn", "reject"));
+});
+
+test("registration window preserves deadline equality and the previous-recording mode", () => {
+  const end = new Date('2026-10-02T12:00:00Z');
+  const competition = { status: 'registration_open' as const, registrationStartAt: null, registrationEndAt: end };
+  assert.doesNotThrow(() => assertCompetitionRegistrationWindow(competition, 'submit', end));
+  assert.throws(() => assertCompetitionRegistrationWindow(competition, 'submit', new Date(end.getTime() + 1)), /报名已截止/);
+  assert.doesNotThrow(() => assertCompetitionRegistrationWindow({ ...competition, status: 'previous_recording' }, 'resubmit', end));
+});

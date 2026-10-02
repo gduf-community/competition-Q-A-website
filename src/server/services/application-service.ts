@@ -5,20 +5,14 @@ import {
   sanitizeOptionalText,
   sanitizePlainText,
 } from "@/lib/security/text-sanitize";
-import {
-  bulkReviewApplications,
-  getApplicationById,
-  type SubmitApplicationInput,
-  reviewApplication,
-  submitApplication,
-  updateApplication,
-} from "@/server/repositories/application-repository";
+import * as commands from "@/server/repositories/application-commands";
+import type { SubmitApplicationInput } from "@/server/repositories/application-commands";
+import { getApplicationById } from "@/server/repositories/application-repository";
 import {
   assertCanReviewApplications,
   type PermissionActor,
 } from "@/server/permissions/competition-permissions";
 import {
-  assertRegistrationTransition,
   type ReviewAction,
   toNextStatus,
 } from "@/server/services/application-status-service";
@@ -74,54 +68,30 @@ function prepareApplicationInput(input: ApplicationSubmission, actor: Pick<Sessi
 }
 
 export async function submitApplicationService(input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
-  return submitApplication(prepareApplicationInput(input, actor));
+  return readCommittedApplication(await commands.submitApplication(prepareApplicationInput(input, actor)));
 }
 
 export async function updateApplicationService(id: string, input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
-  return updateApplication(id, prepareApplicationInput(input, actor));
+  return readCommittedApplication(await commands.updateApplication(id, prepareApplicationInput(input, actor)));
 }
 
-interface ReviewServiceInput {
-  id: string;
-  competitionId: string;
-  action: ReviewAction;
-  operator: {
-    userId?: string;
-    name: string;
-    role: UserRole;
-    roles?: UserRole[];
-    scopedCompetitionIds?: string[];
-  };
-  comment: string;
-  currentStatus:
-    | "draft"
-    | "submitted"
-    | "approved"
-    | "rejected"
-    | "withdrawn"
-    | "cancelled";
+async function readCommittedApplication(id: string) {
+  const application = await getApplicationById(id);
+  if (!application) throw new Error("报名操作已完成，但读取最新记录失败。");
+  return application;
 }
 
-export async function reviewApplicationService(input: ReviewServiceInput) {
-  const actor: PermissionActor = {
-    role: input.operator.role,
-    roles: input.operator.roles,
-    scopedCompetitionIds: input.operator.scopedCompetitionIds,
-  };
-  assertCanReviewApplications(actor, input.competitionId);
-  const nextStatus = toNextStatus(input.currentStatus, input.action);
-  assertRegistrationTransition(input.currentStatus, nextStatus);
-  return reviewApplication(
-    input.id,
-    nextStatus,
-    {
-      userId: input.operator.userId,
-      name: input.operator.name,
-      role:
-        input.operator.role === "super_admin" ? "super_admin" : "competition_admin",
-    },
-    sanitizePlainText(input.comment),
-  );
+export async function withdrawApplicationService(id: string, comment: string | undefined, actor: Pick<SessionUser, "id">) {
+  if (!actor.id) throw new Error("登录会话已失效，请重新登录后重试。");
+  return readCommittedApplication(await commands.withdrawApplicationByApplicant({ id, applicantUserId: actor.id,
+    comment: comment ? sanitizePlainText(comment, { maxLength: 300 }) : undefined }));
+}
+export async function cancelApplicationService(id: string, actor: Pick<SessionUser, "id">) {
+  if (!actor.id) throw new Error("登录会话已失效，请重新登录后重试。");
+  return readCommittedApplication(await commands.cancelApplicationByApplicant({ id, applicantUserId: actor.id }));
+}
+export async function reviewApplicationService(input: commands.ReviewApplicationCommandInput) {
+  return readCommittedApplication(await commands.reviewApplication({ ...input, comment: sanitizePlainText(input.comment) }));
 }
 
 interface BulkReviewServiceInput {
@@ -161,23 +131,8 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
     toNextStatus(application.status, input.action);
   }
 
-  const nextStatusMap = {
-    approve: "approved",
-    reject: "rejected",
-    withdraw: "withdrawn",
-    cancel: "cancelled",
-  } as const;
-
-  const toStatus = nextStatusMap[input.action];
-  return bulkReviewApplications({
-    ids: input.ids,
-    toStatus,
-    operator: {
-      userId: input.operator.userId,
-      name: input.operator.name,
-      role:
-        input.operator.role === "super_admin" ? "super_admin" : "competition_admin",
-    },
-    comment: sanitizedComment,
+  return commands.bulkReviewApplications({
+    ids: input.ids, competitionId: input.competitionId, action: input.action,
+    operator: input.operator, comment: sanitizedComment,
   });
 }
