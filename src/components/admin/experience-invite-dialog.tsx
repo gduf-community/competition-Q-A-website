@@ -112,6 +112,7 @@ export function ExperienceInviteDialog({
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      setSearching(true);
       const params = new URLSearchParams({ keyword: query });
       fetch(`/api/admin/users?${params.toString()}`, { cache: "no-store" })
         .then((res) => res.json())
