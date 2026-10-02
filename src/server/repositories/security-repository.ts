@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   securityActionReceipts,
   securityActions,
@@ -353,7 +353,7 @@ export async function emitSecurityEvent(input: SecurityEventInput) {
     createdAt: now,
   };
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const record: SecurityEventRecord = {
       id: randomUUID(),
       source: payload.source,
@@ -389,7 +389,7 @@ export async function listSecurityEvents(filter: SecurityEventFilter = {}) {
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 20);
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     let items = [...memoryState.events];
     const pathFilter = filter.path;
     if (filter.eventType) items = items.filter((item) => item.eventType === filter.eventType);
@@ -453,7 +453,7 @@ export async function listSecurityEvents(filter: SecurityEventFilter = {}) {
 
 export async function getSecurityEventById(id: string) {
   await pruneOldSecurityEvents();
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.events.find((item) => item.id === id) ?? null;
   }
 
@@ -469,7 +469,7 @@ export async function getSecurityEventById(id: string) {
 
 export async function listRecentSecurityEvents(since: Date) {
   await pruneOldSecurityEvents();
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.events.filter(
       (item) => new Date(item.createdAt).getTime() >= since.getTime(),
     );
@@ -492,7 +492,7 @@ async function pruneOldSecurityEvents(now = new Date()) {
   const cutoff = new Date(now.getTime() - SECURITY_EVENT_RETENTION_MS);
   lastSecurityEventPruneAt = now.getTime();
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     memoryState.events = memoryState.events.filter(
       (item) => new Date(item.createdAt).getTime() >= cutoff.getTime(),
     );
@@ -504,7 +504,7 @@ async function pruneOldSecurityEvents(now = new Date()) {
 }
 
 export async function upsertSecurityAlert(input: SecurityAlertInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const existing = memoryState.alerts.find(
       (item) => item.fingerprint === input.fingerprint,
     );
@@ -604,7 +604,7 @@ export async function listSecurityAlerts(filter: SecurityAlertFilter = {}) {
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 20);
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     let items = [...memoryState.alerts];
     if (filter.alertType) items = items.filter((item) => item.alertType === filter.alertType);
     if (filter.severity) items = items.filter((item) => item.severity === filter.severity);
@@ -664,7 +664,7 @@ export async function listSecurityAlerts(filter: SecurityAlertFilter = {}) {
 }
 
 export async function getSecurityAlertById(id: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.alerts.find((item) => item.id === id) ?? null;
   }
 
@@ -683,7 +683,7 @@ export async function updateSecurityAlertStatus(input: {
   status: SecurityAlertStatus;
   actorUserId?: string | null;
 }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const target = memoryState.alerts.find((item) => item.id === input.id);
     if (!target) return null;
     target.status = input.status;
@@ -727,7 +727,7 @@ export async function createSecurityAction(input: SecurityActionInput) {
       ? new Date(now.getTime() + input.ttlSeconds * 1000)
       : null;
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const created: SecurityActionRecord = {
       id: randomUUID(),
       actionType: input.actionType,
@@ -772,7 +772,7 @@ export async function listSecurityActions(filter: SecurityActionFilter = {}) {
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 20);
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     let items = [...memoryState.actions];
     if (filter.actionType) items = items.filter((item) => item.actionType === filter.actionType);
     if (filter.status) items = items.filter((item) => item.status === filter.status);
@@ -818,7 +818,7 @@ export async function listSecurityActions(filter: SecurityActionFilter = {}) {
 }
 
 export async function getSecurityActionById(id: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.actions.find((item) => item.id === id) ?? null;
   }
 
@@ -839,7 +839,7 @@ export async function updateSecurityAction(input: {
   executedAt?: Date | null;
   metadata?: Record<string, unknown>;
 }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const target = memoryState.actions.find((item) => item.id === input.id);
     if (!target) return null;
     if (input.status) target.status = input.status;
@@ -870,7 +870,7 @@ export async function createSecurityActionReceipt(
   input: SecurityActionReceiptInput,
 ) {
   const observedAt = input.observedAt ?? new Date();
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const receipt: SecurityActionReceiptRecord = {
       id: randomUUID(),
       actionId: input.actionId,
@@ -900,7 +900,7 @@ export async function createSecurityActionReceipt(
 }
 
 export async function listSecurityActionReceipts(actionId: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.receipts
       .filter((item) => item.actionId === actionId)
       .sort((a, b) => b.observedAt.localeCompare(a.observedAt));
@@ -920,7 +920,7 @@ export async function listSecurityActionReceiptsByActionIds(actionIds: string[])
     return [];
   }
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.receipts
       .filter((item) => actionIds.includes(item.actionId))
       .sort((a, b) => b.observedAt.localeCompare(a.observedAt));
@@ -940,7 +940,7 @@ export async function listSecurityEventsByActionWindow(input: {
   from: Date;
   to: Date;
 }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.events.filter((item) => {
       if (item.userId !== input.userId) return false;
       const ts = new Date(item.createdAt).getTime();

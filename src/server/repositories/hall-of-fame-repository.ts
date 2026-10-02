@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { hallOfFameEntries, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
@@ -40,7 +40,7 @@ export interface UpdateHallOfFameInput {
 }
 
 function assertDb() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("Database is not configured.");
   }
   return getDb();

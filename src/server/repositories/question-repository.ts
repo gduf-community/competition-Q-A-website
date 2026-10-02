@@ -1,7 +1,7 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { mockQuestions, type QuestionStatus } from "@/lib/mock-data";
 import { questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
@@ -58,7 +58,7 @@ export async function listQuestionsByCompetition(
   competitionId: string,
   options?: { includeHidden?: boolean },
 ): Promise<QuestionWithAuthor[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     let result = mockQuestions.filter((item) => item.competitionId === competitionId);
     if (!options?.includeHidden) {
       result = result.filter((item) => item.status !== "hidden");
@@ -95,7 +95,7 @@ export async function listQuestionsByCompetition(
 export async function getQuestionById(
   id: string,
 ): Promise<QuestionWithAuthor | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const record = mockQuestions.find((item) => item.id === id);
     return record ? { ...record, authorImage: record.authorImage ?? null } : null;
   }
@@ -122,7 +122,7 @@ export async function getQuestionSummaryByCompetition(
   competitionId: string,
   limit = 5,
 ): Promise<QuestionWithAuthor[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockQuestions
       .filter(
         (item) => item.competitionId === competitionId && item.status !== "hidden",
@@ -161,7 +161,7 @@ export async function getQuestionSummaryByCompetition(
 export async function countQuestionsByCompetition(
   competitionId: string,
 ): Promise<number> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockQuestions.filter(
       (item) => item.competitionId === competitionId && item.status !== "hidden",
     ).length;
@@ -182,7 +182,7 @@ export async function countQuestionsByCompetition(
 }
 
 export async function createQuestion(input: CreateQuestionInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const now = new Date().toISOString();
     const mock: QuestionWithAuthor = {
       id: `Q-${Date.now()}`,
@@ -215,7 +215,7 @@ export async function createQuestion(input: CreateQuestionInput) {
 }
 
 export async function updateQuestion(id: string, input: UpdateQuestionInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const record = mockQuestions.find((item) => item.id === id);
     if (record) {
       Object.assign(record, input);
@@ -236,7 +236,7 @@ export async function updateQuestion(id: string, input: UpdateQuestionInput) {
 }
 
 export async function deleteQuestion(id: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const index = mockQuestions.findIndex((item) => item.id === id);
     if (index >= 0) {
       mockQuestions.splice(index, 1);

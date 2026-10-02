@@ -16,7 +16,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { canReadCompetitionApplications, hasGlobalApplicationReadScope } from "@/server/permissions/competition-permissions";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   applications as mockApplications,
   type ApplicationRecord,
@@ -173,7 +173,7 @@ async function queryApplications(filters: QueryFilters = {}) {
     return [];
   }
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return queryMockApplications(filters);
   }
 
@@ -356,7 +356,7 @@ export async function getApplicationDetailForReview(
   const application = await getApplicationById(id);
   if (!application) return undefined;
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return {
       ...application,
       selectedSubTrack: null,
@@ -449,7 +449,7 @@ export async function canUserDownloadRegistrationAttachment(
   actor: SessionUser,
   storageKey: string,
 ) {
-  if (!actor.id || !isDatabaseConfigured()) {
+  if (!actor.id || isDemoDataEnabled()) {
     return false;
   }
 
@@ -485,7 +485,7 @@ export async function listApplicationsByApplicant(applicantName: string) {
 }
 
 async function queryApplicationsByTeamMemberEmail(email: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [] as ApplicationRecord[];
   }
 
@@ -567,7 +567,7 @@ async function resolveApplicationAccessRole(input: {
   userId: string;
   email?: string;
 }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const application = await getApplicationById(input.applicationId);
     return application?.accessRole === "team_member" ? "team_member" : application
       ? "owner"
@@ -637,7 +637,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
     return [] as ApplicationExportRecord[];
   }
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return queryMockApplications(filters).map<ApplicationExportRecord>((item) => ({
       ...item,
       studentNo: null,
@@ -796,7 +796,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
 export async function listRegistrationTeamMembersForExport(
   applicationIds: string[],
 ) {
-  if (applicationIds.length === 0 || !isDatabaseConfigured()) {
+  if (applicationIds.length === 0 || isDemoDataEnabled()) {
     return [] as ApplicationTeamMemberExportRecord[];
   }
 
@@ -909,7 +909,7 @@ export async function getApplicationForEdit(
   id: string,
   applicantUserId: string,
 ): Promise<ApplicationForEdit | undefined> {
-  if (!isDatabaseConfigured()) return undefined;
+  if (isDemoDataEnabled()) return undefined;
 
   const db = getDb();
   const row = await db
@@ -1081,7 +1081,7 @@ export async function getApplicationForEdit(
 export async function listRegistrationAuditLogsByApplicationIds(
   applicationIds: string[],
 ) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 

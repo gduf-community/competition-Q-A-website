@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   clubContacts,
   clubContentLogs,
@@ -18,7 +18,7 @@ import type {
 import {
   resolveRichTextContent,
   storeRichTextContent,
-} from "@/server/services/rich-text-content-service";
+} from "@/lib/storage/rich-text";
 import { resolveStoredEmail } from "@/lib/security/personal-data";
 import {
   ClubNotFoundError,
@@ -144,7 +144,7 @@ const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
 
 function assertDb() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置。");
   }
   return getDb();
@@ -184,6 +184,7 @@ async function toClubContentRow(
     contentType: row.contentType,
     title: row.title,
     content: await resolveRichTextContent({
+      entityType: "club_content", entityId: row.id,
       storageKey: row.contentStorageKey,
       fallbackPlainText: row.content,
     }),

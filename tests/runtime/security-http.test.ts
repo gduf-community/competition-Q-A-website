@@ -181,3 +181,26 @@ test("actual SSE retains no-transform, ready event and cancellation", async () =
   }
   finally { controller.abort(); await reader.cancel().catch(() => undefined); }
 });
+
+test("actual content routes create, update and read the stored competition and notice bodies", async () => {
+  const headers = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const created = await request("/api/admin/competitions", { method: "POST", headers, body: JSON.stringify({
+    title: "HTTP内容比赛", category: "数学", competitionYear: 2026, recognition: "unlisted", summary: "摘要",
+    department: "合成学院", registrationMode: "individual", maxTeamSize: 1, description: "<p>比赛正文</p>",
+  }) });
+  assert.equal(created.status, 201); assertSecurity(created, true);
+  const { competition } = await created.json();
+  assert.equal(competition.description, "<p>比赛正文</p>");
+  const noticeResponse = await request("/api/admin/notices", { method: "POST", headers, body: JSON.stringify({
+    competitionId: competition.id, title: "HTTP内容通知", content: "<p>通知正文</p>", status: "draft",
+  }) });
+  assert.equal(noticeResponse.status, 201); assertSecurity(noticeResponse, true);
+  const { notice } = await noticeResponse.json();
+  const updated = await request(`/api/admin/notices/${notice.id}`, { method: "PATCH", headers,
+    body: JSON.stringify({ competitionId: null, content: "<p>更新正文</p>" }) });
+  assert.equal(updated.status, 200); assertSecurity(updated, true);
+  const result = (await updated.json()).notice;
+  assert.equal(result.competitionId, null); assert.equal(result.content, "<p>更新正文</p>");
+  const fresh = await request("/api/admin/notices", { headers: { cookie: adminCookie } });
+  assert.equal((await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id).content, "<p>更新正文</p>");
+});

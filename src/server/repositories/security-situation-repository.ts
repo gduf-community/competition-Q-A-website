@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, gte, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { accessLog, accessPolicy, ipWhitelist } from "@/lib/db/schema";
 import { cidrContainsIp, normalizeCidrInput, normalizeIp } from "@/lib/security/ip-utils";
 import {
@@ -543,7 +543,7 @@ function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
 }
 
 export async function getAccessPolicy() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.policy;
   }
 
@@ -579,7 +579,7 @@ export async function updateAccessPolicy(input: {
     ...(input.config ?? {}),
   };
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     memoryState.policy = {
       ...current,
       enabled: input.enabled ?? current.enabled,
@@ -603,7 +603,7 @@ export async function updateAccessPolicy(input: {
 }
 
 export async function listIpWhitelistEntries() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [...memoryState.whitelist].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
@@ -627,7 +627,7 @@ export async function createIpWhitelistEntry(input: {
     throw new Error("无效的 IP 或 CIDR 格式");
   }
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const exists = memoryState.whitelist.some((item) => item.ipCidr === normalizedCidr);
     if (exists) {
       throw new Error(`CIDR ${normalizedCidr} 已存在于白名单中`);
@@ -671,7 +671,7 @@ export async function createIpWhitelistEntry(input: {
 }
 
 export async function deleteIpWhitelistEntry(id: number) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const before = memoryState.whitelist.length;
     memoryState.whitelist = memoryState.whitelist.filter((item) => item.id !== id);
     whitelistCache = null;
@@ -690,7 +690,7 @@ export async function checkIpWhitelisted(ip: string, now = new Date()) {
     return false;
   }
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.whitelist.some((entry) => {
       if (!entry.enabled) return false;
       if (entry.expiresAt && new Date(entry.expiresAt).getTime() <= now.getTime()) return false;
@@ -748,7 +748,7 @@ export async function createAccessLog(input: AccessLogInput) {
     createdAt,
   };
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const record: AccessLogRecord = {
       id: ++memorySeq,
       ip: payload.ip,
@@ -784,7 +784,7 @@ export async function listSituationAccessLogs(filter: AccessLogFilter = {}) {
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 50);
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     let items = [...memoryState.accessLogs];
     const pathFilter = filter.path;
     if (filter.ip) items = items.filter((item) => item.ip === filter.ip);
@@ -850,7 +850,7 @@ export async function listRecentSituationAccessLogs(input: {
   const since = input.since ?? new Date(Date.now() - 5 * 60 * 1000);
   const limit = normalizePageSize(input.limit, 50, 500);
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.accessLogs
       .filter((item) => new Date(item.createdAt).getTime() >= since.getTime())
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -869,7 +869,7 @@ export async function listRecentSituationAccessLogs(input: {
 
 async function listSituationAccessLogsInRange(input: { from: Date; to: Date }) {
   await pruneOldAccessLogs(input.to);
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return memoryState.accessLogs
       .filter((item) => {
         const ts = new Date(item.createdAt).getTime();
@@ -908,7 +908,7 @@ async function pruneOldAccessLogs(now = new Date()) {
   const cutoff = new Date(now.getTime() - ACCESS_LOG_RETENTION_MS);
   lastAccessLogPruneAt = now.getTime();
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     memoryState.accessLogs = memoryState.accessLogs.filter(
       (item) => new Date(item.createdAt).getTime() >= cutoff.getTime(),
     );

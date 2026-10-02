@@ -1,7 +1,7 @@
-import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   notices as mockNotices,
   type NoticeRecord,
@@ -9,11 +9,8 @@ import {
 import { competitionNotices, competitions } from "@/lib/db/schema";
 import {
   resolveRichTextContent,
-  storeRichTextContent,
-} from "@/server/services/rich-text-content-service";
-
-const WRITE_DISABLED_MESSAGE =
-  "当前未配置数据库，写操作已禁用。请先配置 DATABASE_URL。";
+  type StoredRichTextContent,
+} from "@/lib/storage/rich-text";
 
 export type AdminNoticeRecord = NoticeRecord;
 
@@ -45,12 +42,13 @@ function mapMockNotice(notice: NoticeRecord): AdminNoticeRecord {
   };
 }
 
-async function hydrateNoticeContent<T extends { content: string; contentStorageKey: string | null }>(
+async function hydrateNoticeContent<T extends { id: string; content: string; contentStorageKey: string | null }>(
   row: T,
 ) {
   return {
     ...row,
     content: await resolveRichTextContent({
+      entityType: "notice", entityId: row.id,
       storageKey: row.contentStorageKey,
       fallbackPlainText: row.content,
     }),
@@ -58,7 +56,7 @@ async function hydrateNoticeContent<T extends { content: string; contentStorageK
 }
 
 export async function listNotices() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockNotices.map(mapMockNotice);
   }
 
@@ -102,7 +100,7 @@ export async function listNotices() {
 }
 
 export async function listPublishedNotices(limit = 4) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockNotices
       .map(mapMockNotice)
       .filter(
@@ -178,125 +176,45 @@ export async function getNoticeById(id: string) {
   return notices.find((item) => item.id === id);
 }
 
-interface NoticeWriteInput {
+export interface NoticeWriteInput {
   competitionId: string | null;
   title: string;
   content: string;
   status: "draft" | "published" | "withdrawn";
-  operatorUserId?: string;
+}
+export type NoticeUpdateInput = Partial<NoticeWriteInput>;
+type StoredNoticeInput = Omit<NoticeWriteInput, "content"> & { content: Pick<StoredRichTextContent, "plainText" | "storageKey"> };
+
+export async function getNoticeWriteState(id: string) {
+  const [row] = await getDb().select({ id: competitionNotices.id, competitionId: competitionNotices.competitionId,
+    version: sql<string>`xmin::text` }).from(competitionNotices).where(eq(competitionNotices.id, id));
+  return row;
 }
 
-export async function createNotice(input: NoticeWriteInput) {
-  if (!isDatabaseConfigured()) {
-    throw new Error(WRITE_DISABLED_MESSAGE);
-  }
-
-  const db = getDb();
-  const inserted = await db
-    .insert(competitionNotices)
-    .values({
-      competitionId: input.competitionId,
-      title: input.title,
-      content: "",
-      status: input.status,
-      deliveryScope: input.competitionId ? "competition" : "global",
-      publishedAt: input.status === "published" ? new Date() : null,
-      createdBy: input.operatorUserId ?? null,
-      updatedBy: input.operatorUserId ?? null,
-    })
-    .returning({ id: competitionNotices.id });
-
-  const next = inserted[0];
-  if (!next) {
-    throw new Error("Failed to create notice.");
-  }
-
-  const storedContent = await storeRichTextContent({
-    entityType: "notice",
-    entityId: next.id,
-    fieldName: "content",
-    html: input.content,
+export async function createNoticeRecord(id: string, input: StoredNoticeInput, operatorUserId?: string) {
+  await getDb().insert(competitionNotices).values({
+    id, competitionId: input.competitionId, title: input.title, content: input.content.plainText,
+    contentStorageKey: input.content.storageKey, status: input.status,
+    deliveryScope: input.competitionId ? "competition" : "global",
+    publishedAt: input.status === "published" ? new Date() : null,
+    createdBy: operatorUserId ?? null, updatedBy: operatorUserId ?? null,
   });
-  await db
-    .update(competitionNotices)
-    .set({
-      content: storedContent.plainText,
-      contentStorageKey: storedContent.storageKey,
-      updatedAt: new Date(),
-    })
-    .where(eq(competitionNotices.id, next.id));
-
-  return (await getNoticeById(next.id))!;
 }
 
-interface NoticeUpdateInput {
-  competitionId?: string | null;
-  title?: string;
-  content?: string;
-  status?: "draft" | "published" | "withdrawn";
-  operatorUserId?: string;
+export async function updateNoticeRecord(id: string, version: string, input: Partial<StoredNoticeInput>, operatorUserId?: string) {
+  const updated = await getDb().update(competitionNotices).set({
+    competitionId: input.competitionId,
+    deliveryScope: input.competitionId === undefined ? undefined : input.competitionId ? "competition" : "global",
+    title: input.title, content: input.content?.plainText, contentStorageKey: input.content?.storageKey,
+    status: input.status,
+    publishedAt: input.status === "published" ? new Date() : input.status === "draft" ? null : undefined,
+    updatedBy: operatorUserId ?? null, updatedAt: new Date(),
+  }).where(and(eq(competitionNotices.id, id), sql`xmin::text = ${version}`)).returning({ id: competitionNotices.id });
+  return updated.length > 0;
 }
 
-export async function updateNotice(id: string, input: NoticeUpdateInput) {
-  if (!isDatabaseConfigured()) {
-    throw new Error(WRITE_DISABLED_MESSAGE);
-  }
-
-  const db = getDb();
-  const contentUpdate =
-    input.content === undefined
-      ? null
-      : await storeRichTextContent({
-          entityType: "notice",
-          entityId: id,
-          fieldName: "content",
-          html: input.content,
-        });
-
-  const updated = await db
-    .update(competitionNotices)
-    .set({
-      competitionId: input.competitionId,
-      deliveryScope:
-        input.competitionId === undefined
-          ? undefined
-          : input.competitionId
-            ? "competition"
-            : "global",
-      title: input.title,
-      content: contentUpdate?.plainText ?? input.content,
-      contentStorageKey:
-        contentUpdate === null ? undefined : contentUpdate.storageKey,
-      status: input.status,
-      publishedAt:
-        input.status === "published"
-          ? new Date()
-          : input.status === "draft"
-            ? null
-            : undefined,
-      updatedBy: input.operatorUserId ?? null,
-      updatedAt: new Date(),
-    })
-    .where(eq(competitionNotices.id, id))
-    .returning({ id: competitionNotices.id });
-
-  if (updated.length === 0) {
-    throw new Error("Notice not found.");
-  }
-
-  return (await getNoticeById(id))!;
-}
-
-export async function deleteNotice(id: string) {
-  if (!isDatabaseConfigured()) {
-    throw new Error(WRITE_DISABLED_MESSAGE);
-  }
-
-  const db = getDb();
-  const deleted = await db
-    .delete(competitionNotices)
-    .where(eq(competitionNotices.id, id))
-    .returning({ id: competitionNotices.id });
-
+export async function deleteNoticeRecord(id: string, version: string) {
+  const deleted = await getDb().delete(competitionNotices)
+    .where(and(eq(competitionNotices.id, id), sql`xmin::text = ${version}`)).returning({ id: competitionNotices.id });
   return deleted.length > 0;
 }

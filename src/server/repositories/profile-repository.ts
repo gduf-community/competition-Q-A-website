@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { users, userProfiles } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import {
@@ -116,7 +116,7 @@ function dbToPublicPost(
 }
 
 export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
-  if (isDatabaseConfigured()) {
+  if (!isDemoDataEnabled()) {
     const dbEntries = await listActive();
     return dbEntries.map(dbHofToPublic);
   }
@@ -130,7 +130,8 @@ export async function getPublicProfile(
 ): Promise<PublicProfile | null> {
   const isUuid = UUID_RE.test(userId);
 
-  if (isUuid && isDatabaseConfigured()) {
+  if (!isDemoDataEnabled()) {
+    if (!isUuid) return null;
     const dbEntry = await getForUser(userId);
     const hofEntry =
       dbEntry && dbEntry.status === "active" ? dbHofToPublic(dbEntry) : null;
@@ -188,7 +189,8 @@ export async function getPublishedExperiencePost(
   postId: string,
 ): Promise<PublicExperiencePost | null> {
   const isUuid = UUID_RE.test(userId) && UUID_RE.test(postId);
-  if (isUuid && isDatabaseConfigured()) {
+  if (!isDemoDataEnabled()) {
+    if (!isUuid) return null;
     const dbPost = await getPublishedPostById(postId);
     if (dbPost && dbPost.userId === userId) {
       const db = getDb();

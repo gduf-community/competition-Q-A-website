@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { apiErrorLogs, eventLogs } from "@/lib/db/schema";
 
 export interface EventLogInput {
@@ -65,7 +65,7 @@ export interface ApiErrorLogRecord {
 }
 
 export async function trackEvent(input: EventLogInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return;
   }
 
@@ -84,7 +84,7 @@ export async function trackEvent(input: EventLogInput) {
 }
 
 export async function listEventLogs(filter: EventLogFilter = {}) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 
@@ -139,7 +139,7 @@ export async function listEventLogs(filter: EventLogFilter = {}) {
 }
 
 export async function logApiError(input: ApiErrorLogInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return;
   }
 
@@ -159,7 +159,7 @@ export async function logApiError(input: ApiErrorLogInput) {
 }
 
 export async function listApiErrorLogs(limit = 50) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 

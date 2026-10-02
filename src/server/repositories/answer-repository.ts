@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { mockAnswers, mockQuestions } from "@/lib/mock-data";
 import { answers, questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
@@ -43,7 +43,7 @@ function formatRow(
 export async function listAnswersByQuestion(
   questionId: string,
 ): Promise<AnswerWithAuthor[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockAnswers
       .filter((item) => item.questionId === questionId)
       .sort((a, b) => {
@@ -73,7 +73,7 @@ export async function listAnswersByQuestion(
 export async function getAnswerById(
   answerId: string,
 ): Promise<AnswerWithAuthor | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const record = mockAnswers.find((item) => item.id === answerId);
     return record ? { ...record, authorImage: record.authorImage ?? null } : null;
   }
@@ -98,7 +98,7 @@ export async function getAnswerById(
 }
 
 export async function createAnswer(input: CreateAnswerInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const now = new Date().toISOString();
     const mock: AnswerWithAuthor = {
       id: `A-${Date.now()}`,
@@ -142,7 +142,7 @@ export async function createAnswer(input: CreateAnswerInput) {
 }
 
 export async function acceptAnswer(answerId: string, questionId: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     for (const answer of mockAnswers) {
       if (answer.questionId === questionId) {
         answer.isAccepted = false;
@@ -175,7 +175,7 @@ export async function acceptAnswer(answerId: string, questionId: string) {
 }
 
 export async function deleteAnswer(answerId: string, questionId: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const index = mockAnswers.findIndex((item) => item.id === answerId);
     if (index >= 0) {
       mockAnswers.splice(index, 1);
