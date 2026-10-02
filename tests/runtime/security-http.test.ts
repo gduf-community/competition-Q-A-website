@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,6 +32,11 @@ let serverOutput = "";
 let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
+let redisRequests = 0;
+const syntheticRedis = createServer((_request, response) => {
+  redisRequests++;
+  response.writeHead(500).end("External Redis must not be used by HTTP tests");
+});
 
 before(async () => {
   // Build explicitly first. Never invoke the migration-running application start script.
@@ -57,10 +63,16 @@ before(async () => {
   await mkdir(avatarDir, { recursive: true });
   await writeFile(path.join(avatarDir, "http.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=", "base64"));
   avatarKey = `uploads/private/avatar/user-${studentId}/http.png`;
+  await new Promise<void>(resolve => syntheticRedis.listen(0, "127.0.0.1", resolve));
+  const address = syntheticRedis.address();
+  if (!address || typeof address === "string") throw new Error("Synthetic Redis did not start");
+  const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
   child = spawn(process.execPath, [path.join(process.cwd(), "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
+      // Explicit empty strings also prevent Next dotenv from restoring external credentials.
+      UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
   });
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -81,6 +93,7 @@ after(async () => {
     child.kill();
     await Promise.race([stopped, delay(5000).then(() => { throw new Error("Local HTTP server did not stop"); })]);
   }
+  if (syntheticRedis.listening) await new Promise<void>((resolve, reject) => syntheticRedis.close(error => error ? reject(error) : resolve()));
   await pool.end();
   try { if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`); }
   finally {
@@ -164,6 +177,47 @@ test("actual guarded rate-limit response retains Retry-After and private headers
     assert.equal(response.status, attempt < 12 ? 400 : 429, await response.text());
     if (attempt === 12) assert.ok(Number(response.headers.get("retry-after")) > 0);
   }
+  assert.equal(redisRequests, 0, "HTTP tests must never contact the inherited Redis endpoint");
+});
+
+test("submission and resubmission return actionable 400s for competition policy errors", async () => {
+  const userId = randomUUID(), competitionId = randomUUID();
+  const email = `${userId}@example.invalid`;
+  await pool.query('INSERT INTO "user" (id,name,email,student_no,college,major,grade,phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [userId, "HTTP报名学生", email, "20260001", "金融学院", "金融学", "2026", "13800000000"]);
+  await pool.query(`INSERT INTO competition (id,slug,title,category,status,summary,department,registration_mode,max_team_size,max_advisors,advisors_required)
+    VALUES ($1,$2,'HTTP报名比赛','数学','registration_open','测试','学院','individual',1,1,true)`, [competitionId, competitionId]);
+  const cookie = `${cookieName}=${await encode({ token: { uid: userId }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  const headers = { origin, cookie, "x-csrf-token": csrf, "Content-Type": "application/json" };
+  const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
+  const input = { competitionId, mode: "individual", applicantName: "HTTP报名学生", email, studentId: "20260001",
+    college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", advisors: [advisor] };
+  const failures = [
+    { changes: { advisors: [advisor, advisor] }, message: "指导老师人数不能超过 1 人。" },
+    { changes: { advisors: [] }, message: "本比赛要求必须填写至少一位指导老师信息。" },
+  ];
+  for (const { changes, message } of failures) {
+    const response = await request("/api/applications", { method: "POST", headers, body: JSON.stringify({ ...input, ...changes }) });
+    assert.equal(response.status, 400); assertSecurity(response, true);
+    assert.equal((await response.json()).message, message);
+  }
+  await pool.query("UPDATE competition SET registration_mode='team' WHERE id=$1", [competitionId]);
+  const mismatch = await request("/api/applications", { method: "POST", headers, body: JSON.stringify(input) });
+  assert.equal(mismatch.status, 400); assert.equal((await mismatch.json()).message, "报名模式与比赛配置不一致。");
+  await pool.query("UPDATE competition SET registration_mode='individual' WHERE id=$1", [competitionId]);
+  const submitted = await request("/api/applications", { method: "POST", headers, body: JSON.stringify(input) });
+  assert.equal(submitted.status, 201);
+  const id = (await submitted.json()).application.id;
+  await pool.query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [id]);
+  for (const { changes, message } of failures) {
+    const response = await request(`/api/applications/${id}`, { method: "PUT", headers, body: JSON.stringify({ ...input, ...changes }) });
+    assert.equal(response.status, 400); assertSecurity(response, true);
+    assert.equal((await response.json()).message, message);
+  }
+  await pool.query("UPDATE competition SET registration_mode='team' WHERE id=$1", [competitionId]);
+  const updated = await request(`/api/applications/${id}`, { method: "PUT", headers, body: JSON.stringify(input) });
+  assert.equal(updated.status, 400); assert.equal((await updated.json()).message, "报名模式与比赛配置不一致。");
+  assert.deepEqual((await pool.query("SELECT status,revision_no FROM registration WHERE registration_no=$1", [id])).rows[0], { status: "rejected", revision_no: 1 });
 });
 
 test("actual SSE retains no-transform, ready event and cancellation", async () => {
