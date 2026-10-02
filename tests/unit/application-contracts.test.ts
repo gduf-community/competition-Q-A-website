@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applicationFieldsSchema, applicationSubmissionSchema } from "@/lib/contracts/applications";
+import { applicationFieldsSchema, applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications, canReadCompetitionApplications } from "@/server/permissions/competition-permissions";
 import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import { canAccessDashboard, canReadPrivateUserUploads } from "@/lib/auth/authorization";
+import { assertApplicationInputForCompetition, RegistrationInputError } from "@/lib/registration-policy";
 
 const fields = { applicantName: "学生", studentId: "20260001", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", email: "student@example.invalid" };
 const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
+
+test("competition policy exposes safe typed failures for both submission and resubmission", () => {
+  const competition = { registrationMode: "individual", maxTeamSize: 1, maxAdvisors: 1, advisorsRequired: true, subTracksJson: [] };
+  const input = applicationSubmissionSchema.parse({ ...fields, competitionId: "competition", mode: "individual", advisors: [advisor] });
+  const cases: Array<[Partial<ApplicationSubmission>, string]> = [
+    [{ advisors: [advisor, advisor] }, "指导老师人数不能超过 1 人。"],
+    [{ advisors: [] }, "本比赛要求必须填写至少一位指导老师信息。"],
+    [{ mode: "team" as const }, "报名模式与比赛配置不一致。"],
+  ];
+  for (const [changes, message] of cases) {
+    assert.throws(() => assertApplicationInputForCompetition(competition, { ...input, ...changes }),
+      (error: unknown) => error instanceof RegistrationInputError && error.message === message);
+  }
+});
 
 test("shared contract strips supplied identity and authorization while preserving advisors", () => {
   const parsed = applicationSubmissionSchema.parse({ ...fields, competitionId: "competition", mode: "individual", advisors: [advisor], applicantUserId: "forged", roles: ["super_admin"], status: "approved" });
