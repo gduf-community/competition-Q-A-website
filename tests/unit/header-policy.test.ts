@@ -1,8 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import nextConfig from "../../next.config";
 import { applyHeaderPolicy, getSecurityHeaders, CACHE_HEADERS, PATH_CACHE_OVERRIDES, toConfigHeaders } from "@/lib/security/header-policy";
 import { jsonWithPrivateNoStore, withSecurityHeaders } from "@/lib/security/response-headers";
+
+test("explicit empty Redis credentials cannot be restored by Next production dotenv", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "competition-http-env-"));
+  try {
+    for (const file of [".env.local", ".env.production"]) {
+      await writeFile(path.join(directory, file), "UPSTASH_REDIS_REST_URL=https://synthetic.invalid\nUPSTASH_REDIS_REST_TOKEN=synthetic-token\n");
+    }
+    const require = createRequire(import.meta.url);
+    const envLoader = createRequire(require.resolve("next/package.json")).resolve("@next/env");
+    const result = spawnSync(process.execPath, ["-e", `require(process.argv[1]).loadEnvConfig(process.argv[2]);
+      require('node:assert/strict').equal(process.env.UPSTASH_REDIS_REST_URL, '');
+      require('node:assert/strict').equal(process.env.UPSTASH_REDIS_REST_TOKEN, '');`, envLoader, directory], {
+      windowsHide: true, encoding: "utf8", timeout: 10_000, env: { ...process.env, NODE_ENV: "production", UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "" },
+    });
+    assert.equal(result.status, 0, result.stderr);
+  } finally {
+    if (path.dirname(path.resolve(directory)) !== path.resolve(tmpdir()) || !path.basename(directory).startsWith("competition-http-env-")) throw new Error("Unexpected environment cleanup target");
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("Next configuration and response adapters consume one environment-specific policy", async () => {
   const rules = await nextConfig.headers!();

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const MAX_APPLICATION_ADVISORS = 5;
+
 export const applicationTeamMemberSchema = z.object({
   name: z.string().trim().min(2, "请输入队员姓名"),
   studentId: z.string().trim().min(6, "请输入有效学号"),
@@ -31,7 +33,7 @@ export const applicationFieldsSchema = z.object({
   statement: z.string().trim().optional(),
   teamName: z.string().trim().optional(),
   teamMembers: z.array(applicationTeamMemberSchema).max(30).optional(),
-  advisors: z.array(applicationAdvisorSchema).max(5, "指导老师最多 5 人").optional(),
+  advisors: z.array(applicationAdvisorSchema).max(MAX_APPLICATION_ADVISORS, `指导老师最多 ${MAX_APPLICATION_ADVISORS} 人`).optional(),
 });
 
 export const applicationSubmissionSchema = applicationFieldsSchema.extend({

@@ -28,7 +28,8 @@ export async function requestJSON<T>(input: RequestInfo | URL, options: RequestO
   const response = await fetchWithCsrf(input, init);
   const text = await response.text();
   const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
-  signal?.throwIfAborted();
+  // Safari 15 supports AbortSignal but lacks throwIfAborted (and early versions lack reason).
+  if (signal?.aborted) throw signal.reason ?? new DOMException("请求已取消", "AbortError");
   let payload: unknown;
   try { payload = text.trim() ? JSON.parse(text) : undefined; }
   catch {
