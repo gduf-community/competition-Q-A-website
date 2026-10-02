@@ -12,7 +12,7 @@ import {
 import { Award } from "lucide-react";
 
 import { LazyFillImage } from "@/components/shared/lazy-fill-image";
-import type { AwardShowcaseRow } from "@/server/repositories/award-showcase-repository";
+import type { AwardShowcaseRow } from "@/lib/contracts/profiles";
 
 interface AwardWallProps {
   awards: AwardShowcaseRow[];

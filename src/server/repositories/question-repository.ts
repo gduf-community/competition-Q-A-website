@@ -2,7 +2,8 @@ import { and, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { mockQuestions, type QuestionStatus } from "@/lib/mock-data";
+import type { QuestionStatus } from "@/lib/types";
+import { mockQuestions } from "@/lib/mock-data";
 import { questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import type { TitleInfo } from "@/server/services/user-title-service";
+import type { TitleInfo } from "@/lib/contracts/profiles";
 
 interface UserTitleBadgesProps {
   titles: TitleInfo[];

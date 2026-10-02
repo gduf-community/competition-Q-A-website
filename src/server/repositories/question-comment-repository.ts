@@ -2,7 +2,8 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { mockComments, type QuestionCommentRecord } from "@/lib/mock-data";
+import type { QuestionCommentRecord } from "@/lib/types";
+import { mockComments } from "@/lib/mock-data";
 import { questionComments, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 

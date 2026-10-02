@@ -7,10 +7,10 @@ import {
   canReadRestrictedContentManagement,
   canReadUserManagement,
   isAdminRole,
+  type RoleCarrier,
 } from "@/lib/auth/authorization";
-import type { SessionUser } from "@/lib/auth/session";
 
-export function getSessionCapabilities(user: SessionUser) {
+export function getSessionCapabilities(user: RoleCarrier) {
   return {
     canAccessDashboard: canAccessDashboard(user),
     canReadAnalytics: canReadAnalytics(user),

@@ -1,3 +1,5 @@
+import type { TitleInfo } from "@/lib/contracts/profiles";
+export type { TitleInfo } from "@/lib/contracts/profiles";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
@@ -9,13 +11,6 @@ import {
   OWNER_USER_ID,
   TITLE_DEFINITIONS,
 } from "@/lib/constants/user-titles";
-
-export interface TitleInfo {
-  key: string;
-  name: string;
-  priority: number;
-  description: string;
-}
 
 const COUNTABLE_STATUSES = [
   "submitted",

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { RichTextContent } from "@/components/shared/rich-text-content";
 import { getClubThemeGradientClass } from "@/lib/data/club-theme";
 import type { ClubRecord } from "@/lib/data/clubs";
-import type { ClubContactRow } from "@/server/repositories/club-repository";
+import type { ClubContactRow } from "@/lib/contracts/clubs";
 
 interface ClubDetailHeroProps {
   club: ClubRecord;

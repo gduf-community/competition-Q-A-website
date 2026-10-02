@@ -1,26 +1,11 @@
+import type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
+export type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
 import { asc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { hallOfFameEntries, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-
-export type HallOfFameStatus = "invited" | "candidate" | "active" | "hidden";
-
-export interface HallOfFameRow {
-  id: string;
-  userId: string;
-  userName: string;
-  userImage: string | null;
-  college: string | null;
-  tag: string;
-  bio: string;
-  adminBio: string | null;
-  status: HallOfFameStatus;
-  displayOrder: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
 
 export interface CreateHallOfFameInput {
   userId: string;

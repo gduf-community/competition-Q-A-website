@@ -7,10 +7,8 @@ import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { auth } from "@/lib/auth/auth";
-import {
-  listApprovedAwardsForGallery,
-  type AwardGalleryRow,
-} from "@/server/repositories/award-showcase-repository";
+import type { AwardGalleryRow } from "@/lib/contracts/profiles";
+import { listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 
 interface AwardLevelGroup {
   level: string;

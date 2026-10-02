@@ -8,7 +8,8 @@ import {
   getClubContacts,
   upsertClubContacts,
 } from "@/server/repositories/club-repository";
-import { ClubNotFoundError, createClubErrorHandler } from "@/server/errors/club-errors";
+import { ClubNotFoundError } from "@/server/errors/club-errors";
+import { createClubErrorHandler } from "@/app/api/club-error-response";
 import { upsertContactsSchema } from "@/lib/validation/club-content-schema";
 
 export async function GET(

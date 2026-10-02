@@ -1,60 +1,19 @@
+import type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
+export type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
 import { eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { users, userProfiles } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-import {
-  getPublishedPostsForUser,
-  getPublishedPostById,
-  type ExperiencePostRow,
-} from "@/server/repositories/experience-post-repository";
-import {
-  listActive,
-  getForUser,
-  type HallOfFameRow,
-} from "@/server/repositories/hall-of-fame-repository";
-import {
-  users as mockUsers,
-  hallOfFameEntries as mockHallOfFame,
-  experiencePosts as mockExperience,
-  type HallOfFameEntry,
-  type ExperiencePost,
-} from "@/lib/mock-data";
+import type { ExperiencePostRow } from "@/lib/contracts/profiles";
+import { getPublishedPostsForUser, getPublishedPostById } from "@/server/repositories/experience-post-repository";
+import type { HallOfFameRow } from "@/lib/contracts/profiles";
+import { listActive, getForUser } from "@/server/repositories/hall-of-fame-repository";
+import type { HallOfFameEntry, ExperiencePost } from "@/lib/types";
+import { users as mockUsers, hallOfFameEntries as mockHallOfFame, experiencePosts as mockExperience } from "@/lib/mock-data";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export interface PublicExperiencePost {
-  id: string;
-  userId: string;
-  userName: string;
-  competitionTitle: string;
-  title: string;
-  content: string;
-  awardLevel: string;
-  coverImage: string | null;
-  publishedAt: string;
-}
-
-export interface PublicHallOfFameEntry {
-  id: string;
-  userId: string;
-  userName: string;
-  userImage: string | null;
-  college: string | null;
-  tag: string;
-  bio: string;
-  displayOrder: number;
-}
-
-export interface PublicProfile {
-  id: string;
-  name: string;
-  college: string | null;
-  image: string | null;
-  hallOfFame: PublicHallOfFameEntry;
-  experiencePosts: PublicExperiencePost[];
-}
 
 function mockHofToPublic(e: HallOfFameEntry): PublicHallOfFameEntry {
   return {

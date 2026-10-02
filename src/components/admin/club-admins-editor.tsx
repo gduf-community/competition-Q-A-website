@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
-import type { ClubAdminRow } from "@/server/repositories/club-repository";
+import type { ClubAdminRow } from "@/lib/contracts/clubs";
 
 interface ClubAdminsEditorProps {
   clubSlug: string;

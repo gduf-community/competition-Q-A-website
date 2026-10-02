@@ -1,32 +1,16 @@
+import type { AdminNoticeRecord, PublishedNoticeRecord } from "@/lib/contracts/portal";
+export type { AdminNoticeRecord, PublishedNoticeRecord } from "@/lib/contracts/portal";
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import {
-  notices as mockNotices,
-  type NoticeRecord,
-} from "@/lib/mock-data";
+import type { NoticeRecord } from "@/lib/types";
+import { notices as mockNotices } from "@/lib/mock-data";
 import { competitionNotices, competitions } from "@/lib/db/schema";
 import {
   resolveRichTextContent,
   type StoredRichTextContent,
 } from "@/lib/storage/rich-text";
-
-export type AdminNoticeRecord = NoticeRecord;
-
-export interface PublishedNoticeRecord {
-  id: string;
-  competitionId: string | null;
-  competitionTitle: string | null;
-  title: string;
-  content: string;
-  priority: NoticeRecord["priority"];
-  deliveryScope: NoticeRecord["deliveryScope"];
-  allowPopup: boolean;
-  publishedAt: string;
-  expiresAt: string | null;
-  updatedAt: string;
-}
 
 function toIso(value: string | Date | null | undefined) {
   if (!value) return "";

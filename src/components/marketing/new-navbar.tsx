@@ -15,7 +15,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import type { UserRole } from "@/lib/mock-data";
+import type { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const navLinks = [

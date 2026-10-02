@@ -10,7 +10,7 @@ import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import { type Competition, type CompetitionStatus } from "@/lib/mock-data";
+import type { Competition, CompetitionStatus } from "@/lib/types";
 
 function resolveCompetitionSortTimestamp(competition: Competition) {
   if (!competition.registrationStartAt) return Number.MAX_SAFE_INTEGER;
