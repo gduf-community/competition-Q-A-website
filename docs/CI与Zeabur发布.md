@@ -33,6 +33,8 @@ pnpm run ci
 
 `typecheck` 先通过 `next typegen` 生成路由类型，再检查源码与 `tsconfig.test.json` 中的测试类型，不依赖之前已运行过 dev/build。权限回归仍使用同一份 `scripts/permission-regression.mjs`；`node --import tsx` 是官方支持的加载入口，不需要 tsx CLI 的临时 IPC 服务。
 
+S1 在 PostgreSQL job 中追加一次 build 与 `pnpm run test:http`：运行 production 模式的 loopback Next server，使用随机测试库和临时上传目录验证真实响应头、Guard 拒绝/限流、代理重定向、下载与 SSE。测试直接调用 Next server，不调用执行迁移的应用 `start`，不使用生产配置。生产晋级 job 的权限与逻辑保持原样。
+
 权限/安全单测是纯规则测试。R0 增加独立 PostgreSQL service 回归，覆盖完整迁移与重放、报名事务回滚、并发唯一性及对象可见性；它仍不能代替浏览器或生产验收。
 
 ## 3. 检查与凭据边界

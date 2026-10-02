@@ -11,6 +11,7 @@ import {
 } from "@/lib/security/rate-limit";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { secureResponse } from "@/lib/security/response-headers";
 
 interface ApiGuardRateLimitOption {
   namespace: string;
@@ -79,7 +80,7 @@ function requestContext(request: Request) {
   };
 }
 
-export async function withApiGuard(
+async function runApiGuard(
   request: Request,
   options: ApiGuardOptions,
   handler: (context: ApiGuardContext) => Promise<Response>,
@@ -235,4 +236,13 @@ export async function withApiGuard(
     });
     return NextResponse.json({ message: "Internal server error." }, { status: 500 });
   }
+}
+
+// Keep authorization and error mapping above; apply policy to every returned response.
+export async function withApiGuard(
+  request: Request,
+  options: ApiGuardOptions,
+  handler: (context: ApiGuardContext) => Promise<Response>,
+) {
+  return secureResponse(await runApiGuard(request, options, handler), "privateNoStore");
 }

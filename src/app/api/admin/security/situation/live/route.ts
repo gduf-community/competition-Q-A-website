@@ -1,9 +1,7 @@
-import { NextResponse } from "next/server";
-
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { maskIp } from "@/lib/security/ip-utils";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/security/response-headers";
+import { jsonWithPrivateNoStore, withSecurityHeaders } from "@/lib/security/response-headers";
 import {
   hydrateSituationGeoSnapshot,
   isGuangdongRegion,
@@ -19,7 +17,7 @@ function formatSse(event: string, data: unknown) {
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
   if (!canManageSecurityCenter(sessionUser)) {
-    return NextResponse.json({ message: "无权访问" }, { status: 403 });
+    return jsonWithPrivateNoStore({ message: "无权访问" }, { status: 403 });
   }
 
   const encoder = new TextEncoder();
@@ -102,13 +100,10 @@ export async function GET(request: Request) {
     },
   });
 
-  return new Response(stream, {
+  return new Response(stream, withSecurityHeaders({
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
-      ...PRIVATE_NO_STORE_HEADERS,
-      "Cache-Control": "private, no-store, no-cache, no-transform, max-age=0",
       Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
     },
-  });
+  }, "eventStream"));
 }

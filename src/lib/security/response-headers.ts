@@ -1,23 +1,23 @@
 import { NextResponse } from "next/server";
+import { applyHeaderPolicy, CACHE_HEADERS, getSecurityHeaders, type ResponseCachePolicy } from "@/lib/security/header-policy";
 
-export const PRIVATE_NO_STORE_HEADERS = {
-  "Cache-Control": "private, no-store, max-age=0",
-  Pragma: "no-cache",
-  Expires: "0",
-} as const;
+export { PRIVATE_NO_STORE_HEADERS } from "@/lib/security/header-policy";
+
+export function secureResponse<T extends Response>(response: T, cache?: ResponseCachePolicy): T {
+  return applyHeaderPolicy(response, process.env.NODE_ENV === "production", cache);
+}
+
+export function withSecurityHeaders(init: ResponseInit = {}, cache?: ResponseCachePolicy): ResponseInit {
+  const headers = new Headers(init.headers);
+  const policy: Record<string, string> = { ...getSecurityHeaders(process.env.NODE_ENV === "production"), ...(cache ? CACHE_HEADERS[cache] : {}) };
+  for (const [key, value] of Object.entries(policy)) headers.set(key, value);
+  return { ...init, headers };
+}
 
 export function withPrivateNoStoreHeaders(
   init: ResponseInit = {},
 ): ResponseInit {
-  const headers = new Headers(init.headers);
-  for (const [key, value] of Object.entries(PRIVATE_NO_STORE_HEADERS)) {
-    headers.set(key, value);
-  }
-
-  return {
-    ...init,
-    headers,
-  };
+  return withSecurityHeaders(init, "privateNoStore");
 }
 
 export function jsonWithPrivateNoStore(
