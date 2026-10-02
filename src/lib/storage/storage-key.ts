@@ -2,6 +2,20 @@ import path from "node:path";
 
 const STORAGE_KEY_SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/;
 
+export function sanitizeSegment(input: string) {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+// S3 writes and all ownership/read checks use the same configured namespace.
+export function getS3ObjectPrefix() {
+  return sanitizeSegment(process.env.S3_OBJECT_PREFIX?.trim() || "uploads");
+}
+
 const VALID_UPLOAD_SCOPES = [
   "registration",
   "notice",
@@ -57,7 +71,7 @@ export function parseUploadStorageKey(
   }
 
   const segments = normalizedSlashes.split("/");
-  if (segments[0] !== "uploads") {
+  if (!segments[0] || (segments[0] !== "uploads" && segments[0] !== getS3ObjectPrefix())) {
     return null;
   }
 
