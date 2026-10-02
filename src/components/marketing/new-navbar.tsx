@@ -94,6 +94,8 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
         return;
       }
       setClientUser({ name: sessionUser.name, role: sessionUser.role });
+    }).catch((error: unknown) => {
+      if (active) console.error("[navbar] session unavailable", error);
     });
 
     return () => {

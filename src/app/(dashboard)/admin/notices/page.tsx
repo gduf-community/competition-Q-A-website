@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 
 import {
@@ -11,7 +11,8 @@ import {
 import { confirmI18n, useI18nText } from "@/lib/i18n/client";
 import { toast } from "@/lib/i18n/toast";
 import { formatNoticeDate } from "@/lib/notice-format";
-import { fetchWithCsrf } from "@/lib/security/csrf-client";
+import { requestJSON } from "@/lib/http-client";
+import { useJSONResource } from "@/hooks/use-json-resource";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
 import { RichTextEditor } from "@/components/forms/rich-text-editor";
 import { PageHeader } from "@/components/shared/page-header";
@@ -86,79 +87,25 @@ function getDraftStorageKey(editingId: string | null) {
   return `admin-notice-draft:${editingId ?? "new"}`;
 }
 
+interface NoticeListResponse { notices: NoticeRecord[]; competitions: CompetitionOption[]; canManageGlobal: boolean }
+function parseNotices(payload: unknown): NoticeListResponse {
+  if (!payload || typeof payload !== "object" || !("notices" in payload) || !Array.isArray(payload.notices) || !("competitions" in payload) || !Array.isArray(payload.competitions) || !("canManageGlobal" in payload) || typeof payload.canManageGlobal !== "boolean") throw new Error("通知列表响应不完整，请重试");
+  return payload as NoticeListResponse;
+}
+
 export default function AdminNoticesPage() {
   const { tt } = useI18nText();
-  const [notices, setNotices] = useState<NoticeRecord[]>([]);
-  const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
-  const [canManageGlobal, setCanManageGlobal] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const resource = useJSONResource("/api/admin/notices", parseNotices);
+  const notices = resource.data?.notices ?? [];
+  const competitions = resource.data?.competitions ?? [];
+  const canManageGlobal = resource.data?.canManageGlobal ?? false;
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<NoticeFormValues>(defaultFormValues);
 
-  async function loadData() {
-    try {
-      const response = await fetch("/api/admin/notices", { cache: "no-store" });
-      const payload = (await response.json()) as {
-        notices?: NoticeRecord[];
-        competitions?: CompetitionOption[];
-        canManageGlobal?: boolean;
-        message?: string;
-      };
-      if (!response.ok) {
-        throw new Error(payload.message ?? "加载通知失败");
-      }
-      setNotices(payload.notices ?? []);
-      setCompetitions(payload.competitions ?? []);
-      setCanManageGlobal(payload.canManageGlobal ?? false);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "加载通知失败";
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const bootstrap = async () => {
-      try {
-        const response = await fetch("/api/admin/notices", { cache: "no-store" });
-        const payload = (await response.json()) as {
-          notices?: NoticeRecord[];
-          competitions?: CompetitionOption[];
-          canManageGlobal?: boolean;
-          message?: string;
-        };
-        if (!response.ok) {
-          throw new Error(payload.message ?? "加载通知失败");
-        }
-        if (!cancelled) {
-          setNotices(payload.notices ?? []);
-          setCompetitions(payload.competitions ?? []);
-          setCanManageGlobal(payload.canManageGlobal ?? false);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          const message = error instanceof Error ? error.message : "加载通知失败";
-          toast.error(message);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void bootstrap();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   function openCreateForm() {
+    if (saving) return;
     const competitionId = competitions[0]?.id ?? (canManageGlobal ? GLOBAL_NOTICE_VALUE : "");
     setEditingId(null);
     setFormValues({
@@ -169,6 +116,7 @@ export default function AdminNoticesPage() {
   }
 
   function openEditForm(notice: NoticeRecord) {
+    if (saving) return;
     setEditingId(notice.id);
     setFormValues({
       competitionId: notice.competitionId ?? GLOBAL_NOTICE_VALUE,
@@ -249,7 +197,7 @@ export default function AdminNoticesPage() {
         ? `/api/admin/notices/${editingId}`
         : "/api/admin/notices";
       const method = editingId ? "PATCH" : "POST";
-      const response = await fetchWithCsrf(url, {
+      await requestJSON(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -259,16 +207,11 @@ export default function AdminNoticesPage() {
           status: formValues.status,
         }),
       });
-      const payload = (await response.json()) as { message?: string };
-      if (!response.ok) {
-        throw new Error(payload.message ?? "保存通知失败");
-      }
 
       removeSafeStorageItem(getDraftStorageKey(editingId));
       toast.success(editingId ? "通知已更新" : "通知已创建");
       closeForm();
-      setLoading(true);
-      await loadData();
+      resource.reload();
     } catch (error) {
       const message = error instanceof Error ? error.message : "保存通知失败";
       toast.error(message);
@@ -283,16 +226,11 @@ export default function AdminNoticesPage() {
     }
 
     try {
-      const response = await fetchWithCsrf(`/api/admin/notices/${notice.id}`, {
-        method: "DELETE",
+      await requestJSON(`/api/admin/notices/${notice.id}`, {
+        method: "DELETE", expect: "empty",
       });
-      const payload = (await response.json()) as { message?: string };
-      if (!response.ok) {
-        throw new Error(payload.message ?? "删除通知失败");
-      }
       toast.success("通知已删除");
-      setLoading(true);
-      await loadData();
+      resource.reload();
     } catch (error) {
       const message = error instanceof Error ? error.message : "删除通知失败";
       toast.error(message);
@@ -490,9 +428,13 @@ export default function AdminNoticesPage() {
 
         <AdminDataTable
           data={notices}
+          getRowId={item => item.id}
+          loading={resource.loading}
+          error={resource.error}
+          onRetry={resource.reload}
           columns={columns}
           searchPlaceholder={tt("搜索通知标题或归属范围")}
-          emptyLabel={loading ? tt("加载通知中...") : tt("暂无通知记录")}
+          emptyLabel={tt("暂无通知记录")}
         />
       </div>
     </div>
