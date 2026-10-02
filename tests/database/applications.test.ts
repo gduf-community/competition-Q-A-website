@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { Pool } from "pg";
+
+import { submitApplicationService } from "@/server/services/application-service";
+import { getApplicationDetailForUser, type SubmitApplicationInput } from "@/server/repositories/application-repository";
+
+// Never read .env files or accept the application's DATABASE_URL as a fallback.
+const rawUrl = process.env.TEST_DATABASE_URL;
+if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; use a disposable local PostgreSQL *_test database.");
+const url = new URL(rawUrl);
+if (!["postgres:", "postgresql:"].includes(url.protocol) ||
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    !/^\/[a-z0-9_]+_test$/.test(url.pathname) || url.search) {
+  throw new Error("Database tests require a loopback PostgreSQL *_test database without URL options.");
+}
+
+const databaseName = `regression_${randomUUID().replaceAll("-", "")}_test`;
+const setupPool = new Pool({ connectionString: rawUrl, connectionTimeoutMillis: 5000 });
+url.pathname = `/${databaseName}`;
+const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
+let databaseCreated = false;
+
+before(async () => {
+  await setupPool.query(`CREATE DATABASE "${databaseName}"`);
+  databaseCreated = true;
+  process.env.DATABASE_URL = url.toString();
+  process.env.PG_SSL = "false";
+  process.env.PERSONAL_DATA_ENCRYPTION_KEY = "registration-regression-synthetic-key";
+  const client = await testPool.connect();
+  try {
+    const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
+    const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+    // The production runner replays every file on startup; verify both fresh and repeat runs.
+    for (const file of [...files, ...files]) {
+      await client.query("BEGIN");
+      try {
+        await client.query(await readFile(new URL(file, directory), "utf8"));
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw new Error(`Test migration failed: ${file}`, { cause: error });
+      }
+    }
+  } finally {
+    client.release();
+  }
+});
+
+after(async () => {
+  const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
+  await globals.__competitionPool?.end();
+  delete globals.__competitionPool;
+  delete globals.__competitionDb;
+  await testPool.end();
+  try {
+    if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`);
+  } finally {
+    await setupPool.end();
+  }
+});
+
+async function query(text: string, values: unknown[] = []) {
+  return testPool.query(text, values);
+}
+
+async function fixture(): Promise<SubmitApplicationInput> {
+  const userId = randomUUID();
+  const competitionId = randomUUID();
+  const email = `${userId}@example.invalid`;
+  await query('INSERT INTO "user" (id,name,email,student_no,college,major,grade,phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [userId, "账号姓名", email, "20260001", "金融学院", "金融学", "2026", "13800000000"]);
+  await query(`INSERT INTO competition (id,slug,title,category,status,summary,department,registration_mode,max_team_size,sub_tracks_json)
+    VALUES ($1,$2,'回归测试比赛','数学','registration_open','测试','学院','team',3,'["A","B"]')`,
+    [competitionId, competitionId]);
+  return {
+    competitionId, applicantUserId: userId, applicantName: "请求姓名", email, studentId: "20260001",
+    college: "请求学院", major: "金融学", grade: "2026", phone: "13800000000",
+    mode: "team", teamName: "回归队伍", selectedSubTrack: "A",
+    teamMembers: [{ name: "队员", studentId: "20260002", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000001", email: "member@example.invalid" }],
+    advisors: [{ name: "指导老师", college: "金融学院", major: "金融学", phone: "13800000002", email: "advisor@example.invalid" }],
+  };
+}
+
+test("submission commits canonical profile, encrypted members, revision and audit together", async () => {
+  const input = await fixture();
+  const application = await submitApplicationService(input);
+  assert.equal(application.status, "submitted");
+  const { rows: [registration] } = await query("SELECT * FROM registration WHERE registration_no=$1", [application.id]);
+  assert.equal(registration.applicant_snapshot_json.name, "账号姓名");
+  assert.equal(registration.revision_no, 1);
+  const members = await query("SELECT * FROM registration_team_member WHERE registration_id=$1 ORDER BY sort_order", [registration.id]);
+  assert.deepEqual(members.rows.map((row) => row.member_role), ["leader", "member", "advisor"]);
+  assert.notEqual(members.rows[1].email, input.teamMembers![0].email);
+  assert.ok(members.rows[1].email_ciphertext);
+  for (const table of ["registration_revision", "registration_audit_log"]) {
+    assert.equal((await query(`SELECT count(*)::int AS count FROM ${table} WHERE registration_id=$1`, [registration.id])).rows[0].count, 1);
+  }
+  const owner = await getApplicationDetailForUser({ applicationId: application.id, userId: input.applicantUserId!, email: input.email });
+  assert.equal(owner?.readOnly, false);
+  const member = await getApplicationDetailForUser({ applicationId: application.id, userId: randomUUID(), email: input.teamMembers![0].email });
+  assert.equal(member?.readOnly, true);
+  assert.equal(await getApplicationDetailForUser({ applicationId: application.id, userId: randomUUID(), email: "other@example.invalid" }), undefined);
+});
+
+for (const table of ["registration_team_member", "registration_revision", "registration_audit_log"]) {
+  test(`failure in ${table} rolls back registration, form and all snapshots`, async () => {
+    const input = await fixture();
+    await query(`CREATE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected regression failure'; END $$`);
+    await query(`CREATE TRIGGER regression_failure BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION fail_insert()`);
+    try {
+      await assert.rejects(submitApplicationService(input));
+      assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
+      assert.equal((await query("SELECT count(*)::int AS count FROM registration_form WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
+    } finally {
+      await query(`DROP TRIGGER regression_failure ON ${table}`);
+      await query("DROP FUNCTION fail_insert()");
+    }
+  });
+}
+
+test("same-track concurrent submissions have one winner; a different track remains available", async () => {
+  const input = await fixture();
+  // Initialize the form to isolate the registration uniqueness constraint from form creation races.
+  await submitApplicationService({ ...input, selectedSubTrack: "B" });
+  const results = await Promise.allSettled([submitApplicationService(input), submitApplicationService(input)]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 2);
+});
+
+test("identity mismatch and closed window perform no registration write", async () => {
+  const input = await fixture();
+  await assert.rejects(submitApplicationService({ ...input, email: "forged@example.invalid" }), /报名邮箱/);
+  await query("UPDATE competition SET registration_end_at=now()-interval '1 minute' WHERE id=$1", [input.competitionId]);
+  await assert.rejects(submitApplicationService(input), /报名已截止/);
+  assert.equal((await query("SELECT count(*)::int AS count FROM registration WHERE competition_id=$1", [input.competitionId])).rows[0].count, 0);
+});
+
+test.todo("R2: serialize review, withdrawal and resubmission using current transaction state");

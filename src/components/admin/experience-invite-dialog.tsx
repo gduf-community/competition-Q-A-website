@@ -107,12 +107,8 @@ export function ExperienceInviteDialog({
 
     const query = userQuery.trim();
     if (query.length < 2) {
-      setCandidates([]);
-      setSearching(false);
       return;
     }
-
-    setSearching(true);
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -144,6 +140,8 @@ export function ExperienceInviteDialog({
 
   function handleUserQueryChange(value: string) {
     setUserQuery(value);
+    setCandidates([]);
+    setSearching(value.trim().length >= 2);
     setSelectedUser(null);
     setFormData((current) => ({ ...current, userId: "" }));
   }
@@ -152,6 +150,7 @@ export function ExperienceInviteDialog({
     setSelectedUser(user);
     setUserQuery("");
     setCandidates([]);
+    setSearching(false);
     setFormData((current) => ({ ...current, userId: user.id }));
   }
 
@@ -172,26 +171,27 @@ export function ExperienceInviteDialog({
       setSelectedUser(null);
       setUserQuery("");
       setCandidates([]);
+      setSearching(false);
     } finally {
       setSubmitting(false);
     }
   }
 
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setFormData(emptyValues);
+      setCompetitions([]);
+      setLoadingCompetitions(true);
+      setUserQuery("");
+      setCandidates([]);
+      setSearching(false);
+      setSelectedUser(null);
+    }
+    onOpenChange(next);
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setFormData(emptyValues);
-          setCompetitions([]);
-          setLoadingCompetitions(true);
-          setUserQuery("");
-          setCandidates([]);
-          setSelectedUser(null);
-        }
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>邀请撰写经验文章</DialogTitle>
@@ -314,7 +314,7 @@ export function ExperienceInviteDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
             disabled={submitting}
           >
             取消

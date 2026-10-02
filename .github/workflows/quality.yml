@@ -1,0 +1,44 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: regression
+          POSTGRES_PASSWORD: regression
+          POSTGRES_DB: competition_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U regression -d competition_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://regression:regression@127.0.0.1:5432/competition_test
+      DATABASE_URL: postgresql://regression:regression@127.0.0.1:5432/competition_test
+      AUTH_SECRET: synthetic-quality-check-secret-32-characters
+      PG_SSL: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:db
+      - run: npm run build

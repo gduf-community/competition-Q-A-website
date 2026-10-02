@@ -1,4 +1,4 @@
-import { Crown, Shield, Mail, MessageCircle, Trophy, Wrench } from "lucide-react";
+import { Crown, Shield, Mail, MessageCircle, Trophy } from "lucide-react";
 
 import { NewFooter } from "@/components/marketing/new-footer";
 import { NewNavbar } from "@/components/marketing/new-navbar";

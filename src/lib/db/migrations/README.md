@@ -1,6 +1,6 @@
 # 数据库迁移目录说明
 
-最后更新：2026-09-14
+最后更新：2026-10-02
 
 ## 当前基线
 
@@ -28,6 +28,7 @@
 | `0011_add_security_situation.sql` | 访问日志、IP 白名单与访问策略 |
 | `0012_add_previous_recording_status.sql` | 比赛状态增加 `previous_recording` |
 | `0013_add_security_admin_role.sql` | 增加 `security_admin` 角色 |
+| `0014_0_commit_admin_role_values.sql` | 冷启动时先提交新增角色枚举，避免原 0014 在同一事务内使用新值失败 |
 | `0014_expand_admin_roles.sql` | 扩展后台角色、作用域与到期时间 |
 | `0015_encrypt_sensitive_fields.sql` | 敏感字段哈希和密文列 |
 | `0016_add_award_showcase.sql` | 奖状展示相关表 |
@@ -50,6 +51,7 @@
 
 - 历史上存在重复数字前缀：`0008_*`、`0009_*`、`0020_*`、`0025_*`。这些文件都有效，必须按完整文件名排序和核对。
 - `0027` 与 `0028` 不可合并到同一事务：PostgreSQL 在提交前不能使用本事务中新加入的枚举值。
+- `0014_0_commit_admin_role_values.sql` 必须先于原 `0014_expand_admin_roles.sql` 独立提交。2026-10-02 独立 PostgreSQL 16 冷启动回归复现原文件的 `55P04`；新增前置文件修复，不重写历史 SQL。已升级库重放为幂等操作，最新编号基线仍为 0028；生产是否重放本文件须另行核对。
 - `0000_init.sql` 在新版多子赛道唯一索引已存在时会跳过旧的单赛道索引，避免重放导致约束倒退。
 
 ## 执行方式

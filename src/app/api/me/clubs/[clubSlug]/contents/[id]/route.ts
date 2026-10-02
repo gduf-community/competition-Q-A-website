@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 
 import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
