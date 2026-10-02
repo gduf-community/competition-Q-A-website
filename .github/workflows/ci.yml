@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "codex/refactor-**"]
   push:
-    branches: [main]
+    branches: [main, "codex/refactor-**"]
   merge_group:
   workflow_dispatch:
 
@@ -54,9 +54,9 @@ jobs:
       - name: Typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run typecheck
-      - name: Permission regression tests
+      - name: Permission and security regression tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm run test:permissions
+        run: pnpm test
 
   build:
     name: Production build
@@ -86,10 +86,52 @@ jobs:
         # Do not use pnpm start here: the production start command runs migrations.
         run: pnpm run build
 
+  database:
+    name: PostgreSQL regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: regression
+          POSTGRES_PASSWORD: regression
+          POSTGRES_DB: competition_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U regression -d competition_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # The harness creates and drops its own random database on this local service.
+      TEST_DATABASE_URL: postgresql://regression:regression@127.0.0.1:5432/competition_test
+      PG_SSL: "false"
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Test migrations, transactions and registration boundaries
+        run: pnpm run test:db
+
   required:
     name: CI required
     if: ${{ always() }}
-    needs: [quality, build]
+    needs: [quality, build, database]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -98,9 +140,10 @@ jobs:
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          DATABASE_RESULT: ${{ needs.database.result }}
         run: |
-          echo "quality=${QUALITY_RESULT}, build=${BUILD_RESULT}"
-          if [[ "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" ]]; then
+          echo "quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
+          if [[ "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" ]]; then
             echo "A required check failed, was cancelled, or was skipped." >&2
             exit 1
           fi

@@ -35,9 +35,11 @@
     "seed:debug": "node scripts/seed-db.mjs",
     "seed:clubs": "node scripts/seed-clubs.mjs",
     "competition:merge-tracks": "node scripts/merge-competitions-into-tracks.mjs",
-    "typecheck": "next typegen && tsc --noEmit",
-    "test": "pnpm run test:permissions",
-    "ci": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
+    "typecheck": "next typegen && tsc --noEmit --incremental false && tsc -p tsconfig.test.json",
+    "test": "pnpm run test:permissions && node --import tsx --test tests/unit/*.test.ts",
+    "ci": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build",
+    "test:db": "node --import tsx --test tests/database/*.test.ts",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.0",

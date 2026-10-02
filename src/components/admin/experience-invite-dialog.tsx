@@ -178,22 +178,21 @@ export function ExperienceInviteDialog({
     }
   }
 
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setFormData(emptyValues);
+      setCompetitions([]);
+      setLoadingCompetitions(true);
+      setUserQuery("");
+      setCandidates([]);
+      setSearching(false);
+      setSelectedUser(null);
+    }
+    onOpenChange(next);
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setFormData(emptyValues);
-          setCompetitions([]);
-          setLoadingCompetitions(true);
-          setUserQuery("");
-          setCandidates([]);
-          setSearching(false);
-          setSelectedUser(null);
-        }
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>邀请撰写经验文章</DialogTitle>
@@ -316,7 +315,7 @@ export function ExperienceInviteDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
             disabled={submitting}
           >
             取消

@@ -1,10 +1,10 @@
 # CI 与 Zeabur 发布
 
-最后更新：2026-09-30
+最后更新：2026-10-02
 
 ## 1. 实施范围与平台证据
 
-`.github/workflows/ci.yml` 检查发往 `main` 的 PR、`main` push、合并队列与手动运行。只有本仓库的 `main` push 在全部检查成功后，才能将精确已验证 SHA 晋级到既有 `production` 分支；PR、合并队列与手动 CI 均不能发布。
+`.github/workflows/ci.yml` 检查发往 `main` 和 `codex/refactor-**` 的 PR、这些分支的 push、合并队列与手动运行。阶段分支检查不能发布。只有本仓库的 `main` push 在全部检查成功后，才能将精确已验证 SHA 晋级到既有 `production` 分支；PR、合并队列与手动 CI 均不能发布。
 
 2026-09-30 在 Zeabur 生产运行实例只读核对：Node `22.23.3`、pnpm `10.34.5`、Next.js `16.1.1`，存在 `node_modules/.pnpm`，运行代码为 `52e9082c226b8fe857cfbddacf070fea73e3a6b2`，两份原锁文件无工作树变更。因此本次沿用生产 pnpm 锁定依赖，移除冗余 `package-lock.json`，不重新解析或升级业务依赖。
 
@@ -13,6 +13,8 @@
 新增 workflow 不等于端到端 CD 已验收。首次启用须依第 5 节核对生产分支、Zeabur source 和真实 deployment SHA。原 `sync-private-pr-to-public.yml` 保持独立；不要给此 CI/CD 配置 PR 添加 `sync-public-ui` 标签。
 
 平台接入记录（2026-09-30）：已将 production 初始化到上述已确认线上 SHA，并回读确认；Zeabur source 已从 main 保存为 production，未选择“保存并重新部署”，原 #131 实例继续运行。CI/CD PR 尚未合并，因此第一次自动晋级和 Zeabur 部署仍待验收。
+
+2026-10-02 代码同步记录：CI/CD PR #4 已合入 main（`1a2c771`）。R0 已合入该基线，固定工具链与既有 production 晋级逻辑保持一致，数据库回归加入必需检查。本轮未核验 Zeabur 运行实例或真实部署，平台验收状态不能由本次分支同步推断。
 
 ## 2. 统一且可复现的工具链
 
@@ -27,20 +29,20 @@ pnpm install --frozen-lockfile
 pnpm run ci
 ```
 
-`pnpm run ci` 依次执行 lint、typecheck、现有权限回归和 production build。各项可分别执行 `pnpm run lint`、`pnpm run typecheck`、`pnpm run test:permissions`、`pnpm run build`。
+`pnpm run ci` 依次执行 lint、typecheck、权限/安全回归和 production build。各项可分别执行 `pnpm run lint`、`pnpm run typecheck`、`pnpm test`、`pnpm run build`；数据库回归另行执行 `pnpm run test:db`，须显式提供专用 `TEST_DATABASE_URL`。
 
-`typecheck` 先通过 `next typegen` 生成路由类型，再运行 `tsc --noEmit`，不依赖之前已运行过 dev/build。权限回归仍使用同一份 `scripts/permission-regression.mjs`；`node --import tsx` 是官方支持的加载入口，不需要 tsx CLI 的临时 IPC 服务。
+`typecheck` 先通过 `next typegen` 生成路由类型，再检查源码与 `tsconfig.test.json` 中的测试类型，不依赖之前已运行过 dev/build。权限回归仍使用同一份 `scripts/permission-regression.mjs`；`node --import tsx` 是官方支持的加载入口，不需要 tsx CLI 的临时 IPC 服务。
 
-现有权限回归是纯规则测试，不是数据库事务、API、浏览器或生产验收；不以这条 CI 代替尚未建立的集成测试。
+权限/安全单测是纯规则测试。R0 增加独立 PostgreSQL service 回归，覆盖完整迁移与重放、报名事务回滚、并发唯一性及对象可见性；它仍不能代替浏览器或生产验收。
 
 ## 3. 检查与凭据边界
 
 - PR 使用 `pull_request` 检查合并结果，不使用特权 `pull_request_target` 或跨工作流 `workflow_run` 执行未审查代码。
 - 检查 job 的 `GITHUB_TOKEN` 只有 `contents: read`，checkout 不持久化凭据。最终汇总 job 没有额外权限。
 - CI 不注入 Zeabur token、生产数据库、邮件、S3、Redis 或个人数据密钥。`AUTH_SECRET` 是公开的虚构测试值，不得复制到生产。
-- CI 不运行 `pnpm start`、迁移、seed 或调试管理员创建。现有 start 仍先执行 SQL 迁移，本次没有改变它。
-- lint/typecheck/权限回归共用一次冻结安装；安装成功后，一项检查失败仍继续其他检查，但 quality job 仍失败。production build 独立运行。
-- 唯一稳定汇总检查名为 **`CI required`**。它使用 `always()`，仅 quality/build 都为 `success` 才通过，failure/cancelled/skipped 均拒绝。
+- CI 不运行 `pnpm start`、生产迁移、seed 或调试管理员创建。数据库 job 仅在 loopback PostgreSQL service 的随机测试库执行完整 SQL 与重复重放，测试结束后删除本次创建的数据库；不使用生产 `DATABASE_URL`。现有 start 仍先执行 SQL 迁移，本次没有改变它。
+- lint/typecheck/权限及安全回归共用一次冻结安装；安装成功后，一项检查失败仍继续其他检查，但 quality job 仍失败。production build 与 PostgreSQL 回归各自独立运行并冻结安装。
+- 唯一稳定汇总检查名为 **`CI required`**。它使用 `always()`，仅 quality/build/database 都为 `success` 才通过，failure/cancelled/skipped 均拒绝。
 - 不使用 paths 过滤跳过检查。所有 job 有超时；旧 PR 运行可取消。`main` push 的工作流及 production 晋级均串行、不取消正在执行的旧运行，避免中断关键更新。
 
 ## 4. 精确 SHA 晋级
@@ -64,7 +66,7 @@ main 核对与 production 更新是两个 API 操作，期间仍可能发生极�
 
 1. 维护者初始化 `production` 到已确认的线上 SHA；核对 branch ref，不能指向未验证的新代码。
 2. 将 Zeabur 既有服务的 GitHub source 分支从 main 切为 production，保留根目录 `/` 和已核对的 build/start 配置。切换可能触发当前版本重部署，需观察状态。不要同时新增另一条发布通道。
-3. 创建/更新草稿 PR，核对精确 head SHA 的三个质量检查和 build，确认 `CI required` 成功、promotion 在 PR 中跳过。评审完成后再合并；草稿 PR 本身不授权合并。
+3. 创建/更新草稿 PR，核对精确 head SHA 的质量检查、build 和 PostgreSQL 回归，确认 `CI required` 成功、promotion 在 PR 中跳过。评审完成后再合并；草稿 PR 本身不授权合并。
 4. 合并后的 main push 必须重新检查，成功才可晋级 production。记录 GitHub SHA、Actions run、production ref、Zeabur deployment SHA/日志和结果；不能只看绿色 CI。
 5. 核对备份、SQL 差异和发布窗口；既有 start 仍运行迁移。按 [生产数据库迁移与回滚手册](./生产数据库迁移与回滚手册.md) 完成启动、健康检查与业务冒烟。
 6. 未来具备受强制分支规则的套餐后，启用 Require PR、`CI required`、up-to-date、禁 force push 和 bypass，并实测失败 PR 被阻断。仍禁止向 production 直接手动推送日常开发代码。
