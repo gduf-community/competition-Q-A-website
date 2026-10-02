@@ -1,9 +1,9 @@
+import { cancelApplicationService } from "@/server/services/application-service";
 import { NextResponse } from "next/server";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
-  cancelApplicationByApplicant,
   getApplicationDetailForUser,
 } from "@/server/repositories/application-repository";
 
@@ -51,10 +51,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
         );
       }
 
-      const application = await cancelApplicationByApplicant({
-        id,
-        applicantUserId: sessionUser.id!,
-      });
+      const application = await cancelApplicationService(id, sessionUser);
 
       await reportEvent({
         userId: sessionUser.id!,

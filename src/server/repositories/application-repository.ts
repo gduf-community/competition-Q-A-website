@@ -1155,7 +1155,18 @@ export async function withdrawApplicationByApplicant(input: Parameters<typeof co
 export async function cancelApplicationByApplicant(input: Parameters<typeof commands.cancelApplicationByApplicant>[0]) {
   return readCommittedApplication(await commands.cancelApplicationByApplicant(input), "报名已删除，但读取最新记录失败。");
 }
-export async function reviewApplication(...input: Parameters<typeof commands.reviewApplication>) {
-  return readCommittedApplication(await commands.reviewApplication(...input), "审核已完成，但读取更新后的记录失败。");
+function legacyReviewAction(toStatus: RegistrationStatus): commands.ReviewApplicationCommandInput["action"] {
+  if (toStatus === "approved") return "approve";
+  if (toStatus === "rejected") return "reject";
+  if (toStatus === "withdrawn") return "withdraw";
+  if (toStatus === "cancelled") return "cancel";
+  throw new Error("管理员不允许执行该报名状态转换。");
 }
-export const bulkReviewApplications = commands.bulkReviewApplications;
+export async function reviewApplication(id: string, toStatus: RegistrationStatus,
+  operator: commands.ReviewApplicationCommandInput["operator"], comment: string) {
+  return readCommittedApplication(await commands.reviewApplication({ id, action: legacyReviewAction(toStatus), operator, comment }), "审核已完成，但读取更新后的记录失败。");
+}
+export async function bulkReviewApplications(input: { ids: string[]; toStatus: RegistrationStatus;
+  operator: commands.ReviewApplicationCommandInput["operator"]; comment: string }) {
+  return commands.bulkReviewApplications({ ids: input.ids, action: legacyReviewAction(input.toStatus), operator: input.operator, comment: input.comment });
+}
