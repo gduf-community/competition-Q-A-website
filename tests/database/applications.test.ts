@@ -1,10 +1,13 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
+import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
+import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
+import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
+import { listCompetitions } from "@/server/repositories/competition-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile, mkdtemp, rm } from "node:fs/promises";
+import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 
@@ -377,7 +380,7 @@ test("competition save rejects an illegal status without changing fields, form o
   assert.deepEqual((await query('SELECT * FROM competition WHERE id=$1', [input.competitionId])).rows[0], before);
   assert.deepEqual((await query('SELECT * FROM registration_form WHERE competition_id=$1', [input.competitionId])).rows[0], form);
   assert.equal((await query('SELECT count(*)::int AS count FROM competition_faq WHERE competition_id=$1', [input.competitionId])).rows[0].count, 0);
-  assert.equal(await resolveRichTextContent({ storageKey: content.storageKey }), '<p>Original content</p>');
+  assert.equal(await resolveRichTextContent({ entityType: "competition", entityId: input.competitionId, storageKey: content.storageKey }), '<p>Original content</p>');
 });
 
 test("archive audit failure rolls back competition save and cancellation of all registrations", async () => {
@@ -448,4 +451,121 @@ test("review resolves actual scope and failed audit preserves the original statu
     await query('DROP TRIGGER fail_review_audit ON registration_audit_log');
     await query('DROP FUNCTION fail_review_audit()');
   }
+});
+
+
+const contentAdmin = { role: "super_admin" as const };
+function competitionContentInput(slug: string) {
+  return { slug, title: "内容创建回归", category: "数学", competitionYear: 2026, recognition: "unlisted" as const,
+    summary: "摘要", department: "学院", registrationMode: "individual" as const, maxTeamSize: 1,
+    description: "<p>创建正文</p>", faqs: [{ question: "Q", answer: "A" }] };
+}
+
+test("object write failure leaves no partial competition or notice and preserves old notice", async () => {
+  const input = await fixture();
+  const old = await createNoticeService({ competitionId: input.competitionId, title: "旧通知", content: "<p>旧正文</p>", status: "draft" }, contentAdmin);
+  const before = (await query('SELECT * FROM competition_notice WHERE id=$1', [old!.id])).rows[0];
+  const blocked = path.join(storageRoot!, "not-a-directory");
+  await writeFile(blocked, "storage failure fixture");
+  process.env.UPLOAD_LOCAL_DIR = blocked;
+  try {
+    await assert.rejects(createCompetitionService(competitionContentInput("storage-failure"), contentAdmin));
+    await assert.rejects(createNoticeService({ competitionId: input.competitionId, title: "失败通知", content: "<p>失败</p>", status: "draft" }, contentAdmin));
+    await assert.rejects(updateNoticeService(old!.id, { content: "<p>失败更新</p>" }, contentAdmin));
+    assert.equal((await query("SELECT count(*)::int AS n FROM competition WHERE slug='storage-failure'")).rows[0].n, 0);
+    assert.equal((await query("SELECT count(*)::int AS n FROM competition_notice WHERE title='失败通知'")).rows[0].n, 0);
+    assert.deepEqual((await query('SELECT * FROM competition_notice WHERE id=$1', [old!.id])).rows[0], before);
+  } finally { process.env.UPLOAD_LOCAL_DIR = storageRoot; }
+  assert.equal((await getNoticeById(old!.id))?.content, "<p>旧正文</p>");
+});
+
+test("competition creation rolls back its row and children if a later SQL insert fails", async t => {
+  const log = t.mock.method(console, "error", () => undefined);
+  await query("CREATE FUNCTION fail_content_create() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected content SQL failure'; END $$");
+  await query("CREATE TRIGGER content_failure BEFORE INSERT ON competition_faq FOR EACH ROW EXECUTE FUNCTION fail_content_create()");
+  try {
+    await assert.rejects(createCompetitionService(competitionContentInput("db-failure"), contentAdmin));
+    assert.equal((await query("SELECT count(*)::int AS n FROM competition WHERE slug='db-failure'")).rows[0].n, 0);
+    assert.ok(log.mock.calls.some(call => call.arguments[0] === "[rich-text] uncommitted object"));
+  } finally { await query("DROP TRIGGER content_failure ON competition_faq"); await query("DROP FUNCTION fail_content_create()"); }
+  const created = await createCompetitionService(competitionContentInput("content-success"), contentAdmin);
+  assert.equal(created.description, "<p>创建正文</p>"); assert.equal(created.faqs.length, 1);
+});
+
+test("notice SQL failure preserves old reference and logs only the new orphan key", async t => {
+  const input = await fixture();
+  const old = await createNoticeService({ competitionId: input.competitionId, title: "通知原文", content: "<p>旧</p>", status: "draft" }, contentAdmin);
+  const before = (await query('SELECT * FROM competition_notice WHERE id=$1', [old!.id])).rows[0];
+  const log = t.mock.method(console, "error", () => undefined);
+  await query("CREATE FUNCTION fail_notice_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected notice SQL failure'; END $$");
+  await query("CREATE TRIGGER notice_failure BEFORE UPDATE ON competition_notice FOR EACH ROW EXECUTE FUNCTION fail_notice_update()");
+  try {
+    await assert.rejects(updateNoticeService(old!.id, { title: "不能提交", content: "<p>新</p>" }, contentAdmin));
+    assert.deepEqual((await query('SELECT * FROM competition_notice WHERE id=$1', [old!.id])).rows[0], before);
+    assert.ok(log.mock.calls.some(call => call.arguments[0] === "[rich-text] uncommitted object"));
+  } finally { await query("DROP TRIGGER notice_failure ON competition_notice"); await query("DROP FUNCTION fail_notice_update()"); }
+  assert.equal((await getNoticeById(old!.id))?.content, "<p>旧</p>");
+  const updated = await updateNoticeService(old!.id, { content: '<p>新<script>bad()</script></p>' }, contentAdmin);
+  assert.equal(updated?.content, "<p>新</p>");
+});
+
+test("notice source and target scope and explicit global null are checked before storage writes", async () => {
+  const a = await fixture(), b = await fixture();
+  const old = await createNoticeService({ competitionId: a.competitionId, title: "作用域通知", content: "<p>原文</p>", status: "draft" }, contentAdmin);
+  const before = await readdir(storageRoot!, { recursive: true });
+  const actor = { role: "competition_admin" as const, scopedCompetitionIds: [b.competitionId] };
+  for (const changes of [{ competitionId: b.competitionId, content: "<p>盗取</p>" }, { competitionId: null }]) {
+    await assert.rejects(updateNoticeService(old!.id, changes, actor), e => e instanceof NoticeMutationError && e.status === 403);
+  }
+  await assert.rejects(updateNoticeService(old!.id, { competitionId: null }, { ...actor, scopedCompetitionIds: [a.competitionId] }), e => e instanceof NoticeMutationError && e.status === 403);
+  await assert.rejects(deleteNoticeService(old!.id, actor), e => e instanceof NoticeMutationError && e.status === 403);
+  await assert.rejects(createCompetitionService(competitionContentInput("denied"), { role: "student_user" }));
+  assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
+  assert.equal((await updateNoticeService(old!.id, { competitionId: null }, contentAdmin))?.competitionId, null);
+});
+
+test("notice SQL rejects a stale version after another transaction moves its scope", async () => {
+  const a = await fixture(), b = await fixture();
+  const old = await createNoticeService({ competitionId: a.competitionId, title: "竞争通知", content: "<p>原文</p>", status: "draft" }, contentAdmin);
+  const snapshot = await getNoticeWriteState(old!.id);
+  await query("UPDATE competition_notice SET competition_id=$1 WHERE id=$2", [b.competitionId, old!.id]);
+  assert.equal(await updateNoticeRecord(old!.id, snapshot!.version, { title: "旧权限不能覆盖" }), false);
+  assert.equal((await getNoticeById(old!.id))?.title, "竞争通知");
+});
+
+test("rich-text references enforce entity identity and preserve legacy keys and fallback", async () => {
+  const id = randomUUID();
+  const stored = await storeRichTextContent({ entityType: "club_content", entityId: id, fieldName: "content", html: "<p>所属社团正文</p>" });
+  await assert.rejects(resolveRichTextContent({ entityType: "club_content", entityId: randomUUID(), storageKey: stored.storageKey }), /does not belong/);
+  await assert.rejects(resolveRichTextContent({ entityType: "notice", entityId: id, storageKey: stored.storageKey }), /does not belong/);
+  const legacyDir = path.join(storageRoot!, "rich_text", "club_content-" + id);
+  await mkdir(legacyDir, { recursive: true }); await writeFile(path.join(legacyDir, "legacy.html"), "<p>历史<script>bad()</script></p>");
+  assert.equal(await resolveRichTextContent({ entityType: "club_content", entityId: id, storageKey: "uploads/rich_text/club_content-" + id + "/legacy.html" }), "<p>历史</p>");
+  assert.equal(await resolveRichTextContent({ entityType: "notice", entityId: id, fallbackPlainText: "a & b" }), "<p>a &amp; b</p>");
+});
+
+test("an unavailable formal database relation cannot silently return demo competitions", async () => {
+  await query("ALTER TABLE competition RENAME TO content_test_unavailable");
+  try { await assert.rejects(listCompetitions()); }
+  finally { await query("ALTER TABLE content_test_unavailable RENAME TO competition"); }
+});
+
+test("a queued notice service rejects a concurrent scope move after its initial authorization", async t => {
+  const a = await fixture(), b = await fixture();
+  const old = await createNoticeService({ competitionId: a.competitionId, title: "并发归属通知", content: "<p>原文</p>", status: "draft" }, contentAdmin);
+  const blocker = await testPool.connect();
+  t.mock.method(console, "error", () => undefined);
+  let operation: Promise<unknown> | undefined;
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query("UPDATE competition_notice SET competition_id=$1 WHERE id=$2", [b.competitionId, old!.id]);
+    operation = updateNoticeService(old!.id, { content: "<p>过时内容</p>" }, {
+      role: "competition_admin", scopedCompetitionIds: [a.competitionId],
+    }).then(() => null, error => error);
+    await waitForDatabaseLock('%update "competition_notice"%', 'transactionid');
+    await blocker.query("COMMIT");
+    const error = await operation;
+    assert.ok(error instanceof NoticeMutationError && error.status === 409);
+    assert.equal((await getNoticeById(old!.id))?.content, "<p>原文</p>");
+  } finally { await blocker.query("ROLLBACK"); await operation; blocker.release(); }
 });

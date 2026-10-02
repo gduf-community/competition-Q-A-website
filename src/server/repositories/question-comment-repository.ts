@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { mockComments, type QuestionCommentRecord } from "@/lib/mock-data";
 import { questionComments, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
@@ -50,7 +50,7 @@ export async function listCommentsByQuestion(
   questionId: string,
   answerId?: string | null,
 ): Promise<CommentWithAuthor[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockComments
       .filter((comment) => {
         if (comment.questionId !== questionId) return false;
@@ -90,7 +90,7 @@ export async function listCommentsByQuestion(
 export async function getCommentById(
   id: string,
 ): Promise<CommentWithAuthor | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const record = mockComments.find((item) => item.id === id);
     return record ? { ...record, authorImage: record.authorImage ?? null } : null;
   }
@@ -115,7 +115,7 @@ export async function getCommentById(
 }
 
 export async function createComment(input: CreateCommentInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     let depth = 0;
     if (input.parentId) {
       const parent = mockComments.find((item) => item.id === input.parentId);
@@ -189,7 +189,7 @@ export async function createComment(input: CreateCommentInput) {
 }
 
 export async function deleteComment(id: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const index = mockComments.findIndex((item) => item.id === id);
     if (index >= 0) {
       mockComments.splice(index, 1);

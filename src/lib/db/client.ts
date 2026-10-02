@@ -47,5 +47,6 @@ function getDatabase() {
 }
 
 export function getDb() {
+  assertDatabaseUrl();
   return getDatabase();
 }

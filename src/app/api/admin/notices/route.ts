@@ -1,3 +1,4 @@
+import { createNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -13,15 +14,9 @@ import {
   isDrizzleQueryError,
 } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
-import {
-  extractPlainTextFromHtml,
-  sanitizeRichTextHtml,
-} from "@/lib/security/html-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { listCompetitions } from "@/server/repositories/competition-repository";
-import { createNotice, listNotices } from "@/server/repositories/notice-repository";
+import { listNotices } from "@/server/repositories/notice-repository";
 
 const createNoticeSchema = z.object({
   competitionId: z.string().trim().min(1).nullable(),
@@ -98,6 +93,7 @@ export async function POST(request: Request) {
         }
       },
       onError(error) {
+        if (error instanceof NoticeMutationError) return NextResponse.json({ message: error.message }, { status: error.status });
         const setupMessage = getMissingRelationSetupMessage(
           error,
           "competition_notice",
@@ -116,33 +112,7 @@ export async function POST(request: Request) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const body = createNoticeSchema.parse(await guardedRequest.json());
-      const sanitizedContent = sanitizeRichTextHtml(body.content);
-      if (extractPlainTextFromHtml(sanitizedContent).length === 0) {
-        return NextResponse.json({ message: "通知内容不能为空" }, { status: 400 });
-      }
-      if (body.competitionId) {
-        assertCanEditCompetitionContent(
-          {
-            role: sessionUser.role,
-            roles: sessionUser.roles,
-            scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-          },
-          body.competitionId,
-        );
-      } else if (!hasGlobalDashboardScope(sessionUser)) {
-        return NextResponse.json(
-          { message: "当前角色无权发布全站通知" },
-          { status: 403 },
-        );
-      }
-
-      const notice = await createNotice({
-        competitionId: body.competitionId,
-        title: sanitizePlainText(body.title, { allowNewline: false }),
-        content: sanitizedContent,
-        status: body.status,
-        operatorUserId: sessionUser.id,
-      });
+      const notice = await createNoticeService(body, sessionUser);
 
       return NextResponse.json({ notice }, { status: 201 });
     },

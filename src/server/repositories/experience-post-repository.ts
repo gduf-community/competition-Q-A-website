@@ -1,14 +1,14 @@
 import { eq, and, desc } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { experiencePosts, users } from "@/lib/db/schema";
 import { experiencePosts as mockExperience } from "@/lib/mock-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import {
   resolveRichTextContent,
   storeRichTextContent,
-} from "@/server/services/rich-text-content-service";
+} from "@/lib/storage/rich-text";
 
 export type ExperiencePostStatus =
   | "draft"
@@ -74,6 +74,7 @@ async function toRow(r: typeof experiencePosts.$inferSelect): Promise<Experience
     competitionTitle: r.competitionTitle,
     title: r.title,
     content: await resolveRichTextContent({
+      entityType: "experience_post", entityId: r.id,
       storageKey: r.contentStorageKey,
       fallbackPlainText: r.content,
     }),
@@ -88,7 +89,7 @@ async function toRow(r: typeof experiencePosts.$inferSelect): Promise<Experience
 }
 
 function assertDb() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置。");
   }
   return getDb();
@@ -303,7 +304,7 @@ export async function listPublishedPostsByCompetition(
 ): Promise<PublishedExperiencePostByCompetitionRow[]> {
   if (!competitionId) return [];
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockExperience
       .filter(
         (post) => post.isPublished && post.competitionId === competitionId,

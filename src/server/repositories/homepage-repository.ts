@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   competitionAttachments,
   competitions as competitionsTable,
@@ -95,7 +95,7 @@ function buildMockResourceLibrary(limit: number): HomepageResourceRecord[] {
 }
 
 async function listHomepageResources(limit = 6) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return buildMockResourceLibrary(limit);
   }
 
@@ -150,7 +150,7 @@ function buildHomepageFaqs(
 }
 
 async function getHomepageHallOfFame(): Promise<HallOfFameRow[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const { hallOfFameEntries } = await import("@/lib/mock-data");
     return hallOfFameEntries;
   }

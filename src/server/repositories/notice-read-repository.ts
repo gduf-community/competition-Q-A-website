@@ -1,11 +1,11 @@
 import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { competitionNotices, noticeReadStates } from "@/lib/db/schema";
 
 export async function listReadNoticeIds(userId: string) {
-  if (!isDatabaseConfigured()) return [];
+  if (isDemoDataEnabled()) return [];
   const rows = await getDb()
     .select({ noticeId: noticeReadStates.noticeId })
     .from(noticeReadStates)
@@ -27,7 +27,7 @@ export async function listReadNoticeIds(userId: string) {
 }
 
 export async function markNoticeIdsRead(userId: string, noticeIds: string[]) {
-  if (!isDatabaseConfigured() || noticeIds.length === 0) return;
+  if (isDemoDataEnabled() || noticeIds.length === 0) return;
   const db = getDb();
   const validNotices = await db
     .select({ id: competitionNotices.id })

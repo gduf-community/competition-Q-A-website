@@ -1,12 +1,65 @@
 import { assertCompetitionRegistrationWindow } from "@/lib/registration-policy";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Readable } from "node:stream";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { resolveRichTextContent, storeRichTextContent } from "@/lib/storage/rich-text";
+import { resolveLocalFilePath } from "@/lib/storage/local-storage";
+import { readS3File } from "@/lib/storage/s3-storage";
+import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 
 import { createCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME, isValidCsrfPair } from "@/lib/security/csrf";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { assertUploadAllowedForScope, MAX_CLUB_FILE_SIZE_BYTES } from "@/lib/storage/upload-policy";
 import { toNextStatus } from "@/server/services/application-status-service";
+
+test("configured S3 prefix roundtrips rich text and preserves legacy fallback and ownership", async t => {
+  const configuration = { UPLOAD_STORAGE_DRIVER: "s3", S3_OBJECT_PREFIX: " School Files ", S3_BUCKET: "synthetic-bucket", S3_REGION: "us-east-1", S3_ACCESS_KEY_ID: "synthetic-access", S3_SECRET_ACCESS_KEY: "synthetic-secret" };
+  const previous = Object.keys(configuration).map(name => process.env[name]);
+  t.after(() => Object.keys(configuration).forEach((name, index) => { if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index]; }));
+  Object.assign(process.env, configuration);
+  const objects = new Map<string, Buffer>();
+  const send = t.mock.method(S3Client.prototype, "send", async (command: unknown) => {
+    if (command instanceof PutObjectCommand) {
+      assert.equal(command.input.Bucket, "synthetic-bucket");
+      objects.set(command.input.Key!, Buffer.from(command.input.Body as Uint8Array));
+      return { $metadata: {} };
+    }
+    assert.ok(command instanceof GetObjectCommand);
+    assert.equal(command.input.Bucket, "synthetic-bucket");
+    const body = objects.get(command.input.Key!);
+    if (!body) throw new Error("Synthetic object unavailable");
+    return { $metadata: {}, Body: Readable.from([body]) };
+  });
+  t.mock.method(console, "error", () => undefined);
+  for (const entityType of ["notice", "competition", "experience_post", "club", "club_content"] as const) {
+    const input = { entityType, entityId: "resource-1" };
+    const saved = await storeRichTextContent({ ...input, fieldName: "content", html: "<p>Saved content</p>" });
+    assert.ok(saved.storageKey?.startsWith(`school-files/private/rich_text/${entityType}-resource-1/`));
+    const key = saved.storageKey!;
+    assert.equal(parseUploadStorageKey(key)?.bucket, `${entityType}-resource-1`);
+    assert.equal(buildUploadPublicUrlFromKey(key), `/api/uploads?key=${encodeURIComponent(key)}`);
+    assert.equal(await resolveRichTextContent({ ...input, storageKey: key, fallbackPlainText: "Old content" }), "<p>Saved content</p>");
+    const calls = send.mock.callCount();
+    await assert.rejects(resolveRichTextContent({ ...input, entityId: "other-resource", storageKey: key, fallbackPlainText: "Old content" }), /does not belong/);
+    assert.equal(send.mock.callCount(), calls, "Cross-resource references must fail before storage I/O");
+    objects.delete(key);
+    assert.equal(await resolveRichTextContent({ ...input, storageKey: key, fallbackPlainText: "Old content & text" }), "<p>Old content &amp; text</p>");
+  }
+  for (const key of ["uploads/private/rich_text/notice-resource-1/old.html", "uploads/rich_text/notice-resource-1/old.html"]) {
+    objects.set(key, Buffer.from("<p>Legacy content</p>"));
+    assert.equal(await resolveRichTextContent({ entityType: "notice", entityId: "resource-1", storageKey: key }), "<p>Legacy content</p>");
+    objects.delete(key);
+    assert.equal(await resolveRichTextContent({ entityType: "notice", entityId: "resource-1", storageKey: key, fallbackPlainText: "Legacy text" }), "<p>Legacy text</p>");
+  }
+  for (const key of ["unknown/private/rich_text/notice-resource-1/file.html", "school-files/private/rich_text/../file.html", "school-files/private/rich_text/notice-resource-1/%2e%2e"]) {
+    assert.equal(parseUploadStorageKey(key), null);
+    await assert.rejects(readS3File(key), /Invalid S3 storage key/);
+  }
+  await assert.rejects(resolveRichTextContent({ entityType: "notice", entityId: "resource-1", storageKey: "school-files/public/rich_text/notice-resource-1/file.html" }), /does not belong/);
+  assert.throws(() => resolveLocalFilePath("school-files/private/rich_text/notice-resource-1/file.html"), /Invalid local storage key/);
+});
 
 function writeRequest(origin: string, cookieToken?: string, headerToken?: string) {
   const headers = new Headers({ origin });

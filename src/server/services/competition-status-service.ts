@@ -1,5 +1,7 @@
-import { getCompetitionById, updateCompetitionInTransaction, type CompetitionTransaction, type CompetitionUpdateInput } from "@/server/repositories/competition-repository";
-import { and, eq, inArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { getCompetitionById, createCompetitionRecord, updateCompetitionInTransaction, type CompetitionTransaction, type CompetitionUpdateInput, type CompetitionWriteInput } from "@/server/repositories/competition-repository";
+import { storeRichTextContent, reportUnreferencedRichText } from "@/lib/storage/rich-text";
+import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
 
 import type { CompetitionStatus, UserRole } from "@/lib/types";
 import { hasRole } from "@/lib/auth/authorization";
@@ -228,12 +230,20 @@ export async function updateCompetitionService(input: {
   operator: ChangeCompetitionStatusInput["operator"];
 }) {
   assertCanManageCompetitions(input.operator, input.competitionId);
-  await getDb().transaction(async tx => {
-    const [current] = await tx.select().from(competitions)
+  const [before] = await getDb().select({ ...getTableColumns(competitions), version: sql<string>`xmin::text` })
+    .from(competitions).where(eq(competitions.id, input.competitionId));
+  if (!before) throw new CompetitionStatusConflictError("比赛不存在");
+  if (input.toStatus && input.toStatus !== before.status) assertCompetitionTransition(before.status, input.toStatus);
+  const description = input.changes.description === undefined ? undefined : await storeRichTextContent({
+    entityType: "competition", entityId: input.competitionId, fieldName: "description", html: input.changes.description,
+  });
+  try { await getDb().transaction(async tx => {
+    const [current] = await tx.select({ ...getTableColumns(competitions), version: sql<string>`xmin::text` }).from(competitions)
       .where(eq(competitions.id, input.competitionId)).limit(1).for("update");
     if (!current) throw new CompetitionStatusConflictError("比赛不存在");
+    if (current.version !== before.version) throw new CompetitionStatusConflictError("比赛已被修改，请刷新后重试");
     if (Object.values(input.changes).some(value => value !== undefined)) {
-      await updateCompetitionInTransaction(tx, input.competitionId, input.changes);
+      await updateCompetitionInTransaction(tx, input.competitionId, { ...input.changes, description });
     }
     if (input.toStatus && input.toStatus !== current.status) {
       await changeCompetitionStatusInTransaction(tx, {
@@ -241,8 +251,23 @@ export async function updateCompetitionService(input: {
         reason: input.reason ?? "Status updated by admin.", operator: input.operator,
       });
     }
-  });
+  }); } catch (error) { reportUnreferencedRichText(description); throw error; }
   const competition = await getCompetitionById(input.competitionId);
   if (!competition) throw new Error("比赛已更新，但读取最新记录失败。");
+  return competition;
+}
+
+export async function createCompetitionService(input: CompetitionWriteInput, operator: ChangeCompetitionStatusInput["operator"]) {
+  assertCanManageCompetitions(operator);
+  // Resolve configuration before object I/O, and allocate the final identity before INSERT.
+  getDb();
+  const id = randomUUID();
+  const description = input.description === undefined ? undefined : await storeRichTextContent({
+    entityType: "competition", entityId: id, fieldName: "description", html: input.description,
+  });
+  try { await createCompetitionRecord(id, { ...input, createdBy: operator.userId, description }); }
+  catch (error) { reportUnreferencedRichText(description); throw error; }
+  const competition = await getCompetitionById(id);
+  if (!competition) throw new Error("Competition created, but fetch failed.");
   return competition;
 }

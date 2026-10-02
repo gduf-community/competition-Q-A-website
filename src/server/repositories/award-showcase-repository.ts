@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { awardCertificates, competitions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
@@ -84,7 +84,7 @@ function normalizeAwardImageUrl(value?: string | null) {
 }
 
 function assertDb() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置。");
   }
   return getDb();
@@ -127,7 +127,7 @@ function toAwardForReviewRow(row: {
 }
 
 export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 
@@ -177,7 +177,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
 export async function getVisibleAwardById(
   id: string,
 ): Promise<PublicAwardDetail | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return null;
   }
 
@@ -240,7 +240,7 @@ export async function getVisibleAwardById(
 export async function listApprovedAwardsForGallery(): Promise<
   AwardGalleryRow[]
 > {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 

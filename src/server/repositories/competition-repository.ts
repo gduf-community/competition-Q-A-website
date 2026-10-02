@@ -1,7 +1,7 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb, type Database } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   competitions as mockCompetitions,
   type Competition,
@@ -16,8 +16,8 @@ import {
 import type { CompetitionRecognition } from "@/lib/types";
 import {
   resolveRichTextContent,
-  storeRichTextContent,
-} from "@/server/services/rich-text-content-service";
+  type StoredRichTextContent,
+} from "@/lib/storage/rich-text";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -151,10 +151,11 @@ export interface CompetitionWriteInput {
 }
 
 export type CompetitionUpdateInput = Partial<CompetitionWriteInput>;
+type StoredCompetitionInput = Omit<CompetitionWriteInput, "description"> & { description?: Pick<StoredRichTextContent, "plainText" | "storageKey"> };
 export type CompetitionTransaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 function assertDbConfigured() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(
       "Database is not configured. Write operations are disabled.",
     );
@@ -184,13 +185,14 @@ async function listAttachmentRows(db: Database, competitionId: string) {
 
 async function resolveCompetitionDescription(row: CompetitionRow) {
   return resolveRichTextContent({
+      entityType: "competition", entityId: row.id,
     storageKey: row.descriptionStorageKey,
     fallbackPlainText: row.description ?? row.summary,
   });
 }
 
 export async function listCompetitions() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [...mockCompetitions].sort(compareCompetitionByRecent);
   }
 
@@ -262,7 +264,7 @@ export async function getCompetitionById(id: string) {
     return undefined;
   }
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockCompetitions.find((competition) => competition.id === id);
   }
 
@@ -287,121 +289,102 @@ export async function getCompetitionById(id: string) {
   });
 }
 
-export async function createCompetition(input: CompetitionWriteInput) {
+export async function createCompetitionRecord(id: string, input: StoredCompetitionInput) {
   assertDbConfigured();
-  const db = getDb();
+  await getDb().transaction(async db => {
 
-  const now = new Date();
-  const effectiveSlug =
-    input.slug?.trim() || `${slugify(input.title)}-${now.getTime()}`;
+    const now = new Date();
+    const effectiveSlug =
+      input.slug?.trim() || `${slugify(input.title)}-${now.getTime()}`;
 
-  const normalizedMaxTeamSize =
-    input.registrationMode === "team"
-      ? Math.max(2, normalizeMaxTeamSize(input.maxTeamSize))
-      : 1;
+    const normalizedMaxTeamSize =
+      input.registrationMode === "team"
+        ? Math.max(2, normalizeMaxTeamSize(input.maxTeamSize))
+        : 1;
 
-  const inserted = await db
-    .insert(competitionsTable)
-    .values({
-      slug: effectiveSlug,
-      title: input.title,
-      category: input.category,
-      competitionYear: input.competitionYear,
-      recognition: input.recognition,
-      status: "draft",
-      summary: input.summary,
-      department: input.department,
-      registrationMode:
-        input.registrationMode === "team" ? "team" : "individual",
-      maxTeamSize: normalizedMaxTeamSize,
-      maxAdvisors: input.maxAdvisors ?? 2,
-      advisorsRequired: input.advisorsRequired ?? false,
-      registrationStartAt: input.registrationStartAt ?? null,
-      registrationEndAt: input.registrationEndAt ?? null,
-      eventStartAt: input.eventStartAt ?? null,
-      eventEndAt: input.eventEndAt ?? null,
-      location: input.location ?? null,
-      coverLabel: input.coverLabel ?? null,
-      description: null,
-      highlightsJson: input.highlights ?? [],
-      subTracksJson: input.subTracks ?? [],
-      timelineJson: input.timeline ?? [],
-      relatedQuestionsJson: input.relatedQuestions ?? [],
-      officialUrl: input.officialUrl ?? null,
-      wechatArticleUrl: input.wechatArticleUrl ?? null,
-      ctaType: input.ctaType ?? "internal_only",
-      ctaLabelOverride: input.ctaLabelOverride ?? null,
-      createdBy: input.createdBy ?? null,
-    })
-    .returning({ id: competitionsTable.id });
-
-  const created = inserted[0];
-  if (!created) {
-    throw new Error("Failed to create competition.");
-  }
-
-  if (input.description !== undefined && input.description !== null) {
-    const storedDescription = await storeRichTextContent({
-      entityType: "competition",
-      entityId: created.id,
-      fieldName: "description",
-      html: input.description,
-    });
-    await db
-      .update(competitionsTable)
-      .set({
-        description: storedDescription.plainText || null,
-        descriptionStorageKey: storedDescription.storageKey,
-        updatedAt: new Date(),
+    const inserted = await db
+      .insert(competitionsTable)
+      .values({
+        id,
+        slug: effectiveSlug,
+        title: input.title,
+        category: input.category,
+        competitionYear: input.competitionYear,
+        recognition: input.recognition,
+        status: "draft",
+        summary: input.summary,
+        department: input.department,
+        registrationMode:
+          input.registrationMode === "team" ? "team" : "individual",
+        maxTeamSize: normalizedMaxTeamSize,
+        maxAdvisors: input.maxAdvisors ?? 2,
+        advisorsRequired: input.advisorsRequired ?? false,
+        registrationStartAt: input.registrationStartAt ?? null,
+        registrationEndAt: input.registrationEndAt ?? null,
+        eventStartAt: input.eventStartAt ?? null,
+        eventEndAt: input.eventEndAt ?? null,
+        location: input.location ?? null,
+        coverLabel: input.coverLabel ?? null,
+        description: input.description?.plainText || null,
+        descriptionStorageKey: input.description?.storageKey ?? null,
+        highlightsJson: input.highlights ?? [],
+        subTracksJson: input.subTracks ?? [],
+        timelineJson: input.timeline ?? [],
+        relatedQuestionsJson: input.relatedQuestions ?? [],
+        officialUrl: input.officialUrl ?? null,
+        wechatArticleUrl: input.wechatArticleUrl ?? null,
+        ctaType: input.ctaType ?? "internal_only",
+        ctaLabelOverride: input.ctaLabelOverride ?? null,
+        createdBy: input.createdBy ?? null,
       })
-      .where(eq(competitionsTable.id, created.id));
-  }
+      .returning({ id: competitionsTable.id });
 
-  if (input.faqs && input.faqs.length > 0) {
-    await db.insert(competitionFaqs).values(
-      input.faqs.map((faq, index) => ({
+    const created = inserted[0];
+    if (!created) {
+      throw new Error("Failed to create competition.");
+    }
+
+    if (input.faqs && input.faqs.length > 0) {
+      await db.insert(competitionFaqs).values(
+        input.faqs.map((faq, index) => ({
+          competitionId: created.id,
+          question: faq.question,
+          answer: faq.answer,
+          displayOrder: index + 1,
+        })),
+      );
+    }
+
+    if (input.attachments && input.attachments.length > 0) {
+      await db.insert(competitionAttachments).values(
+        input.attachments.map((name, index) => ({
+          competitionId: created.id,
+          name,
+          storageKey: `competition/${created.id}/${index + 1}-${sanitizeFileSegment(name)}`,
+        })),
+      );
+    }
+
+    await db
+      .insert(registrationForms)
+      .values({
         competitionId: created.id,
-        question: faq.question,
-        answer: faq.answer,
-        displayOrder: index + 1,
-      })),
-    );
-  }
+        status: "draft",
+        applyMode: input.registrationMode === "team" ? "team" : "individual",
+        maxTeamSize: normalizedMaxTeamSize,
+        maxAdvisors: input.maxAdvisors ?? 2,
+        advisorsRequired: input.advisorsRequired ?? false,
+        createdBy: input.createdBy ?? null,
+      })
+      .onConflictDoNothing();
 
-  if (input.attachments && input.attachments.length > 0) {
-    await db.insert(competitionAttachments).values(
-      input.attachments.map((name, index) => ({
-        competitionId: created.id,
-        name,
-        storageKey: `competition/${created.id}/${index + 1}-${sanitizeFileSegment(name)}`,
-      })),
-    );
-  }
-
-  await db
-    .insert(registrationForms)
-    .values({
-      competitionId: created.id,
-      status: "draft",
-      applyMode: input.registrationMode === "team" ? "team" : "individual",
-      maxTeamSize: normalizedMaxTeamSize,
-      maxAdvisors: input.maxAdvisors ?? 2,
-      advisorsRequired: input.advisorsRequired ?? false,
-      createdBy: input.createdBy ?? null,
-    })
-    .onConflictDoNothing();
-
-  const competition = await getCompetitionById(created.id);
-  if (!competition) {
-    throw new Error("Competition created, but fetch failed.");
-  }
-  return competition;
+  });
 }
 
 export async function updateCompetitionInTransaction(
   tx: CompetitionTransaction,
   id: string,
-  input: CompetitionUpdateInput,
+  input: Partial<StoredCompetitionInput>,
 ) {
   const db = tx;
   const [current] = await db.select().from(competitionsTable)
@@ -468,18 +451,9 @@ export async function updateCompetitionInTransaction(
   if (candidate.registrationStartAt && candidate.registrationEndAt && candidate.registrationStartAt >= candidate.registrationEndAt) throw new Error("报名开始时间必须早于报名截止时间");
   if (candidate.eventStartAt && candidate.eventEndAt && candidate.eventStartAt >= candidate.eventEndAt) throw new Error("比赛开始时间必须早于比赛结束时间");
 
-  const descriptionUpdate =
-    input.description === undefined
-      ? null
-      : await storeRichTextContent({
-          entityType: "competition",
-          entityId: id,
-          fieldName: "description",
-          html: input.description,
-        });
-  if (descriptionUpdate) {
-    values.description = descriptionUpdate.plainText || null;
-    values.descriptionStorageKey = descriptionUpdate.storageKey;
+  if (input.description !== undefined) {
+    values.description = input.description.plainText || null;
+    values.descriptionStorageKey = input.description.storageKey;
   }
 
   const updated = await db
@@ -562,15 +536,6 @@ export async function updateCompetitionInTransaction(
   }
 
   return id;
-}
-
-// Existing callers keep the same DTO; all SQL now shares one transaction.
-export async function updateCompetition(id: string, input: CompetitionUpdateInput) {
-  assertDbConfigured();
-  await getDb().transaction(tx => updateCompetitionInTransaction(tx, id, input));
-  const refreshed = await getCompetitionById(id);
-  if (!refreshed) throw new Error("Competition updated, but fetch failed.");
-  return refreshed;
 }
 
 export async function deleteCompetition(id: string) {

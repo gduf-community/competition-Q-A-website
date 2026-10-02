@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   getMissingRelationSetupMessage,
   isMissingRelationError,
@@ -47,7 +47,7 @@ export interface MeProfileData {
 export async function getMeProfile(
   userId: string,
 ): Promise<MeProfileData | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return null;
   }
 
@@ -139,7 +139,7 @@ export async function updateMeProfile(
   userId: string,
   input: UpdateMeProfileInput,
 ): Promise<void> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置，无法执行写操作。");
   }
 

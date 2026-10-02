@@ -5,7 +5,7 @@ import { compare } from "bcryptjs";
 import { z } from "zod";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
 import { users } from "@/lib/db/schema";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { clearLoginRateLimits } from "@/lib/auth/login-rate-limit";
@@ -26,7 +26,7 @@ const loginSchema = z.object({
 
 type AuthUserRole = UserRole;
 
-const hasDb = isDatabaseConfigured();
+const hasDb = !isDemoDataEnabled() && isDatabaseConfigured();
 const db = hasDb ? getDb() : null;
 const isProduction = process.env.NODE_ENV === "production";
 const authSecret = process.env.AUTH_SECRET?.trim();

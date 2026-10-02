@@ -3,7 +3,7 @@ import type { ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
 import type { ApplicationStatus, UserRole } from "@/lib/types";
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { competitions, registrationAuditLogs, registrationFormFields, registrationForms,
   registrationFormVersions, registrations, registrationTeamMembers, registrationRevisions, users } from "@/lib/db/schema";
 import { assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
@@ -450,7 +450,7 @@ function mapReviewAction(toStatus: RegistrationStatus) {
 }
 
 export async function submitApplication(input: SubmitApplicationInput) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
 
@@ -542,7 +542,7 @@ export async function updateApplication(
   id: string,
   input: SubmitApplicationInput,
 ) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
 
@@ -645,7 +645,7 @@ export async function withdrawApplicationByApplicant(input: {
   applicantUserId: string;
   comment?: string;
 }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
 
@@ -700,7 +700,7 @@ export async function cancelApplicationByApplicant(input: {
   applicantUserId: string;
   comment?: string;
 }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
 
@@ -754,7 +754,7 @@ export interface ReviewApplicationCommandInput {
 
 export async function reviewApplication(input: ReviewApplicationCommandInput) {
   const { id, operator, comment } = input;
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
 
@@ -795,7 +795,7 @@ export async function reviewApplication(input: ReviewApplicationCommandInput) {
 }
 
 export async function bulkReviewApplications(input: Omit<ReviewApplicationCommandInput, "id"> & { ids: string[] }) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
 
