@@ -3,6 +3,20 @@ import { test } from "node:test";
 import { HttpRequestError, isAbortError, requestJSON } from "@/lib/http-client";
 import { fetchClientSessionUser } from "@/lib/auth/client-session";
 
+test("missing throwIfAborted preserves success and late cancellation on older browsers", async t => {
+  const previous = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "throwIfAborted");
+  Object.defineProperty(AbortSignal.prototype, "throwIfAborted", { configurable: true, value: undefined });
+  t.after(() => { if (previous) Object.defineProperty(AbortSignal.prototype, "throwIfAborted", previous); else Reflect.deleteProperty(AbortSignal.prototype, "throwIfAborted"); });
+  const controller = new AbortController();
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+  assert.deepEqual(await requestJSON("/api/items", { signal: controller.signal }), { ok: true });
+  // Emulate Safari versions which also lack AbortSignal.reason.
+  Object.defineProperty(controller.signal, "reason", { configurable: true, value: undefined });
+  fetchMock.mock.mockImplementation(async () => { controller.abort(); return Response.json({ stale: true }); });
+  await assert.rejects(requestJSON("/api/items", { signal: controller.signal }), isAbortError);
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
+
 test("JSON writes inject same-origin CSRF, preserve request options and execute once", async t => {
   for (const [name, value] of Object.entries({ window: { location: { href: "https://campus.test/admin", origin: "https://campus.test" } }, document: { cookie: "competition_csrf_token=local-token" } })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name);

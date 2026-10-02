@@ -3,8 +3,35 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AdminDataTable } from "@/components/admin/admin-data-table";
-import { buildCompetitionRequest, competitionToForm } from "@/components/admin/competition-editor";
+import { buildCompetitionRequest, competitionToForm, createDefaultCompetitionFormValues, CompetitionEditor } from "@/components/admin/competition-editor";
+import { createApplicationSchema } from "@/components/competitions/application-form";
 import type { Competition } from "@/lib/types";
+
+test("optional and required advisor forms preserve the shared limit under a larger competition limit", () => {
+  const fields = { applicantName: "学生", studentId: "20260001", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", email: "student@example.invalid", teamMembers: [] };
+  const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
+  for (const required of [true, false]) {
+    const schema = createApplicationSchema(required, false, false, 6);
+    assert.equal(schema.safeParse({ ...fields, advisors: Array(6).fill(advisor) }).success, false);
+    assert.equal(schema.safeParse({ ...fields, advisors: Array(5).fill(advisor) }).success, true);
+    assert.equal(schema.safeParse({ ...fields, advisors: [] }).success, !required);
+    assert.equal(createApplicationSchema(required, false, false, 1).safeParse({ ...fields, advisors: [advisor, advisor] }).success, false);
+  }
+});
+
+test("create editor initializes independent defaults without structuredClone", t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "structuredClone");
+  Object.defineProperty(globalThis, "structuredClone", { configurable: true, value: undefined });
+  t.after(() => { if (previous) Object.defineProperty(globalThis, "structuredClone", previous); else Reflect.deleteProperty(globalThis, "structuredClone"); });
+  const first = createDefaultCompetitionFormValues(), second = createDefaultCompetitionFormValues();
+  first.highlights.push("修改"); first.timeline.push({ label: "报名", date: "2026-10-01", description: "修改" }); first.faqs.push({ question: "q", answer: "a" });
+  for (const name of ["highlights", "subTracks", "timeline", "relatedQuestions", "faqs", "attachments"] as const) {
+    assert.deepEqual(second[name], []);
+    assert.notEqual(first[name], second[name]);
+  }
+  assert.equal(buildCompetitionRequest(second).title, "");
+  assert.ok(renderToStaticMarkup(createElement(CompetitionEditor, { submitting: false, onSave: async () => undefined, onCancel: () => undefined })).includes("<input"));
+});
 
 test("remote table renders the supplied page once and reports the server total", () => {
   const html = renderToStaticMarkup(createElement(AdminDataTable<{ id: string }>, {

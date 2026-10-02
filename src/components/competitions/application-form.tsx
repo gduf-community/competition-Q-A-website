@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
-import { applicationFieldsSchema, applicationTeamMemberSchema, applicationAdvisorSchema } from "@/lib/contracts/applications";
+import { applicationFieldsSchema, applicationTeamMemberSchema, MAX_APPLICATION_ADVISORS } from "@/lib/contracts/applications";
 
 import type { Competition } from "@/lib/types";
 import { useI18nText } from "@/lib/i18n/client";
@@ -39,13 +39,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-const advisorSchema = applicationAdvisorSchema;
 const applicationSchema = applicationFieldsSchema.extend({
   teamMembers: applicationFieldsSchema.shape.teamMembers.unwrap(),
   advisors: applicationFieldsSchema.shape.advisors.unwrap(),
 });
 
-function createApplicationSchema(
+export function createApplicationSchema(
   advisorsRequired: boolean,
   subTrackRequired: boolean,
   teamMembersRequired: boolean,
@@ -53,11 +52,10 @@ function createApplicationSchema(
 ) {
   return applicationSchema.extend({
     advisors: advisorsRequired
-      ? z
-          .array(advisorSchema)
+      ? applicationSchema.shape.advisors
           .min(1, "本比赛要求至少填写一位指导老师信息")
           .max(maxAdvisors, `指导老师最多 ${maxAdvisors} 人`)
-      : z.array(advisorSchema).max(maxAdvisors, `指导老师最多 ${maxAdvisors} 人`),
+      : applicationSchema.shape.advisors.max(maxAdvisors, `指导老师最多 ${maxAdvisors} 人`),
   }).superRefine((value, ctx) => {
     if (subTrackRequired && !value.selectedSubTrack) {
       ctx.addIssue({
@@ -171,7 +169,7 @@ export function ApplicationForm({ competition, registrationId, initialData }: Ap
     : `application-draft:${competition.id}`;
   const isTeamMode = competition.registrationMode === "team";
   const advisorsRequired = competition.advisorsRequired ?? false;
-  const maxAdvisors = Math.max(1, competition.maxAdvisors ?? 2);
+  const maxAdvisors = Math.min(MAX_APPLICATION_ADVISORS, Math.max(1, competition.maxAdvisors ?? 2));
   const maxTeamSize = Math.max(1, competition.maxTeamSize ?? (isTeamMode ? 5 : 1));
   const maxAdditionalMembers = Math.max(0, maxTeamSize - 1);
   const initialSelectedSubTrack = initialData?.selectedSubTrack?.trim() ?? "";

@@ -1,7 +1,7 @@
 import type { UserRole } from "@/lib/types";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { pickPrimaryRole } from "@/lib/auth/role-utils";
 import { resolveStoredEmail } from "@/lib/security/personal-data";
@@ -31,7 +31,7 @@ const validRoles: UserRole[] = [
 
 /** Rebuild authorization from persisted active assignments, never from client/JWT role claims. */
 export async function resolveCurrentSessionUser(userId: string): Promise<SessionUser | undefined> {
-  if (!isDatabaseConfigured()) return undefined;
+  if (isDemoDataEnabled() || !isDatabaseConfigured()) return undefined;
   const db = getDb();
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user || user.status !== "active") return undefined;
@@ -93,6 +93,7 @@ function getAnonymousSessionUser(): SessionUser {
 }
 
 export async function getSessionUser(): Promise<SessionUser> {
+  if (isDemoDataEnabled()) return getAnonymousSessionUser();
   try {
     const { auth } = await import("@/lib/auth/auth");
     const session = await auth();

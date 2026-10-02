@@ -5,6 +5,7 @@ import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import {
   parseUploadStorageKey,
+  getS3ObjectPrefix,
   resolveUploadVisibilityByScope,
   type UploadStorageScope,
 } from "@/lib/storage/storage-key";
@@ -27,9 +28,7 @@ function getS3Config() {
   const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
   const endpoint = process.env.S3_ENDPOINT?.trim();
   const forcePathStyle = parseBoolean(process.env.S3_FORCE_PATH_STYLE, true);
-  const objectPrefix = sanitizeSegment(
-    process.env.S3_OBJECT_PREFIX?.trim() || "uploads",
-  );
+  const objectPrefix = getS3ObjectPrefix();
 
   if (!bucket || !region || !accessKeyId || !secretAccessKey) {
     throw new Error(
