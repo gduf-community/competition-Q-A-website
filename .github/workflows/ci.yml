@@ -23,6 +23,75 @@ env:
   MVP_ALLOW_ENV_SESSION_FALLBACK: "false"
 
 jobs:
+  plan:
+    name: Plan affected modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.modules.outputs.matrix }}
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Resolve affected modules from base and head
+        id: modules
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.sha }}
+        run: pnpm run ci:plan
+
+  modules:
+    name: Module / ${{ matrix.module }}
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Lint module and run its owned regression tests
+        env:
+          CI_MODULE: ${{ matrix.module }}
+        run: pnpm run test:modules "$CI_MODULE"
+
   quality:
     name: Code quality
     runs-on: ubuntu-24.04
@@ -135,19 +204,21 @@ jobs:
   required:
     name: CI required
     if: ${{ always() }}
-    needs: [quality, build, database]
+    needs: [plan, modules, quality, build, database]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
       - name: Require every check to succeed
         env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          MODULES_RESULT: ${{ needs.modules.result }}
           QUALITY_RESULT: ${{ needs.quality.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
         run: |
-          echo "quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
-          if [[ "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" ]]; then
+          echo "plan=${PLAN_RESULT}, modules=${MODULES_RESULT}, quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
+          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" ]]; then
             echo "A required check failed, was cancelled, or was skipped." >&2
             exit 1
           fi

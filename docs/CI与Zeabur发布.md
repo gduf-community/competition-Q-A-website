@@ -1,6 +1,6 @@
 # CI 与 Zeabur 发布
 
-最后更新：2026-10-02
+最后更新：2026-10-03
 
 ## 1. 实施范围与平台证据
 
@@ -44,8 +44,8 @@ S1 在 PostgreSQL job 中追加一次 build 与 `pnpm run test:http`：运行 pr
 - CI 不注入 Zeabur token、生产数据库、邮件、S3、Redis 或个人数据密钥。`AUTH_SECRET` 是公开的虚构测试值，不得复制到生产。
 - CI 不运行 `pnpm start`、生产迁移、seed 或调试管理员创建。数据库 job 仅在 loopback PostgreSQL service 的随机测试库执行完整 SQL 与重复重放，测试结束后删除本次创建的数据库；不使用生产 `DATABASE_URL`。现有 start 仍先执行 SQL 迁移，本次没有改变它。
 - lint/typecheck/权限及安全回归共用一次冻结安装；安装成功后，一项检查失败仍继续其他检查，但 quality job 仍失败。production build 与 PostgreSQL 回归各自独立运行并冻结安装。
-- 唯一稳定汇总检查名为 **`CI required`**。它使用 `always()`，仅 quality/build/database 都为 `success` 才通过，failure/cancelled/skipped 均拒绝。
-- 不使用 paths 过滤跳过检查。所有 job 有超时；旧 PR 运行可取消。`main` push 的工作流及 production 晋级均串行、不取消正在执行的旧运行，避免中断关键更新。
+- 唯一稳定汇总检查名为 **`CI required`**。它使用 `always()`，仅 plan/modules/quality/build/database 都为 `success` 才通过，failure/cancelled/skipped 均拒绝。
+- 不使用 workflow 级 paths 过滤，所有变更都会产生稳定汇总门禁。模块矩阵按第 6 节选择，全局检查始终执行。所有 job 有超时；旧 PR 运行可取消。`main` push 的工作流及 production 晋级均串行、不取消正在执行的旧运行，避免中断关键更新。
 
 ## 4. 精确 SHA 晋级
 
@@ -75,7 +75,41 @@ main 核对与 production 更新是两个 API 操作，期间仍可能发生极�
 
 不默认开启 PR preview；预览必须有独立数据库、存储、邮件/限流和认证密钥，核对环境变量作用域后才能启用。当前健康检查路径未更改，应用没有新增 health endpoint。回退应用不代表数据库已经回退；发生故障按迁移与回滚手册处理，不为回滚解除非 force 发布限制。
 
-## 6. 参考
+## 6. 业务模块 CI 与扩展入口
+
+模块清单位于 `.github/ci/modules.json`。当前定义 core、security、competitions、registrations、clubs、profiles、questions、notices、analytics、portal 共 10 个检查模块，沿用现有目录，不代表独立包或部署单元。
+
+- `paths` 是源码路径前缀，最长匹配决定归属；例如报名组件覆盖比赛组件目录的较短前缀。没有显式业务归属的新源码落入 core，触发全部模块。
+- `dependsOn` 声明允许的跨模块依赖，`publicPaths` 声明允许导入的现有接口。跨业务仓储只开放 `publicSymbols` 中列出的既有读取函数与类型，禁止跨域写入、namespace 导入和未声明符号。代理记录访问日志的既有例外通过 `allowedImporters` 限定到 `src/proxy.ts`。
+- `unitTests` 记录专项单测归属；新增测试未归属、重复归属或文件缺失都会失败。权限脚本、完整 PostgreSQL 与 HTTP 回归记录为 `globalTests`，继续由全局门禁运行，不按业务目录跳过。
+- 一个模块尚无单测时，任务只验证该模块 lint，并在日志明确说明缺少专项单测；不得据此声称该业务已独立验收。当前专项单测集中在 core、security、registrations，其他业务仍依赖已有全局回归。
+
+`plan` job 冻结安装后比较精确 base/head SHA。PR 使用 base SHA 与 GitHub 合并结果 SHA，push 使用 before/当前 SHA；删除和重命名同时纳入旧、新路径。分析两个版本的 TypeScript AST 静态 import/export、type import、字面量 dynamic import/require，递归纳入实际消费者。声明依赖用于约束架构，选择任务使用文件级导入图，避免页面组合形成的模块环把所有业务无差别串起来。
+
+共享契约、认证、安全策略/响应头、存储、数据库 Schema/迁移、构建配置、锁文件、CI 实现或未知路径变更触发全部模块。变更范围无效、历史对象不可用、merge_group 或手动运行缺少范围时，也执行全部模块。运行时构造导入、SQL 表关联或外部资源依赖不属于静态图覆盖范围，因此当前全仓 lint/typecheck/权限和全部单测、完整构建、PostgreSQL/HTTP 回归均继续执行；模块矩阵提供专项反馈，不宣称缩减全部 CI 成本。
+
+`modules` matrix 使用 `fail-fast: false`，逐模块执行源码 lint 和其归属单测。`CI required` 同时要求计划、整个矩阵和三项全局检查成功；模块失败、取消、计划失败造成矩阵跳过均不能晋级 production。只有该汇总成功后的既有 main push 发布流程可晋级，CD 仍整体发布，未增加模块独立部署、迁移或回滚。
+
+本地命令（固定 Node/pnpm）：
+
+```bash
+pnpm run test:modules registrations
+pnpm run test:ci
+node scripts/module-ci.mjs check
+node scripts/module-ci.mjs graph
+pnpm run ci:plan
+```
+
+不提供 `CI_BASE_SHA` / `CI_HEAD_SHA` 时，最后一条命令保守列出全部模块；本地验证 Git 范围时显式提供完整 40 位 SHA。`pnpm run lint` 已包含分层与业务模块边界检查，`pnpm test` 已包含影响分析回归。
+
+新增模块步骤：
+
+1. 在模块清单登记路径、允许依赖、现有公开接口和实际单测；优先沿用业务文件，不新增无消费者的 API 空壳。
+2. 执行边界检查与模块专项检查。跨域编排通过被调用域的公开服务/契约；保留的读取仓储例外需明确符号与授权责任，不能开放整库写入口。
+3. 更新影响分析回归和本节说明；核对该模块新增、共享核心变更、删除依赖及失败任务的门禁行为。
+4. PR 中核对动态矩阵和全部全局门禁。涉及数据库/外部资源的专项检查应先提供隔离测试环境，再增加相应 job 并接入稳定汇总；不复用生产凭据。
+
+## 7. 参考
 
 - [pnpm 冻结安装](https://pnpm.io/cli/install)
 - [Next.js typegen](https://nextjs.org/docs/app/api-reference/cli/next#next-typegen-options)
