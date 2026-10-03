@@ -66,7 +66,7 @@ test("static dynamic imports enforce public module symbols", () => {
   // Keep production module paths, dependencies and public symbols; this fixture has no owned tests.
   const fixtureManifest = structuredClone(manifest);
   fixtureManifest.globalTests = [];
-  for (const module of Object.values(fixtureManifest.modules)) module.unitTests = [];
+  for (const moduleConfig of Object.values(fixtureManifest.modules)) moduleConfig.unitTests = [];
   try {
     fs.mkdirSync(path.join(root, "tests"));
     for (const file of [consumer, target]) fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
