@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { affectedModules, boundaryError, ownerOf, changedFiles, validateManifest, reverseSourceImports, sourceSnapshot, planModules } from "../../scripts/module-ci.mjs";
+import { affectedModules, boundaryError, checkModules, ownerOf, changedFiles, validateManifest, reverseSourceImports, sourceSnapshot, planModules } from "../../scripts/module-ci.mjs";
 import { edges } from "../../scripts/source-imports.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -44,9 +44,61 @@ test("empty, unavailable and invalid Git ranges conservatively select everything
   assert.deepEqual(changedFiles(process.cwd(), "f".repeat(40), "a".repeat(40)), []);
 });
 test("type imports, re-exports and literal dynamic imports cannot cross private module boundaries", () => {
-  for (const source of ['import type { Row } from "./internal";', 'export { value } from "./internal";', 'const value = import("./internal");', 'const value = require("./internal");']) {
+  for (const source of ['import type { Row } from "./internal";', 'export { value } from "./internal";', 'const value = import("./internal");', 'const value = require("./internal");', 'const value = import(`./internal`);', 'const value = require(`./internal`);']) {
     const edge = edges("fixture.ts", source).imports[0];
     assert.match(boundaryError("src/actions/questions.ts", edge, "src/server/services/competition-status-service.ts", manifest), /private competitions/);
+  }
+});
+test("static template imports match quoted imports without treating interpolation as static", () => {
+  for (const call of ["import", "require"]) {
+    const quoted = edges("fixture.ts", `\nconst value = ${call}("./internal");`).imports;
+    assert.equal(quoted.length, 1);
+    assert.equal(quoted[0].line, 2);
+    assert.deepEqual(edges("fixture.ts", `\nconst value = ${call}(\`./internal\`);`).imports, quoted);
+    assert.deepEqual(edges("fixture.ts", `const name = "internal"; const value = ${call}(\`./\${name}\`);`).imports, []);
+  }
+});
+test("static dynamic imports enforce public module symbols", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-ci-literals-"));
+  const consumer = "src/server/services/admin-sql-console.ts";
+  const target = "src/server/repositories/application-repository.ts";
+  const targetSource = "export const submitApplication = () => {};";
+  // Keep production module paths, dependencies and public symbols; this fixture has no owned tests.
+  const fixtureManifest = structuredClone(manifest);
+  fixtureManifest.globalTests = [];
+  for (const module of Object.values(fixtureManifest.modules)) module.unitTests = [];
+  try {
+    fs.mkdirSync(path.join(root, "tests"));
+    for (const file of [consumer, target]) fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, target), targetSource);
+    for (const call of ["import", "require"]) {
+      for (const quote of ['"', "`"]) {
+        const source = `export const read = async () => (await ${call}(${quote}../repositories/application-repository${quote})).submitApplication;`;
+        fs.writeFileSync(path.join(root, consumer), source);
+        const errors = checkModules(root, fixtureManifest).errors;
+        assert.equal(errors.length, 1, source);
+        assert.match(errors[0], /analytics imports non-public symbols from registrations/);
+      }
+    }
+  } finally {
+    if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-ci-literals-")) throw new Error("Unexpected fixture cleanup target");
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+test("static dynamic imports include affected consumers from both base and head graphs", () => {
+  const consumer = "src/server/services/admin-sql-console.ts";
+  const target = "src/server/repositories/application-repository.ts";
+  for (const call of ["import", "require"]) {
+    for (const quote of ['"', "`"]) {
+      const source = `export const value = ${call}(${quote}../repositories/application-repository${quote});`;
+      const withoutConsumer = new Map([[target, "export const value = 1;"]]);
+      const withConsumer = new Map([...withoutConsumer, [consumer, source]]);
+      for (const snapshots of [[withConsumer, withoutConsumer], [withoutConsumer, withConsumer]]) {
+        const reverse = reverseSourceImports(snapshots);
+        assert.ok(reverse.get(target)?.has(consumer), source);
+        assert.deepEqual(affectedModules([target], manifest, reverse).modules, ["analytics", "registrations"]);
+      }
+    }
   }
 });
 test("undeclared module dependencies fail even for a public contract", () => {

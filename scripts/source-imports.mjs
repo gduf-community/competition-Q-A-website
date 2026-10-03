@@ -25,7 +25,7 @@ export function edges(file, text) {
       if (clause?.name) names.push("default");
       if (bindings && ts.isNamespaceImport(bindings)) names.push("*");
       add(node, node.moduleSpecifier.text, Boolean(typeOnly), names, Boolean(typeOnly || elements.some(item => item.isTypeOnly)));
-    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require")) && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) {
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require")) && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) {
       add(node, node.arguments[0].text);
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
       add(node, node.argument.literal.text, true);

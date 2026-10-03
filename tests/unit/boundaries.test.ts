@@ -17,6 +17,16 @@ test("boundary CLI rejects architectural regressions and allows explicit server 
     { files: { "server/errors/club-errors.ts": 'import { NextResponse } from "next/server";' }, expected: "HTTP adapters" },
     { files: { "view.ts": '"use client"; import { save } from "./actions/save"; import type { Row } from "./lib/contracts/rows";', "actions/save.ts": '"use server"; import "../server/db"; export async function save() {}', "server/db.ts": 'import "node:fs";', "lib/contracts/rows.ts": 'export type Row = string;' }, expected: null },
   ];
+  for (const call of ["import", "require"]) {
+    for (const quote of ['"', "`"]) {
+      const load = (value: string) => `${call}(${quote}${value}${quote})`;
+      fixtures.push(
+        { files: { "view.ts": '"use client"; import "./helper";', "helper.ts": `export const rows = ${load("@/server/repositories/rows")};`, "server/repositories/rows.ts": "" }, expected: "client graph" },
+        { files: { "server/repositories/rows.ts": `export const content = ${load("../services/content")};`, "server/services/content.ts": "" }, expected: "upper service" },
+        { files: { "lib/security/header-policy.ts": 'import "../helper";', "lib/helper.ts": `export const fs = ${load("node:fs")};` }, expected: "runtime I/O" },
+      );
+    }
+  }
   for (const fixture of fixtures) {
     const root = mkdtempSync(path.join(tmpdir(), "competition-boundary-"));
     try {
