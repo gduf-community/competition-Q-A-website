@@ -1,20 +1,26 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main, "codex/refactor-**"]
-  push:
-    branches: [main, "codex/refactor-**"]
-  merge_group:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "检查通过后发布到 production（仅 main）"
+        required: true
+        type: boolean
+        default: false
+      base_sha:
+        description: "模块影响分析基线的完整 SHA；留空检查全部模块"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  # Never cancel a main push while it may be updating the production ref.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a manually requested run while it may be updating production.
+  cancel-in-progress: false
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
@@ -54,7 +60,7 @@ jobs:
       - name: Resolve affected modules from base and head
         id: modules
         env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_BASE_SHA: ${{ inputs.base_sha }}
           CI_HEAD_SHA: ${{ github.sha }}
         run: pnpm run ci:plan
 
@@ -227,7 +233,8 @@ jobs:
     name: Promote verified commit to production
     needs: [required]
     if: >-
-      github.event_name == 'push' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.deploy == true &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'gduf-community/competition-Q-A-website' &&
       needs.required.result == 'success'
