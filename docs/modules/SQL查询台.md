@@ -1,0 +1,36 @@
+# SQL 查询台
+
+最后核对：2026-10-04。当前是白名单结构化查询构建器，SQL 预览最终通过安全数据加载器在应用内计算。
+
+## 入口与实现
+
+| 入口 | 功能 |
+| --- | --- |
+| `/admin/analytics/sql` | 视图/字段选择、查询构建、预览与结果 |
+| `/api/admin/analytics/schema` | 当前角色可见的伪映射目录及 maxLimit |
+| `/api/admin/analytics/sql/validate` | 校验结构化 QueryDraft，返回预览、错误和警告 |
+| `/api/admin/analytics/sql/run` | 重校验、加载安全数据、计算并返回结果 |
+
+[服务](../../src/server/services/admin-sql-console.ts)、[共享类型](../../src/lib/admin/sql-console-types.ts)、[界面](../../src/components/admin/analytics-sql-console-view.tsx)构成调用链。物理 Schema 和可查询目录是不同事实源：见[数据库映射](../数据库表字段映射.md)与[当前查询白名单](../数据库表字段映射_查询白名单标注版.md)。
+
+## 请求与执行契约
+
+`SqlConsoleQueryDraft` 表达 from、select、join、where、groupBy、having、orderBy 和 limit。服务端按表、字段、用途与当前角色验证，并为 SELECT 空项填充安全默认字段。默认 limit=100，上限 1000；输出 `columns/rows/rowCount/elapsedMs/truncated`，`rowCount` 为截断前的计算结果数量。
+
+服务加载各白名单视图的数据，随后在内存执行关联、条件、投影、聚合、排序和截断。预览 SQL 不会作为用户任意字符串提交到 PostgreSQL 执行；白名单 analytics 名称也不表示数据库真的创建了同名物理视图。
+
+部分数据加载器带 180 天回溯与自己的数量约束，结果 limit 不等于底层扫描上限或全库完整性保证。数据量增大时应测真实加载/关联成本，不能仅靠 1000 行输出限制宣称性能受控。
+
+## 伪映射和授权
+
+前端使用内部名称SHA256派生的 `view_/col_/out_` 编号（稳定散列），Schema、预览、错误、结果列 key 需要保持公开映射语义。内部名称只用于受限开发文档，不能把本文或数据库映射直接作为前端接口输出。
+
+表级可见性与字段权限由服务中的 catalog、role tables、loader 和 `allowedIn` 联合决定；标注 `masked` 的标识也不能自动解释成任意使用/导出合法。Schema 可见不表示任意关联可执行，运行入口仍要重新校验。
+
+## 修改与验证
+
+新视图需同步目录、角色表、字段用途、loader 的行范围/脱敏、公开映射和前端选择器。增加字段不能直接放宽基础表读取；不得把后台可达性替代查询台表级授权。
+
+回归：未知编号、内部名伪造、禁止字段、越权视图、非法 JOIN、聚合/HAVING 约束、默认和最大 limit、截断/rowCount、预览/错误/导出列名映射、跨比赛范围、空数据及加载失败。旧“自由 SQL”设计已归档，不能据其建议开放原始 SQL 执行。
+
+返回[模块目录](./README.md) · [文档总入口](../README.md)
