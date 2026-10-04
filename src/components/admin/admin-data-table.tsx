@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -10,6 +10,8 @@ import {
   useReactTable,
   type ColumnDef,
   type SortingState,
+  type PaginationState,
+  type OnChangeFn,
 } from "@tanstack/react-table";
 
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-interface AdminDataTableProps<TData> {
+type AdminDataTableProps<TData> = {
   data: TData[];
   columns: ColumnDef<TData>[];
   searchPlaceholder: string;
@@ -31,7 +33,13 @@ interface AdminDataTableProps<TData> {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   pageSize?: number;
-}
+  getRowId?: (row: TData) => string;
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
+  toolbar?: ReactNode;
+} & ({ pagination?: never; rowCount?: never; onPaginationChange?: never }
+  | { pagination: PaginationState; rowCount: number; onPaginationChange: OnChangeFn<PaginationState> });
 
 function buildPageItems(pageCount: number, currentPage: number) {
   if (pageCount <= 7) {
@@ -79,6 +87,14 @@ export function AdminDataTable<TData>({
   searchValue,
   onSearchChange,
   pageSize = 10,
+  getRowId,
+  loading = false,
+  error,
+  onRetry,
+  toolbar,
+  pagination,
+  rowCount,
+  onPaginationChange,
 }: AdminDataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [internalGlobalFilter, setInternalGlobalFilter] = useState("");
@@ -97,6 +113,7 @@ export function AdminDataTable<TData>({
     state: {
       sorting,
       globalFilter: effectiveGlobalFilter,
+      ...(pagination ? { pagination } : {}),
     },
     initialState: {
       pagination: {
@@ -104,6 +121,8 @@ export function AdminDataTable<TData>({
       },
     },
     onSortingChange: setSorting,
+    ...(pagination ? { onPaginationChange, rowCount, manualPagination: true, manualFiltering: true, manualSorting: true, enableSorting: false } : {}),
+    getRowId,
     onGlobalFilterChange: setInternalGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -114,16 +133,17 @@ export function AdminDataTable<TData>({
 
   const currentPage = table.getState().pagination.pageIndex + 1;
   const pageCount = Math.max(table.getPageCount(), 1);
-  const totalRows = isExternalSearch
+  const totalRows = pagination ? rowCount : isExternalSearch
     ? data.length
     : table.getFilteredRowModel().rows.length;
   const pageItems = buildPageItems(pageCount, currentPage);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-busy={loading}>
       <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-card p-4 md:flex-row md:items-center md:justify-between">
         <Input
           value={effectiveSearchValue}
+          disabled={Boolean(pagination) && !isExternalSearch}
           onChange={(event) => {
             const nextValue = event.target.value;
             if (isExternalSearch) {
@@ -135,7 +155,8 @@ export function AdminDataTable<TData>({
           placeholder={searchPlaceholder}
           className="md:max-w-sm"
         />
-        <div className="text-sm text-muted-foreground">{totalRows} 条结果</div>
+        {toolbar}
+        <div className="text-sm text-muted-foreground">{loading ? "加载中…" : error ? "加载失败" : `${totalRows} 条结果`}</div>
       </div>
       <div className="overflow-hidden rounded-xl border border-border/60">
         <Table>
@@ -156,7 +177,16 @@ export function AdminDataTable<TData>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? (
+            {loading || error ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-28 text-center">
+                  {loading ? <span role="status">正在加载…</span> : <div role="alert" className="space-y-2">
+                    <p>{error}</p>
+                    {onRetry ? <Button variant="outline" size="sm" onClick={onRetry}>重试</Button> : null}
+                  </div>}
+                </TableCell>
+              </TableRow>
+            ) : table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
@@ -188,7 +218,7 @@ export function AdminDataTable<TData>({
             variant="outline"
             size="sm"
             onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
+            disabled={loading || Boolean(error) || !table.getCanPreviousPage()}
           >
             {"<"}
           </Button>
@@ -196,7 +226,7 @@ export function AdminDataTable<TData>({
             variant="outline"
             size="sm"
             onClick={() => table.setPageIndex(0)}
-            disabled={!table.getCanPreviousPage()}
+            disabled={loading || Boolean(error) || !table.getCanPreviousPage()}
           >
             {"<<"}
           </Button>
@@ -214,6 +244,7 @@ export function AdminDataTable<TData>({
                 variant={item === currentPage ? "default" : "outline"}
                 size="sm"
                 onClick={() => table.setPageIndex(item - 1)}
+                disabled={loading || Boolean(error)}
               >
                 {item}
               </Button>
@@ -223,7 +254,7 @@ export function AdminDataTable<TData>({
             variant="outline"
             size="sm"
             onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
+            disabled={loading || Boolean(error) || !table.getCanNextPage()}
           >
             {">"}
           </Button>
@@ -231,7 +262,7 @@ export function AdminDataTable<TData>({
             variant="outline"
             size="sm"
             onClick={() => table.setPageIndex(pageCount - 1)}
-            disabled={!table.getCanNextPage()}
+            disabled={loading || Boolean(error) || !table.getCanNextPage()}
           >
             {">>"}
           </Button>

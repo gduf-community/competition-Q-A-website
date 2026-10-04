@@ -6,19 +6,13 @@ import path from "node:path";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import {
   parseUploadStorageKey,
+  sanitizeSegment,
   resolveUploadVisibilityByScope,
   type UploadStorageScope,
 } from "@/lib/storage/storage-key";
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 
-export function sanitizeSegment(input: string) {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-}
+export { sanitizeSegment } from "./storage-key";
 
 export function sanitizeFileName(input: string) {
   const normalized = input.replace(/[\\/:*?"<>|]/g, "-").trim();
@@ -58,7 +52,7 @@ function assertPathWithinRoot(rootDir: string, absolutePath: string) {
 
 export function resolveLocalFilePath(storageKey: string) {
   const parsedStorageKey = parseUploadStorageKey(storageKey);
-  if (!parsedStorageKey) {
+  if (!parsedStorageKey || !parsedStorageKey.storageKey.startsWith("uploads/")) {
     throw new Error("Invalid local storage key.");
   }
 

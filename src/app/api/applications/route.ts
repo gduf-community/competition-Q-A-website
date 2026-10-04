@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { applicationSubmissionSchema } from "@/lib/contracts/applications";
+import { RegistrationInputError } from "@/lib/registration-policy";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
@@ -27,6 +28,10 @@ const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
 ]);
 
 function mapApplicationError(error: unknown) {
+  if (error instanceof RegistrationInputError) {
+    return { status: 400, message: error.message };
+  }
+
   if (error instanceof z.ZodError) {
     return { status: 400, message: "报名参数不合法，请检查后重试。" };
   }

@@ -23,6 +23,7 @@ import Link from "next/link";
 
 import type { UserRole } from "@/lib/types";
 import type { SessionCapabilities } from "@/lib/auth/session-capabilities";
+import { fetchClientSessionUser } from "@/lib/auth/client-session";
 import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
@@ -52,17 +53,19 @@ const fallbackUser: SidebarUser = {
   avatar: "",
 };
 
-const navGroups = [
+type NavItem = React.ComponentProps<typeof NavMain>["items"][number] & { capability?: keyof SessionCapabilities };
+const navGroups: Array<{ label: string; capability?: keyof SessionCapabilities; items: NavItem[] }> = [
   {
     label: "总览",
     items: [
       { title: "后台首页", url: "/admin", icon: LayoutDashboard },
       { title: "官网首页", url: "/", icon: Home },
-      { title: "SQL 查询台", url: "/admin/analytics/sql", icon: Database },
+      { title: "SQL 查询台", url: "/admin/analytics/sql", capability: "canReadAnalytics", icon: Database },
     ],
   },
   {
     label: "数据看板",
+    capability: "canReadAnalytics",
     items: [
       { title: "看板总览", url: "/admin/analytics", icon: Activity },
       { title: "赛事分析", url: "/admin/analytics/competitions", icon: Trophy },
@@ -74,13 +77,14 @@ const navGroups = [
   },
   {
     label: "业务管理",
+    capability: "canReadBusinessManagement",
     items: [
       { title: "比赛管理", url: "/admin/competitions", icon: Trophy },
       { title: "报名审核", url: "/admin/applications", icon: ClipboardCheck },
       { title: "通知管理", url: "/admin/notices", icon: Megaphone },
-      { title: "用户管理", url: "/admin/users", icon: Users },
+      { title: "用户管理", url: "/admin/users", capability: "canReadUserManagement", icon: Users },
       { title: "赛程安排", url: "/admin/schedule", icon: Calendar },
-      { title: "名人堂管理", url: "/admin/hall-of-fame", icon: Award },
+      { title: "名人堂管理", url: "/admin/hall-of-fame", capability: "canReadRestrictedContentManagement", icon: Award },
       { title: "社团管理", url: "/admin/clubs", icon: Users2 },
       {
         title: "社团内容审核",
@@ -89,7 +93,7 @@ const navGroups = [
       },
       {
         title: "经验文章审核",
-        url: "/admin/experience-reviews",
+        url: "/admin/experience-reviews", capability: "canReadRestrictedContentManagement",
         icon: BookOpenCheck,
       },
       { title: "奖状审核", url: "/admin/award-reviews", icon: ImageIcon },
@@ -97,6 +101,7 @@ const navGroups = [
   },
   {
     label: "安全中心",
+    capability: "canManageSecurityCenter",
     items: [
       { title: "事件列表", url: "/admin/security/events", icon: Activity },
       { title: "告警中心", url: "/admin/security/alerts", icon: ShieldCheck },
@@ -104,7 +109,7 @@ const navGroups = [
       { title: "态势感知", url: "/admin/security/situation", icon: Activity },
     ],
   },
-] as const;
+];
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [user, setUser] = React.useState<SidebarUser>(fallbackUser);
@@ -113,34 +118,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
     const loadSessionUser = async () => {
       try {
-        const response = await fetch("/api/me/session", {
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          return;
-        }
-        const payload = (await response.json()) as {
-          user?: {
-            name?: string;
-            email?: string;
-            image?: string | null;
-            role?: string;
-            roles?: string[];
-            scopedCompetitionIds?: string[];
-            capabilities?: SessionCapabilities;
-          };
-        };
-        if (cancelled || !payload.user) {
+        const sessionUser = await fetchClientSessionUser();
+        if (cancelled || !sessionUser) {
           return;
         }
         setUser({
-          name: payload.user.name?.trim() || fallbackUser.name,
-          email: payload.user.email?.trim() || fallbackUser.email,
-          avatar: payload.user.image ?? "",
-          role: payload.user.role as UserRole | undefined,
-          roles: payload.user.roles as UserRole[] | undefined,
-          scopedCompetitionIds: payload.user.scopedCompetitionIds ?? [],
-          capabilities: payload.user.capabilities,
+          name: sessionUser.name?.trim() || fallbackUser.name,
+          email: sessionUser.email?.trim() || fallbackUser.email,
+          avatar: sessionUser.image ?? "",
+          role: sessionUser.role as UserRole | undefined,
+          roles: sessionUser.roles as UserRole[] | undefined,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds ?? [],
+          capabilities: sessionUser.capabilities,
         });
       } catch {
         // keep fallback user
@@ -173,44 +162,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {navGroups
-          .filter((group) => {
-            if (group.label === "安全中心") {
-              return user.capabilities?.canManageSecurityCenter === true;
-            }
-            if (group.label === "数据看板") {
-              return user.capabilities?.canReadAnalytics === true;
-            }
-            if (group.label === "业务管理") {
-              return user.capabilities?.canReadBusinessManagement === true;
-            }
-            return true;
-          })
-          .map((group) => {
-            const items = group.items.filter((item) => {
-              if (
-                item.url === "/admin/hall-of-fame" ||
-                item.url === "/admin/experience-reviews"
-              ) {
-                return (
-                  user.capabilities?.canReadRestrictedContentManagement === true
-                );
-              }
-              if (item.url === "/admin/users") {
-                return user.capabilities?.canReadUserManagement === true;
-              }
-              if (item.url === "/admin/analytics/sql") {
-                return user.capabilities?.canReadAnalytics === true;
-              }
-              return true;
-            });
-
-            if (items.length === 0) {
-              return null;
-            }
-
-            return <NavMain key={group.label} label={group.label} items={items} />;
-          })}
+        {navGroups.filter(group => !group.capability || user.capabilities?.[group.capability] === true).map(group => {
+          const items = group.items.filter(item => !item.capability || user.capabilities?.[item.capability] === true);
+          return items.length ? <NavMain key={group.label} label={group.label} items={items} /> : null;
+        })}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} />

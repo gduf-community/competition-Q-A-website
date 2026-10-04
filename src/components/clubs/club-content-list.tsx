@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LazyFillImage } from "@/components/shared/lazy-fill-image";
 import { formatAppDate } from "@/lib/date-time";
-import type { ClubContentSummaryRow } from "@/server/repositories/club-repository";
+import type { ClubContentSummaryRow } from "@/lib/contracts/clubs";
 
 interface ClubContentListProps {
   clubSlug: string;

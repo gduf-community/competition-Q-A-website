@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashedLine } from "@/components/ui/dashed-line";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { HallOfFameRow } from "@/server/repositories/hall-of-fame-repository";
+import type { HallOfFameRow } from "@/lib/contracts/profiles";
 
 interface NewHallOfFameProps {
   entries: HallOfFameRow[];

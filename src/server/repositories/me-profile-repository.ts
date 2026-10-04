@@ -1,7 +1,9 @@
+import type { MeProfileData } from "@/lib/contracts/profiles";
+export type { MeProfileData } from "@/lib/contracts/profiles";
 import { eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   getMissingRelationSetupMessage,
   isMissingRelationError,
@@ -15,39 +17,10 @@ import {
 } from "@/lib/security/personal-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface MeProfileData {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    image: string | null;
-    studentNo: string | null;
-    college: string | null;
-    major: string | null;
-    grade: string | null;
-    phone: string | null;
-  };
-  profile: {
-    nickname: string | null;
-    gender: "male" | "female" | "other" | null;
-    birthday: string | null;
-    schoolName: string | null;
-    department: string | null;
-    enrollmentYear: number | null;
-    educationLevel: string | null;
-    inSchoolStatus: "yes" | "no" | "graduated" | null;
-    publicBio: string | null;
-    skillTags: string[];
-    publicShowAvatar: boolean;
-    publicShowCollegeMajor: boolean;
-    publicShowTitles: boolean;
-  } | null;
-}
-
 export async function getMeProfile(
   userId: string,
 ): Promise<MeProfileData | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return null;
   }
 
@@ -139,7 +112,7 @@ export async function updateMeProfile(
   userId: string,
   input: UpdateMeProfileInput,
 ): Promise<void> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置，无法执行写操作。");
   }
 

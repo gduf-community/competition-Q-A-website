@@ -4,7 +4,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import type { HomepageFaqRecord } from "@/server/repositories/homepage-repository";
+import type { HomepageFaqRecord } from "@/lib/contracts/portal";
 
 import { Section } from "./section";
 

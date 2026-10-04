@@ -1,12 +1,11 @@
+import { withdrawApplicationService } from "@/server/services/application-service";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
   getApplicationDetailForUser,
-  withdrawApplicationByApplicant,
 } from "@/server/repositories/application-repository";
 
 const withdrawSchema = z.object({
@@ -68,13 +67,7 @@ export async function POST(request: Request, ctx: RouteContext) {
         );
       }
 
-      const application = await withdrawApplicationByApplicant({
-        id,
-        applicantUserId: sessionUser.id!,
-        comment: body.comment
-          ? sanitizePlainText(body.comment, { maxLength: 300 })
-          : undefined,
-      });
+      const application = await withdrawApplicationService(id, body.comment, sessionUser);
 
       await reportEvent({
         userId: sessionUser.id!,

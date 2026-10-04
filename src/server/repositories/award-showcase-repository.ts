@@ -1,81 +1,15 @@
+import type { AwardStatus, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow } from "@/lib/contracts/profiles";
+export type { AwardStatus, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow } from "@/lib/contracts/profiles";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { awardCertificates, competitions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-
-export type AwardStatus = "pending" | "approved" | "rejected";
-
-export interface AwardShowcaseRow {
-  id: string;
-  userId: string;
-  userName: string;
-  competitionId: string;
-  competitionTitle: string;
-  awardLevel: string | null;
-  imageUrl: string;
-}
-
-export interface PublicAwardDetail {
-  id: string;
-  userId: string;
-  userName: string;
-  competitionId: string;
-  competitionTitle: string;
-  awardLevel: string | null;
-  imageUrl: string;
-  imageLargeUrl: string | null;
-  createdAt: string;
-}
-
-export interface AwardGalleryRow {
-  id: string;
-  userId: string;
-  userName: string;
-  competitionId: string;
-  competitionTitle: string;
-  competitionYear: number;
-  awardLevel: string | null;
-  imageUrl: string;
-  imageLargeUrl: string | null;
-  createdAt: string;
-}
-
-export interface AwardForReviewRow {
-  id: string;
-  userId: string;
-  userName: string;
-  userImage: string | null;
-  competitionId: string;
-  competitionTitle: string;
-  awardLevel: string | null;
-  imageUrl: string;
-  imageLargeUrl: string | null;
-  status: string;
-  showOnHomepage: boolean;
-  reviewComment: string | null;
-  displayOrder: number;
-  createdAt: string;
-}
 
 interface AwardReviewFilters {
   status?: AwardStatus;
   allowedCompetitionIds?: string[];
-}
-
-export interface MyAwardRow {
-  id: string;
-  competitionId: string;
-  competitionTitle: string;
-  awardLevel: string | null;
-  imageUrl: string;
-  imageLargeUrl: string | null;
-  status: string;
-  showOnHomepage: boolean;
-  reviewComment: string | null;
-  displayOrder: number;
-  createdAt: string;
 }
 
 function normalizeAwardImageUrl(value?: string | null) {
@@ -84,7 +18,7 @@ function normalizeAwardImageUrl(value?: string | null) {
 }
 
 function assertDb() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置。");
   }
   return getDb();
@@ -127,7 +61,7 @@ function toAwardForReviewRow(row: {
 }
 
 export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 
@@ -177,7 +111,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
 export async function getVisibleAwardById(
   id: string,
 ): Promise<PublicAwardDetail | null> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return null;
   }
 
@@ -240,7 +174,7 @@ export async function getVisibleAwardById(
 export async function listApprovedAwardsForGallery(): Promise<
   AwardGalleryRow[]
 > {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [];
   }
 

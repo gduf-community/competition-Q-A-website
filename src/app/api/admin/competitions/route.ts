@@ -1,3 +1,4 @@
+import { createCompetitionService } from "@/server/services/competition-status-service";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -18,7 +19,6 @@ import {
 } from "@/lib/security/text-sanitize";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
 import {
-  createCompetition,
   listCompetitions,
 } from "@/server/repositories/competition-repository";
 
@@ -230,7 +230,7 @@ export async function POST(request: Request) {
           answer: sanitizePlainText(item.answer),
         })) ?? [];
 
-      const competition = await createCompetition({
+      const competition = await createCompetitionService({
         slug:
           sanitizeOptionalText(body.slug, {
             allowNewline: false,
@@ -285,7 +285,7 @@ export async function POST(request: Request) {
           emptyToNull: true,
         }),
         createdBy: sessionUser.id,
-      });
+      }, { userId: sessionUser.id, role: sessionUser.role, roles: sessionUser.roles, scopedCompetitionIds: sessionUser.scopedCompetitionIds });
 
       await reportEvent({
         userId: sessionUser.id!,

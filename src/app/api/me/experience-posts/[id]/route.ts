@@ -1,3 +1,4 @@
+import { updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -12,7 +13,6 @@ import {
 import {
   deleteExperiencePost,
   getMyExperiencePost,
-  updateExperiencePost,
 } from "@/server/repositories/experience-post-repository";
 
 const updateSchema = z.object({
@@ -62,6 +62,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
         message: "经验文章更新过于频繁，请稍后再试。",
       },
       onError(error) {
+        if (error instanceof ExperienceConflictError) return NextResponse.json({ message: error.message }, { status: 409 });
         if (error instanceof z.ZodError) {
           const message = error.issues.map((issue) => issue.message).join("，");
           return NextResponse.json({ message }, { status: 400 });

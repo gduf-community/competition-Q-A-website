@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { Pencil, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "@/lib/i18n/toast";
 
-import { fetchWithCsrf } from "@/lib/security/csrf-client";
-import type { ExperiencePostRow } from "@/server/repositories/experience-post-repository";
+import { requestJSON } from "@/lib/http-client";
+import type { ExperiencePostRow } from "@/lib/contracts/profiles";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,11 +41,7 @@ export function ExperiencePostList({ posts }: ExperiencePostListProps) {
           ? `/api/me/experience-posts/${postId}`
           : `/api/me/experience-posts/${postId}/${action}`;
       const method = action === "delete" ? "DELETE" : "POST";
-      const res = await fetchWithCsrf(url, { method });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "操作失败" }));
-        throw new Error(err.message);
-      }
+      await requestJSON(url, { method, expect: "empty" });
       toast.success(
         action === "submit"
           ? "已提交审核"

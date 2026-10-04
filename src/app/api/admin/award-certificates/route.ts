@@ -8,10 +8,8 @@ import {
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import {
-  listAwardsForReview,
-  type AwardStatus,
-} from "@/server/repositories/award-showcase-repository";
+import type { AwardStatus } from "@/lib/contracts/profiles";
+import { listAwardsForReview } from "@/server/repositories/award-showcase-repository";
 
 export async function GET(request: Request) {
   try {

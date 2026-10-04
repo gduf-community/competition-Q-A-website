@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Marquee } from "@/components/motion/marquee";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { HallOfFameRow } from "@/server/repositories/hall-of-fame-repository";
+import type { HallOfFameRow } from "@/lib/contracts/profiles";
 
 interface HallOfFameCompactProps {
   entries: HallOfFameRow[];

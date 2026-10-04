@@ -7,7 +7,7 @@ import {
   Users,
 } from "lucide-react";
 
-import type { Competition } from "@/lib/mock-data";
+import type { Competition } from "@/lib/types";
 import { formatRegistrationWindow } from "@/lib/competition-date";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";

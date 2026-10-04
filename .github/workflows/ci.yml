@@ -1,20 +1,26 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main, "codex/refactor-**"]
-  push:
-    branches: [main, "codex/refactor-**"]
-  merge_group:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "检查通过后发布到 production（仅 main）"
+        required: true
+        type: boolean
+        default: false
+      base_sha:
+        description: "模块影响分析基线的完整 SHA；留空检查全部模块"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  # Never cancel a main push while it may be updating the production ref.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a manually requested run while it may be updating production.
+  cancel-in-progress: false
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
@@ -23,6 +29,75 @@ env:
   MVP_ALLOW_ENV_SESSION_FALLBACK: "false"
 
 jobs:
+  plan:
+    name: Plan affected modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.modules.outputs.matrix }}
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Resolve affected modules from base and head
+        id: modules
+        env:
+          CI_BASE_SHA: ${{ inputs.base_sha }}
+          CI_HEAD_SHA: ${{ github.sha }}
+        run: pnpm run ci:plan
+
+  modules:
+    name: Module / ${{ matrix.module }}
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Check out this change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: "10.34.5"
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Verify installation did not rewrite the manifest or lock
+        run: git diff --exit-code -- package.json pnpm-lock.yaml
+      - name: Lint module and run its owned regression tests
+        env:
+          CI_MODULE: ${{ matrix.module }}
+        run: pnpm run test:modules "$CI_MODULE"
+
   quality:
     name: Code quality
     runs-on: ubuntu-24.04
@@ -127,23 +202,29 @@ jobs:
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Test migrations, transactions and registration boundaries
         run: pnpm run test:db
+      - name: Build for local HTTP regression
+        run: pnpm run build
+      - name: Test actual production-mode HTTP with disposable local data
+        run: pnpm run test:http
 
   required:
     name: CI required
     if: ${{ always() }}
-    needs: [quality, build, database]
+    needs: [plan, modules, quality, build, database]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
       - name: Require every check to succeed
         env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          MODULES_RESULT: ${{ needs.modules.result }}
           QUALITY_RESULT: ${{ needs.quality.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
         run: |
-          echo "quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
-          if [[ "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" ]]; then
+          echo "plan=${PLAN_RESULT}, modules=${MODULES_RESULT}, quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
+          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" ]]; then
             echo "A required check failed, was cancelled, or was skipped." >&2
             exit 1
           fi
@@ -152,7 +233,8 @@ jobs:
     name: Promote verified commit to production
     needs: [required]
     if: >-
-      github.event_name == 'push' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.deploy == true &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'gduf-community/competition-Q-A-website' &&
       needs.required.result == 'success'

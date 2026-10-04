@@ -11,10 +11,8 @@ import {
   buildClubPermissionActor,
   isClubManager,
 } from "@/server/permissions/club-permissions";
-import {
-  listClubContents,
-  type ClubContentRow,
-} from "@/server/repositories/club-repository";
+import type { ClubContentRow } from "@/lib/contracts/clubs";
+import { listClubContents } from "@/server/repositories/club-repository";
 
 export default async function ManageClubContentsPage({
   params,

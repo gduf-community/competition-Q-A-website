@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchWithCsrf } from "@/lib/security/csrf-client";
-import type { ClubContactRow } from "@/server/repositories/club-repository";
+import type { ClubContactRow } from "@/lib/contracts/clubs";
 
 const CONTACT_TYPE_OPTIONS = [
   { value: "advisor", label: "指导老师" },

@@ -21,9 +21,8 @@ import { assertCanManageCompetitions } from "@/server/permissions/competition-pe
 import {
   deleteCompetition,
   getCompetitionById,
-  updateCompetition,
 } from "@/server/repositories/competition-repository";
-import { changeCompetitionStatusService } from "@/server/services/competition-status-service";
+import { CompetitionStatusConflictError, updateCompetitionService } from "@/server/services/competition-status-service";
 
 const faqSchema = z.object({
   question: z.string().trim().min(1),
@@ -112,6 +111,10 @@ function mapCompetitionMutationError(
   error: unknown,
   fallbackMessage: string,
 ) {
+  if (error instanceof CompetitionStatusConflictError) {
+    return { status: 409, message: error.message };
+  }
+
   if (error instanceof z.ZodError) {
     return { status: 400, message: "比赛参数不合法。" };
   }
@@ -374,30 +377,12 @@ export async function PATCH(
         }),
       };
 
-      const hasUpdateFields = Object.values(updatePayload).some(
-        (value) => value !== undefined,
-      );
-
-      if (hasUpdateFields) {
-        await updateCompetition(id, updatePayload);
-      }
-
-      if (body.status && body.status !== current.status) {
-        await changeCompetitionStatusService({
-          competitionId: id,
-          toStatus: body.status,
-          reason:
-            body.statusReason === undefined
-              ? "Status updated by admin."
-              : sanitizePlainText(body.statusReason),
-          operator: {
-            userId: sessionUser.id!,
-            role: sessionUser.role,
-            roles: sessionUser.roles,
-            scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-          },
-        });
-      }
+      const refreshed = await updateCompetitionService({
+        competitionId: id, changes: updatePayload, toStatus: body.status,
+        reason: body.statusReason === undefined ? undefined : sanitizePlainText(body.statusReason),
+        operator: { userId: sessionUser.id!, role: sessionUser.role, roles: sessionUser.roles,
+          scopedCompetitionIds: sessionUser.scopedCompetitionIds },
+      });
 
       await reportEvent({
         userId: sessionUser.id ?? null,
@@ -413,7 +398,6 @@ export async function PATCH(
         },
       });
 
-      const refreshed = await getCompetitionById(id);
       return NextResponse.json({ competition: refreshed });
     },
   );

@@ -86,7 +86,6 @@ export async function POST(
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
         },
         comment: sanitizePlainText(body.comment),
-        currentStatus: application.status,
       });
 
       await reportEvent({

@@ -1,26 +1,24 @@
+import type { HomepageFaqRecord, HomepagePortalData } from "@/lib/contracts/portal";
+export type { HomepageFaqRecord, HomepagePortalData } from "@/lib/contracts/portal";
 import { desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   competitionAttachments,
   competitions as competitionsTable,
 } from "@/lib/db/schema";
-import {
-  competitions as mockCompetitions,
-  type Competition,
-} from "@/lib/mock-data";
+import type { Competition } from "@/lib/types";
+import { competitions as mockCompetitions } from "@/lib/mock-data";
 import type { HomepageResourceRecord } from "@/lib/homepage-resource";
 
 import {
   listVisibleAwards,
-  type AwardShowcaseRow,
 } from "./award-showcase-repository";
 import { listCompetitions } from "./competition-repository";
 import { listActive, type HallOfFameRow } from "./hall-of-fame-repository";
 import {
   listPublishedNotices,
-  type PublishedNoticeRecord,
 } from "./notice-repository";
 
 const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
@@ -32,23 +30,6 @@ const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
   archived: 5,
   draft: 6,
 };
-
-export interface HomepageFaqRecord {
-  id: string;
-  question: string;
-  answer: string;
-  competitionId: string;
-  competitionTitle: string;
-}
-
-export interface HomepagePortalData {
-  featuredCompetitions: Competition[];
-  latestNotices: PublishedNoticeRecord[];
-  resourceLibrary: HomepageResourceRecord[];
-  hallOfFameEntries: HallOfFameRow[];
-  awardShowcaseEntries: AwardShowcaseRow[];
-  featuredFaqs: HomepageFaqRecord[];
-}
 
 function getFeaturedCompetitions(competitions: Competition[]) {
   return [...competitions]
@@ -95,7 +76,7 @@ function buildMockResourceLibrary(limit: number): HomepageResourceRecord[] {
 }
 
 async function listHomepageResources(limit = 6) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return buildMockResourceLibrary(limit);
   }
 
@@ -150,7 +131,7 @@ function buildHomepageFaqs(
 }
 
 async function getHomepageHallOfFame(): Promise<HallOfFameRow[]> {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const { hallOfFameEntries } = await import("@/lib/mock-data");
     return hallOfFameEntries;
   }

@@ -1,54 +1,16 @@
-import { eq, and, desc } from "drizzle-orm";
+import type { ExperiencePostStatus, ExperiencePostRow, ExperiencePostForReviewRow, PublishedExperiencePostByCompetitionRow } from "@/lib/contracts/profiles";
+export type { ExperiencePostStatus, ExperiencePostRow, ExperiencePostForReviewRow, PublishedExperiencePostByCompetitionRow } from "@/lib/contracts/profiles";
+import { eq, and, desc, sql, getTableColumns } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { experiencePosts, users } from "@/lib/db/schema";
 import { experiencePosts as mockExperience } from "@/lib/mock-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import {
   resolveRichTextContent,
-  storeRichTextContent,
-} from "@/server/services/rich-text-content-service";
-
-export type ExperiencePostStatus =
-  | "draft"
-  | "pending_review"
-  | "published"
-  | "offline";
-
-export interface ExperiencePostRow {
-  id: string;
-  userId: string;
-  competitionId: string | null;
-  competitionTitle: string | null;
-  title: string;
-  content: string;
-  awardLevel: string | null;
-  coverImage: string | null;
-  status: ExperiencePostStatus;
-  reviewComment: string | null;
-  publishedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface ExperiencePostForReviewRow extends ExperiencePostRow {
-  userName: string;
-  userImage: string | null;
-}
-
-export interface PublishedExperiencePostByCompetitionRow {
-  id: string;
-  userId: string;
-  userName: string;
-  competitionId: string | null;
-  competitionTitle: string | null;
-  title: string;
-  content: string;
-  awardLevel: string | null;
-  coverImage: string | null;
-  publishedAt: string;
-}
+  type StoredRichTextContent,
+} from "@/lib/storage/rich-text";
 
 export interface CreateExperiencePostInput {
   competitionId?: string | null;
@@ -74,6 +36,7 @@ async function toRow(r: typeof experiencePosts.$inferSelect): Promise<Experience
     competitionTitle: r.competitionTitle,
     title: r.title,
     content: await resolveRichTextContent({
+      entityType: "experience_post", entityId: r.id,
       storageKey: r.contentStorageKey,
       fallbackPlainText: r.content,
     }),
@@ -88,7 +51,7 @@ async function toRow(r: typeof experiencePosts.$inferSelect): Promise<Experience
 }
 
 function assertDb() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error("数据库未配置。");
   }
   return getDb();
@@ -119,87 +82,25 @@ export async function getMyExperiencePost(
   return row ? toRow(row) : null;
 }
 
-export async function createExperiencePost(
-  userId: string,
-  input: CreateExperiencePostInput,
-): Promise<ExperiencePostRow> {
-  const db = assertDb();
-  const [row] = await db
-    .insert(experiencePosts)
-    .values({
-      userId,
-      competitionId: input.competitionId ?? null,
-      competitionTitle: input.competitionTitle ?? null,
-      title: input.title,
-      content: "",
-      awardLevel: input.awardLevel ?? null,
-      coverImage: input.coverImage ?? null,
-    })
-    .returning();
-  if (!row) { /*
-    throw new Error("鏂囩珷鍒涘缓澶辫触銆?);
-  }
-*/    throw new Error("Failed to create experience post.");
-  }
-  const storedContent = await storeRichTextContent({
-    entityType: "experience_post",
-    entityId: row.id,
-    fieldName: "content",
-    html: input.content ?? "",
-  });
-  await db
-    .update(experiencePosts)
-    .set({
-      content: storedContent.plainText,
-      contentStorageKey: storedContent.storageKey,
-      updatedAt: new Date(),
-    })
-    .where(eq(experiencePosts.id, row.id));
-  return (await getMyExperiencePost(userId, row.id))!;
+type StoredPostInput = Omit<CreateExperiencePostInput, "content"> & { content: Pick<StoredRichTextContent, "plainText" | "storageKey"> };
+export async function getExperienceWriteState(userId: string, postId: string) {
+  const [row] = await assertDb().select({ ...getTableColumns(experiencePosts), version: sql<string>`xmin::text` })
+    .from(experiencePosts).where(and(eq(experiencePosts.id, postId), eq(experiencePosts.userId, userId)));
+  return row;
 }
-
-// PLACEHOLDER_REMAINING_FUNCTIONS
-
-export async function updateExperiencePost(
-  userId: string,
-  postId: string,
-  input: UpdateExperiencePostInput,
-): Promise<ExperiencePostRow> {
-  const db = assertDb();
-  const existing = await getMyExperiencePost(userId, postId);
-  if (!existing) throw new Error("文章不存在。");
-  if (existing.status !== "draft" && existing.status !== "offline") {
-    throw new Error("仅草稿或已下线的文章可编辑。");
-  }
-
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (input.title !== undefined) updates.title = input.title;
-  if (input.awardLevel !== undefined) updates.awardLevel = input.awardLevel;
-  if (input.coverImage !== undefined) updates.coverImage = input.coverImage;
-  if (input.content !== undefined) {
-    const storedContent = await storeRichTextContent({
-      entityType: "experience_post",
-      entityId: postId,
-      fieldName: "content",
-      html: input.content,
-    });
-    updates.content = storedContent.plainText;
-    updates.contentStorageKey = storedContent.storageKey;
-  }
-
-  const [row] = await db
-    .update(experiencePosts)
-    .set(updates)
-    .where(
-      and(eq(experiencePosts.id, postId), eq(experiencePosts.userId, userId)),
-    )
-    .returning();
-  if (!row) { /*
-    throw new Error("鏂囩珷鏇存柊澶辫触銆?);
-  }
-*/    throw new Error("Failed to update experience post.");
-  }
-  return toRow(row);
+export async function createExperiencePostRecord(id: string, userId: string, input: StoredPostInput) {
+  await assertDb().insert(experiencePosts).values({
+    id, userId, competitionId: input.competitionId ?? null, competitionTitle: input.competitionTitle ?? null,
+    title: input.title, content: input.content.plainText, contentStorageKey: input.content.storageKey,
+    awardLevel: input.awardLevel ?? null, coverImage: input.coverImage ?? null,
+  });
+}
+export async function updateExperiencePostRecord(userId: string, postId: string, version: string, input: Partial<StoredPostInput>) {
+  const rows = await assertDb().update(experiencePosts).set({
+    title: input.title, awardLevel: input.awardLevel, coverImage: input.coverImage,
+    content: input.content?.plainText, contentStorageKey: input.content?.storageKey, updatedAt: new Date(),
+  }).where(and(eq(experiencePosts.id, postId), eq(experiencePosts.userId, userId), sql`xmin::text = ${version}`)).returning({ id: experiencePosts.id });
+  return rows.length > 0;
 }
 
 export async function submitExperiencePost(
@@ -303,7 +204,7 @@ export async function listPublishedPostsByCompetition(
 ): Promise<PublishedExperiencePostByCompetitionRow[]> {
   if (!competitionId) return [];
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return mockExperience
       .filter(
         (post) => post.isPublished && post.competitionId === competitionId,

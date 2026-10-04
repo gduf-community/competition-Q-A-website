@@ -1,5 +1,6 @@
 import type { UserRole } from "@/lib/types";
 import type { SessionCapabilities } from "@/lib/auth/session-capabilities";
+import { HttpRequestError, requestJSON } from "@/lib/http-client";
 
 export interface ClientSessionUser {
   id: string;
@@ -14,17 +15,12 @@ export interface ClientSessionUser {
 }
 
 export async function fetchClientSessionUser() {
-  const response = await fetch("/api/me/session", {
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    return null;
+  try {
+    const payload = await requestJSON<{ user: ClientSessionUser }>("/api/me/session", { cache: "no-store" });
+    if (!payload.user?.id) throw new Error("会话响应不完整");
+    return payload.user;
+  } catch (error) {
+    if (error instanceof HttpRequestError && error.status === 401) return null;
+    throw error;
   }
-
-  const payload = (await response.json()) as {
-    user?: ClientSessionUser;
-  };
-
-  return payload.user ?? null;
 }

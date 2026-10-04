@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
 import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
 import { getDb } from "@/lib/db/client";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { isDemoDataEnabled } from "@/lib/db/config";
 import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
 import { users as mockUsers } from "@/lib/mock-data";
 import {
@@ -131,7 +131,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
     ? hashEmailLookup(exactEmailKeyword)
     : null;
 
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     const mockUserRows = mockUsers
       .map((item) => ({
         row: item,
@@ -300,7 +300,7 @@ export async function updateUserStatus(
   userId: string,
   status: PlatformUser["status"],
 ) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(WRITE_DISABLED_MESSAGE);
   }
 
@@ -321,7 +321,7 @@ export async function updateUserStatus(
 export async function replaceUserRoleAssignments(
   input: ReplaceUserRoleAssignmentsInput,
 ) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(WRITE_DISABLED_MESSAGE);
   }
 
@@ -405,7 +405,7 @@ export async function replaceUserRoleAssignments(
 }
 
 export async function deleteUserWithRelatedData(userId: string) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     throw new Error(WRITE_DISABLED_MESSAGE);
   }
 

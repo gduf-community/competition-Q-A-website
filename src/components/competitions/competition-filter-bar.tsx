@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CompetitionStatus } from "@/lib/mock-data";
+import type { CompetitionStatus } from "@/lib/types";
 
 interface CompetitionFilterBarProps {
   keyword: string;

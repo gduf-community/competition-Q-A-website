@@ -15,7 +15,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import type { UserRole } from "@/lib/mock-data";
+import type { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const navLinks = [
@@ -94,6 +94,8 @@ export function NewNavbar({ currentUser }: NewNavbarProps) {
         return;
       }
       setClientUser({ name: sessionUser.name, role: sessionUser.role });
+    }).catch((error: unknown) => {
+      if (active) console.error("[navbar] session unavailable", error);
     });
 
     return () => {
