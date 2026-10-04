@@ -5,7 +5,7 @@
 ## 当前基线
 
 - 当前最新 SQL：`0028_migrate_club_admin_bindings.sql`
-- 生产服务器状态：截至 2026-09-14，当前目录全部 SQL 已迁移；服务器事实以 `docs/服务器迁移说明.md` 为准。
+- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共34份，2026-10-02新增枚举前置SQL尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
 ## 迁移清单
@@ -56,10 +56,10 @@
 
 ## 执行方式
 
-- 生产启动命令 `npm start` 会先运行 `scripts/apply-migration.mjs`，再启动 Next.js。
-- 可单独运行 `npm run db:migrate:sql` 执行同一脚本。
+- 生产启动命令 `pnpm start` 会先运行 `scripts/apply-migration.mjs`，再启动 Next.js。
+- 可单独运行 `pnpm run db:migrate:sql` 执行同一脚本。
 - 脚本按文件名排序逐份运行，每份 SQL 使用独立事务，目前没有独立迁移账本；SQL 必须可安全重放。
-- `npm run db:generate` 用于生成或校对 Drizzle 产物，不等于生产迁移已执行。
+- `pnpm run db:generate` 用于生成或校对 Drizzle 产物，不等于生产迁移已执行。
 
 ## 失败处理
 

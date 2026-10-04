@@ -1,3 +1,9 @@
+# UI 重写设计输入
+
+> 状态：活动设计参考。2026-10-04整理时保留原案例分析；候选视觉方向不代表当前页面实现或新的确定产品范围。现状见[门户模块](./modules/门户与公共展示.md)与[前端底座](./modules/前端底座.md)，具体改动仍遵守[视觉规范](./视觉与交互规范.md)。
+
+返回[文档入口](./README.md)。
+
 我先按“获奖/策展质量高 + 与学院竞赛平台可迁移”筛了一轮。候选池超过 50 个，我重点拆了二十多个代表案例，并把相近案例归成 5 组。一个很明显的结论是：你要的方向并不是“高校官网做得高级一点”，而是 **Institutional + Editorial + Research System**，再加少量 Exhibition/Experimental 的活力。
 
 ![Image](https://images.openai.com/static-rsc-4/vwTXCK7Wdk9vLqJOckJ1gIh5SV4Y3lHf-Zae9sjzEeIGkuBM_dmlSy6Huzc6cDfHU3VJ_qNX2vp-s0WngTzBmQcsRMbUGhBLNpsZggCKyAnSJo_w7ZO9Q4jFfq1CIkWMEYZsM7sB0cdg8QF39_XCSafXiwkMAvBSK7RxFU6qee_VbjAiwvIhK2DdpXDRW1jE?purpose=fullsize)

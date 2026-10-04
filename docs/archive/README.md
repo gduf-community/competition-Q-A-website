@@ -1,53 +1,95 @@
-# 文档归档索引
+# 历史文档归档
 
-最后更新：2026-06-12
+整理日期：2026-10-04。归档保留原稿，不作为当前功能、需求、权限或发布流程的直接依据。每份材料均可从本页访问，二进制输入可下载/用相应工具查看。
 
-## 1. 归档原则
+本次新增归档包括14份旧方案/记录/关系图，以及6份现行参考重写前的快照。归档不表示方案全部实现；当前行为按[模块目录](../modules/README.md)和[现行参考入口](../README.md)核对。仍在实施的重构/搜索/UI计划留在根目录并标状态。
 
-- 本目录只存放历史阶段方案、历史报告、历史修复记录和外部输入材料。
-- 归档文档可以保留背景价值，但不再作为当前项目需求、页面结构或发布流程的直接真相源。
-- 如归档文档与 `docs/` 根目录现行基线冲突，以根目录现行文档和实际代码为准。
+| 历史主题 | 当前入口 |
+| --- | --- |
+| 安全、反调试、规则、态势 | [安全中心](../modules/安全中心.md) |
+| 看板、SQL、搜索 | [看板](../modules/数据看板.md)、[SQL](../modules/SQL查询台.md)、[搜索](../modules/后台搜索.md) |
+| 社团、个人与人物 | [社团](../modules/社团与内容管理.md)、[个人](../modules/个人资料与公开人物.md)、[名人堂](../modules/名人堂.md) |
+| 图片和展示 | [上传](../modules/上传与富文本.md)、[前端](../modules/前端底座.md) |
+| 旧字段/状态/模型/回归 | [Schema](../数据库表字段映射.md)、[白名单](../数据库表字段映射_查询白名单标注版.md)、[状态](../状态流转矩阵.md)、[报名](../报名表数据模型与导出约束.md)、[回归](../端到端回归执行清单.md) |
 
-## 2. 目录说明
+## 历史方案
 
-### `plans/`
+- [plans/homepage-migration-plan](<./plans/homepage-migration-plan.md>)
+- [plans/next_discussion_platform模板评估与吸收方案](<./plans/next_discussion_platform模板评估与吸收方案.md>)
+- [plans/plan-hall-of-fame](<./plans/plan-hall-of-fame.md>)
+- [plans/sql查询台前端设计](<./plans/sql查询台前端设计.md>)
+- [plans/waf规则集并入方案](<./plans/waf规则集并入方案.md>)
+- [plans/上线差距评估](<./plans/上线差距评估.md>)
+- [plans/个人中心与名人堂联动方案](<./plans/个人中心与名人堂联动方案.md>)
+- [plans/反调试](<./plans/反调试.md>)
+- [plans/图片压缩算法](<./plans/图片压缩算法.md>)
+- [plans/图片懒加载](<./plans/图片懒加载.md>)
+- [plans/态势感知地图](<./plans/态势感知地图.md>)
+- [plans/数据看板搭建](<./plans/数据看板搭建.md>)
+- [plans/模糊搜索](<./plans/模糊搜索.md>)
+- [plans/看板优化](<./plans/看板优化.md>)
+- [plans/补洞](<./plans/补洞.md>)
+- [plans/首屏简化方案](<./plans/首屏简化方案.md>)
+- [plans/首页视觉升级与四大社团展示页计划](<./plans/首页视觉升级与四大社团展示页计划.md>)
+- [plans/首页门面化改版方案](<./plans/首页门面化改版方案.md>)
 
-历史方案与阶段性规划稿：
+## 阶段记录与旧参考快照
 
-- `homepage-migration-plan.md`
-- `next_discussion_platform模板评估与吸收方案.md`
-- `plan-hall-of-fame.md`
-- `上线差距评估.md`
-- `首屏简化方案.md`
-- `首页视觉升级与四大社团展示页计划.md`
-- `首页门面化改版方案.md`
+- [records/代码组织-2026-10-04前](<./records/代码组织-2026-10-04前.md>)
+- [records/态势感知](<./records/态势感知.md>)
+- [records/报名表数据模型与导出约束-2026-10-04前](<./records/报名表数据模型与导出约束-2026-10-04前.md>)
+- [records/数据库表字段映射-2026-10-04前](<./records/数据库表字段映射-2026-10-04前.md>)
+- [records/数据库表字段映射_查询白名单标注版-2026-10-04前](<./records/数据库表字段映射_查询白名单标注版-2026-10-04前.md>)
+- [records/状态流转矩阵-2026-10-04前](<./records/状态流转矩阵-2026-10-04前.md>)
+- [records/社团功能后端实现文档](<./records/社团功能后端实现文档.md>)
+- [records/端到端回归执行清单-2026-10-04前](<./records/端到端回归执行清单-2026-10-04前.md>)
+- [records/问题修复记录-2026-05-01](<./records/问题修复记录-2026-05-01.md>)
+- [records/问题修复记录-2026-06-08](<./records/问题修复记录-2026-06-08.md>)
 
-### `reports/`
+## 历史审计与安全报告
 
-历史审计与安全报告：
+- [reports/security-report](<./reports/security-report.md>)
+- [reports/security-report/penetration-test-report](<./reports/security-report/penetration-test-report.md>)
+- [reports/security-report/persistent_cycle001_20260607_180224_https___ai-data-competitions.cn_](<./reports/security-report/persistent_cycle001_20260607_180224_https___ai-data-competitions.cn_.md>)
+- [reports/security-report/security-report 第一版](<./reports/security-report/security-report 第一版.md>)
+- [reports/security-report/security-report 第七版](<./reports/security-report/security-report 第七版.md>)
+- [reports/security-report/security-report 第三版](<./reports/security-report/security-report 第三版.md>)
+- [reports/security-report/security-report 第九版](<./reports/security-report/security-report 第九版.md>)
+- [reports/security-report/security-report 第二十一版](<./reports/security-report/security-report 第二十一版.md>)
+- [reports/security-report/security-report 第二十三版](<./reports/security-report/security-report 第二十三版.md>)
+- [reports/security-report/security-report 第二十二版](<./reports/security-report/security-report 第二十二版.md>)
+- [reports/security-report/security-report 第二十五版](<./reports/security-report/security-report 第二十五版.md>)
+- [reports/security-report/security-report 第二十四版](<./reports/security-report/security-report 第二十四版.md>)
+- [reports/security-report/security-report 第二十版](<./reports/security-report/security-report 第二十版.md>)
+- [reports/security-report/security-report 第二版](<./reports/security-report/security-report 第二版.md>)
+- [reports/security-report/security-report 第五版](<./reports/security-report/security-report 第五版.md>)
+- [reports/security-report/security-report 第八版](<./reports/security-report/security-report 第八版.md>)
+- [reports/security-report/security-report 第六版](<./reports/security-report/security-report 第六版.md>)
+- [reports/security-report/security-report 第十一版](<./reports/security-report/security-report 第十一版.md>)
+- [reports/security-report/security-report 第十七版](<./reports/security-report/security-report 第十七版.md>)
+- [reports/security-report/security-report 第十三版](<./reports/security-report/security-report 第十三版.md>)
+- [reports/security-report/security-report 第十九版](<./reports/security-report/security-report 第十九版.md>)
+- [reports/security-report/security-report 第十二版](<./reports/security-report/security-report 第十二版.md>)
+- [reports/security-report/security-report 第十五版](<./reports/security-report/security-report 第十五版.md>)
+- [reports/security-report/security-report 第十八版](<./reports/security-report/security-report 第十八版.md>)
+- [reports/security-report/security-report 第十六版](<./reports/security-report/security-report 第十六版.md>)
+- [reports/security-report/security-report 第十四版](<./reports/security-report/security-report 第十四版.md>)
+- [reports/security-report/security-report 第十版](<./reports/security-report/security-report 第十版.md>)
+- [reports/security-report/security-report 第四版](<./reports/security-report/security-report 第四版.md>)
+- [reports/security-report/security-report](<./reports/security-report/security-report.md>)
+- [reports/代码审计](<./reports/代码审计.md>)
 
-- `security-report.md`
-- `代码审计.md`
-- `security-report/`
-  - 保留多版安全报告与渗透测试材料。
+## 外部输入、关系图与模板参考
 
-### `records/`
+- [reference-inputs/skills](<./reference-inputs/skills.md>)
+- [reference-inputs/四大社团修改意见/修改(3).docx](<./reference-inputs/四大社团修改意见/修改(3).docx>)
+- [reference-inputs/四大社团修改意见/爪哇与ACM修改.docx](<./reference-inputs/四大社团修改意见/爪哇与ACM修改.docx>)
+- [reference-inputs/四大社团修改意见/竞赛平台补充(2).docx](<./reference-inputs/四大社团修改意见/竞赛平台补充(2).docx>)
+- [reference-inputs/四大社团修改意见/量化投资](<./reference-inputs/四大社团修改意见/量化投资.md>)
+- [reference-inputs/实体关系总览.canvas](<./reference-inputs/实体关系总览.canvas>)
+- [reference-inputs/强前置条件约束](<./reference-inputs/强前置条件约束.md>)
+- [reference-inputs/通用项目架构模板](<./reference-inputs/通用项目架构模板.md>)
 
-历史问题修复记录：
+历史链接修复仅让搬迁后引用可读；文中代码片段/历史行号不保证适用于当前源码。恢复历史目标前应核对当前产品基线，按[维护约定](../文档维护约定.md)建立现行版本。
 
-- `问题修复记录-2026-05-01.md`
-- `问题修复记录-2026-06-08.md`
-
-### `reference-inputs/`
-
-外部输入、旧模板参考和早期约束材料：
-
-- `skills.md`
-- `通用项目架构模板.md`
-- `强前置条件约束.md`
-- `四大社团修改意见/`
-
-## 3. 使用提醒
-
-- 如果后续有新的阶段性方案被替换，优先移动到本目录，而不是继续堆在 `docs/` 根目录。
-- 如需恢复某份历史方案，请在根目录新建现行版本，不要直接把归档文档重新当作当前基线。
+返回[文档总入口](../README.md)
