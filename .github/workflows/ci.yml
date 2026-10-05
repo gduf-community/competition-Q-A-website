@@ -160,6 +160,8 @@ jobs:
       - name: Build without production services
         # Do not use pnpm start here: the production start command runs migrations.
         run: pnpm run build
+      - name: Build standalone API without production services
+        run: pnpm run build:api
 
   database:
     name: PostgreSQL regression
@@ -206,6 +208,13 @@ jobs:
         run: pnpm run build
       - name: Test actual production-mode HTTP with disposable local data
         run: pnpm run test:http
+
+      - name: Build isolated API runtime
+        run: pnpm run build:api
+      - name: Test standalone API against disposable local data
+        env:
+          TEST_RUNTIME_UNIT: api
+        run: node --import tsx --test tests/runtime/security-http.test.ts
 
   required:
     name: CI required

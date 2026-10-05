@@ -68,6 +68,8 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  // Infrastructure probe has no business data; readiness checks its own DB access.
+  if (pathname === "/api/health") return secureResponse(NextResponse.next(), "privateNoStore");
   if (pathname === "/login") {
     return ensureCsrfCookie(
       request,

@@ -11,6 +11,9 @@ import { Pool } from "pg";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
 
+const runtimeUnit = process.env.TEST_RUNTIME_UNIT ?? "monolith";
+if (!["monolith", "api"].includes(runtimeUnit)) throw new Error("TEST_RUNTIME_UNIT must be monolith or api");
+const runtimeDirectory = runtimeUnit === "api" ? path.join(process.cwd(), "build/api") : process.cwd();
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
 const dbUrl = new URL(rawUrl);
@@ -42,7 +45,7 @@ const syntheticRedis = createServer((_request, response) => {
 
 before(async () => {
   // Build explicitly first. Never invoke the migration-running application start script.
-  await readFile(path.join(process.cwd(), ".next", "BUILD_ID"));
+  await readFile(path.join(runtimeDirectory, ".next", "BUILD_ID"));
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
   const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
@@ -70,9 +73,12 @@ before(async () => {
   const address = syntheticRedis.address();
   if (!address || typeof address === "string") throw new Error("Synthetic Redis did not start");
   const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
-  child = spawn(process.execPath, [path.join(process.cwd(), "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+  const serverArgs = runtimeUnit === "api"
+    ? [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")]
+    : [path.join(process.cwd(), "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)];
+  child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
@@ -299,4 +305,29 @@ test("actual club and experience adapters retain ownership, conflict status and 
   await pool.query("UPDATE experience_post SET status='pending_review' WHERE id=$1", [post.id]);
   const postConflict = await request(postPath, { method: "PUT", headers: studentHeaders, body: JSON.stringify({ content: "<p>不能覆盖</p>" }) });
   assert.equal(postConflict.status, 409); assertSecurity(postConflict, true);
+});
+
+
+test("infrastructure health exposes only status and private no-store responses", async () => {
+  for (const [suffix, status] of [["", "ok"], ["?ready=1", "ready"]]) {
+    const response = await request("/api/health" + suffix);
+    assert.equal(response.status, 200); assertSecurity(response, true);
+    assert.deepEqual(await response.json(), { status });
+  }
+  if (runtimeUnit === "api") assert.equal((await request("/")).status, 404);
+});
+
+test("standalone HTTP session rechecks revoked grants and disabled identity", async () => {
+  const userId = randomUUID();
+  await pool.query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3)', [userId, "撤权测试", `${userId}@example.invalid`]);
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [userId]);
+  const cookie = `${cookieName}=${await encode({ token: { uid: userId }, secret, salt: cookieName })}`;
+  const before = await request("/api/me/session", { headers: { cookie } });
+  assert.equal(before.status, 200); assert.equal((await before.json()).user.role, "super_admin");
+  await pool.query("DELETE FROM role_assignment WHERE user_id=$1", [userId]);
+  const revoked = await request("/api/me/session", { headers: { cookie } });
+  assert.equal(revoked.status, 200); assert.equal((await revoked.json()).user.role, "student_user");
+  await pool.query('UPDATE "user" SET status=$2 WHERE id=$1', [userId, "disabled"]);
+  const disabled = await request("/api/me/session", { headers: { cookie } });
+  assert.equal(disabled.status, 401); assertSecurity(disabled, true);
 });

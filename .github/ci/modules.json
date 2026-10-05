@@ -62,7 +62,8 @@
         "tests/unit/data-mode.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/unit/admin-ui.test.ts",
-        "tests/ci/module-ci.test.mjs"
+        "tests/ci/module-ci.test.mjs",
+        "tests/ci/api-runtime.test.mjs"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
