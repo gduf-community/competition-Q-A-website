@@ -46,3 +46,36 @@ test("only explicit local demo mode may return fixtures; production and broken c
   process.env.APP_DATA_MODE = "unknown";
   assert.throws(isDemoDataEnabled, /APP_DATA_MODE/);
 });
+
+test("registration demo adapter is explicit and cannot bypass the formal data mode", async t => {
+  const { queryDemoApplications } = await import("@/server/repositories/application-demo");
+  const { listApplicationsWithFilters } = await import("@/server/repositories/application-repository");
+  const names = ["APP_DATA_MODE", "NODE_ENV"];
+  const previous = names.map(name => process.env[name]);
+  t.after(() => names.forEach((name, index) => { if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index]; }));
+  Object.assign(process.env, { NODE_ENV: "test", APP_DATA_MODE: "demo" });
+  const rows = queryDemoApplications();
+  assert.ok(rows.length > 0);
+  const filters = { competitionId: rows[0].competitionId, allowedCompetitionIds: [rows[0].competitionId] };
+  assert.deepEqual(await listApplicationsWithFilters(filters), queryDemoApplications(filters));
+  assert.deepEqual(queryDemoApplications({ allowedCompetitionIds: [] }), []);
+  assert.deepEqual(queryDemoApplications({ applicantUserId: "formal-user" }), []);
+  process.env.APP_DATA_MODE = "database";
+  assert.throws(() => queryDemoApplications(), /仅允许显式/);
+  Object.assign(process.env, { NODE_ENV: "production", APP_DATA_MODE: "demo" });
+  assert.throws(() => queryDemoApplications(), /生产运行禁止/);
+});
+
+test("a disconnected formal database never produces successful demo registrations", () => {
+  const result = spawnSync(process.execPath, ["--import", "tsx", "-e", `(async () => {
+    const assert = require('node:assert/strict');
+    const { listApplications } = require('./src/server/repositories/application-repository.ts');
+    await assert.rejects(listApplications());
+    assert.ok(globalThis.__competitionPool);
+    await globalThis.__competitionPool.end();
+  })().catch(error => { console.error(error); process.exitCode = 1; });`], {
+    windowsHide: true, encoding: "utf8", timeout: 10_000,
+    env: { ...process.env, NODE_ENV: "test", APP_DATA_MODE: "database", DATABASE_URL: "postgresql://synthetic:synthetic@127.0.0.1:1/disconnected_test", PG_CONNECTION_TIMEOUT_MS: "200", PG_SSL: "false" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
