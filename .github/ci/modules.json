@@ -404,7 +404,9 @@
         "questions",
         "notices"
       ],
-      "unitTests": []
+      "unitTests": [
+        "tests/unit/sql-console.test.ts"
+      ]
     },
     "portal": {
       "paths": [
