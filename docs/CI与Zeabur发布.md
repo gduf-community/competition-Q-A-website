@@ -38,7 +38,7 @@ gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref main 
 ## 2. 统一且可复现的工具链
 
 - 开发、CI、Zeabur 使用 Node.js `22.23.3`、pnpm `10.34.5`；`.node-version`、`package.json` 的 `engines.node`/`packageManager` 和 workflow 对齐。
-- 唯一依赖锁文件为 `pnpm-lock.yaml`，使用 `pnpm install --frozen-lockfile`。安装后检查 manifest/lock 没有被重写；不要重新生成 npm 锁文件。
+- `.npmrc` 开启 `engine-strict=true`，Node 版本不匹配时冻结安装直接失败；不再依赖警告提示。唯一依赖锁文件为 `pnpm-lock.yaml`，使用 `pnpm install --frozen-lockfile`。安装后检查 manifest/lock 没有被重写；不要重新生成 npm 锁文件。
 - CI 使用 `ubuntu-24.04`，Actions 固定完整提交 SHA。缓存只包含 pnpm 内容寻址下载存储，不缓存 `node_modules`、`.next` 或生产构建产物。
 
 本地安装指定 Node/pnpm 版本后执行：
@@ -138,3 +138,5 @@ pnpm run ci:plan
 - [Zeabur 健康检查](https://zeabur.com/docs/en-US/operations/monitoring/health-checks)
 
 环境影响：开发/CI/后续生产构建统一为已观察到的生产工具链；生产发布来源改为经过检查的 production 分支后才启用 CD。应用启动/迁移行为未改；平台切换和第一次真实自动发布仍需单独验证。
+
+#32 验收补充（2026-10-05）：工具链/冻结安装/本地四阶段/手动触发/全成功汇总/显式 main 晋级的回归在 tests/ci/toolchain.test.mjs，已接入 test:ci。旧 issue 中 PR 自动触发方案已由当前手动 CI 规则替代；分支强制门禁与生产部署仍需独立平台证据。
