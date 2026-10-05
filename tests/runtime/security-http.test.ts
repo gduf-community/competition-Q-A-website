@@ -287,6 +287,21 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   }
 });
 
+test("homepage summary migration retains anonymous and authenticated business links", async () => {
+  const anonymous = await request("/");
+  const signedIn = await request("/", { headers: { cookie: adminCookie } });
+  assert.equal(anonymous.status, 200);
+  assert.equal(signedIn.status, 200);
+  const anonymousHtml = await anonymous.text();
+  const signedInHtml = await signedIn.text();
+  assert.ok(anonymousHtml.includes('/sign-in'));
+  assert.ok(signedInHtml.includes('/me/applications'));
+  assert.ok(signedInHtml.includes("HTTP管理员"));
+  assert.equal(anonymousHtml.includes("HTTP管理员"), false);
+  assert.ok(anonymousHtml.includes('/competitions'));
+  assert.ok(signedInHtml.includes('/competitions'));
+});
+
 
 test("actual club and experience adapters retain ownership, conflict status and shared security headers", async () => {
   const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };

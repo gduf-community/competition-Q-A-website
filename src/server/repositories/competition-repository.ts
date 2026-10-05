@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, notInArray, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
 
 import { getDb, type Database } from "@/lib/db/client";
@@ -195,6 +195,7 @@ export interface PublicCompetitionQuery {
   year?: number;
   limit?: number;
   offset?: number;
+  sort?: "recent" | "featured";
 }
 
 const publicCompetitionColumns = {
@@ -230,6 +231,11 @@ function boundedPublicQuery(query: PublicCompetitionQuery) {
   return { ...query, limit: Math.min(query.limit ?? 100, 100), offset: query.offset ?? 0 };
 }
 
+const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
+  registration_open: 0, previous_recording: 1, upcoming: 2,
+  in_progress: 3, finished: 4, archived: 5, draft: 6,
+};
+
 function filterDemoSummaries(query: PublicCompetitionQuery) {
   return [...mockCompetitions].filter(competition =>
     competition.status !== "draft" && competition.status !== "archived" &&
@@ -237,7 +243,9 @@ function filterDemoSummaries(query: PublicCompetitionQuery) {
     (query.year === undefined || competition.competitionYear === query.year) &&
     (!query.keyword || [competition.title, competition.category, competition.department]
       .some(value => value.toLowerCase().includes(query.keyword!.toLowerCase()))))
-    .sort(compareCompetitionByRecent);
+    .sort(query.sort === "featured" ? (left, right) =>
+      FEATURED_STATUS_ORDER[left.status] - FEATURED_STATUS_ORDER[right.status] ||
+      left.title.localeCompare(right.title, "zh-CN") : compareCompetitionByRecent);
 }
 
 /** Public projection is bounded in SQL. No rich text, FAQ, attachments or private rows. */
@@ -249,8 +257,14 @@ export async function listPublicCompetitionSummaries(input: PublicCompetitionQue
   }
   const rows = await getDb().select(publicCompetitionColumns).from(competitionsTable)
     .where(publicCompetitionWhere(query))
-    .orderBy(desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
-      desc(competitionsTable.createdAt), asc(competitionsTable.id))
+    .orderBy(...(query.sort === "featured" ? [
+      sql`CASE ${competitionsTable.status} WHEN 'registration_open' THEN 0 WHEN 'previous_recording' THEN 1
+        WHEN 'upcoming' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'finished' THEN 4 ELSE 5 END`,
+      sql`${competitionsTable.title} COLLATE "zh-Hans-CN-x-icu"`,
+      desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
+      desc(competitionsTable.createdAt), asc(competitionsTable.id),
+    ] : [desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
+      desc(competitionsTable.createdAt), asc(competitionsTable.id)]))
     .limit(query.limit).offset(query.offset);
   return rows.map(row => ({
     ...row, registrationMode: row.registrationMode === "both" ? "team" : row.registrationMode,

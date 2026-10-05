@@ -12,6 +12,8 @@ import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server
 import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
 import { getDb } from "@/lib/db/client";
 import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
+import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
+import { pathToFileURL } from "node:url";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -749,5 +751,58 @@ test("public competition summaries bound SQL reads, hide drafts, preserve detail
   } finally {
     appPool.query = originalQuery;
     await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
+  }
+});
+
+test("homepage aggregation reads only consumed summaries and preserves featured ordering and honors", async t => {
+  const prefix = `000-home-${randomUUID()}`;
+  const user = randomUUID();
+  await query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3)', [user, "合成人物", `${user}@example.invalid`]);
+  await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,status) VALUES ($1,'合成称号','公开介绍','active')", [user]);
+  await query("INSERT INTO award_certificate(user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES ($1,'synthetic','合成比赛','/synthetic.png','approved',true)", [user]);
+  await query(`INSERT INTO competition(slug,title,category,summary,department,status,description)
+    SELECT $1 || n, $1 || name, '合成','摘要','合成', 'registration_open', repeat('富文本',1000)
+    FROM unnest(ARRAY['数模','阿','中','北','安','数据','重','文','陈','吴','赵','周']) WITH ORDINALITY AS names(name,n)`, [prefix]);
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const originalQuery = appPool.query;
+  const statements: string[] = [];
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    const config = args[0];
+    statements.push(typeof config === "string" ? config : (config as { text: string }).text);
+    return Reflect.apply(originalQuery, this, args);
+  } as typeof appPool.query;
+  try {
+    // Optional measurement uses an exact git-show source copy in a disposable local path.
+    // CI needs no historical helper; it always checks the current data/SQL contract.
+    const baselinePath = process.env.PORTAL_BASELINE_MODULE;
+    let baselineMetrics;
+    let baselineFeatured;
+    if (baselinePath) {
+      const baselineModule = await import(pathToFileURL(baselinePath).href);
+      const started = performance.now();
+      const baseline = await baselineModule.getHomepagePortalData();
+      baselineMetrics = { queries: statements.length, bytes: Buffer.byteLength(JSON.stringify(baseline)), ms: performance.now()-started };
+      baselineFeatured = baseline.featuredCompetitions.map(toPublicCompetitionSummary);
+      statements.length = 0;
+    }
+    const started = performance.now();
+    const data = await getHomepagePortalData();
+    const metrics = { queries: statements.length, bytes: Buffer.byteLength(JSON.stringify(data)), ms: performance.now()-started };
+    assert.deepEqual(Object.keys(data).sort(), ["featuredCompetitions","awardShowcaseEntries","hallOfFameEntries"].sort());
+    assert.equal(data.featuredCompetitions.length, 6);
+    assert.ok(data.featuredCompetitions.every(row => row.status !== "draft" && row.status !== "archived"));
+    assert.deepEqual(data.featuredCompetitions.map(row => row.title),
+      [...data.featuredCompetitions].sort((a,b) => a.title.localeCompare(b.title,"zh-CN")).map(row => row.title));
+    assert.ok(data.hallOfFameEntries.some(row => row.userId === user));
+    assert.ok(data.awardShowcaseEntries.some(row => row.userId === user));
+    assert.ok(statements.every(sql => !/competition_faq|competition_attachment|competition_notice|description_storage_key/.test(sql)));
+    assert.ok(statements.some(sql => /limit/.test(sql) && /competition/.test(sql)));
+    if (baselineFeatured) assert.deepEqual(data.featuredCompetitions, baselineFeatured);
+    t.diagnostic(JSON.stringify({ fixture: "12 Chinese-title competitions, one active person, one approved displayed award", baselineSource: baselinePath ? "b74a5e0 homepage-repository.ts" : null, baseline: baselineMetrics, current: metrics, note: "Local fixture and one sample; includes no browser/production claim" }));
+  } finally {
+    appPool.query = originalQuery;
+    await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
+    await query('DELETE FROM "user" WHERE id=$1', [user]);
   }
 });
