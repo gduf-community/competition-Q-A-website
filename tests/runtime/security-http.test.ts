@@ -538,6 +538,62 @@ test("split gateway preserves Auth.js login/logout multi-cookie and multipart up
   assert.equal((await request("/api/me/session",{headers:{cookie:cookie()}})).status,401);
 });
 
+
+test("split Web question pages show current commands, scoped capabilities and paged comment trees", {skip: !webDirectory}, async () => {
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'迁移问答赛事','数学','registration_open','合成摘要','合成学院','individual',1)", [competitionId]);
+  for (let i=0;i<21;i++) await pool.query("INSERT INTO question(competition_id,author_id,title,body) VALUES($1,$2,$3,'用于分页验证的合成正文。')", [competitionId,studentId,`分页问题${i}`]);
+  const first=await request(`/competitions/${competitionId}/questions`, {headers:{cookie:studentCookie}});
+  assert.equal(first.status,200); assert.match(await first.text(), /下一页/);
+  const second=await request(`/competitions/${competitionId}/questions?page=2`, {headers:{cookie:studentCookie}});
+  assert.equal(second.status,200); assert.match(await second.text(), /上一页/);
+  const command = (payload: object, cookie=studentCookie) => request("/api/questions/commands", {method:"POST",headers:{origin,cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({competitionId,...payload})});
+  const asked=await command({operation:"ask",title:"迁移问答合成问题",body:"用于验证真实Web读取更新的合成正文。 [危险链接](javascript:alert(1)) <img src=x onerror=alert(1)>"});
+  assert.equal(asked.status,201); const questionId=(await asked.json()).result.id;
+  const unavailablePage = async (response: Response) => {
+    assert.ok([200,404].includes(response.status));
+    const html = await response.text(); assert.match(html,/未找到对应页面/);
+    assert.ok(!html.includes("迁移问答合成问题"));
+  };
+  const page=`/competitions/${competitionId}/questions/${questionId}`;
+  const json=`/api/questions/${questionId}?competitionId=${competitionId}`;
+  assert.equal((await (await request(json,{headers:{cookie:studentCookie}})).json()).canAccept,true);
+  assert.equal((await (await request(json)).json()).canAccept,false);
+  await unavailablePage(await request(`/competitions/${randomUUID()}/questions/${questionId}`,{headers:{cookie:studentCookie}}));
+  const answer=await command({operation:"answer",questionId,body:"可见的迁移回答"});
+  assert.equal(answer.status,201); const answerId=(await answer.json()).result.id;
+  const root=await command({operation:"comment",questionId,body:"问题根评论"});
+  assert.equal(root.status,201); const rootId=(await root.json()).result.id;
+  assert.equal((await command({operation:"comment",questionId,parentId:rootId,body:"问题树形回复"})).status,201);
+  const answerComment=await command({operation:"comment",questionId,answerId,body:"回答所属评论"});
+  assert.equal(answerComment.status,201); const commentId=(await answerComment.json()).result.id;
+  const visible=await request(page,{headers:{cookie:studentCookie}}); assert.equal(visible.status,200);
+  const html=await visible.text();
+  for (const text of ["可见的迁移回答","问题根评论","问题树形回复","回答所属评论","采纳此回答"]) assert.ok(html.includes(text),text);
+  assert.doesNotMatch(html, /href="javascript:|<img[^>]+onerror=/i);
+  const preview=await fetch(previewOrigin+page); assert.equal(preview.status,200); assert.ok(!(await preview.text()).includes("写下你的回答"));
+  assert.equal((await command({operation:"accept",questionId,answerId})).status,200);
+  assert.match(await (await request(page,{headers:{cookie:studentCookie}})).text(), /已采纳/);
+  assert.equal((await command({operation:"moderate",questionId,action:"close"})).status,403);
+  assert.equal((await command({operation:"moderate",questionId,action:"close"},adminCookie)).status,200);
+  const closedHtml=await (await request(page,{headers:{cookie:studentCookie}})).text();
+  assert.match(closedHtml,/已关闭/); assert.ok(!closedHtml.includes("写下你的回答"));
+  assert.equal((await command({operation:"answer",questionId,body:"关闭时不应成功"})).status,400);
+  assert.equal((await command({operation:"deleteComment",commentId},adminCookie)).status,200);
+  assert.ok(!(await (await request(page,{headers:{cookie:studentCookie}})).text()).includes("回答所属评论"));
+  assert.equal((await command({operation:"deleteAnswer",questionId,answerId},adminCookie)).status,200);
+  assert.ok(!(await (await request(page,{headers:{cookie:studentCookie}})).text()).includes("可见的迁移回答"));
+  assert.equal((await command({operation:"moderate",questionId,action:"hide"},adminCookie)).status,200);
+  await unavailablePage(await request(page,{headers:{cookie:studentCookie}}));
+  await unavailablePage(await fetch(previewOrigin+page));
+  const hidden=await request(page,{headers:{cookie:adminCookie}}); assert.equal(hidden.status,200); assert.match(await hidden.text(),/已隐藏/);
+  assert.equal((await command({operation:"deleteQuestion",questionId},adminCookie)).status,200);
+  await unavailablePage(await request(page,{headers:{cookie:adminCookie}}));
+  await pool.query("UPDATE competition SET status='archived' WHERE id=$1",[competitionId]);
+  assert.equal((await request(`/api/questions?competitionId=${competitionId}`)).status,404);
+  await unavailablePage(await request(`/competitions/${competitionId}/questions`));
+});
+
 test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory}, async () => {
   assert.ok(child); const stopped=new Promise<void>(resolve=>child!.once("exit",()=>resolve())); child.kill(); await stopped;
   const page=await request("/me/applications",{headers:{cookie:studentCookie}}); assert.equal(page.status,503); const text=await page.text(); assert.ok(text.includes("服务暂不可用")); assert.ok(!text.includes("HTTP学生"));

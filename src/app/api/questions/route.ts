@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const query = querySchema.parse(Object.fromEntries(url.searchParams));
     const competition = await getCompetitionById(query.competitionId);
-    if (!competition || competition.status === "draft") return Response.json({ message: "比赛不存在。" }, { status: 404 });
+    if (!competition || ["draft", "archived"].includes(competition.status)) return Response.json({ message: "比赛不存在。" }, { status: 404 });
     const questions = await listQuestionsByCompetition(query.competitionId, { limit: query.pageSize + 1, offset: (query.page - 1) * query.pageSize });
     return Response.json({ questions: questions.slice(0, query.pageSize), page: query.page, pageSize: query.pageSize, hasMore: questions.length > query.pageSize });
   });

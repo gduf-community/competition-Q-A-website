@@ -211,9 +211,25 @@ jobs:
 
       - name: Build isolated API runtime
         run: pnpm run build:api
-      - name: Test standalone API against disposable local data
+      - name: Check out the exact companion Web revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gduf-community/ai-data-competitions-ui
+          ref: 238f8f7289073f09cdcb0ed103578775944312ac
+          path: build/web-ci
+          persist-credentials: false
+      - name: Build the companion Web without backend credentials
+        working-directory: build/web-ci
+        env:
+          WEB_RELEASE_MODE: public
+        run: |
+          pnpm install --frozen-lockfile
+          git diff --exit-code -- package.json pnpm-lock.yaml
+          pnpm run build
+      - name: Test standalone API and both Web trust modes with disposable local data
         env:
           TEST_RUNTIME_UNIT: api
+          TEST_WEB_DIRECTORY: ${{ github.workspace }}/build/web-ci
         run: node --import tsx --test tests/runtime/security-http.test.ts
 
   required:

@@ -1,25 +1,14 @@
+import type { QuestionStatus } from "@/lib/types";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import type { QuestionStatus } from "@/lib/types";
 import { mockQuestions } from "@/lib/mock-data";
 import { questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface QuestionWithAuthor {
-  id: string;
-  competitionId: string;
-  authorId: string;
-  authorName: string;
-  authorImage?: string | null;
-  title: string;
-  body: string;
-  status: QuestionStatus;
-  isPinned: boolean;
-  answerCount: number;
-  createdAt: string;
-}
+import type { QuestionWithAuthor } from "@/lib/contracts/questions";
+export type { QuestionWithAuthor } from "@/lib/contracts/questions";
 
 export interface CreateQuestionInput {
   competitionId: string;

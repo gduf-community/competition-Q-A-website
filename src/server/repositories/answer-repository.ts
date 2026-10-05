@@ -6,16 +6,8 @@ import { mockAnswers, mockQuestions } from "@/lib/mock-data";
 import { answers, questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface AnswerWithAuthor {
-  id: string;
-  questionId: string;
-  authorId: string;
-  authorName: string;
-  authorImage?: string | null;
-  body: string;
-  isAccepted: boolean;
-  createdAt: string;
-}
+import type { AnswerWithAuthor } from "@/lib/contracts/questions";
+export type { AnswerWithAuthor } from "@/lib/contracts/questions";
 
 export interface CreateAnswerInput {
   questionId: string;

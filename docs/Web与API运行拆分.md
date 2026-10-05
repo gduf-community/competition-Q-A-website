@@ -76,3 +76,15 @@ SSR cache:no-store、动态页面、写后 refresh 保持当前读取。只有�
 本地证据：固定 Node22.23.3/pnpm10.34.5，Web lint/typecheck/生产构建和3项传输边界测试通过；私有类型/边界、31单元、14CI和42项隔离PostgreSQL回归通过，独立API生产构建通过。API+trusted Web+public preview 三个进程在一次性合成数据库上完成20项真实HTTP测试，旧页面Action专项不适用于此模式而跳过。覆盖SSR、提交/撤回/修订、Auth.js登录/退出、多Cookie、头像上传/下载、跨用户404、撤权/禁用、来源/CSRF、地域、额度、SSE取消、公开字段和API故障。测试Web进程没有数据库/认证/存储管理凭据。首次并行测试曾与旧demo端口冲突，后改为单文件串行；网关缓存头覆盖和Auth.js响应格式遗漏已修复并回归。Windows信号终止的测试清理改查exitCode和signalCode。
 
 浏览器工具目前无法操作已连接Chrome，尚无真实浏览器验收；远程CI单独记录。未改Zeabur、production source、生产数据库或对象存储。#84继续双project资源/入口/发布验收，#85才切换来源。PR保留开放，不自动合并；此记录不宣布#77整体完成。
+
+## #82 问答 Web 与当前内容（2026-10-05）
+
+Web 问答列表/详情和四处 Action 消费者已迁成 HTTP，提问也使用同一 commands。Question/Answer/Comment 的既有传输类型移入纯 contracts，API 返回当前 canModerate/canAccept，包含次角色和比赛范围；Web 不重新实现权限。公开读取排草稿/归档和隐藏内容，治理身份可读隐藏详情；每个写命令继续在 API 核对身份、归属、状态、额度和正文处理。
+
+列表采用现 API 的20条分页，保留旧链接及上一页/下一页。详情按 answerId 分开问题评论和回答评论，并恢复既有树形回复。Markdown 沿 react-markdown/remark-gfm，不启用原始HTML。请求进行中防重复、锁定编辑；失败保留表单，成功 router.refresh 后按 no-store 获取当前数据。没有新增社区或搜索语义。
+
+本地固定工具链：两侧类型/lint/构建通过，Web3项边界回归通过；API+可信Web+公开预览的22项真实HTTP共21通过、1旧Action专项跳过。新增完整链路覆盖分页、采纳能力、问题/回答评论、恶意链接/HTML、跨比赛、采纳、关闭拒绝、删除评论/回答/问题及隐藏后的匿名/预览/管理员读取。Next.js开始流式响应后not-found可能HTTP200，但页面显示404并排除内容；API始终明确404。该HTTP证据不能替代键盘、IME、移动端和真实浏览器验证。
+
+API CI固定构建公开Web@238f8f7289073f09cdcb0ed103578775944312ac，再运行双进程回归；使用一次性合成数据库，不带生产密钥。远程CI按各精确提交另记。Chrome扩展已不在可用列表，内置浏览器接管超时；本轮未改Zeabur与生产。下一层#83继续管理消费者及可信发布。
+
+#81提交证据：Web PR#95@0f89ded、API PR#37@6427d55均开放；远程run37318280232和37318162400全部成功。此事实不代表浏览器/部署验收或#77整体完成。
