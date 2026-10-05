@@ -22,7 +22,7 @@ standalone 整个目录是发布单元，入口为其中 build/api/server.js；N
 
 #66 的完整契约清单与 #72/#73/#74 的网关、Web 边界、可信发布共享基础仍需集成；API 清单中的 route-defined 不表示公开资格，必须按现 handler 的字段/权限核对，不能自动把非 admin/me API 公开。所有读写继续通过现 Guard/服务和对象授权。
 
-[API staging 回归](../tests/ci/api-runtime.test.mjs) 验证全入口保留、依赖范围、无环境文件和 stale 清理。现数据库/HTTP 回归将在独立 API 上重新执行，覆盖旧会话撤权、报名事务、安全头、来源、CSRF、下载和 SSE。静态、单测、真实数据库/HTTP、浏览器、CI 和生产各自留证，缺少证据时不声明验收完成。
+[API staging 回归](../tests/ci/api-runtime.test.mjs) 验证全入口保留、依赖范围、无环境文件和 stale 清理。本轮已执行 38 项 PostgreSQL 回归及独立 API 的 11 项真实 HTTP 回归，覆盖旧会话撤权、报名事务、安全头、来源、CSRF、下载和 SSE。Node 22.23.3/pnpm 10.34.5 下 API standalone 构建、质量/类型/31 项单元及 14 项 CI 回归通过；产物 156 个依赖链接均在内部，11 项 HTTP 包含撤权/禁用、报名、来源/CSRF、下载、SSE 与健康。Windows 递归复制 fs.cpSync 曾触发原生进程崩溃，改为逐文件复制后构建与 HTTP 通过。产物含平台相关依赖，Zeabur 使用 Linux 自行构建，不能直接部署 Windows 产物。浏览器、远程 CI、双 project 和生产尚未验证。
 
 环境影响：开发/CI 新增 API 构建与启动入口；未来 API deployment 使用相同后端变量加 API_HOSTNAME/API_PORT；生产分支、平台配置、数据库与对象存储本轮不改变。旧应用和新 API 连接池在双运行阶段分别存在，必须将总连接数计入资源验收。
 

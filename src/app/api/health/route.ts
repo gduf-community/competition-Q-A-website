@@ -15,4 +15,3 @@ export async function GET(request: Request) {
     return jsonWithPrivateNoStore({ status: "unavailable" }, { status: 503 });
   }
 }
-
