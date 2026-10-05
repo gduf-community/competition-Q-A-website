@@ -162,7 +162,8 @@
           "listCompetitions",
           "listPublicCompetitionSummaries",
           "countPublicCompetitions",
-          "getCompetitionById"
+          "getCompetitionById",
+          "PublicCompetitionQuery"
         ]
       }
     },
@@ -418,7 +419,9 @@
         "src/app/(dashboard)/admin/page.tsx",
         "src/app/team/",
         "src/app/layout.tsx",
-        "src/app/api/uploads/"
+        "src/app/api/uploads/",
+        "src/server/services/public-portal-service.ts",
+        "src/app/api/portal/"
       ],
       "publicPaths": [
         "src/components/marketing/portal-navbar.tsx",

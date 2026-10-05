@@ -14,6 +14,8 @@ import { getDb } from "@/lib/db/client";
 import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
 import { pathToFileURL } from "node:url";
+import { getPublicPortalGeneration, loadPublicPortalResource } from "@/server/services/public-portal-service";
+import { getHallOfFameEntries, getPublicProfile } from "@/server/repositories/profile-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -803,6 +805,43 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
   } finally {
     appPool.query = originalQuery;
     await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
+    await query('DELETE FROM "user" WHERE id=$1', [user]);
+  }
+});
+
+test("public version is read-only, follows withdrawal/display switches and never forwards internal person fields", async () => {
+  const user = randomUUID();
+  const competition = randomUUID();
+  await query('INSERT INTO "user"(id,name,email,college,image) VALUES ($1,$2,$3,$4,$5)',
+    [user,"公开合成人物",`${user}@example.invalid`,"合成学院","/synthetic-avatar.png"]);
+  await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,admin_bio,status) VALUES ($1,'公开称号','简介','已确认的公开介绍','active')", [user]);
+  await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,true,true,true)", [user]);
+  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1::uuid,$1::text,'合成公开比赛','合成','简介','合成','upcoming')", [competition]);
+  try {
+    const first = await getPublicPortalGeneration();
+    assert.equal(first, await getPublicPortalGeneration());
+    const people = await getHallOfFameEntries();
+    const person = people.find(row => row.userId === user)!;
+    assert.equal(person.college,"合成学院");
+    for (const field of ["email","phone","studentNo","adminBio","status","createdAt","updatedAt"]) assert.equal(field in person,false);
+    await query("UPDATE user_profile SET public_show_avatar=false,public_show_college_major=false,public_show_titles=false WHERE user_id=$1", [user]);
+    const changed = await getPublicPortalGeneration();
+    assert.notEqual(changed, first);
+    const profile = await getPublicProfile(user);
+    assert.equal(profile!.image,null);
+    assert.equal(profile!.college,null);
+    assert.equal(profile!.hallOfFame.userImage,null);
+    assert.equal(profile!.hallOfFame.college,null);
+    assert.equal(profile!.hallOfFame.tag,"");
+    await query("UPDATE competition SET status='draft' WHERE id=$1", [competition]);
+    assert.notEqual(await getPublicPortalGeneration(),changed);
+    const data = await loadPublicPortalResource("competitions", { keyword: "合成公开比赛" }) as { competitions: Array<{ id: string }> };
+    assert.equal(data.competitions.some(row => row.id === competition),false);
+    await query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1", [user]);
+    assert.equal(await getPublicProfile(user),null);
+    assert.equal((await getHallOfFameEntries()).some(row => row.userId === user),false);
+  } finally {
+    await query("DELETE FROM competition WHERE id=$1", [competition]);
     await query('DELETE FROM "user" WHERE id=$1', [user]);
   }
 });

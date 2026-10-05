@@ -36,6 +36,7 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
   // Forwarded responses retain the route's cache policy (in particular SSE no-transform).
   // Only responses terminated by this proxy need a cache policy here.
   secureResponse(response, response.status >= 300 ? "privateNoStore" : undefined);
+  if (request.nextUrl.pathname.startsWith("/api/portal/")) return response;
   if (request.cookies.get(CSRF_COOKIE_NAME)?.value) {
     return response;
   }
@@ -68,6 +69,7 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const publicPortal = pathname.startsWith("/api/portal/");
   if (pathname === "/login") {
     return ensureCsrfCookie(
       request,
@@ -92,7 +94,7 @@ export async function proxy(request: NextRequest) {
 
   const [policy, token] = await Promise.all([
     getAccessPolicy(),
-    getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
+    publicPortal ? Promise.resolve(null) : getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
   ]);
 
   const userId =

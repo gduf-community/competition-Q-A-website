@@ -26,6 +26,7 @@ const origin = `http://127.0.0.1:${port}`;
 const secret = "http-regression-synthetic-secret-32-characters";
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
+const portalIngestToken = "synthetic-portal-write-only-ingest-token-32-characters";
 let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
@@ -76,6 +77,7 @@ before(async () => {
       NEXT_PUBLIC_APP_URL: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
+      PUBLIC_PORTAL_INGEST_TOKEN: portalIngestToken,
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
   });
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -300,6 +302,64 @@ test("homepage summary migration retains anonymous and authenticated business li
   assert.equal(anonymousHtml.includes("HTTP管理员"), false);
   assert.ok(anonymousHtml.includes('/competitions'));
   assert.ok(signedInHtml.includes('/competitions'));
+});
+
+test("public cache ignores two account cookies, emits no Set-Cookie and rechecks withdrawal before old hits", async () => {
+  const responses = await Promise.all([request('/api/portal/home'),
+    request('/api/portal/home',{ headers: { cookie: adminCookie } }),
+    request('/api/portal/home',{ headers: { cookie: studentCookie } })]);
+  const bodies = [];
+  for (const response of responses) {
+    assert.equal(response.status,200,await response.clone().text());
+    assertSecurity(response);
+    assert.equal(response.headers.get('set-cookie'),null);
+    assert.ok(response.headers.get('cache-control')?.includes('must-revalidate'));
+    bodies.push(await response.json());
+  }
+  assert.deepEqual(bodies[0],bodies[1]);
+  assert.deepEqual(bodies[0],bodies[2]);
+  assert.equal(JSON.stringify(bodies[0]).includes('HTTP管理员'),false);
+  const id = randomUUID();
+  const title = `cached-${id}`;
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1::uuid,$1::text,$2,'合成','摘要','合成','upcoming')", [id,title]);
+  const before = await (await request(`/api/portal/competitions?keyword=${title}`)).json();
+  assert.equal(before.data.total,1);
+  await pool.query("UPDATE competition SET status='draft' WHERE id=$1",[id]);
+  const after = await (await request(`/api/portal/competitions?keyword=${title}`)).json();
+  assert.notEqual(after.generation,before.generation);
+  assert.equal(after.data.total,0);
+  await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_award_fixture');
+  try {
+    const failed = await request('/api/portal/home');
+    assert.equal(failed.status,503);
+    assert.equal((await failed.json()).code,'UNAVAILABLE');
+    assertSecurity(failed,true);
+    assert.equal(failed.headers.get('set-cookie'),null);
+  } finally { await pool.query('ALTER TABLE unavailable_award_fixture RENAME TO award_certificate'); }
+});
+
+test("portal ingestion durably acknowledges deduplicated anonymous events and rejects private/browser payloads", async () => {
+  const id = randomUUID();
+  const headers = { authorization: `Bearer ${portalIngestToken}`, 'content-type': 'application/json' };
+  const body = JSON.stringify({ id,page:'/',cache:'hit' });
+  for (let attempt=0;attempt<2;attempt++) {
+    const response = await request('/api/portal/events',{ method:'POST',headers,body });
+    assert.equal(response.status,202,await response.text());
+    assert.equal(response.headers.get('set-cookie'),null);
+    assertSecurity(response,true);
+  }
+  const stored = await pool.query('SELECT user_id,metadata_json FROM event_log WHERE id=$1',[id]);
+  assert.equal(stored.rowCount,1);
+  assert.equal(stored.rows[0].user_id,null);
+  assert.deepEqual(stored.rows[0].metadata_json,{ cache:'hit' });
+  assert.equal((await request('/api/portal/events',{method:'POST',headers:{...headers,origin},body})).status,403);
+  assert.equal((await request('/api/portal/events',{method:'POST',body})).status,403);
+  assert.equal((await request('/api/portal/events',{method:'POST',headers,body:JSON.stringify({id,page:'/admin',cache:'hit'})})).status,400);
+  assert.equal((await request('/api/portal/events',{method:'POST',headers,body:JSON.stringify({id,page:'/',cache:'hit',userId:studentId})})).status,400);
+  assert.equal((await request('/api/portal/events',{method:'POST',headers,body:'a'.repeat(4097)})).status,413);
+  await pool.query('ALTER TABLE event_log RENAME TO unavailable_event_fixture');
+  try { assert.equal((await request('/api/portal/events',{method:'POST',headers,body})).status,503); }
+  finally { await pool.query('ALTER TABLE unavailable_event_fixture RENAME TO event_log'); }
 });
 
 
