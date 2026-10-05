@@ -24,7 +24,8 @@ export function formatCompetitionWindow(
   return `${start ?? "待定"} 至 ${end ?? "待定"}`;
 }
 
-export function formatRegistrationWindow(competition: Competition) {
+export function formatRegistrationWindow(competition: Pick<Competition,
+  "registrationStartAt" | "registrationEndAt" | "registrationWindow">) {
   if (competition.registrationStartAt || competition.registrationEndAt) {
     return formatCompetitionWindow(
       competition.registrationStartAt,

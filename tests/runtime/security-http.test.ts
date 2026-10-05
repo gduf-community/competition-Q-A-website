@@ -268,6 +268,46 @@ test("actual content routes create, update and read the stored competition and n
   assert.equal((await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id).content, "<p>更新正文</p>");
 });
 
+test("public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters", async () => {
+  const prefix = `http-summary-${randomUUID()}`;
+  await pool.query(`INSERT INTO competition(slug,title,category,summary,department,status)
+    VALUES ($1,$1,'合成','摘要','合成','upcoming'),($2,$2,'合成','隐藏','合成','draft')`, [prefix, prefix + "-hidden"]);
+  const response = await request(`/api/competitions?keyword=${prefix}&limit=1`);
+  assert.equal(response.status, 200);
+  assertSecurity(response);
+  const payload = await response.json();
+  assert.equal(payload.total, 1);
+  assert.equal(payload.competitions.length, 1);
+  assert.equal(payload.limit, 1);
+  assert.equal(payload.offset, 0);
+  assert.equal(payload.competitions[0].title, prefix);
+  for (const field of ["description", "faqs", "attachments", "createdBy", "descriptionStorageKey"]) {
+    assert.equal(field in payload.competitions[0], false);
+  }
+  const hidden = await request(`/api/competitions?keyword=${prefix}&status=draft`);
+  assert.equal((await hidden.json()).total, 0);
+  for (const query of ["limit=101", "offset=-1", "status=unknown", "year=NaN"]) {
+    const invalid = await request(`/api/competitions?${query}`);
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).code, "INVALID_REQUEST");
+  }
+});
+
+test("homepage summary migration retains anonymous and authenticated business links", async () => {
+  const anonymous = await request("/");
+  const signedIn = await request("/", { headers: { cookie: adminCookie } });
+  assert.equal(anonymous.status, 200);
+  assert.equal(signedIn.status, 200);
+  const anonymousHtml = await anonymous.text();
+  const signedInHtml = await signedIn.text();
+  assert.ok(anonymousHtml.includes('/sign-in'));
+  assert.ok(signedInHtml.includes('/me/applications'));
+  assert.ok(signedInHtml.includes("HTTP管理员"));
+  assert.equal(anonymousHtml.includes("HTTP管理员"), false);
+  assert.ok(anonymousHtml.includes('/competitions'));
+  assert.ok(signedInHtml.includes('/competitions'));
+});
+
 
 test("actual club and experience adapters retain ownership, conflict status and shared security headers", async () => {
   const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
