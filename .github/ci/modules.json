@@ -392,7 +392,8 @@
         "src/app/api/admin/dashboard/",
         "src/app/api/admin/search/",
         "src/app/(dashboard)/admin/analytics/",
-        "src/server/services/sql-console-"
+        "src/server/services/sql-console-",
+        "src/components/admin/sql-console/"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -407,7 +408,8 @@
         "notices"
       ],
       "unitTests": [
-        "tests/unit/sql-console.test.ts"
+        "tests/unit/sql-console.test.ts",
+        "tests/unit/sql-console-ui.test.ts"
       ]
     },
     "portal": {
