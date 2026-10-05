@@ -14,6 +14,11 @@ export const PUBLIC_COMPETITION_SUMMARY_FIELDS = [
 export type PublicCompetitionSummary = Pick<Competition,
   (typeof PUBLIC_COMPETITION_SUMMARY_FIELDS)[number]>;
 
+export function toPublicCompetitionSummary(competition: PublicCompetitionSummary): PublicCompetitionSummary {
+  return Object.fromEntries(PUBLIC_COMPETITION_SUMMARY_FIELDS.map(field =>
+    [field, competition[field]])) as unknown as PublicCompetitionSummary;
+}
+
 /** Summary plus public reading fields; never a registration form or internal row. */
 export type PublicCompetitionDetail = PublicCompetitionSummary & Pick<Competition,
   "location" | "coverLabel" | "description" | "highlights" | "timeline" |

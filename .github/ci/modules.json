@@ -160,6 +160,8 @@
       "publicSymbols": {
         "src/server/repositories/competition-repository.ts": [
           "listCompetitions",
+          "listPublicCompetitionSummaries",
+          "countPublicCompetitions",
           "getCompetitionById"
         ]
       }

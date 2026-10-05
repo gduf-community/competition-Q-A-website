@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { isDemoDataEnabled, assertDatabaseUrl } from "@/lib/db/config";
-import { listCompetitions } from "@/server/repositories/competition-repository";
+import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions } from "@/server/repositories/competition-repository";
+import { PUBLIC_COMPETITION_SUMMARY_FIELDS } from "@/lib/contracts/public-portal";
 import { getPublicProfile } from "@/server/repositories/profile-repository";
 
 test("demo authentication ignores valid DATABASE_URL and PG parts without creating a Pool", () => {
@@ -40,6 +41,13 @@ test("only explicit local demo mode may return fixtures; production and broken c
   await assert.rejects(listCompetitions(), /生产运行禁止/);
   Object.assign(process.env, { NODE_ENV: "test" });
   assert.ok((await listCompetitions()).length > 0);
+  const summaries = await listPublicCompetitionSummaries({ limit: 1 });
+  assert.equal(summaries.length, 1);
+  assert.deepEqual(Object.keys(summaries[0]).sort(), [...PUBLIC_COMPETITION_SUMMARY_FIELDS].sort());
+  assert.equal(await countPublicCompetitions({ status: "draft" }), 0);
+  assert.equal(await countPublicCompetitions({ status: "archived" }), 0);
+  assert.deepEqual(await listPublicCompetitionSummaries({ keyword: "不存在的合成比赛" }), []);
+  await assert.rejects(listPublicCompetitionSummaries({ limit: -1 }), /pagination/);
   assert.throws(assertDatabaseUrl, /演示模式禁止/);
   process.env.APP_DATA_MODE = "database";
   assert.equal(await getPublicProfile("mock-user-id"), null);
