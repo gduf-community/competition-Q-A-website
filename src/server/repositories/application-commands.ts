@@ -6,13 +6,12 @@ import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { competitions, registrationAuditLogs, registrationFormFields, registrationForms,
   registrationFormVersions, registrations, registrationTeamMembers, registrationRevisions, users } from "@/lib/db/schema";
-import { assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
+import { ACTIVE_REGISTRATION_STATUSES, normalizeSelectedSubTrackKey, assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
 import { buildProtectedSnapshotFields, buildProtectedTeamMemberFields,
   resolveStoredEmail, resolveStoredPhone, resolveStoredStudentNo } from "@/lib/security/personal-data";
 
 type RegistrationStatus = ApplicationStatus;
 type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
-const ACTIVE_REGISTRATION_STATUSES: RegistrationStatus[] = ["draft", "submitted", "approved", "rejected"];
 const MOCK_WRITE_DISABLED_MESSAGE = "数据库未配置，写操作已禁用。";
 
 export type SubmitApplicationInput = ApplicationSubmission & { applicantUserId?: string };
@@ -209,10 +208,6 @@ async function insertApplicationMembers(tx: DbTx, registrationId: string, input:
     );
   }
 
-}
-
-function normalizeSelectedSubTrackKey(value: string | null | undefined) {
-  return value?.trim() ?? "";
 }
 
 function matchSelectedSubTrack(selectedSubTrack: string | null | undefined) {
@@ -467,7 +462,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
       where: and(
         eq(registrations.competitionId, input.competitionId),
         eq(registrations.applicantUserId, applicant.id),
-        inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
+        inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
         matchSelectedSubTrack(input.selectedSubTrack),
       ),
     });
@@ -579,7 +574,7 @@ export async function updateApplication(
         eq(registrations.competitionId, current.competitionId),
         eq(registrations.applicantUserId, applicant.id),
         ne(registrations.id, current.id),
-        inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
+        inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
         matchSelectedSubTrack(input.selectedSubTrack),
       ),
     });

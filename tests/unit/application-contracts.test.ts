@@ -64,3 +64,15 @@ test("dashboard entry does not confer registration attachment visibility", () =>
   assert.equal(canReadPrivateUserUploads({ role: "student_user", roles: ["club_admin"] }), false);
   assert.throws(() => assertCanReviewApplications({ role: "supervisor" }, "A"));
 });
+
+test("active registration and track normalization have one pure policy", async () => {
+  const { ACTIVE_REGISTRATION_STATUSES, isActiveRegistration, normalizeSelectedSubTrackKey } = await import("@/lib/registration-policy");
+  assert.deepEqual(ACTIVE_REGISTRATION_STATUSES, ["draft", "submitted", "approved", "rejected"]);
+  assert.ok(Object.isFrozen(ACTIVE_REGISTRATION_STATUSES));
+  assert.equal(isActiveRegistration("withdrawn"), false);
+  assert.equal(isActiveRegistration("cancelled"), false);
+  for (const value of [undefined, null, "", "  "]) assert.equal(normalizeSelectedSubTrackKey(value), "");
+  assert.equal(normalizeSelectedSubTrackKey("  赛道 A  "), "赛道 A");
+  assert.equal(normalizeSelectedSubTrackKey("A"), "A");
+  assert.equal(normalizeSelectedSubTrackKey("a"), "a");
+});
