@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, request as rawHttpRequest } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,6 +11,7 @@ import { Pool } from "pg";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { createPublicGateway } from "../../gateway/server.mjs";
 
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
@@ -28,6 +29,7 @@ const secret = "http-regression-synthetic-secret-32-characters";
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
 const portalIngestToken = "synthetic-portal-write-only-ingest-token-32-characters";
+const gatewayToken = "synthetic-trusted-gateway-token-32-characters";
 let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
@@ -81,6 +83,7 @@ before(async () => {
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
       PUBLIC_PORTAL_INGEST_TOKEN: portalIngestToken,
+      TRUSTED_GATEWAY_TOKEN: gatewayToken, GATEWAY_PUBLIC_ORIGIN: "https://portal.example.invalid",
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
   });
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -119,6 +122,9 @@ after(async () => {
 function request(route: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
+  headers.set("x-gateway-token", gatewayToken);
+  headers.set("x-gateway-client-ip", headers.get("x-forwarded-for")!);
+  headers.set("x-forwarded-host", new URL(origin).host); headers.set("x-forwarded-proto", "http");
   return fetch(origin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 function assertSecurity(response: Response, privateResponse = false) {
@@ -144,6 +150,66 @@ test("actual HTTP success, auth denial and proxy redirect share production heade
   assert.equal(redirect.status, 307); assertSecurity(redirect, true);
   assert.equal(new URL(redirect.headers.get("location")!).pathname, "/sign-in");
   assert.ok(redirect.headers.get("set-cookie")?.includes("competition_csrf_token="));
+});
+
+test("controlled gateway checks policy before hits, strips spoofed headers and preserves business origin/CSRF", async () => {
+  assert.equal((await fetch(origin+'/api/portal/home')).status,403,'Direct source must reject missing gateway proof');
+  assert.equal((await fetch(origin+'/robots.txt')).status,403,'Source restriction includes static paths');
+  let renders=0;
+  const frontend=createServer((incoming,outgoing) => {
+    renders++; assert.equal(incoming.headers.cookie,undefined); assert.equal(incoming.headers['x-gateway-token'],undefined);
+    outgoing.writeHead(200,{'content-type':'text/html','cache-control':'public, max-age=60'}).end('<html><a href="/competitions">合成公开门户</a></html>');
+  });
+  const edgeToken='synthetic-separate-edge-ingress-token-32-characters';
+  await new Promise<void>(resolve => frontend.listen(0,'127.0.0.1',resolve));
+  const frontendAddress=frontend.address(); if (!frontendAddress || typeof frontendAddress === 'string') throw new Error('Missing frontend address');
+  const gateway=createPublicGateway({publicOrigin:'https://portal.example.invalid',businessOrigin:origin,backendOrigin:origin,
+    frontendOrigin:`http://127.0.0.1:${frontendAddress.port}`,edgeToken,backendToken:gatewayToken,ingestToken:portalIngestToken,releaseSha:'a'.repeat(40),maxBodyBytes:4096,rateLimit:120});
+  await new Promise<void>(resolve => gateway.listen(0,'127.0.0.1',resolve));
+  const address=gateway.address(); if (!address || typeof address === 'string') throw new Error('Missing gateway address');
+  const entry=`http://127.0.0.1:${address.port}`;
+  const call=(page:string,init:RequestInit={},host='portal.example.invalid',ip='127.0.0.1') => new Promise<Response>((resolve,reject) => {
+    // Native HTTP preserves the synthetic Host; undici fetch overwrites Host with the URL authority.
+    const outgoing=rawHttpRequest(entry+page,{method:init.method ?? 'GET',headers:{host,'x-edge-token':edgeToken,'x-edge-client-ip':ip,...Object.fromEntries(new Headers(init.headers))}},incoming=>{
+      const chunks:Buffer[]=[]; incoming.on('data',chunk=>chunks.push(Buffer.from(chunk))); incoming.on('error',reject);
+      incoming.on('end',()=>{ const headers=new Headers(); for (let i=0;i<incoming.rawHeaders.length;i+=2) headers.append(incoming.rawHeaders[i],incoming.rawHeaders[i+1]); resolve(new Response(Buffer.concat(chunks),{status:incoming.statusCode,headers})); });
+    }); outgoing.on('error',reject); outgoing.setTimeout(10_000,()=>outgoing.destroy(new Error('Synthetic gateway timeout'))); outgoing.end(init.body ? String(init.body) : undefined);
+  });
+  try {
+    assert.equal((await fetch(entry+'/',{headers:{host:'portal.example.invalid'}})).status,403);
+    assert.equal((await call('/',{},'evil.example.invalid')).status,400);
+    const count=Number((await pool.query("SELECT count(*) AS total FROM event_log WHERE event_type='portal.page_view' AND source_page='/'")).rows[0].total);
+    const first=await call('/'); assert.equal(first.status,200,await first.clone().text()); assert.equal(first.headers.get('x-public-cache'),'miss');
+    const second=await call('/',{headers:{cookie:adminCookie,'x-forwarded-for':'8.8.8.8',forwarded:'host=evil.example.invalid;proto=http'}});
+    assert.equal(second.status,200); assert.equal(second.headers.get('x-public-cache'),'hit'); assert.equal(second.headers.get('set-cookie'),null); assert.equal(renders,1);
+    const after=Number((await pool.query("SELECT count(*) AS total FROM event_log WHERE event_type='portal.page_view' AND source_page='/'")).rows[0].total);
+    assert.equal(after-count,2,'Both miss and hit are durable page views');
+    const policy=(await pool.query("SELECT id,config FROM access_policy WHERE policy_type='regional_access_control' ORDER BY id LIMIT 1")).rows[0];
+    await pool.query("UPDATE access_policy SET config=config || '{\"allow_localhost\":false,\"allow_provinces\":[\"北京市\"],\"allow_whitelist\":false,\"block_unknown_region\":true}'::jsonb WHERE id=$1",[policy.id]);
+    try { assert.equal((await call('/')).status,403,'A policy change must deny an existing cache hit'); }
+    finally { await pool.query('UPDATE access_policy SET config=$2 WHERE id=$1',[policy.id,policy.config]); }
+    assert.equal((await call('/',{headers:{cookie:adminCookie,'x-geo-province':'GD','x-forwarded-for':'127.0.0.1'}},'portal.example.invalid','203.0.113.42')).status,403);
+    assert.equal(renders,1,'Denied cache hit must not reach frontend');
+    assert.equal((await call('/api/me/session',{headers:{cookie:adminCookie}})).status,404);
+    assert.equal((await call('/api/portal/events',{method:'POST',body:'{}'})).status,405);
+    const business=new URL(origin).host;
+    const session=await call('/api/me/session',{headers:{cookie:adminCookie}},business); assert.equal(session.status,200); assertSecurity(session,true);
+    const write={method:'POST',headers:{cookie:adminCookie,origin,'content-type':'application/json'},body:'{broken'};
+    assert.equal((await call('/api/admin/competitions',write,business)).status,403,'Missing CSRF');
+    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,'x-csrf-token':'wrong'}},business)).status,403);
+    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,'x-csrf-token':csrf}},business)).status,400,'Valid guard reaches malformed JSON');
+    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,origin:'https://portal.example.invalid','x-forwarded-host':'portal.example.invalid','x-csrf-token':csrf}},business)).status,403);
+    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,'x-csrf-token':csrf},body:'a'.repeat(4097)},business)).status,413);
+    await pool.query('ALTER TABLE event_log RENAME TO unavailable_gateway_metrics');
+    try { assert.equal((await call('/')).status,503,'Failed durable metric must not acknowledge page delivery'); }
+    finally { await pool.query('ALTER TABLE unavailable_gateway_metrics RENAME TO event_log'); }
+    let throttled:Response | undefined;
+    for (let attempt=0;attempt<121;attempt++) { throttled=await call('/api/me/session'); if (throttled.status === 429) break; }
+    assert.equal(throttled!.status,429); assert.ok(Number(throttled!.headers.get('retry-after'))>0);
+  } finally {
+    gateway.closeAllConnections(); frontend.closeAllConnections();
+    await Promise.all([new Promise<void>((resolve,reject)=>gateway.close(error=>error?reject(error):resolve())),new Promise<void>((resolve,reject)=>frontend.close(error=>error?reject(error):resolve()))]);
+  }
 });
 
 test("actual guard origin, token, authentication, permission and handler failures retain headers", async () => {

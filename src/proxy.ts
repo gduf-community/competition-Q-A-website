@@ -4,6 +4,7 @@ import { getToken } from "next-auth/jwt";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { secureResponse } from "@/lib/security/response-headers";
+import { applyTrustedGatewayHeaders } from "@/lib/security/gateway-trust";
 
 import { CSRF_COOKIE_NAME, createCsrfToken } from "@/lib/security/csrf";
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
@@ -68,6 +69,9 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 }
 
 export async function proxy(request: NextRequest) {
+  if (!applyTrustedGatewayHeaders(request.headers)) {
+    return secureResponse(NextResponse.json({ message: "Trusted gateway required." }, { status: 403 }), "privateNoStore");
+  }
   const pathname = request.nextUrl.pathname;
   const publicPortal = pathname.startsWith("/api/portal/");
   if (pathname === "/_next/image") {
@@ -95,7 +99,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (shouldSkip(pathname)) {
-    return ensureCsrfCookie(request, NextResponse.next());
+    return ensureCsrfCookie(request, NextResponse.next({ request: { headers: request.headers } }));
   }
 
   const detectedIp = resolveClientIpFromHeaders(request.headers);
@@ -117,7 +121,7 @@ export async function proxy(request: NextRequest) {
   const currentUser = userId ? await resolveCurrentSessionUser(userId).catch(() => undefined) : undefined;
   const role = currentUser?.role ?? null;
   const isAdmin = currentUser ? canAccessDashboard(currentUser) : false;
-  const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
+  const whitelistMatched = ip ? await checkIpWhitelisted(ip, new Date(), publicPortal) : false;
   const decision = evaluateSituationAccessDecision({
     country: geo.country,
     province: geo.province,
@@ -185,7 +189,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (decision.allowed) {
-    return ensureCsrfCookie(request, NextResponse.next());
+    return ensureCsrfCookie(request, NextResponse.next({ request: { headers: request.headers } }));
   }
 
   if (isApiPath(pathname)) {
@@ -213,7 +217,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/_next/image",
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.[^/]+$).*)",
+    "/:path*",
   ],
 };

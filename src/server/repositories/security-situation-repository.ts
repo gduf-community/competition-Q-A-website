@@ -684,7 +684,7 @@ export async function deleteIpWhitelistEntry(id: number) {
   return deleted.length > 0;
 }
 
-export async function checkIpWhitelisted(ip: string, now = new Date()) {
+export async function checkIpWhitelisted(ip: string, now = new Date(), forceRefresh = false) {
   const normalizedIp = normalizeIp(ip);
   if (!normalizedIp) {
     return false;
@@ -699,7 +699,7 @@ export async function checkIpWhitelisted(ip: string, now = new Date()) {
   }
 
   const nowTs = now.getTime();
-  if (!whitelistCache || whitelistCache.expiresAt <= nowTs) {
+  if (forceRefresh || !whitelistCache || whitelistCache.expiresAt <= nowTs) {
     const db = getDb();
     const rows = await db
       .select({ cidr: ipWhitelist.ipCidr })
