@@ -19,14 +19,7 @@ export async function GET(
       return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
     }
 
-    let contacts: Awaited<ReturnType<typeof getClubContacts>> = [];
-    try {
-      contacts = await getClubContacts(slug);
-    } catch (err) {
-      if (!isMissingRelationError(err)) {
-        console.error("[clubs/[slug]:GET] contacts error", err);
-      }
-    }
+    const contacts = await getClubContacts(slug);
 
     return NextResponse.json({
       data: {
@@ -46,6 +39,7 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (isMissingRelationError(error)) return NextResponse.json({message: "社团服务暂不可用。"}, {status: 503});
     console.error("[clubs/[slug]:GET]", error);
     return NextResponse.json({ message: "获取社团详情失败。" }, { status: 500 });
   }

@@ -275,7 +275,10 @@
         "src/app/(dashboard)/admin/hall-of-fame/",
         "src/app/(dashboard)/admin/experiences/",
         "src/app/(dashboard)/admin/award-reviews/",
-        "src/app/(dashboard)/admin/experience-reviews/"
+        "src/app/(dashboard)/admin/experience-reviews/",
+        "src/app/api/awards/",
+        "src/app/api/hall-of-fame/",
+        "src/app/api/profiles/"
       ],
       "publicPaths": [
         "src/lib/contracts/profiles.ts",
@@ -419,7 +422,8 @@
         "src/app/(dashboard)/admin/page.tsx",
         "src/app/team/",
         "src/app/layout.tsx",
-        "src/app/api/uploads/"
+        "src/app/api/uploads/",
+        "src/app/api/homepage/"
       ],
       "publicPaths": [
         "src/components/marketing/portal-navbar.tsx",

@@ -21,11 +21,11 @@ test("common security, contracts, migrations, lock and unknown paths select all 
     assert.deepEqual(affectedModules([file], manifest).modules, all, file);
   }
 });
-test("notice queries include actual consumers without selecting unrelated questions", () => {
+test("notice queries retain actual consumers after homepage stopped reading notices", () => {
   const result = affectedModules(["src/server/repositories/notice-repository.ts"], manifest, reverseSourceImports([sourceSnapshot(process.cwd())]));
   assert.ok(result.modules.includes("notices"));
   assert.ok(result.modules.includes("analytics"));
-  assert.ok(result.modules.includes("portal"));
+  assert.ok(!result.modules.includes("portal"));
   assert.ok(!result.modules.includes("questions"));
 });
 test("dependencies propagate transitively and cycles terminate", () => {

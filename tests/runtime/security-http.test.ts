@@ -25,7 +25,12 @@ const setupPool = new Pool({ connectionString: rawUrl });
 dbUrl.pathname = `/${databaseName}`;
 const pool = new Pool({ connectionString: dbUrl.toString() });
 const port = 55440;
-const origin = `http://127.0.0.1:${port}`;
+const apiOrigin = `http://127.0.0.1:${port}`;
+const webDirectory = process.env.TEST_WEB_DIRECTORY;
+if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DIRECTORY must be an absolute built Web checkout");
+const origin = webDirectory ? "http://127.0.0.1:55441" : apiOrigin;
+const previewOrigin = "http://127.0.0.1:55442";
+const webChildren: ChildProcess[] = [];
 const secret = "http-regression-synthetic-secret-32-characters";
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
@@ -79,11 +84,24 @@ before(async () => {
   child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
-      NEXT_PUBLIC_APP_URL: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
+      NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: webDirectory ? origin : "", PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
   });
+  if (webDirectory) {
+    await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
+    // Web starts without any database, authentication or storage management credentials.
+    const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
+    for (const [release, webPort] of [["trusted", 55441], ["public", 55442]] as const) {
+      const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
+        cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-forwarded-for", NEXT_TELEMETRY_DISABLED: "1"},
+      });
+      webChildren.push(processHandle);
+      for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
+    }
+  }
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
   let spawnError: Error | undefined;
   child.on("error", error => { spawnError = error; });
@@ -97,7 +115,11 @@ before(async () => {
 });
 
 after(async () => {
-  if (child && child.exitCode === null) {
+  for (const webChild of webChildren) if (webChild.exitCode === null && webChild.signalCode === null) {
+    const stopped = new Promise<void>(resolve => webChild.once("exit", () => resolve()));
+    webChild.kill(); await Promise.race([stopped, delay(5000).then(() => {throw new Error("Web test process did not stop");})]);
+  }
+  if (child && child.exitCode === null && child.signalCode === null) {
     const stopped = new Promise<void>(resolve => child!.once("exit", () => resolve()));
     child.kill();
     await Promise.race([stopped, delay(5000).then(() => { throw new Error("Local HTTP server did not stop"); })]);
@@ -293,7 +315,7 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   }
 });
 
-test("homepage summary migration retains anonymous and authenticated business links", async () => {
+test("homepage summary migration retains anonymous and authenticated business links", {skip: runtimeUnit === "api" && !webDirectory}, async () => {
   const anonymous = await request("/");
   const signedIn = await request("/", { headers: { cookie: adminCookie } });
   assert.equal(anonymous.status, 200);
@@ -354,7 +376,7 @@ test("infrastructure health exposes only status and private no-store responses",
     assert.equal(response.status, 200); assertSecurity(response, true);
     assert.deepEqual(await response.json(), { status });
   }
-  if (runtimeUnit === "api") assert.equal((await request("/")).status, 404);
+  if (runtimeUnit === "api" && !webDirectory) assert.equal((await request("/")).status, 404);
 });
 
 test("standalone HTTP session rechecks revoked grants and disabled identity", async () => {
@@ -436,4 +458,88 @@ test("actual legacy answer Action and HTTP reject the same objects and state", {
   await pool.query("UPDATE question SET status='closed' WHERE id=$1", [questionId]);
   const closed = await action({}); assert.equal(closed.status, 500);
   assert.equal((await pool.query('SELECT answer_count FROM question WHERE id=$1', [questionId])).rows[0].answer_count, 1);
+});
+
+test("split Web SSR and application reads retain owner/member boundaries and current state", {skip: !webDirectory}, async () => {
+  const competitionId = randomUUID(); const otherId = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [otherId, "另一合成用户", `${otherId}@example.invalid`]);
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size,max_advisors,sub_tracks_json) VALUES($1::uuid,$1::text,'迁移报名比赛','数学','registration_open','摘要','学院','individual',1,1,'[]')", [competitionId]);
+  const otherCookie = `${cookieName}=${await encode({token:{uid:otherId},secret,salt:cookieName})}; competition_csrf_token=${csrf}`;
+  const input = {competitionId, mode: "individual", applicantName: "HTTP学生", email: `${studentId}@example.invalid`, studentId:"20260001", college:"合成学院", major:"数学", grade:"2026", phone:"13800000000", advisors:[]};
+  const headers = {origin, cookie:studentCookie, "x-csrf-token":csrf, "content-type":"application/json"};
+  const created = await request("/api/applications", {method:"POST",headers,body:JSON.stringify(input)});
+  assert.equal(created.status,201,await created.clone().text()); const applicationId=(await created.json()).application.id;
+  const detail=await request(`/api/me/applications/${applicationId}`,{headers:{cookie:studentCookie}});
+  assert.equal(detail.status,200); const payload=await detail.json(); assert.equal(payload.application.accessRole,"owner"); assert.ok(payload.editData); assert.ok(payload.logs.length);
+  assert.equal((await request(`/api/me/applications/${applicationId}`,{headers:{cookie:otherCookie}})).status,404);
+  const page=await request(`/me/applications/${applicationId}`,{headers:{cookie:studentCookie}});
+  assert.equal(page.status,200); assert.ok((await page.text()).includes("迁移报名比赛"));
+  const withdraw=await request(`/api/applications/${applicationId}/withdraw`,{method:"POST",headers,body:JSON.stringify({reason:"合成撤回"})});
+  assert.equal(withdraw.status,200,await withdraw.clone().text());
+  const current=await request(`/api/me/applications/${applicationId}`,{headers:{cookie:studentCookie}}); assert.equal((await current.json()).application.status,"withdrawn");
+  const revised=await request(`/api/applications/${applicationId}`,{method:"PUT",headers,body:JSON.stringify({...input,statement:"修改后重新提交"})});
+  assert.equal(revised.status,200,await revised.clone().text());
+  const refreshed=await request(`/me/applications/${applicationId}`,{headers:{cookie:studentCookie}}); assert.equal(refreshed.status,200); assert.ok((await refreshed.text()).includes("修改后重新提交"));
+  const publicDetail=await request(`/api/portal/competitions/${competitionId}`); assert.equal(publicDetail.status,200); assert.ok(!("subTracks" in (await publicDetail.json()).competition));
+  assert.equal((await request(`/api/competitions/${competitionId}`)).status,401);
+  const registration=await request(`/competitions/${competitionId}/apply`,{headers:{cookie:studentCookie}}); assert.equal(registration.status,200); assert.ok((await registration.text()).includes("校内报名"));
+});
+
+test("public preview drops real identity, blocks forms and writes, and canonical authority rejects spoofing", {skip: !webDirectory}, async () => {
+  for (const route of ["/sign-in", "/sign-up", "/reset-password", "/me/profile", "/admin", "/competitions/synthetic/apply"]) {
+    const response=await fetch(previewOrigin+route,{headers:{cookie:studentCookie},redirect:"manual"}); assert.equal(response.status,503); assert.equal(response.headers.get("set-cookie"),null); assert.ok(!(await response.text()).includes('type="password"'));
+  }
+  const identity=await fetch(previewOrigin+"/api/me/session",{headers:{cookie:studentCookie}}); assert.equal(identity.status,403);
+  const write=await fetch(previewOrigin+"/api/applications",{method:"POST",headers:{origin:previewOrigin,cookie:studentCookie,"x-csrf-token":csrf},body:"{}"}); assert.equal(write.status,403);
+  const home=await fetch(previewOrigin+"/",{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(home.status,200); const html=await home.text(); assert.ok(!html.includes("HTTP学生")); assert.equal(home.headers.get("set-cookie"),null);
+  const forged=await request("/api/applications",{method:"POST",headers:{origin:"https://foreign.invalid",cookie:studentCookie,"x-csrf-token":csrf,"x-forwarded-host":"foreign.invalid","x-forwarded-proto":"https"},body:"{}"}); assert.equal(forged.status,403);
+  const direct=await fetch(apiOrigin+"/api/applications",{method:"POST",headers:{origin:"https://foreign.invalid",cookie:studentCookie,"x-csrf-token":csrf,"x-forwarded-host":"foreign.invalid","x-forwarded-proto":"https","x-forwarded-for":"127.0.0.1"},body:"{}"}); assert.equal(direct.status,403);
+});
+
+test("public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads", async () => {
+  const userId=randomUUID(), hofId=randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email,college,image) VALUES($1,$2,$3,$4,$5)',[userId,"展示合成用户", `${userId}@example.invalid`,"隐藏学院","https://example.invalid/avatar.png"]);
+  await pool.query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES($1,false,false,false)",[userId]);
+  await pool.query("INSERT INTO hall_of_fame_entry(id,user_id,tag,bio,status) VALUES($1,$2,'隐藏头衔','合成公开简介','active')",[hofId,userId]);
+  const hall=await request("/api/hall-of-fame"); assert.equal(hall.status,200); const entry=(await hall.json()).entries.find((row:{userId:string})=>row.userId===userId); assert.equal(entry.college,null); assert.equal(entry.userImage,null); assert.equal(entry.tag,""); assert.equal(entry.adminBio,undefined);
+  const profile=await request(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
+  const competitionId=randomUUID(); await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'不可公开比赛','数学','archived','摘要','学院','individual',1)",[competitionId]);
+  assert.equal((await request(`/api/portal/competitions/${competitionId}`)).status,404);
+  assert.equal((await request(`/api/competitions/${competitionId}/showcase`)).status,404);
+  const club=clubsData[0].id, contentId=randomUUID();
+  await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,content,status,review_comment) VALUES($1,$2,$3,'activity','公开社团内容','<p>公开正文</p>','published','内部审核备注')",[contentId,club,userId]);
+  const content=await request(`/api/clubs/${club}/contents/${contentId}`); assert.equal(content.status,200); const publicRow=(await content.json()).data;
+  for(const field of ["authorId","reviewerId","reviewComment","reviewedAt","archivedAt"]) assert.equal(publicRow[field],undefined);
+});
+
+
+
+test("split gateway preserves Auth.js login/logout multi-cookie and multipart upload", {skip: !webDirectory}, async () => {
+  const {hash} = await import("bcryptjs");
+  const userId=randomUUID(), email=userId+"@example.invalid", password="synthetic-http-password-81";
+  await pool.query('INSERT INTO "user"(id,name,email,password_hash) VALUES($1,$2,$3,$4)',[userId,"实际登录合成用户",email,await hash(password,10)]);
+  const jar=new Map<string,string>(); jar.set("competition_csrf_token",csrf);
+  const updateJar=(response: Response) => { for(const value of response.headers.getSetCookie()) {const pair=value.split(";")[0]; const separator=pair.indexOf("="); jar.set(pair.slice(0,separator),pair.slice(separator+1));} };
+  const cookie=() => [...jar].map(([name,value])=>name+"="+value).join("; ");
+  const tokenResponse=await request("/api/auth/csrf",{headers:{cookie:cookie()}}); assert.equal(tokenResponse.status,200); updateJar(tokenResponse);
+  const token=(await tokenResponse.json()).csrfToken;
+  const login=await request("/api/auth/callback/credentials",{method:"POST",headers:{origin,cookie:cookie(),"content-type":"application/x-www-form-urlencoded","x-auth-return-redirect":"1"},body:new URLSearchParams({csrfToken:token,email,password,callbackUrl:origin+"/me/applications"})});
+  assert.equal(login.status,200,await login.clone().text());
+  assert.ok(tokenResponse.headers.getSetCookie().length >= 2); assert.ok(login.headers.getSetCookie().length >= 1); updateJar(login);
+  assert.ok(jar.get(cookieName));
+  const session=await request("/api/me/session",{headers:{cookie:cookie()}}); assert.equal(session.status,200); assert.equal((await session.json()).user.id,userId);
+  const page=await request("/me/profile",{headers:{cookie:cookie()}}); assert.equal(page.status,200); assert.ok((await page.text()).includes("实际登录合成用户"));
+  const upload=new FormData(); upload.set("file",new File([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=","base64")],"synthetic-avatar.png",{type:"image/png"}));
+  const uploaded=await request("/api/me/avatar",{method:"POST",headers:{origin,cookie:cookie(),"x-csrf-token":csrf},body:upload});
+  assert.equal(uploaded.status,200,await uploaded.clone().text()); const uploadedData=await uploaded.json(); assert.ok(uploadedData.url);
+  const downloaded=await request(uploadedData.url,{headers:{cookie:cookie()}}); assert.equal(downloaded.status,200); assert.equal(downloaded.headers.get("content-type"),"image/png"); assert.ok((await downloaded.arrayBuffer()).byteLength>0);
+  const logoutTokenResponse=await request("/api/auth/csrf",{headers:{cookie:cookie()}}); updateJar(logoutTokenResponse); const logoutToken=(await logoutTokenResponse.json()).csrfToken;
+  const logout=await request("/api/auth/signout",{method:"POST",headers:{origin,cookie:cookie(),"content-type":"application/x-www-form-urlencoded","x-auth-return-redirect":"1"},body:new URLSearchParams({csrfToken:logoutToken,callbackUrl:origin+"/sign-in"})}); assert.equal(logout.status,200); updateJar(logout);
+  assert.equal((await request("/api/me/session",{headers:{cookie:cookie()}})).status,401);
+});
+
+test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory}, async () => {
+  assert.ok(child); const stopped=new Promise<void>(resolve=>child!.once("exit",()=>resolve())); child.kill(); await stopped;
+  const page=await request("/me/applications",{headers:{cookie:studentCookie}}); assert.equal(page.status,503); const text=await page.text(); assert.ok(text.includes("服务暂不可用")); assert.ok(!text.includes("HTTP学生"));
+  const gateway=await request("/api/me/applications",{headers:{cookie:studentCookie}}); assert.equal(gateway.status,502); assertSecurity(gateway,true);
 });

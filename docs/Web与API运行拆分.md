@@ -54,3 +54,25 @@ standalone 整个目录是发布单元，入口为其中 build/api/server.js；N
 本轮固定 Node22.23.3/pnpm10.34.5：类型、31单元、14CI、40数据库、独立 API build 与13真实HTTP回归通过。未使用生产数据，未部署。#79 精确版本 2f0cfab 的远程 CI 全部通过（run 37307419206）；#80 远程 CI 与浏览器另记。
 
 旧全栈 build 及14项真实HTTP/Action回归通过；真实 Next-Action 请求验证回答成功、错比赛与关闭后拒绝，和新HTTP调用同一命令。API模式跳过仅适用旧页面的Action测试。
+
+## #81 学生 Web 接管与 HTTP 消费（2026-10-05）
+
+真实 Web 已迁入负责人指定的 F:\competition-Q-A-website-ui（远端 gduf-community/ai-data-competitions-ui）。保留原 Git 历史，从其 main 创建独立 PR；私有 API 配套 PR 叠在 #80，并普通合并 #66–#68 已有契约/摘要/首页成果。跨仓库以精确版本和 PR 相互关联，不能设置不存在的跨仓库 Git base。
+
+首批包括首页、公开比赛/社团/成果/人物、认证页面、报名和个人资料/报名/成果/经验。Web 只复制实际页面依赖闭包、纯 DTO、常量、即时校验和展示能力；不含数据库、原 Action、认证服务端实现或对象存储管理。next-auth/react 仅作为既有 HTTP 登录/退出客户端。问答互动与管理/社团工作台分别由 #82/#83 承接，旧全栈继续提供兼容入口。
+
+新增学生读取：GET /api/me/applications/[id] 返回当前身份可见详情、状态记录和仅 owner 的 editData；GET /api/me/award-certificates、GET /api/me/hall-of-fame 返回本人明确 DTO。会话、本人资料和经验继续复用原 HTTP。前端不传 actor，归属、有效角色、窗口、状态和事务留在 API。
+
+公开展示使用 /api/homepage、/api/portal/competitions/[id]、/api/competitions/[id]/showcase、/api/awards/**、/api/hall-of-fame、/api/profiles/** 的投影；比赛公开详情排 draft/archived，原 /api/competitions/[id] 仍要求登录并提供报名配置。名人堂和人物内嵌 DTO 应用头像/学院专业/头衔开关。社团详情排内部作者与审核字段。API 缺表/故障不伪装为 Web 空记录或 Mock。
+
+Web 同源 /api/** 只转发 HTTP：API_ORIGIN 固定上游，WEB_TRUSTED_ORIGIN 固定浏览器 authority；丢弃客户端 forwarded host/proto，业务写先核对可信 Host 与 Origin，再由 API 验证 CSRF、认证和权限。API 配置 WEB_TRUSTED_ORIGIN 时来源白名单不从转发头扩展。保留 Auth.js x-auth-return-redirect、多个 Set-Cookie、redirect、multipart、下载 MIME/cache、SSE no-transform 和取消。API 的 AUTH_URL/NEXT_PUBLIC_APP_URL 指向可信 Web origin；后端密钥不进入 Web。
+
+默认 WEB_RELEASE_MODE=public 只允许显式公开读，不转发 Cookie、不返回 Set-Cookie、不接受写入，并阻断真实密码、本人和管理页面。受控业务版本使用 trusted；这只是运行隔离开关，不能替代 #83 的审核产物晋级。两个模式都不启用共享缓存。公开素材分发仍依赖 #70/#71 的现行资格，不为预览打开混合私有下载。
+
+地域判断保留 API proxy：Web 页面先读取无业务载荷的 /api/web/access，拒绝时跳转原错误页，服务失败503。客户端 IP 只能选已在入口确认覆盖的 WEB_CLIENT_IP_HEADER；生产 trusted 缺此配置拒绝运行。Zeabur 入口是否覆盖、API origin 是否仅受可信网关访问仍须 #84 实测，不能由本机合成转发头证明。
+
+SSR cache:no-store、动态页面、写后 refresh 保持当前读取。只有会话401视为匿名，资源404视为不可见；API中断时不呈现旧身份/报名。本人详情和资料读取按单次 React request cache 合并，避免同一页面重复请求；没有跨进程共享缓存或异步失效队列。
+
+本地证据：固定 Node22.23.3/pnpm10.34.5，Web lint/typecheck/生产构建和3项传输边界测试通过；私有类型/边界、31单元、14CI和42项隔离PostgreSQL回归通过，独立API生产构建通过。API+trusted Web+public preview 三个进程在一次性合成数据库上完成20项真实HTTP测试，旧页面Action专项不适用于此模式而跳过。覆盖SSR、提交/撤回/修订、Auth.js登录/退出、多Cookie、头像上传/下载、跨用户404、撤权/禁用、来源/CSRF、地域、额度、SSE取消、公开字段和API故障。测试Web进程没有数据库/认证/存储管理凭据。首次并行测试曾与旧demo端口冲突，后改为单文件串行；网关缓存头覆盖和Auth.js响应格式遗漏已修复并回归。Windows信号终止的测试清理改查exitCode和signalCode。
+
+浏览器工具目前无法操作已连接Chrome，尚无真实浏览器验收；远程CI单独记录。未改Zeabur、production source、生产数据库或对象存储。#84继续双project资源/入口/发布验收，#85才切换来源。PR保留开放，不自动合并；此记录不宣布#77整体完成。

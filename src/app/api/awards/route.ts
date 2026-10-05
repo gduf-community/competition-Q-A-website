@@ -1,0 +1,7 @@
+import { withApiGuard } from "@/lib/security/api-guard";
+import { listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
+export async function GET(request: Request) {
+  return withApiGuard(request, { scope: "api:awards:public" }, async () =>
+    Response.json({ awards: await listApprovedAwardsForGallery() }),
+  );
+}

@@ -52,7 +52,7 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
 function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: boolean) {
   if (blocked) return true;
   if (request.method !== "GET") return false;
-  if (isApiPath(pathname)) return false;
+  if (isApiPath(pathname) && pathname !== "/api/web/access") return false;
 
   const purpose = request.headers.get("purpose") ?? request.headers.get("sec-purpose") ?? "";
   if (purpose.toLowerCase().includes("prefetch")) {
@@ -125,7 +125,7 @@ export async function proxy(request: NextRequest) {
         province: geo.province,
         city: geo.city,
         isp: geo.isp,
-        path: pathname,
+        path: pathname === "/api/web/access" ? new URL(request.url).searchParams.get("path")?.slice(0, 255) ?? pathname : pathname,
         method: request.method,
         userAgent: request.headers.get("user-agent"),
         referer: request.headers.get("referer"),
