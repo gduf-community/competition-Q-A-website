@@ -1,3 +1,4 @@
+import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
@@ -690,4 +691,42 @@ test("club and experience refreshed bodies are sanitized and existing submission
   await submitExperiencePost(actor.userId, post.id);
   assert.equal((await getClubContentById(club.id))?.status, "pending_review");
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
+});
+
+test("shared question command rejects forged scope, closed answers and cross-tree links", async () => {
+  const input = await fixture();
+  const actor = { userId: input.applicantUserId!, role: "student_user" as const };
+  const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "契约等价问题", body: "这是用于验证共同契约的合成正文。", roles: ["super_admin"] }, actor);
+  assert.ok(question?.id);
+  const context = { competitionId: input.competitionId, questionId: question.id };
+  await assert.rejects(executeQuestionCommand({ ...context, competitionId: randomUUID(), operation: "answer", body: "跨对象" }, actor), /问题与比赛不匹配/);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "deleteQuestion" }, actor), /无权管理/);
+  const admin = { ...actor, roles: ["student_user", "competition_admin"] as Array<"student_user" | "competition_admin">, scopedCompetitionIds: [input.competitionId] };
+  const first = await executeQuestionCommand({ ...context, operation: "answer", body: "回答一" }, actor);
+  const second = await executeQuestionCommand({ ...context, operation: "answer", body: "回答二" }, actor);
+  assert.ok(first?.id && second?.id);
+  await Promise.all([first, second].map(answer => executeQuestionCommand({ ...context, operation: "accept", answerId: answer.id }, actor)));
+  assert.equal((await query('SELECT count(*)::int AS count FROM answer WHERE question_id=$1 AND is_accepted=true', [question.id])).rows[0].count, 1);
+  await executeQuestionCommand({ ...context, operation: "moderate", action: "close" }, admin);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "answer", body: "关闭后提交" }, actor), /已关闭/);
+  assert.equal((await query('SELECT answer_count FROM question WHERE id=$1', [question.id])).rows[0].answer_count, 2);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "comment", answerId: randomUUID(), body: "错树" }, actor), /回答与问题不匹配/);
+});
+
+test("answer counter failure rolls back the answer and previous acceptance survives an invalid target", async () => {
+  const input = await fixture();
+  const actor = { userId: input.applicantUserId!, role: "student_user" as const };
+  const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "回滚验证问题", body: "这是用于验证原子写入的合成正文。" }, actor);
+  assert.ok(question?.id);
+  const context = { competitionId: input.competitionId, questionId: question.id };
+  await query(`CREATE FUNCTION fail_qa_counter() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic counter failure'; END $$`);
+  await query(`CREATE TRIGGER fail_qa_counter BEFORE UPDATE OF answer_count ON question FOR EACH ROW EXECUTE FUNCTION fail_qa_counter()`);
+  try { await assert.rejects(executeQuestionCommand({ ...context, operation: "answer", body: "应回滚" }, actor)); }
+  finally { await query('DROP TRIGGER fail_qa_counter ON question'); await query('DROP FUNCTION fail_qa_counter()'); }
+  assert.equal((await query('SELECT count(*)::int AS count FROM answer WHERE question_id=$1', [question.id])).rows[0].count, 0);
+  const answer = await executeQuestionCommand({ ...context, operation: "answer", body: "正常提交" }, actor);
+  assert.ok(answer?.id);
+  await executeQuestionCommand({ ...context, operation: "accept", answerId: answer.id }, actor);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "accept", answerId: randomUUID() }, actor), /回答与问题不匹配/);
+  assert.equal((await query('SELECT is_accepted FROM answer WHERE id=$1', [answer.id])).rows[0].is_accepted, true);
 });

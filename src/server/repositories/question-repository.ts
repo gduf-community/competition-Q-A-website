@@ -57,7 +57,7 @@ function formatRow(
 
 export async function listQuestionsByCompetition(
   competitionId: string,
-  options?: { includeHidden?: boolean },
+  options?: { includeHidden?: boolean; limit?: number; offset?: number },
 ): Promise<QuestionWithAuthor[]> {
   if (isDemoDataEnabled()) {
     let result = mockQuestions.filter((item) => item.competitionId === competitionId);
@@ -68,6 +68,8 @@ export async function listQuestionsByCompetition(
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
+    if (options?.offset) result = result.slice(options.offset);
+    if (options?.limit) result = result.slice(0, options.limit);
     return result.map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
   }
 
@@ -86,7 +88,9 @@ export async function listQuestionsByCompetition(
     .from(questions)
     .innerJoin(users, eq(questions.authorId, users.id))
     .where(and(...conditions))
-    .orderBy(desc(questions.isPinned), desc(questions.createdAt));
+    .orderBy(desc(questions.isPinned), desc(questions.createdAt))
+    .limit(options?.limit ?? 2147483647)
+    .offset(options?.offset ?? 0);
 
   return rows.map((row) =>
     formatRow(row.question, row.authorName, row.authorImage),

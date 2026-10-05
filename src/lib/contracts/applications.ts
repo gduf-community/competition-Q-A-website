@@ -50,3 +50,10 @@ export const applicationSubmissionSchema = applicationFieldsSchema.extend({
 
 export type ApplicationSubmission = z.infer<typeof applicationSubmissionSchema>;
 export type ApplicationFields = z.infer<typeof applicationFieldsSchema>;
+
+export const applicationReviewSchema = z.object({
+  action: z.enum(["approve", "reject", "withdraw", "cancel"]), comment: z.string().min(1),
+});
+export const bulkApplicationReviewSchema = applicationReviewSchema.extend({
+  ids: z.array(z.string().min(1)).min(1), competitionId: z.string().optional(),
+});

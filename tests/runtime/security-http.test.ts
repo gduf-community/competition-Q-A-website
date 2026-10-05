@@ -331,3 +331,69 @@ test("standalone HTTP session rechecks revoked grants and disabled identity", as
   const disabled = await request("/api/me/session", { headers: { cookie } });
   assert.equal(disabled.status, 401); assertSecurity(disabled, true);
 });
+
+test("actual question HTTP and legacy ask share identity, scope, state and fresh visibility", async () => {
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP问答','数学','registration_open','合成摘要','合成学院','individual',1)", [competitionId]);
+  const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const command = (payload: object, cookie = studentCookie) => request("/api/questions/commands", { method: "POST", headers: { ...headers, cookie }, body: JSON.stringify({ competitionId, ...payload }) });
+  const asked = await request("/api/questions", { method: "POST", headers, body: JSON.stringify({ competitionId, title: "HTTP契约问题", body: "用于验证独立API内容与权限的合成正文。", authorId: "forged" }) });
+  assert.equal(asked.status, 201); assertSecurity(asked, true);
+  const questionId = (await asked.json()).question.id;
+  assert.equal((await pool.query('SELECT author_id FROM question WHERE id=$1', [questionId])).rows[0].author_id, studentId);
+  const detailUrl = `/api/questions/${questionId}?competitionId=${competitionId}`;
+  const listUrl = `/api/questions?competitionId=${competitionId}&pageSize=1`;
+  const list = await request(listUrl); assert.equal(list.status, 200); assertSecurity(list, true);
+  assert.equal((await list.json()).questions.length, 1);
+  assert.equal((await request(`/api/questions?competitionId=${competitionId}&pageSize=51`)).status, 400);
+  const foreign = await command({ operation: "answer", competitionId: randomUUID(), questionId, body: "越界" }); assert.equal(foreign.status, 400);
+  const answered = await command({ operation: "answer", questionId, body: "HTTP回答", actor: { userId: "forged", role: "super_admin" } });
+  assert.equal(answered.status, 201); const answerId = (await answered.json()).result.id;
+  const comment = await command({ operation: "comment", questionId, answerId, body: "HTTP评论" }); assert.equal(comment.status, 201);
+  const commentId = (await comment.json()).result.id;
+  const crossComment = await command({ operation: "comment", questionId, parentId: commentId, body: "错误父节点" }); assert.equal(crossComment.status, 400);
+  const accepted = await command({ operation: "accept", questionId, answerId }); assert.equal(accepted.status, 200);
+  const deniedDelete = await command({ operation: "deleteAnswer", questionId, answerId, roles: ["super_admin"] }); assert.equal(deniedDelete.status, 403);
+  const closed = await command({ operation: "moderate", questionId, action: "close" }, adminCookie); assert.equal(closed.status, 200);
+  assert.equal((await command({ operation: "answer", questionId, body: "关闭后回答" })).status, 400);
+  const fresh = await request(detailUrl); assert.equal(fresh.status, 200); assertSecurity(fresh, true);
+  const value = await fresh.json(); assert.equal(value.question.status, "closed"); assert.equal(value.answers.length, 1); assert.equal(value.comments.length, 1);
+  const hidden = await command({ operation: "moderate", questionId, action: "hide" }, adminCookie); assert.equal(hidden.status, 200);
+  const withdrawn = await request(detailUrl); assert.equal(withdrawn.status, 404); assertSecurity(withdrawn, true);
+  assert.equal((await (await request(listUrl)).json()).questions.length, 0);
+  assert.equal((await request(detailUrl, { headers: { cookie: adminCookie } })).status, 200);
+  const deleted = await command({ operation: "deleteQuestion", questionId }, adminCookie); assert.equal(deleted.status, 200);
+  assert.equal((await request(detailUrl, { headers: { cookie: adminCookie } })).status, 404);
+});
+
+test("actual legacy ask and command ask cannot double their rate quota", async () => {
+  const userId = randomUUID(); const competitionId = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [userId, "限流合成用户", `${userId}@example.invalid`]);
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'限流问答','数学','registration_open','摘要','学院','individual',1)", [competitionId]);
+  const cookie = `${cookieName}=${await encode({ token: { uid: userId }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  for (let i = 0; i < 11; i++) {
+    const response = await request(i % 2 ? "/api/questions/commands" : "/api/questions", { method: "POST",
+      headers: { origin, cookie, "x-csrf-token": csrf, "content-type": "application/json" },
+      body: JSON.stringify({ operation: "ask", competitionId, title: `限流问题${i}`, body: "用于验证两个入口共享额度的合成正文。" }) });
+    assert.equal(response.status, i < 10 ? 201 : 429); assertSecurity(response, true);
+    if (i === 10) assert.ok(Number(response.headers.get("retry-after")) > 0);
+  }
+});
+
+test("actual legacy answer Action and HTTP reject the same objects and state", { skip: runtimeUnit !== "monolith" }, async () => {
+  const manifest = JSON.parse(await readFile(path.join(runtimeDirectory, ".next/server/server-reference-manifest.json"), "utf8"));
+  const actionId = Object.entries(manifest.node).find(([, value]) => (value as { exportedName?: string }).exportedName === "answerQuestionAction")?.[0];
+  assert.ok(actionId, "The existing answer Action must be present in the real build");
+  const competitionId = randomUUID(); const questionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'Action问答','数学','registration_open','摘要','学院','individual',1)", [competitionId]);
+  await pool.query("INSERT INTO question(id,competition_id,author_id,title,body) VALUES($1,$2,$3,'Action契约问题','用于真实Action请求的合成正文。')", [questionId, competitionId, studentId]);
+  const action = (changes: object) => request(`/competitions/${competitionId}/questions/${questionId}`, { method: "POST",
+    headers: { origin, cookie: studentCookie, "Next-Action": actionId, "content-type": "text/plain;charset=UTF-8" },
+    body: JSON.stringify([{ competitionId, questionId, body: "真实Action回答", ...changes }]) });
+  const accepted = await action({}); assert.equal(accepted.status, 200, await accepted.text());
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM answer WHERE question_id=$1', [questionId])).rows[0].count, 1);
+  const invalid = await action({ competitionId: randomUUID() }); assert.equal(invalid.status, 500);
+  await pool.query("UPDATE question SET status='closed' WHERE id=$1", [questionId]);
+  const closed = await action({}); assert.equal(closed.status, 500);
+  assert.equal((await pool.query('SELECT answer_count FROM question WHERE id=$1', [questionId])).rows[0].answer_count, 1);
+});

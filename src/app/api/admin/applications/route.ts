@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { bulkApplicationReviewSchema } from "@/lib/contracts/applications";
 
 import {
   canAccessDashboard,
@@ -23,12 +24,7 @@ const querySchema = z.object({
   competitionId: z.string().optional(),
 });
 
-const bulkSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1, "至少选择一条记录"),
-  action: z.enum(["approve", "reject", "withdraw", "cancel"]),
-  comment: z.string().min(1, "请填写批量处理备注"),
-  competitionId: z.string().optional(),
-});
+const bulkSchema = bulkApplicationReviewSchema;
 
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
@@ -91,7 +87,7 @@ export async function POST(request: Request) {
       scope: "api:admin:applications:bulk-review",
       auth: true,
       rateLimit: {
-        namespace: "api:admin:applications:bulk-review",
+        namespace: "applications:bulk-review",
         limit: 10,
         windowMs: 60_000,
         message: "批量审核操作过于频繁，请稍后再试。",
@@ -102,8 +98,10 @@ export async function POST(request: Request) {
         }
       },
       onError(error) {
-        const message = error instanceof Error ? error.message : "批量处理失败";
-        return NextResponse.json({ message }, { status: 400 });
+        const message = error instanceof Error ? error.message : "";
+        const safe = /^(报名记录不存在|报名 .* 不属于当前筛选比赛|报名不属于当前筛选比赛|非法状态流转|当前状态不允许|比赛已归档|当前角色无权|没有权限)/.test(message);
+        const invalidInput = error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError");
+        return NextResponse.json({ message: safe ? message : "审核失败，请检查状态或稍后重试。" }, { status: safe || invalidInput ? 400 : 500 });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {

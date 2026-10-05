@@ -29,3 +29,28 @@ standalone 整个目录是发布单元，入口为其中 build/api/server.js；N
 返回[文档入口](./README.md) · [工程与发布](./modules/工程与发布.md)
 
 负责人确认（2026-10-05）：部署使用 Zeabur 同服务器的两个独立 project；#86 不再要求外迁到第二台机器。按 #84/#85 验证和切换两个 project，报告同服务器总成本，不宣称释放服务器资源。
+
+## #80 HTTP 与旧入口契约（2026-10-05）
+
+| 功能 | HTTP / 旧 Action | 共同事实源与差异 |
+| --- | --- | --- |
+| 报名提交 | POST /api/applications / submitApplicationAction | applicationSubmissionSchema、submitApplicationService；身份由服务端会话提供；namespace applications:submit，6/min |
+| 个人报名读取/回改/撤回 | /api/me/applications/**、PUT /api/applications/[id]、POST /withdraw | 复用现本人/成员 DTO、事务锁、当前状态与下载归属；没有新增写 Action |
+| 单条/批量审核 | POST /api/admin/applications/[id]/review、POST /api/admin/applications / review/bulkReview Actions | applicationReviewSchema / bulkApplicationReviewSchema、原服务；同 namespace applications:review / bulk-review，30/10 per min；批量逐记录事务、保留部分成功 |
+| 提问 | POST /api/questions（保留 question envelope）/ askQuestionAction | 转到 executeQuestionCommand；Schema、身份、roles 和 questions:ask 10/min 完全共享 |
+| 回答/评论/采纳/治理/删除 | POST /api/questions/commands / 对应 questions Actions | operation 判别契约；同服务、相同对象归属与次角色；回答20/min、评论30/min，删除继续要求治理权限 |
+| 问答读取 | GET /api/questions、/[id] | 列表数据库分页，隐藏/草稿过滤；详情要求真实 competitionId 匹配，不信任路径标签 |
+| 登录/会话/退出 | /api/auth/**、/api/me/session | Auth.js 保持 Cookie/回调，当前赋权重建；撤权/禁用旧 JWT 的原 HTTP 回归继续通过 |
+| 上传/下载/导出 | /api/uploads、/api/admin/applications/export | 原类型/大小/对象/比赛权限与 CSV 中和；不新建替代入口，原边界风险见模块文档 |
+| 流式安全态势 | /api/admin/security/situation/live | 原 SSE 权限、no-transform、取消语义；不套 JSON envelope |
+| 管理搜索 | /api/admin/search | 沿 #28/#29/#50 的现有解析/分页/SQL过滤；本次不复制搜索规则或返回整表 |
+
+问答请求中的 actor、authorId、role、roles、status 等不进入写入身份；Action 和 HTTP 都传完整服务端角色与比赛范围。并发采纳锁定问题行，回答创建在事务内重新核对开放状态；回答与计数写入失败一起回滚。HTTP 未知错误只返回固定文案。
+
+跨部署失效选择**每次读取当前数据**：API 问答读取返回 private no-store；真实 Web 的 SSR fetch 必须 cache:no-store，页面动态渲染，客户端写成功后 router.refresh，失败清空旧内容并显示错误。没有共享缓存或异步失效队列，因此无消息送达/重试窗口；本地 revalidatePath 仅为旧应用兼容。#81/#82 必须用实际 Web 验证隐藏/撤回/失败后的行为，不能据本章宣布外站已完成。
+
+旧应用和 API 并行接收写请求时，生产必须配置相同 Upstash 限流存储；namespace 相同并不能使两个内存 Map 自动共享。单进程本机合成测试不声称验证外部 Redis。#84 负责真实平台配置及跨进程额度；同源 Cookie/CSRF/回调和网关传输还需沿 #72 的共享基础在实际双部署验证。
+
+本轮固定 Node22.23.3/pnpm10.34.5：类型、31单元、14CI、40数据库、独立 API build 与13真实HTTP回归通过。未使用生产数据，未部署。#79 精确版本 2f0cfab 的远程 CI 全部通过（run 37307419206）；#80 远程 CI 与浏览器另记。
+
+旧全栈 build 及14项真实HTTP/Action回归通过；真实 Next-Action 请求验证回答成功、错比赛与关闭后拒绝，和新HTTP调用同一命令。API模式跳过仅适用旧页面的Action测试。
