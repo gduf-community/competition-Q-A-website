@@ -3,6 +3,23 @@ import { DEFAULT_SQL_CONSOLE_LIMIT, MAX_SQL_CONSOLE_LIMIT, sqlConsoleTableMap, g
 import type { SessionUser } from "@/lib/auth/session";
 import type { PrimitiveValue, DataRow } from "./sql-console-catalog";
 
+// These are synchronous evaluation budgets, not a database timeout or an SLA.
+export const MAX_SQL_CONSOLE_INTERMEDIATE_ROWS = 20_000;
+export const MAX_SQL_CONSOLE_WORK = 5_000_000;
+
+export function assertSqlConsoleRowBudget(rowCount: number) {
+  if (rowCount > MAX_SQL_CONSOLE_INTERMEDIATE_ROWS) {
+    throw new Error("查询中间结果超过安全行数预算，请缩小查询范围。");
+  }
+}
+
+export function consumeSqlConsoleWork(budget: { remainingWork: number }, work: number) {
+  budget.remainingWork -= work;
+  if (budget.remainingWork < 0) {
+    throw new Error("查询计算量超过安全预算，请减少条件或关联范围。");
+  }
+}
+
 type FieldExpression =
   | {
       kind: "field";
@@ -769,7 +786,10 @@ export function projectRows(rows: DataRow[], preparedQuery: PreparedQuery) {
   return sortRows(projected, preparedQuery.orderBy);
 }
 
-export function applyJoin(rows: DataRow[], joinRows: DataRow[], join: PreparedJoin) {
+export function applyJoin(rows: DataRow[], joinRows: DataRow[], join: PreparedJoin, budget: { remainingWork: number }) {
+  assertSqlConsoleRowBudget(rows.length);
+  assertSqlConsoleRowBudget(joinRows.length);
+  consumeSqlConsoleWork(budget, rows.length + joinRows.length);
   const joinIndex = new Map<string, DataRow[]>();
   for (const row of joinRows) {
     const key = valueForDistinct(row[fieldRef(join.targetField)] ?? null);
@@ -784,11 +804,15 @@ export function applyJoin(rows: DataRow[], joinRows: DataRow[], join: PreparedJo
     const matches = joinIndex.get(key) ?? [];
     if (matches.length === 0) {
       if (join.type === "left") {
+        assertSqlConsoleRowBudget(nextRows.length + 1);
+        consumeSqlConsoleWork(budget, 1);
         nextRows.push(row);
       }
       continue;
     }
     for (const match of matches) {
+      assertSqlConsoleRowBudget(nextRows.length + 1);
+      consumeSqlConsoleWork(budget, Object.keys(row).length + Object.keys(match).length);
       nextRows.push({
         ...row,
         ...match,

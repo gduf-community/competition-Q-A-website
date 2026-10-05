@@ -1,7 +1,7 @@
 import type { SessionUser } from "@/lib/auth/session";
 import type { SqlConsoleSchemaPayload, SqlConsoleQueryDraft, SqlConsoleValidationResult, SqlConsoleQueryResult } from "@/lib/admin/sql-console-types";
 import { getVisibleTables, sqlConsolePublicCatalog, MAX_SQL_CONSOLE_LIMIT, toInternalSqlConsoleQueryDraft, toPublicSqlConsoleValidationResult, toPublicSqlConsoleQueryResult } from "./sql-console-catalog";
-import { prepareSqlConsoleQuery, applyJoin, applyConditions, projectRows } from "./sql-console-query";
+import { prepareSqlConsoleQuery, applyJoin, applyConditions, projectRows, MAX_SQL_CONSOLE_WORK, assertSqlConsoleRowBudget, consumeSqlConsoleWork } from "./sql-console-query";
 import type { PreparedQuery } from "./sql-console-query";
 import { isDemoDataEnabled, assertDatabaseUrl } from "@/lib/db/config";
 import { buildSqlConsoleContext, loadQualifiedTableRows } from "./sql-console-loaders";
@@ -50,13 +50,25 @@ async function executeSqlConsoleQuery(
   if (!isDemoDataEnabled()) assertDatabaseUrl();
   const startedAt = Date.now();
   const context = buildSqlConsoleContext(sessionUser);
+  const budget = { remainingWork: MAX_SQL_CONSOLE_WORK };
   let rows = await loadQualifiedTableRows(prepared.table.tableName, context);
+
+  assertSqlConsoleRowBudget(rows.length);
+  consumeSqlConsoleWork(budget, rows.length * prepared.table.fields.length);
 
   for (const join of prepared.joins) {
     const joinRows = await loadQualifiedTableRows(join.table.tableName, context);
-    rows = applyJoin(rows, joinRows, join);
+    assertSqlConsoleRowBudget(joinRows.length);
+    consumeSqlConsoleWork(budget, joinRows.length * join.table.fields.length);
+    rows = applyJoin(rows, joinRows, join, budget);
   }
 
+  // Reserve work before loops, including worst-case sorting and aggregation passes.
+  const sortingWork = Math.ceil(Math.log2(Math.max(rows.length, 2))) * prepared.orderBy.length;
+  consumeSqlConsoleWork(budget, rows.length * (
+    prepared.where.length + prepared.having.length + prepared.groupBy.length +
+    prepared.select.length * 4 + sortingWork
+  ));
   const filteredRows = applyConditions(rows, prepared.where);
   const projectedRows = projectRows(filteredRows, prepared);
   const limitedRows = projectedRows.slice(0, prepared.limit);

@@ -16,6 +16,8 @@ import { listEventLogs, listApiErrorLogs } from "@/server/repositories/observabi
 import { listSituationAccessLogs } from "@/server/repositories/security-situation-repository";
 import { listSecurityEvents, listSecurityAlerts } from "@/server/repositories/security-repository";
 
+import { assertSqlConsoleRowBudget } from "./sql-console-query";
+
 const DATA_LOOKBACK_DAYS = 180;
 
 type TableLoader = (input: SqlConsoleContext) => Promise<DataRow[]>;
@@ -369,6 +371,8 @@ export async function loadQualifiedTableRows(
     throw new Error(`未找到 ${tableName} 的安全数据加载器。`);
   }
   const rows = await loader(context);
+  // This bounds qualification; repository fetches retain their existing limits.
+  assertSqlConsoleRowBudget(rows.length);
   return rows.map((row) => qualifyRow(tableName, row));
 }
 
