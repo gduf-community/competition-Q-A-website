@@ -15,7 +15,7 @@ import { listSituationAccessLogs } from "@/server/repositories/security-situatio
 import { hasGlobalDashboardScope } from "@/lib/auth/authorization";
 import { normalizeUserRole } from "@/lib/auth/role-utils";
 import type { SessionUser } from "@/lib/auth/session";
-import { isDatabaseConfigured } from "@/lib/db/config";
+import { assertDatabaseUrl, isDemoDataEnabled } from "@/lib/db/config";
 import type { UserRole } from "@/lib/types";
 import type {
   SqlConsoleFieldSchema,
@@ -805,7 +805,7 @@ async function loadAnalyticsQaSummary(input: SqlConsoleContext) {
 }
 
 async function loadAnalyticsContentSummary(input: SqlConsoleContext) {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [] as DataRow[];
   }
 
@@ -890,7 +890,7 @@ async function loadAnalyticsEventSummary(input: SqlConsoleContext) {
 }
 
 async function loadOpsErrorSummary() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [] as DataRow[];
   }
 
@@ -907,7 +907,7 @@ async function loadOpsErrorSummary() {
 }
 
 async function loadSecurityAccessSummary() {
-  if (!isDatabaseConfigured()) {
+  if (isDemoDataEnabled()) {
     return [] as DataRow[];
   }
 
@@ -1773,6 +1773,7 @@ async function runSqlConsoleQueryInternal(
     throw new Error(prepared.errors[0] ?? "查询不合法。");
   }
 
+  if (!isDemoDataEnabled()) assertDatabaseUrl();
   const startedAt = Date.now();
   const context = buildSqlConsoleContext(sessionUser);
   let rows = await loadQualifiedTableRows(prepared.table.tableName, context);
