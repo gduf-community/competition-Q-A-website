@@ -391,7 +391,8 @@
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
         "src/app/api/admin/search/",
-        "src/app/(dashboard)/admin/analytics/"
+        "src/app/(dashboard)/admin/analytics/",
+        "src/server/services/sql-console-"
       ],
       "publicPaths": [
         "src/lib/admin/"

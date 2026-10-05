@@ -39,7 +39,7 @@ test("SQL validation and execution reject forbidden tables, fields, functions an
   }
 });
 
-test("SQL preview accepts the same public draft as execution", { todo: "Known pre-existing #38 defect: validate does not translate public catalog names. Remove TODO with #38 fix." }, async () => {
+test("SQL preview accepts the same public draft as execution", async () => {
   const admin = actor("super_admin");
   const table = (await getSqlConsoleSchema(admin)).tables.find(table => table.label === "比赛分析视图")!;
   const validation = await validateSqlConsoleQuery(admin, draft(table.tableName, table.defaultSelect));
