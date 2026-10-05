@@ -70,6 +70,17 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const publicPortal = pathname.startsWith("/api/portal/");
+  if (pathname === "/_next/image") {
+    const source = request.nextUrl.searchParams.get("url");
+    if (source) {
+      try {
+        const path = new URL(source, request.url).pathname;
+        if (path === "/api/uploads" || path.startsWith("/api/portal/") || path.startsWith("/uploads/")) {
+          return secureResponse(NextResponse.json({ message: "Use the authorized asset delivery URL." }, { status: 400 }), "privateNoStore");
+        }
+      } catch { return secureResponse(NextResponse.json({ message: "Invalid image URL." }, { status: 400 }), "privateNoStore"); }
+    }
+  }
   if (pathname === "/login") {
     return ensureCsrfCookie(
       request,
@@ -202,6 +213,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/_next/image",
     "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.[^/]+$).*)",
   ],
 };

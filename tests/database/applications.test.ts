@@ -16,6 +16,7 @@ import { getHomepagePortalData } from "@/server/repositories/homepage-repository
 import { pathToFileURL } from "node:url";
 import { getPublicPortalGeneration, loadPublicPortalResource } from "@/server/services/public-portal-service";
 import { getHallOfFameEntries, getPublicProfile } from "@/server/repositories/profile-repository";
+import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -844,4 +845,34 @@ test("public version is read-only, follows withdrawal/display switches and never
     await query("DELETE FROM competition WHERE id=$1", [competition]);
     await query('DELETE FROM "user" WHERE id=$1', [user]);
   }
+});
+
+test("asset admission requires live references, matching buckets and current publication of every variant", async () => {
+  const user=randomUUID(); const id=randomUUID(); const clubId=randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'素材合成人物\',$2)',[user,`${user}@example.invalid`]);
+  const keys=['original','thumb','large'].map(name => `uploads/public/award/synthetic-asset/${name}.png`);
+  await query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url) VALUES ($1,$2,'synthetic-asset','合成比赛',$3,$4,$5)",[id,user,...keys]);
+  const club=clubsData[0].id; const cover=`uploads/public/club/${club}/cover.png`;
+  await query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,cover_image,status) VALUES ($1,$2,$3,'activity','合成活动',$4,'pending_review')",[clubId,club,user,cover]);
+  try {
+    assert.equal(await getPublicAssetVersion(keys[0]),null);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    await query("UPDATE award_certificate SET status='approved' WHERE id=$1",[id]);
+    const versions=await Promise.all(keys.map(getPublicAssetVersion));
+    assert.ok(versions.every(Boolean));
+    assert.equal(await getPublicAssetVersion('uploads/public/award/synthetic-asset/unreferenced.png'),null);
+    const cross='uploads/public/award/other-competition/cross.png';
+    await query('UPDATE award_certificate SET image_url=$2 WHERE id=$1',[id,cross]);
+    assert.equal(await getPublicAssetVersion(cross),null);
+    assert.equal(await getPublicAssetVersion(keys[0]),null);
+    await query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[id]);
+    for (const key of keys) assert.equal(await getPublicAssetVersion(key),null);
+    await query("UPDATE club_content SET status='published' WHERE id=$1",[clubId]);
+    assert.ok(await getPublicAssetVersion(cover));
+    await query("UPDATE club_content SET cover_image=null WHERE id=$1",[clubId]);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    await query("UPDATE club_content SET cover_image=$2,status='offline' WHERE id=$1",[clubId,cover]);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    assert.equal(await getPublicAssetVersion(`uploads/private/registration/user-${user}/hidden.png`),null);
+  } finally { await query('DELETE FROM club_content WHERE id=$1',[clubId]); await query('DELETE FROM "user" WHERE id=$1',[user]); }
 });

@@ -45,6 +45,7 @@
         "src/components/admin/admin-data-table.tsx",
         "src/components/logo.tsx",
         "src/server/services/upload-service.ts",
+        "src/server/services/public-asset-service.ts",
         "src/server/services/rich-text-content-service.ts",
         "src/server/repositories/user-repository.ts",
         "src/server/repositories/observability-repository.ts",
@@ -54,6 +55,7 @@
       "dependsOn": [
         "security",
         "competitions",
+        "clubs",
         "profiles",
         "portal"
       ],
