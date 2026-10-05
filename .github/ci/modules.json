@@ -139,7 +139,8 @@
         "src/app/api/admin/competitions/",
         "src/app/(dashboard)/admin/competitions/",
         "src/lib/competition-",
-        "src/app/(dashboard)/admin/schedule/"
+        "src/app/(dashboard)/admin/schedule/",
+        "src/components/admin/use-competition-management.ts"
       ],
       "publicPaths": [
         "src/lib/competition-",
@@ -159,7 +160,9 @@
         "notices",
         "portal"
       ],
-      "unitTests": [],
+      "unitTests": [
+        "tests/unit/competition-form.test.ts"
+      ],
       "publicSymbols": {
         "src/server/repositories/competition-repository.ts": [
           "listCompetitions",
@@ -182,7 +185,8 @@
         "src/app/api/applications/",
         "src/app/api/me/applications/",
         "src/app/api/admin/applications/",
-        "src/app/(dashboard)/admin/applications/"
+        "src/app/(dashboard)/admin/applications/",
+        "src/components/competitions/use-application-form.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/applications.ts",
@@ -197,7 +201,8 @@
         "portal"
       ],
       "unitTests": [
-        "tests/unit/application-contracts.test.ts"
+        "tests/unit/application-contracts.test.ts",
+        "tests/unit/form-models.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/application-repository.ts": [
