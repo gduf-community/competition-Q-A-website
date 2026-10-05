@@ -1,18 +1,17 @@
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { ensureCompetitionFormVersion, type RegistrationTransaction as DbTx } from "./application-form-repository";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
 import type { ApplicationStatus, UserRole } from "@/lib/types";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { competitions, registrationAuditLogs, registrationFormFields, registrationForms,
-  registrationFormVersions, registrations, registrationTeamMembers, registrationRevisions, users } from "@/lib/db/schema";
-import { assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
+import { competitions, registrationAuditLogs, registrations, registrationTeamMembers, registrationRevisions, users } from "@/lib/db/schema";
+import { ACTIVE_REGISTRATION_STATUSES, normalizeSelectedSubTrackKey, assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
 import { buildProtectedSnapshotFields, buildProtectedTeamMemberFields,
   resolveStoredEmail, resolveStoredPhone, resolveStoredStudentNo } from "@/lib/security/personal-data";
 
 type RegistrationStatus = ApplicationStatus;
-type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
-const ACTIVE_REGISTRATION_STATUSES: RegistrationStatus[] = ["draft", "submitted", "approved", "rejected"];
+
 const MOCK_WRITE_DISABLED_MESSAGE = "数据库未配置，写操作已禁用。";
 
 export type SubmitApplicationInput = ApplicationSubmission & { applicantUserId?: string };
@@ -211,10 +210,6 @@ async function insertApplicationMembers(tx: DbTx, registrationId: string, input:
 
 }
 
-function normalizeSelectedSubTrackKey(value: string | null | undefined) {
-  return value?.trim() ?? "";
-}
-
 function matchSelectedSubTrack(selectedSubTrack: string | null | undefined) {
   return sql`coalesce(${registrations.payloadJson} ->> 'selectedSubTrack', '') = ${normalizeSelectedSubTrackKey(selectedSubTrack)}`;
 }
@@ -286,161 +281,6 @@ function applyCanonicalApplicantProfile(
   };
 }
 
-async function ensureCompetitionFormVersion(
-  tx: DbTx,
-  competitionId: string,
-  mode: SubmitApplicationInput["mode"],
-  maxTeamSize: number,
-  createdBy: string,
-) {
-  const expectedApplyMode = mode === "team" ? "team" : "individual";
-  const expectedMaxTeamSize = mode === "team" ? Math.max(1, maxTeamSize) : 1;
-
-  let form = await tx.query.registrationForms.findFirst({
-    where: eq(registrationForms.competitionId, competitionId),
-  });
-
-  if (!form) {
-    const created = await tx
-      .insert(registrationForms)
-      .values({
-        competitionId,
-        status: "published",
-        applyMode: expectedApplyMode,
-        maxTeamSize: expectedMaxTeamSize,
-        createdBy,
-      })
-      .onConflictDoNothing()
-      .returning();
-    form = created[0] ?? await tx.query.registrationForms.findFirst({ where: eq(registrationForms.competitionId, competitionId) });
-  } else if (
-    form.applyMode !== expectedApplyMode ||
-    form.maxTeamSize !== expectedMaxTeamSize
-  ) {
-    const updated = await tx
-      .update(registrationForms)
-      .set({
-        applyMode: expectedApplyMode,
-        maxTeamSize: expectedMaxTeamSize,
-        updatedAt: new Date(),
-      })
-      .where(eq(registrationForms.id, form.id))
-      .returning();
-    form = updated[0] ?? form;
-  }
-
-  if (!form) {
-    throw new Error("初始化报名表失败。");
-  }
-
-  if (form.currentVersionId) {
-    const currentVersion = await tx.query.registrationFormVersions.findFirst({
-      where: eq(registrationFormVersions.id, form.currentVersionId),
-    });
-    if (currentVersion) {
-      return currentVersion.id;
-    }
-  }
-
-  const latestVersion = await tx.query.registrationFormVersions.findFirst({
-    where: eq(registrationFormVersions.formId, form.id),
-    orderBy: desc(registrationFormVersions.versionNo),
-  });
-
-  if (latestVersion) {
-    await tx
-      .update(registrationForms)
-      .set({
-        currentVersionId: latestVersion.id,
-        status: "published",
-        updatedAt: new Date(),
-      })
-      .where(eq(registrationForms.id, form.id));
-    return latestVersion.id;
-  }
-
-  const createdVersion = await tx
-    .insert(registrationFormVersions)
-    .values({
-      formId: form.id,
-      versionNo: 1,
-      status: "active",
-      changeNote: "MVP default version",
-      publishedAt: new Date(),
-      createdBy,
-    })
-    .onConflictDoNothing()
-    .returning();
-
-  const version = createdVersion[0] ?? await tx.query.registrationFormVersions.findFirst({
-    where: eq(registrationFormVersions.formId, form.id), orderBy: desc(registrationFormVersions.versionNo),
-  });
-  if (!version) {
-    throw new Error("初始化报名表版本失败。");
-  }
-
-  await tx
-    .insert(registrationFormFields)
-    .values([
-      {
-        formVersionId: version.id,
-        fieldKey: "applicant_name",
-        label: "Applicant Name",
-        fieldType: "text",
-        scope: "registration",
-        isRequired: true,
-        displayOrder: 1,
-        exportOrder: 1,
-        exportLabel: "Applicant Name",
-      },
-      {
-        formVersionId: version.id,
-        fieldKey: "college",
-        label: "College",
-        fieldType: "text",
-        scope: "registration",
-        isRequired: true,
-        displayOrder: 2,
-        exportOrder: 2,
-        exportLabel: "College",
-      },
-      {
-        formVersionId: version.id,
-        fieldKey: "major",
-        label: "Major",
-        fieldType: "text",
-        scope: "registration",
-        isRequired: true,
-        displayOrder: 3,
-        exportOrder: 3,
-        exportLabel: "Major",
-      },
-      {
-        formVersionId: version.id,
-        fieldKey: "grade",
-        label: "Grade",
-        fieldType: "text",
-        scope: "registration",
-        isRequired: true,
-        displayOrder: 4,
-        exportOrder: 4,
-        exportLabel: "Grade",
-      },
-    ])
-    .onConflictDoNothing();
-
-  await tx
-    .update(registrationForms)
-    .set({
-      currentVersionId: version.id,
-      status: "published",
-      updatedAt: new Date(),
-    })
-    .where(eq(registrationForms.id, form.id));
-
-  return version.id;
-}
-
 function mapReviewAction(toStatus: RegistrationStatus) {
   if (toStatus === "approved") return "approve";
   if (toStatus === "rejected") return "reject";
@@ -467,7 +307,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
       where: and(
         eq(registrations.competitionId, input.competitionId),
         eq(registrations.applicantUserId, applicant.id),
-        inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
+        inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
         matchSelectedSubTrack(input.selectedSubTrack),
       ),
     });
@@ -579,7 +419,7 @@ export async function updateApplication(
         eq(registrations.competitionId, current.competitionId),
         eq(registrations.applicantUserId, applicant.id),
         ne(registrations.id, current.id),
-        inArray(registrations.status, ACTIVE_REGISTRATION_STATUSES),
+        inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
         matchSelectedSubTrack(input.selectedSubTrack),
       ),
     });

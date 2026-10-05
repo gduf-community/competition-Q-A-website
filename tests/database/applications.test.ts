@@ -691,3 +691,28 @@ test("club and experience refreshed bodies are sanitized and existing submission
   assert.equal((await getClubContentById(club.id))?.status, "pending_review");
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });
+
+test("SQL public execution isolates competition scope, masked IDs and result truncation", async () => {
+  const { getSqlConsoleSchema, runSqlConsoleQuery, validateSqlConsoleQuery } = await import("@/server/services/admin-sql-console");
+  const input = await fixture();
+  await submitApplicationService(input, { id: input.applicantUserId });
+  const actor: SessionUser = { name: "合成范围管理员", role: "student_user", roles: ["student_user", "competition_admin"], scopedCompetitionIds: [input.competitionId], scopedClubSlugs: [], source: "authjs" };
+  const table = (await getSqlConsoleSchema(actor)).tables.find(table => table.label === "比赛分析视图")!;
+  const fields = ["比赛ID", "比赛名称", "报名量"].map(label => table.fields.find(field => field.label === label)!);
+  const draft = { from: table.tableName, select: fields.map(field => `${table.tableName}.${field.fieldName}`), joins: [], where: [], groupBy: [], having: [], orderBy: [], limit: 1 };
+  const result = await runSqlConsoleQuery(actor, draft);
+  assert.equal(result.rowCount, 1);
+  assert.equal(result.truncated, false);
+  assert.equal(result.rows.length, 1);
+  assert.ok(result.columns.every(column => /^out_[0-9a-f]{12}$/.test(column.key)));
+  assert.equal(result.rows[0][result.columns[2].key], 1);
+  assert.notEqual(result.rows[0][result.columns[0].key], input.competitionId);
+  assert.doesNotMatch(JSON.stringify(result), /20260001|13800000000|password_hash|phone_enc/);
+  assert.equal((await runSqlConsoleQuery({ ...actor, scopedCompetitionIds: [] }, draft)).rowCount, 0);
+  await assert.rejects(runSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft), /无权访问/);
+  assert.equal((await validateSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft)).valid, false);
+  const global = await runSqlConsoleQuery({ ...actor, role: "business_admin", roles: ["business_admin"] }, draft);
+  assert.ok(global.rowCount > 1);
+  assert.equal(global.rows.length, 1);
+  assert.equal(global.truncated, true);
+});

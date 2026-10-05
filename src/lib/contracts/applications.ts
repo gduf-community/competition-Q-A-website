@@ -1,3 +1,4 @@
+import type { ApplicationStatus } from "@/lib/types";
 import { z } from "zod";
 
 export const MAX_APPLICATION_ADVISORS = 5;
@@ -50,3 +51,13 @@ export const applicationSubmissionSchema = applicationFieldsSchema.extend({
 
 export type ApplicationSubmission = z.infer<typeof applicationSubmissionSchema>;
 export type ApplicationFields = z.infer<typeof applicationFieldsSchema>;
+
+export type ApplicationQueryFilters = {
+  applicationId?: string;
+  keyword?: string;
+  status?: ApplicationStatus;
+  competitionId?: string;
+  applicantName?: string;
+  applicantUserId?: string;
+  allowedCompetitionIds?: string[];
+};
