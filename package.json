@@ -41,13 +41,14 @@
     "ci": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build",
     "test:db": "node --import tsx --test tests/database/*.test.ts",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test",
-    "test:http": "node --import tsx --test tests/runtime/*.test.ts",
+    "test:http": "node --import tsx --test tests/runtime/security-http.test.ts tests/runtime/demo-http.test.ts",
     "test:modules": "node scripts/module-ci.mjs test",
     "ci:plan": "node scripts/module-ci.mjs plan",
     "test:ci": "node --test tests/ci/*.test.mjs",
     "portal:prepare": "node scripts/public-portal.mjs prepare",
     "portal:check": "node scripts/public-portal.mjs check && node --test tests/ci/public-portal.test.mjs",
-    "portal:build": "pnpm portal:prepare && pnpm --filter competition-public-portal build"
+    "portal:build": "pnpm portal:prepare && pnpm --filter competition-public-portal build",
+    "portal:test:http": "node --import tsx --test tests/runtime/independent-portal-http.test.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.0",
