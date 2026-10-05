@@ -5,10 +5,11 @@ import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
 
 interface NewCtaProps {
+  businessOrigin?: string;
   isLoggedIn?: boolean;
 }
 
-export function NewCta({ isLoggedIn = false }: NewCtaProps) {
+export function NewCta({ isLoggedIn = false, businessOrigin = "" }: NewCtaProps) {
   return (
     <section className="relative overflow-hidden py-20 sm:py-28">
       <Glow variant="bottom" className="opacity-30 dark:opacity-50" />
@@ -27,7 +28,7 @@ export function NewCta({ isLoggedIn = false }: NewCtaProps) {
             </Link>
           </Button>
           <Button size="lg" variant="outline" asChild>
-            <Link href={isLoggedIn ? "/me/applications" : "/sign-up"}>
+            <Link href={businessOrigin + (isLoggedIn ? "/me/applications" : "/sign-up")}>
               {isLoggedIn ? "查看我的报名" : "立即注册"}
             </Link>
           </Button>

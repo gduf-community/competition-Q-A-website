@@ -51,3 +51,6 @@ nextjs-startup.log
 run-dev.bat
 run-dev.ps1
 start-dev.bat
+/public-portal/shared/
+/public-portal/.next/
+/public-portal/node_modules/

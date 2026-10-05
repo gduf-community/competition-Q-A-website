@@ -3,7 +3,7 @@ import { Trophy } from "lucide-react";
 
 import { DashedLine } from "@/components/ui/dashed-line";
 
-export function NewFooter() {
+export function NewFooter({ businessOrigin = "" }: { businessOrigin?: string }) {
   return (
     <footer className="border-t border-border/50 bg-card/30">
       <div className="mx-auto max-w-[1400px] px-4 py-12 md:px-6">
@@ -26,7 +26,7 @@ export function NewFooter() {
               <Link href="/competitions" className="transition hover:text-foreground">
                 比赛列表
               </Link>
-              <Link href="/notifications" className="transition hover:text-foreground">
+              <Link href={businessOrigin + "/notifications"} className="transition hover:text-foreground">
                 通知公告
               </Link>
               <Link href="/clubs" className="transition hover:text-foreground">
@@ -38,7 +38,7 @@ export function NewFooter() {
               <Link href="/team" className="transition hover:text-foreground">
                 网站团队
               </Link>
-              <Link href="/me" className="transition hover:text-foreground">
+              <Link href={businessOrigin + "/me"} className="transition hover:text-foreground">
                 个人中心
               </Link>
             </div>

@@ -27,7 +27,9 @@
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/runtime/security-http.test.ts",
-    "tests/runtime/demo-http.test.ts"
+    "tests/runtime/demo-http.test.ts",
+    "tests/ci/public-portal.test.mjs",
+    "tests/runtime/independent-portal-http.test.ts"
   ],
   "modules": {
     "core": {

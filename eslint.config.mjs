@@ -7,6 +7,9 @@ export default defineConfig([
   ...nextTypescript,
   globalIgnores([
     ".next/**",
+    "public-portal/shared/**",
+    "public-portal/.next/**",
+    "public-portal/next-env.d.ts",
     "out/**",
     "build/**",
     "next-env.d.ts",
