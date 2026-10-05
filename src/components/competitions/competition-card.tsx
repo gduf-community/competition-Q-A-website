@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, CalendarRange, ExternalLink, Users } from "lucide-react";
 
-import type { Competition } from "@/lib/types";
+import type { PublicCompetitionSummary as Competition } from "@/lib/contracts/public-portal";
 import { formatRegistrationWindow } from "@/lib/competition-date";
 import { Button } from "@/components/ui/button";
 import {
