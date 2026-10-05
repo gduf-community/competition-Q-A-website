@@ -98,7 +98,8 @@
       ],
       "unitTests": [
         "tests/unit/header-policy.test.ts",
-        "tests/unit/security-boundaries.test.ts"
+        "tests/unit/security-boundaries.test.ts",
+        "tests/unit/security-situation.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/security-repository.ts": [
