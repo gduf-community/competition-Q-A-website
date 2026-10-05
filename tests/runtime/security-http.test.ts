@@ -192,6 +192,23 @@ test("controlled gateway checks policy before hits, strips spoofed headers and p
     assert.equal(renders,1,'Denied cache hit must not reach frontend');
     assert.equal((await call('/api/me/session',{headers:{cookie:adminCookie}})).status,404);
     assert.equal((await call('/api/portal/events',{method:'POST',body:'{}'})).status,405);
+    const assetId=randomUUID(), bucket=`gateway-asset-${assetId}`;
+    const assetKey=`uploads/public/award/${bucket}/image.png`;
+    const assetDirectory=path.join(storageRoot!,'public','award',bucket), assetFile=path.join(assetDirectory,'image.png');
+    const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=','base64');
+    await mkdir(assetDirectory,{recursive:true}); await writeFile(assetFile,image);
+    await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES ($1,$2,$3,'网关合成证书',$4,'approved',true)",[assetId,studentId,bucket,assetKey]);
+    const home=await (await call('/api/portal/home')).json();
+    const assetUrl=home.data.awardShowcaseEntries.find((row:{id:string})=>row.id===assetId).imageUrl;
+    assert.ok(assetUrl.startsWith('/api/portal/assets?'));
+    const firstImage=await call(assetUrl); assert.equal(firstImage.status,200,await firstImage.clone().text()); assert.equal(firstImage.headers.get('x-public-cache'),'miss');
+    assert.equal(firstImage.headers.get('content-type'),'image/png'); assert.deepEqual(Buffer.from(await firstImage.arrayBuffer()),image);
+    await rm(assetFile); // Synthetic source is absent: a hit proves the app does not read full file bytes.
+    const secondImage=await call(assetUrl); assert.equal(secondImage.status,200); assert.equal(secondImage.headers.get('x-public-cache'),'hit');
+    assert.deepEqual(Buffer.from(await secondImage.arrayBuffer()),image); assert.equal(secondImage.headers.get('set-cookie'),null);
+    await pool.query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[assetId]);
+    assert.equal((await call(assetUrl)).status,404,'A cached image cannot bypass withdrawal');
+    await pool.query('DELETE FROM award_certificate WHERE id=$1',[assetId]);
     const business=new URL(origin).host;
     const session=await call('/api/me/session',{headers:{cookie:adminCookie}},business); assert.equal(session.status,200); assertSecurity(session,true);
     const write={method:'POST',headers:{cookie:adminCookie,origin,'content-type':'application/json'},body:'{broken'};

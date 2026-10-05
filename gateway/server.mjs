@@ -72,9 +72,18 @@ export function createPublicGateway(config) {
         body=Buffer.concat(chunks);
       }
       const generation=isPublic ? await readVersion(ip) : null; // Before every cache lookup, including static/image requests.
-      const cacheable=isPublic && request.method === 'GET' && !url.pathname.startsWith('/api/') && !request.headers.rsc && !request.headers['next-router-state-tree'] && !url.search &&
-        (!request.headers.accept || /text\/html|\*\/\*/.test(request.headers.accept));
-      const key=`${config.releaseSha}:${generation}:${url.pathname}`;
+      const asset=isPublic && url.pathname === '/api/portal/assets' && !url.searchParams.has('check');
+      const checkAsset=async () => {
+        const check=new URL(url.pathname+url.search,backend); check.searchParams.set('check','1');
+        const result=await fetch(check,{headers:sourceHeaders(ip,publicOrigin),redirect:'manual',signal:AbortSignal.timeout(5000)});
+        if (result.status !== 200) throw Object.assign(new Error('Asset no longer eligible'),{status:[400,403,404,429].includes(result.status) ? result.status : 503});
+        const body=await result.json();
+        if (body.version !== url.searchParams.get('version')) throw new Error('Invalid asset control response');
+      };
+      if (asset) await checkAsset(); // Never turn a cached URL into an authorization grant.
+      const cacheable=isPublic && request.method === 'GET' && !request.headers.rsc && !request.headers['next-router-state-tree'] &&
+        (asset || !url.pathname.startsWith('/api/') && !url.search && (!request.headers.accept || /text\/html|\*\/\*/.test(request.headers.accept)));
+      const key=`${config.releaseSha}:${generation}:${url.pathname}${asset ? url.search : ''}`;
       let entry=cacheable ? cache.get(key) : null;
       let cacheState=entry && now-entry.created < 60_000 ? 'hit' : cacheable ? 'miss' : 'bypass';
       if (cacheState !== 'hit') {
@@ -107,6 +116,7 @@ export function createPublicGateway(config) {
           } finally { reader?.releaseLock(); }
         } else bytes=Buffer.from(await upstream.arrayBuffer());
         if (isPublic && generation !== await readVersion(ip)) return sendError(response,503,'CONTENT_CHANGED');
+        if (asset) await checkAsset();
         entry={status:upstream.status,headers:outputHeaders,bytes,cookies,created:Date.now()};
         if (cacheable && upstream.status === 200 && bytes.length <= 2*1024*1024 && !/private|no-store/i.test(upstream.headers.get('cache-control') ?? '')) {
           if (cache.has(key)) { cacheBytes-=cache.get(key).bytes.length; cache.delete(key); }

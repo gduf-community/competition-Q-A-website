@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -24,7 +27,8 @@ export function LazyFillImage({
   fallbackText = "暂无图片",
   fallbackClassName,
 }: LazyFillImageProps) {
-  if (!src) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) {
     return (
       <div
         className={cn(
@@ -51,6 +55,7 @@ export function LazyFillImage({
       quality={70}
       sizes={sizes}
       className={cn("object-cover", className)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
