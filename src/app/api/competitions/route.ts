@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+// Run policy, generation checks and audit on every request; cache only the public DTO loader.
+export const dynamic = "force-dynamic";
+import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { z } from "zod";
 import { competitionStatusValues } from "@/lib/competition-status";
 
@@ -17,12 +20,12 @@ export async function GET(request: Request) {
   try {
     const parsed = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) {
-      return NextResponse.json({ message: "无效的比赛列表参数。", code: "INVALID_REQUEST" }, { status: 400 });
+      return jsonWithPrivateNoStore({ message: "无效的比赛列表参数。", code: "INVALID_REQUEST" }, { status: 400 });
     }
     const query = parsed.data;
-    const [competitions, total] = await Promise.all([
+    const [competitions, total] = await getCachedPublicPortalResource("competitions", query, () => Promise.all([
       listPublicCompetitionSummaries(query), countPublicCompetitions(query),
-    ]);
+    ]));
 
     await reportEvent({
       eventType: "view_competition_list",
@@ -34,7 +37,7 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json({
+    return jsonWithPrivateNoStore({
       competitions, total, limit: query.limit, offset: query.offset,
     });
   } catch (error) {
@@ -43,7 +46,7 @@ export async function GET(request: Request) {
       request,
       statusCode: 500,
     });
-    return NextResponse.json(
+    return jsonWithPrivateNoStore(
       { message: "加载比赛列表失败，请稍后重试。" },
       { status: 500 },
     );

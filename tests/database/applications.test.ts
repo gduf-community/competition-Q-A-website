@@ -872,6 +872,30 @@ test("SQL public execution isolates competition scope, masked IDs and result tru
   assert.equal(global.truncated, true);
 });
 
+test("public cache generation changes with publication, visibility and contact updates", async () => {
+  const {getPublicPortalGeneration}=await import("@/server/services/public-portal-service");
+  const user=randomUUID(), competition=randomUUID(), content=randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)',[user,"缓存合成人物",user+"@example.invalid"]);
+  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'缓存比赛','合成','摘要','学院','upcoming')",[competition]);
+  try {
+    const before=await getPublicPortalGeneration("competitions");
+    await query("UPDATE competition SET title='缓存已更新',updated_at=now() WHERE id=$1",[competition]);
+    assert.notEqual(await getPublicPortalGeneration("competitions"),before);
+    const published=await getPublicPortalGeneration("competitions");
+    await query("UPDATE competition SET status='archived' WHERE id=$1",[competition]);
+    assert.notEqual(await getPublicPortalGeneration("competitions"),published);
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'合成','active')",[user]);
+    const visible=await getPublicPortalGeneration("hall-of-fame");
+    await query("INSERT INTO user_profile(user_id,public_show_avatar) VALUES($1,false)",[user]);
+    assert.notEqual(await getPublicPortalGeneration("hall-of-fame"),visible);
+    const club=clubsData[0].id;
+    await query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,status) VALUES($1,$2,$3,'activity','缓存活动','published')",[content,club,user]);
+    const active=await getPublicPortalGeneration("clubs");
+    await query("UPDATE club_content SET archived_at=now() WHERE id=$1",[content]);
+    assert.notEqual(await getPublicPortalGeneration("clubs"),active);
+  } finally { await query("DELETE FROM competition WHERE id=$1",[competition]); await query('DELETE FROM "user" WHERE id=$1',[user]); }
+});
+
 test("asset admission requires live references, matching buckets and current publication of every variant", async () => {
   const user=randomUUID(); const id=randomUUID(); const clubId=randomUUID();
   await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'素材合成人物\',$2)',[user,`${user}@example.invalid`]);

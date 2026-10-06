@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+// Run policy, generation checks and audit on every request; cache only the public DTO loader.
+export const dynamic = "force-dynamic";
+import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 
 import { clubsData } from "@/lib/data/clubs";
 import { isMissingRelationError } from "@/lib/db/errors";
@@ -16,12 +19,12 @@ export async function GET(
     const { slug } = await params;
     const club = clubsData.find((c) => c.id === slug);
     if (!club) {
-      return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
+      return jsonWithPrivateNoStore({ message: "社团不存在。" }, { status: 404 });
     }
 
-    const contacts = await getClubContacts(slug);
+    const contacts = await getCachedPublicPortalResource("clubs", {slug}, () => getClubContacts(slug));
 
-    return NextResponse.json({
+    return jsonWithPrivateNoStore({
       data: {
         slug: club.id,
         name: club.name,
@@ -39,8 +42,8 @@ export async function GET(
       },
     });
   } catch (error) {
-    if (isMissingRelationError(error)) return NextResponse.json({message: "社团服务暂不可用。"}, {status: 503});
+    if (isMissingRelationError(error)) return jsonWithPrivateNoStore({message: "社团服务暂不可用。"}, {status: 503});
     console.error("[clubs/[slug]:GET]", error);
-    return NextResponse.json({ message: "获取社团详情失败。" }, { status: 500 });
+    return jsonWithPrivateNoStore({ message: "获取社团详情失败。" }, { status: 500 });
   }
 }

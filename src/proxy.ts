@@ -36,7 +36,10 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
   // Forwarded responses retain the route's cache policy (in particular SSE no-transform).
   // Only responses terminated by this proxy need a cache policy here.
   secureResponse(response, response.status >= 300 ? "privateNoStore" : undefined);
-  if (request.nextUrl.pathname === "/api/portal/assets" || request.cookies.get(CSRF_COOKIE_NAME)?.value) {
+  const path=request.nextUrl.pathname;
+  const publicRead = ["GET","HEAD"].includes(request.method) &&
+    (["/api/portal/assets","/api/homepage","/api/competitions","/api/hall-of-fame","/api/awards"].includes(path) || /^\/api\/clubs\/[^/]+(?:\/contents(?:\/[^/]+)?)?$/.test(path));
+  if (publicRead || request.cookies.get(CSRF_COOKIE_NAME)?.value) {
     return response;
   }
 

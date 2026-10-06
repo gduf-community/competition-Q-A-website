@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -729,6 +729,54 @@ test("split management Web preserves all existing page routes and API-owned capa
   await pool.query("DELETE FROM role_assignment WHERE user_id=$1",[userId]);
   await forbiddenPage(await request("/admin", {headers:{cookie}}));
   assert.equal((await request("/api/admin/users", {headers:{cookie}})).status,403);
+});
+
+
+test("public cache cold/hot reads isolate identities and invalidate current published DTOs", async () => {
+  const user=randomUUID(), competition=randomUUID(), award=randomUUID(), content=randomUUID();
+  const title="cache-contract-fixture-"+competition, club=clubsData[0].id;
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)',[user,"缓存匿名人物",user+"@example.invalid"]);
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,$2,'合成','摘要','学院','upcoming')",[competition,title]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES($1,$2,$3,$4,'/images/static.png','approved',true)",[award,user,competition,title]);
+  await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'缓存人物','active')",[user]);
+  await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,status) VALUES($1,$2,$3,'activity',$4,'published')",[content,club,user,title]);
+  const routes=["/api/homepage","/api/competitions?keyword="+title,"/api/hall-of-fame","/api/awards","/api/clubs/"+club,"/api/clubs/"+club+"/contents","/api/clubs/"+club+"/contents/"+content];
+  assert.equal((await request(routes[1])).status,200);
+  const cacheDir=path.join(runtimeDirectory, runtimeUnit === "api" ? ".next/standalone/build/api/.next/cache/fetch-cache" : ".next/cache/fetch-cache");
+  const coldEntries=[];
+  for (const file of await readdir(cacheDir)) {
+    const fullPath=path.join(cacheDir,file);
+    const cached=JSON.parse(await readFile(fullPath,"utf8"));
+    if (cached.kind === "FETCH" && cached.data.body.includes(title)) coldEntries.push({fullPath,mtime:(await stat(fullPath)).mtimeMs});
+  }
+  assert.ok(coldEntries.length>0,"cold read must persist a Next public DTO cache entry");
+  const views=Number((await pool.query("SELECT count(*) FROM event_log WHERE event_type='view_home'")).rows[0].count);
+  for (const route of routes) {
+    let expected: string | undefined;
+    for (const cookie of [undefined,studentCookie,adminCookie]) {
+      const response=await request(route,{headers:cookie?{cookie}:{}});
+      assert.equal(response.status,200,route);
+      assert.ok(response.headers.get("cache-control")?.includes("no-store"),route+": "+response.headers.get("cache-control"));
+      assertSecurity(response,true);
+      assert.equal(response.headers.get("set-cookie"),null,route);
+      const body=await response.text(); if(expected===undefined) expected=body; else assert.equal(body,expected,route);
+      assert.ok(!body.includes(user+"@example.invalid")); assert.ok(!body.includes('"capabilities"')); assert.ok(!body.includes('"reviewComment"'));
+    }
+  }
+  assert.equal(Number((await pool.query("SELECT count(*) FROM event_log WHERE event_type='view_home'")).rows[0].count)-views,3);
+  for (const entry of coldEntries) assert.equal((await stat(entry.fullPath)).mtimeMs,entry.mtime,"hot reads reuse the stored DTO without rerunning and rewriting the loader result");
+  await pool.query("UPDATE competition SET status='archived' WHERE id=$1",[competition]);
+  await pool.query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[award]);
+  await pool.query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1",[user]);
+  await pool.query("UPDATE club_content SET status='offline' WHERE id=$1",[content]);
+  const homepage=await (await request('/api/homepage')).json(); assert.ok(!homepage.featuredCompetitions.some((row:{id:string})=>row.id===competition)); assert.ok(!homepage.awardShowcaseEntries.some((row:{id:string})=>row.id===award)); assert.ok(!homepage.hallOfFameEntries.some((row:{userId:string})=>row.userId===user));
+  assert.equal((await (await request(routes[1])).json()).total,0);
+  assert.ok(!(await (await request('/api/awards')).json()).awards.some((row:{id:string})=>row.id===award));
+  assert.equal((await request(routes[6])).status,404);
+  assert.ok(!(await (await request(routes[5])).json()).data.some((row:{id:string})=>row.id===content));
+  await pool.query('ALTER TABLE club_content RENAME TO unavailable_cache_fixture');
+  try { const failed=await request(routes[5]); assert.equal(failed.status,503); assertSecurity(failed,true); }
+  finally { await pool.query('ALTER TABLE unavailable_cache_fixture RENAME TO club_content'); }
 });
 
 test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory || !!browserDoneFile}, async () => {
