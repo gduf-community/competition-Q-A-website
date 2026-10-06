@@ -732,6 +732,47 @@ test("split management Web preserves all existing page routes and API-owned capa
 });
 
 
+test("public image DTOs normalize legacy origins, serve source bytes and reject stale versions", async () => {
+  const user=randomUUID(), competition=randomUUID(), award=randomUUID(), content=randomUUID();
+  const club=clubsData[0].id;
+  const awardKey=`uploads/public/award/${competition}/legacy.png`, replacementKey=`uploads/public/award/${competition}/replacement.png`;
+  const clubKey=`uploads/public/club/${club}/consumer-${content}.png`, brokenKey=`uploads/public/club/${club}/missing-${content}.png`, badKey=`uploads/public/club/${club}/invalid-${content}.png`;
+  const avatar=`uploads/private/avatar/user-${user}/avatar.png`;
+  const {default:sharp}=await import("sharp");
+  const bytes=await sharp({create:{width:64,height:32,channels:3,background:"#2860a0"}}).png().toBuffer();
+  for(const key of [awardKey,replacementKey,clubKey,avatar,badKey]) {
+    const file=path.join(storageRoot!,key.slice("uploads/".length)); await mkdir(path.dirname(file),{recursive:true});
+    await writeFile(file,key===badKey?Buffer.from("synthetic invalid image bytes"):bytes);
+  }
+  const legacy=(key:string)=>"https://retired.example.invalid/api/uploads?key="+encodeURIComponent(key);
+  await pool.query('INSERT INTO "user"(id,name,email,image) VALUES($1,$2,$3,$4)',[user,"图片合成人物",user+"@example.invalid",legacy(avatar)]);
+  await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'素材公开人物','active')",[user]);
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'图片合成比赛','合成','摘要','学院','upcoming')",[competition]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES($1,$2,$3,'旧证书图片消费',$4,'approved',true)",[award,user,competition,legacy(awardKey)]);
+  await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,content,cover_image,cover_images_json,status) VALUES($1,$2,$3,'activity','图片消费合成社团',$4,$5,$6,'published')",[content,club,user,`<p>合法历史正文图片</p><img src="${legacy(clubKey)}" alt="正文素材"/>`,brokenKey,JSON.stringify([clubKey,badKey])]);
+  const detail=await (await request("/api/awards/"+award)).json();
+  const image=detail.award.imageUrl; assert.ok(image.startsWith("/api/portal/assets?")); assert.ok(!image.includes("retired.example.invalid"));
+  const hall=await (await request("/api/hall-of-fame")).json(); assert.ok(hall.entries.find((row:{userId:string})=>row.userId===user).userImage.startsWith("/api/portal/assets?"));
+  const profile=await (await request("/api/profiles/"+user)).json(); assert.ok(profile.profile.image.startsWith("/api/portal/assets?"));
+  const clubData=(await (await request(`/api/clubs/${club}/contents/${content}`)).json()).data;
+  assert.match(clubData.content, /src="\/api\/portal\/assets\?/); assert.ok(!clubData.content.includes("retired.example.invalid"));
+  for(const url of [image,clubData.coverImages[0],profile.profile.image]) {
+    const response=await request(url); assert.equal(response.status,200); assertSecurity(response);
+    assert.equal(response.headers.get("content-type"),"image/png"); assert.equal(response.headers.get("cache-control"),"public, max-age=0, must-revalidate");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+    if(webDirectory) { const preview=await fetch(previewOrigin+url,{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(preview.status,200); assert.equal(preview.headers.get("set-cookie"),null); assert.deepEqual(Buffer.from(await preview.arrayBuffer()),bytes); }
+  }
+  assert.equal((await request(clubData.coverImage)).status,404);
+  assert.equal((await request(clubData.coverImages[1])).status,415);
+  await pool.query("UPDATE award_certificate SET image_url=$2,updated_at=now() WHERE id=$1",[award,legacy(replacementKey)]);
+  const replaced=(await (await request("/api/awards/"+award)).json()).award.imageUrl; assert.notEqual(replaced,image);
+  assert.equal((await request(image)).status,404); assert.equal((await request(replaced)).status,200);
+  await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[award]);
+  assert.equal((await request(replaced)).status,404); assert.equal((await request("/api/awards/"+award)).status,404);
+  await pool.query("UPDATE award_certificate SET status='approved',updated_at=now() WHERE id=$1",[award]);
+  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await request("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
+});
+
 test("public cache cold/hot reads isolate identities and invalidate current published DTOs", async () => {
   const user=randomUUID(), competition=randomUUID(), award=randomUUID(), content=randomUUID();
   const title="cache-contract-fixture-"+competition, club=clubsData[0].id;

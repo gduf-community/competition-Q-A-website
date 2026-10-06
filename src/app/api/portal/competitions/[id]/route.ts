@@ -1,3 +1,4 @@
+import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 import { toPublicCompetitionSummary, type PublicCompetitionDetail } from "@/lib/contracts/public-portal";
@@ -12,6 +13,6 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
       highlights: value.highlights, timeline: value.timeline, faqs: value.faqs,
       attachments: value.attachments, relatedQuestions: value.relatedQuestions};
     await reportEvent({userId: sessionUser.id, eventType: "view_competition_detail", targetType: "competition", targetId: id, sourcePage: "/api/portal/competitions/[id]"});
-    return Response.json({competition});
+    return Response.json(await resolvePublicAssetUrls({competition}));
   });
 }

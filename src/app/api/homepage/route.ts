@@ -1,5 +1,6 @@
 // Run policy, generation checks and audit on every request; cache only the public DTO loader.
 export const dynamic = "force-dynamic";
+import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { listPublicCompetitionSummaries } from "@/server/repositories/competition-repository";
@@ -12,6 +13,6 @@ export async function GET(request: Request) {
       listPublicCompetitionSummaries({sort: "featured", limit: 6}), listVisibleAwards(20), getHallOfFameEntries(),
     ]));
     await reportEvent({userId: sessionUser.id, eventType: "view_home", targetType: "portal", sourcePage: "/api/homepage", metadata: {featuredCompetitionCount: featuredCompetitions.length}});
-    return Response.json({featuredCompetitions, awardShowcaseEntries, hallOfFameEntries});
+    return Response.json(await resolvePublicAssetUrls({featuredCompetitions, awardShowcaseEntries, hallOfFameEntries}));
   });
 }
