@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, gt, or, sql } from "drizzle-orm";
 import { hash } from "bcryptjs";
 import { z } from "zod";
 
@@ -50,6 +50,12 @@ const resetPasswordSchema = z
 
 const RESET_PASSWORD_IP_WINDOW_MS = 60 * 60 * 1000;
 const RESET_PASSWORD_ACCOUNT_WINDOW_MS = 10 * 60 * 1000;
+
+class PasswordResetRejectedError extends Error {
+  constructor(readonly reason: "user_invalid" | "verification_invalid_or_expired") {
+    super(reason);
+  }
+}
 
 async function logResetPasswordEvent(input: {
   request: Request;
@@ -170,6 +176,28 @@ export async function POST(request: Request) {
         const nextPasswordHash = await hash(body.password, 12);
 
         await db.transaction(async (tx) => {
+          // Serialize resets for this account and recheck its current status.
+          const [currentUser] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, user.id), eq(users.status, "active")))
+            .for("update");
+          if (!currentUser) throw new PasswordResetRejectedError("user_invalid");
+
+          // The earlier read is only a fast rejection. Authorization happens here,
+          // after hashing and lock waits, and rolls back with the password write.
+          const [consumedToken] = await tx
+            .delete(authVerificationTokens)
+            .where(and(
+              eq(authVerificationTokens.identifier, identifier),
+              eq(authVerificationTokens.token, tokenHash),
+              gt(authVerificationTokens.expires, sql`clock_timestamp()`),
+            ))
+            .returning({ identifier: authVerificationTokens.identifier });
+          if (!consumedToken) {
+            throw new PasswordResetRejectedError("verification_invalid_or_expired");
+          }
+
           await tx
             .update(users)
             .set({
@@ -196,6 +224,18 @@ export async function POST(request: Request) {
           { status: 200 },
         );
       } catch (error) {
+        if (error instanceof PasswordResetRejectedError) {
+          await logResetPasswordEvent({
+            request: guardedRequest,
+            eventType: "auth.password_reset.rejected",
+            reason: error.reason,
+          });
+          return NextResponse.json(
+            { message: "重置凭证无效或已过期，请重新获取。" },
+            { status: 400 },
+          );
+        }
+
         if (error instanceof RateLimitExceededError) {
           await logResetPasswordEvent({
             request: guardedRequest,
