@@ -50,8 +50,6 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Install locked dependencies
         id: install
         run: pnpm install --frozen-lockfile
@@ -86,8 +84,6 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Install locked dependencies
         id: install
         run: pnpm install --frozen-lockfile
@@ -116,8 +112,6 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Install locked dependencies
         id: install
         run: pnpm install --frozen-lockfile
@@ -134,6 +128,9 @@ jobs:
         run: pnpm test
 
   build:
+    outputs:
+      artifact_id: ${{ steps.runtime.outputs.artifact-id }}
+      artifact_digest: ${{ steps.runtime.outputs.artifact-digest }}
     name: Production build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -151,8 +148,6 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify installation did not rewrite the manifest or lock
@@ -162,6 +157,21 @@ jobs:
         run: pnpm run build
       - name: Build standalone API without production services
         run: pnpm run build:api
+
+      - name: Package api standalone runtime with source and lock digests
+        env:
+          COMPANION_WEB_SHA: 367636c49965b4185318f6e2c215e4f2858435e4
+        run: node scripts/package-runtime.mjs api
+      - name: Upload immutable runtime and manifest
+        id: runtime
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: api-runtime-${{ github.sha }}
+          path: |
+            build/release/runtime.tar.gz
+            build/release/runtime-manifest.json
+          if-no-files-found: error
+          retention-days: 14
 
   database:
     name: PostgreSQL regression
@@ -196,8 +206,6 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify installation did not rewrite the manifest or lock
@@ -215,7 +223,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: cfff291ffcf647b103e450b624f27b087e6b497d
+          ref: 367636c49965b4185318f6e2c215e4f2858435e4
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -255,8 +263,8 @@ jobs:
           fi
 
   promote:
-    name: Promote verified commit to production
-    needs: [required]
+    name: Promote verified source and record runtime artifact
+    needs: [required, build]
     if: >-
       github.event_name == 'workflow_dispatch' &&
       inputs.deploy == true &&
@@ -267,63 +275,48 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: read
     concurrency:
-      group: zeabur-production-${{ github.repository }}
+      group: production-${{ github.repository }}
       cancel-in-progress: false
     steps:
-      # Do not check out or execute repository code in this write-enabled job.
-      - name: Fast-forward production to this exact validated SHA
+      # No checkout, repository script, artifact download or dependency cache in this write-enabled job.
+      - name: Verify this run's immutable artifact and fast-forward production
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           CANDIDATE_SHA: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ ! "${CANDIDATE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid candidate SHA." >&2
-            exit 1
-          fi
-
-          main_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq '.object.sha')"
-          if [[ "${main_sha}" != "${CANDIDATE_SHA}" ]]; then
-            echo "Main has advanced; skip this older successful run." >> "${GITHUB_STEP_SUMMARY}"
-            exit 0
-          fi
-
-          if ! production_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/production" --jq '.object.sha')"; then
-            echo "production must already exist at an approved, verified production SHA; this job never creates it." >&2
-            exit 1
-          fi
-          if [[ ! "${production_sha}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid production ref." >&2
-            exit 1
-          fi
-          if [[ "${production_sha}" == "${CANDIDATE_SHA}" ]]; then
-            echo "production already points to ${CANDIDATE_SHA}; no update needed." >> "${GITHUB_STEP_SUMMARY}"
-            exit 0
-          fi
-
-          comparison="$(gh api "repos/${GH_REPO}/compare/${production_sha}...${CANDIDATE_SHA}" --jq '.status')"
-          if [[ "${comparison}" != "ahead" ]]; then
-            echo "Refusing non-fast-forward promotion (comparison: ${comparison})." >&2
-            exit 1
-          fi
-
-          # Recheck after the ancestry query, immediately before the atomic ref update.
-          main_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq '.object.sha')"
-          if [[ "${main_sha}" != "${CANDIDATE_SHA}" ]]; then
-            echo "Main advanced during verification; skip this older run." >> "${GITHUB_STEP_SUMMARY}"
-            exit 0
-          fi
-
-          gh api --method PATCH "repos/${GH_REPO}/git/refs/heads/production" \
-            -f "sha=${CANDIDATE_SHA}" -F force=false --silent
-
-          actual_sha="$(gh api "repos/${GH_REPO}/git/ref/heads/production" --jq '.object.sha')"
-          if [[ "${actual_sha}" != "${CANDIDATE_SHA}" ]]; then
-            echo "production changed after promotion; inspect concurrent manual writes." >&2
-            exit 1
-          fi
-          echo "production now points to verified commit ${CANDIDATE_SHA}. Check the matching Zeabur deployment and smoke tests before declaring release success." >> "${GITHUB_STEP_SUMMARY}"
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+          EXPECTED_REPOSITORY: gduf-community/competition-Q-A-website
+          RUNTIME_UNIT: api
+          VALIDATION_JOB: CI required
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const candidate = process.env.CANDIDATE_SHA;
+            const artifactId = Number(process.env.ARTIFACT_ID);
+            const digest = process.env.ARTIFACT_DIGEST;
+            const expectedRepository = process.env.EXPECTED_REPOSITORY;
+            const unit = process.env.RUNTIME_UNIT;
+            if (context.eventName !== 'workflow_dispatch' || context.ref !== 'refs/heads/main' || `${owner}/${repo}` !== expectedRepository || !/^[a-f0-9]{40}$/.test(candidate) || candidate !== context.sha || !Number.isSafeInteger(artifactId) || artifactId <= 0 || !/^[a-f0-9]{64}$/.test(digest)) throw new Error('Invalid manual release identity');
+            const run = (await github.rest.actions.getWorkflowRun({owner,repo,run_id:context.runId})).data;
+            if (run.id !== context.runId || run.repository.full_name !== expectedRepository || run.head_sha !== candidate || run.head_branch !== 'main' || run.event !== 'workflow_dispatch') throw new Error('Run does not own this exact main SHA');
+            const jobs = (await github.rest.actions.listJobsForWorkflowRun({owner,repo,run_id:context.runId,filter:'latest',per_page:100})).data;
+            const validation = jobs.jobs.filter(job => job.name === process.env.VALIDATION_JOB);
+            if (jobs.total_count > 100 || validation.length !== 1 || validation[0].status !== 'completed' || validation[0].conclusion !== 'success') throw new Error('Required validation did not succeed');
+            const artifact = (await github.rest.actions.getArtifact({owner,repo,artifact_id:artifactId})).data;
+            if (artifact.id !== artifactId || artifact.name !== `${unit}-runtime-${candidate}` || artifact.expired || Date.parse(artifact.expires_at) <= Date.now() || !Number.isFinite(Date.parse(artifact.expires_at)) || artifact.workflow_run?.id !== context.runId || artifact.workflow_run?.head_sha !== candidate || artifact.workflow_run?.repository_id !== run.repository.id || artifact.digest !== `sha256:${digest}`) throw new Error('Artifact ownership, lifetime or digest mismatch');
+            const main = async () => (await github.rest.git.getRef({owner,repo,ref:'heads/main'})).data.object.sha;
+            if (await main() !== candidate) throw new Error('Main advanced; refuse stale release');
+            // production is provisioned by the maintainer; this job never creates it or force-pushes it.
+            const production = (await github.rest.git.getRef({owner,repo,ref:'heads/production'})).data.object.sha;
+            if (!/^[a-f0-9]{40}$/.test(production)) throw new Error('Invalid production ref');
+            if (production !== candidate) {
+              const comparison = (await github.rest.repos.compareCommitsWithBasehead({owner,repo,basehead:`${production}...${candidate}`})).data;
+              if (comparison.status !== 'ahead') throw new Error('Refusing non-fast-forward release');
+              if (await main() !== candidate) throw new Error('Main advanced during verification');
+              await github.rest.git.updateRef({owner,repo,ref:'heads/production',sha:candidate,force:false});
+            }
+            const actual = (await github.rest.git.getRef({owner,repo,ref:'heads/production'})).data.object.sha;
+            if (actual !== candidate) throw new Error('Production readback differs; inspect concurrent manual writes');
+            await core.summary.addRaw(`Verified source promotion: ${expectedRepository}@${candidate}\nRun: ${context.runId}; artifact: ${artifactId}; digest: sha256:${digest}\nThis receipt does not confirm provider deployment or that Zeabur consumes this artifact. #106 must verify the actual source/artifact and smoke tests.\n`).write();
