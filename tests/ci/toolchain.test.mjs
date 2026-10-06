@@ -39,7 +39,7 @@ test("manual CI remains read-only until an explicitly requested successful main 
   const promote = workflow.split("\n  promote:\n")[1];
   for (const condition of ["inputs.deploy == true", "github.ref == 'refs/heads/main'", "needs.required.result == 'success'"]) assert.ok(promote.includes(condition));
   assert.doesNotMatch(promote, /uses: actions\/checkout|pnpm /);
-  assert.match(promote, /force=false/);
+  assert.match(promote, /force:false/);
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /secrets\./);
 });

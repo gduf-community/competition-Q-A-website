@@ -1,6 +1,6 @@
 # CI 与 Zeabur 发布
 
-最后更新：2026-10-03
+最后更新：2026-10-06
 
 ## 1. 实施范围与平台证据
 
@@ -21,7 +21,7 @@
 在 GitHub **Actions → CI → Run workflow** 中选择分支：
 
 - 检查 PR/开发分支：选择该分支，保持发布选项关闭。合并代码本身不触发检查或发布。
-- 检查并发布：选择 `main`，勾选“检查通过后发布到 production”。本次运行先执行所有门禁，再晋级同一 SHA；main 已前进时跳过旧提交，不发布未经本次检查的新 main。
+- 检查并发布：选择 `main`，勾选“检查通过后发布到 production”。本次运行先执行所有门禁，再晋级同一 SHA与产物回执；main 已前进时拒绝旧提交，不发布未经本次检查的新 main。
 - `base_sha` 可填写完整 40 位模块影响分析基线 SHA；默认留空运行全部模块。全局质量、构建、数据库和 HTTP 回归始终执行。
 
 也可使用 CLI：
@@ -39,7 +39,7 @@ gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref main 
 
 - 开发、CI、Zeabur 使用 Node.js `22.23.3`、pnpm `10.34.5`；`.node-version`、`package.json` 的 `engines.node`/`packageManager` 和 workflow 对齐。
 - `.npmrc` 开启 `engine-strict=true`，Node 版本不匹配时冻结安装直接失败；不再依赖警告提示。唯一依赖锁文件为 `pnpm-lock.yaml`，使用 `pnpm install --frozen-lockfile`。安装后检查 manifest/lock 没有被重写；不要重新生成 npm 锁文件。
-- CI 使用 `ubuntu-24.04`，Actions 固定完整提交 SHA。缓存只包含 pnpm 内容寻址下载存储，不缓存 `node_modules`、`.next` 或生产构建产物。
+- CI 使用 `ubuntu-24.04`，Actions 固定完整提交 SHA。#104移除依赖缓存，隔离信任级别；不缓存`node_modules`或`.next`。构建产物通过不可变Actions artifact保存14天。
 
 本地安装指定 Node/pnpm 版本后执行：
 
@@ -48,7 +48,7 @@ pnpm install --frozen-lockfile
 pnpm run ci
 ```
 
-`pnpm run ci` 依次执行 lint、typecheck、权限/安全回归和 production build。各项可分别执行 `pnpm run lint`、`pnpm run typecheck`、`pnpm test`、`pnpm run build`；数据库回归另行执行 `pnpm run test:db`，须显式提供专用 `TEST_DATABASE_URL`。
+`pnpm run ci` 依次执行 lint、typecheck、权限/安全回归、兼容production build和standalone API build。各项可分别执行 `pnpm run lint`、`pnpm run typecheck`、`pnpm test`、`pnpm run build`、`pnpm run build:api`；数据库回归另行执行 `pnpm run test:db`，须显式提供专用 `TEST_DATABASE_URL`。
 
 `typecheck` 先通过 `next typegen` 生成路由类型，再检查源码与 `tsconfig.test.json` 中的测试类型，不依赖之前已运行过 dev/build。权限回归仍使用同一份 `scripts/permission-regression.mjs`；`node --import tsx` 是官方支持的加载入口，不需要 tsx CLI 的临时 IPC 服务。
 
@@ -71,11 +71,11 @@ S1 在 PostgreSQL job 中追加一次 build 与 `pnpm run test:http`：运行 pr
 仅 `promote` job 获得用户批准的仓库级 `contents: write`，其他 job 保持只读。此 job 不 checkout，也不执行任何仓库业务代码，只用本次短期 `GITHUB_TOKEN` 调用 GitHub API：
 
 1. 仅接受本仓库 `refs/heads/main` 的手动 `workflow_dispatch`，要求布尔输入 `deploy=true`，且依赖本次 `CI required` 成功。
-2. 校验本次 `github.sha`，确认它仍是当前 main；已过期运行直接跳过。
+2. 校验本次 `github.sha`与成功的CI required；核验同仓库同运行artifact的ID、SHA、名称、有效期、digest与构建输出匹配。确认candidate仍是当前main；旧运行或污染/过期产物直接拒绝。构建manifest记录源码/锁文件/companion/payload摘要，见[公开运行边界](./公开门户运行边界.md#104-ci与独立发布)。
 3. 要求 `production` 已由维护者初始化到核实过的线上 SHA；缺失或无权限时失败，绝不自动从待发布代码创建分支。
 4. 核对 production 是候选 SHA 的祖先，禁止回退、分叉或未知状态；若已相同则不重复更新。
 5. 在更新前再次核对 main，再用 `force=false` 原子快进 production；随后读回并验证 SHA。失败不得用 force 或改发未验证 SHA 重试。
-6. Job 摘要只表示分支已晋级，不代表 Zeabur 部署或业务冒烟成功。
+6. Job 摘要记录仓库/SHA/run/artifact ID/digest，只表示源码晋级，不代表Zeabur部署、实际消费该artifact或业务冒烟成功。高权限job不下载执行产物。两仓独立晋级与revert PR回滚；平台操作与旧产物回部署归#106。
 
 main 核对与 production 更新是两个 API 操作，期间仍可能发生极短的人工 push 竞争；非 force 保证不会覆盖分叉历史，候选始终是本运行已经验证过的 SHA。若 main 恰在最后核对后前进，旧的已验证版本可能先发布；新版本需要维护者另行手动启动检查并请求发布。
 
@@ -92,7 +92,7 @@ main 核对与 production 更新是两个 API 操作，期间仍可能发生极�
 5. 核对备份、SQL 差异和发布窗口；既有 start 仍运行迁移。按 [生产数据库迁移与回滚手册](./生产数据库迁移与回滚手册.md) 完成启动、健康检查与业务冒烟。
 6. 未来具备受强制分支规则的套餐后，启用 Require PR、`CI required`、up-to-date、禁 force push 和 bypass，并实测失败 PR 被阻断。仍禁止向 production 直接手动推送日常开发代码。
 
-不默认开启 PR preview；预览必须有独立数据库、存储、邮件/限流和认证密钥，核对环境变量作用域后才能启用。当前健康检查路径未更改，应用没有新增 health endpoint。回退应用不代表数据库已经回退；发生故障按迁移与回滚手册处理，不为回滚解除非 force 发布限制。
+不默认开启真实身份PR preview。唯一Web的public预览不注入身份/后端管理密钥，不能写业务数据；需要完整隔离业务预览时必须另配合成数据库、存储、邮件/限流和认证密钥。独立API已有内部`/api/health`探针，平台探针配置由#106核实。回退应用不代表数据库回退；发生故障按迁移与回滚手册处理，不为回滚解除非force发布限制。
 
 ## 6. 业务模块 CI 与扩展入口
 
