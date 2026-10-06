@@ -8,6 +8,7 @@ import { resolveLocalFilePath } from "@/lib/storage/local-storage";
 import { readS3File } from "@/lib/storage/s3-storage";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { sanitizeRichTextImageSrc } from "@/lib/security/html-sanitize";
+import { resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
 
 import { createCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME, isValidCsrfPair } from "@/lib/security/csrf";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
@@ -74,6 +75,17 @@ function writeRequest(origin: string, cookieToken?: string, headerToken?: string
   if (headerToken) headers.set(CSRF_HEADER_NAME, headerToken);
   return new Request("https://platform.example/api/applications", { method: "POST", headers });
 }
+
+test("split transport pins one browser origin and one canonical IP",t=>{
+  const previous={WEB_TRUSTED_ORIGIN:process.env.WEB_TRUSTED_ORIGIN,AUTH_URL:process.env.AUTH_URL};
+  t.after(()=>{for(const [name,value] of Object.entries(previous)){if(value===undefined)delete process.env[name];else process.env[name]=value;}});
+  process.env.WEB_TRUSTED_ORIGIN="https://business.example";process.env.AUTH_URL="https://foreign.example";
+  const token=createCsrfToken();
+  assert.throws(()=>assertSameOrigin(writeRequest("https://foreign.example",token,token)),/Invalid request origin/);
+  assert.doesNotThrow(()=>assertSameOrigin(writeRequest("https://business.example",token,token)));
+  assert.equal(resolveClientIpFromHeaders(new Headers({"x-forwarded-for":"192.0.2.8","cf-connecting-ip":"127.0.0.1"})),"192.0.2.8");
+  for(const value of ["127.0.0.1, 192.0.2.8","garbage",""])assert.equal(resolveClientIpFromHeaders(new Headers({"x-forwarded-for":value,"cf-connecting-ip":"127.0.0.1"})),null);
+});
 
 test("same-origin writes require matching cookie and header tokens", () => {
   const token = createCsrfToken();

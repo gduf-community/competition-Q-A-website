@@ -2,7 +2,7 @@ import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -33,6 +33,7 @@ if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DI
 const origin = webDirectory ? "http://127.0.0.1:55441" : apiOrigin;
 const previewOrigin = "http://127.0.0.1:55442";
 const webChildren: ChildProcess[] = [];
+const webIngresses: ReturnType<typeof createServer>[] = [];
 const secret = "http-regression-synthetic-secret-32-characters";
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
@@ -102,13 +103,27 @@ before(async () => {
     await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
     // Web starts without any database, authentication or storage management credentials.
     const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
-    for (const [release, webPort] of [["trusted", 55441], ["public", 55442]] as const) {
+    for (const [release, ingressPort, webPort] of [["trusted", 55441, 55443], ["public", 55442, 55444]] as const) {
       const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-forwarded-for", NEXT_TELEMETRY_DISABLED: "1"},
+        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1"},
       });
       webChildren.push(processHandle);
       for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
+      // Test-only ingress: an explicit synthetic test header selects fixture IPs; browsers use loopback.
+      // This loopback fixture is not a third production runtime or proof of Zeabur header behavior.
+      const ingress=createServer((incoming,response)=>{
+        const headers: Record<string,string|string[]|undefined>={...incoming.headers,host:`127.0.0.1:${ingressPort}`,"x-real-ip":incoming.headers["x-test-client-ip"] ?? incoming.socket.remoteAddress};
+        delete headers["x-test-client-ip"];
+        const upstream=httpRequest({hostname:"127.0.0.1",port:webPort,path:incoming.url,method:incoming.method,headers},result=>{
+          response.writeHead(result.statusCode ?? 502,result.headers); result.pipe(response);
+        });
+        upstream.on("error",()=>{if(!response.headersSent)response.writeHead(502);response.end();});
+        incoming.on("aborted",()=>upstream.destroy());
+        response.on("close",()=>{if(!response.writableEnded)upstream.destroy();});
+        incoming.pipe(upstream);
+      });
+      await new Promise<void>(resolve=>ingress.listen(ingressPort,"127.0.0.1",resolve)); webIngresses.push(ingress);
     }
   }
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -132,6 +147,7 @@ after(async () => {
     }
     if (!complete) console.error("Browser verification window expired; cleaning synthetic data.");
   }
+  for (const ingress of webIngresses) {ingress.closeAllConnections();await new Promise<void>((resolve,reject)=>ingress.close(error=>error?reject(error):resolve()));}
   for (const webChild of webChildren) if (webChild.exitCode === null && webChild.signalCode === null) {
     const stopped = new Promise<void>(resolve => webChild.once("exit", () => resolve()));
     webChild.kill(); await Promise.race([stopped, delay(5000).then(() => {throw new Error("Web test process did not stop");})]);
@@ -159,6 +175,7 @@ after(async () => {
 function request(route: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
+  if (webDirectory && !headers.has("x-test-client-ip")) headers.set("x-test-client-ip", headers.get("x-forwarded-for")!);
   return fetch(origin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 function assertSecurity(response: Response, privateResponse = false) {
@@ -604,6 +621,17 @@ test("public preview drops real identity, blocks forms and writes, and canonical
   const home=await fetch(previewOrigin+"/",{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(home.status,200); const html=await home.text(); assert.ok(!html.includes("HTTP学生")); assert.equal(home.headers.get("set-cookie"),null);
   const forged=await request("/api/applications",{method:"POST",headers:{origin:"https://foreign.invalid",cookie:studentCookie,"x-csrf-token":csrf,"x-forwarded-host":"foreign.invalid","x-forwarded-proto":"https"},body:"{}"}); assert.equal(forged.status,403);
   const direct=await fetch(apiOrigin+"/api/applications",{method:"POST",headers:{origin:"https://foreign.invalid",cookie:studentCookie,"x-csrf-token":csrf,"x-forwarded-host":"foreign.invalid","x-forwarded-proto":"https","x-forwarded-for":"127.0.0.1"},body:"{}"}); assert.equal(direct.status,403);
+});
+
+test("split ingress ignores client authority, alternate IP and geo spoofing and rejects ambiguous IPs", {skip:!webDirectory}, async()=>{
+  const spoofed=await request("/api/me/session",{headers:{"x-forwarded-for":"203.0.113.42","cf-connecting-ip":"127.0.0.1","x-real-ip":"127.0.0.1","forwarded":"for=127.0.0.1;host=attacker.invalid;proto=https","x-forwarded-host":"attacker.invalid","x-forwarded-proto":"https","x-geo-country":"CN","x-geo-province":"Guangdong"}});
+  assert.equal(spoofed.status,403); assertSecurity(spoofed,true);
+  const ambiguous=await request("/api/me/session",{headers:{"x-test-client-ip":"127.0.0.1, 203.0.113.42"}});
+  assert.equal(ambiguous.status,502); assertSecurity(ambiguous,true);
+  const direct=await fetch(apiOrigin+"/api/me/session",{headers:{cookie:adminCookie,"x-forwarded-for":"127.0.0.1"}});
+  assert.equal(direct.status,403); assertSecurity(direct,true);
+  const canonical=await request("/api/me/session",{headers:{cookie:adminCookie,"cf-connecting-ip":"malformed","x-forwarded-host":"attacker.invalid"}});
+  assert.equal(canonical.status,200);
 });
 
 test("public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads", async () => {

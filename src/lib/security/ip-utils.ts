@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 interface HeaderCarrier {
   get(name: string): string | null;
 }
@@ -39,6 +41,11 @@ export function normalizeIp(input: string | null | undefined) {
 }
 
 export function resolveClientIpFromHeaders(headers: HeaderCarrier) {
+  // Split transport publishes exactly one canonical IP. Other client/provider headers are untrusted.
+  if (process.env.WEB_TRUSTED_ORIGIN) {
+    const raw = headers.get("x-forwarded-for")?.trim();
+    return raw && isIP(raw) ? normalizeIp(raw) : null;
+  }
   for (const header of CLIENT_IP_HEADERS) {
     const raw = headers.get(header);
     const normalized = normalizeIp(raw);

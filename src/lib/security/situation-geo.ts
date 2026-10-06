@@ -590,7 +590,7 @@ export function resolveSituationGeo(input: {
   }
 
   const headers = input.headers;
-  if (headers) {
+  if (headers && !process.env.WEB_TRUSTED_ORIGIN) {
     const province = normalizeProvinceName(
       headers.get("x-geo-province") ??
         headers.get("x-vercel-ip-country-region") ??
