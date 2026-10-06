@@ -9,9 +9,7 @@ import { ClubForbiddenError, ClubStatusConflictError } from "@/server/errors/clu
 import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
-import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
-import { getDb } from "@/lib/db/client";
-import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
+import { listCompetitions } from "@/server/repositories/competition-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -694,60 +692,27 @@ test("club and experience refreshed bodies are sanitized and existing submission
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });
 
-test("public competition summaries bound SQL reads, hide drafts, preserve details and literal filters", async t => {
-  const prefix = `summary-${randomUUID()}`;
-  const inserted = await query(`INSERT INTO competition(slug,title,category,summary,department,status,description,competition_year)
-    SELECT $1 || '-' || n, $1 || '比赛%_' || n, '合成摘要', '简介', '合成学院',
-      (CASE WHEN n=106 THEN 'draft' WHEN n=107 THEN 'archived' ELSE 'upcoming' END)::competition_status,
-      repeat('较长的合成正文',1000),2026 FROM generate_series(1,107) n RETURNING id`, [prefix]);
-  const id = inserted.rows[0].id;
-  await query("INSERT INTO competition_faq(competition_id,question,answer) VALUES ($1,'合成问题','合成回答')", [id]);
-  await query("INSERT INTO competition_attachment(competition_id,name,storage_key) VALUES ($1,'合成附件','unused-synthetic-key')", [id]);
-  getDb();
-  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
-  const originalQuery = appPool.query;
-  const statements: string[] = [];
-  appPool.query = function(this: Pool, ...args: unknown[]) {
-    const config = args[0];
-    statements.push(typeof config === "string" ? config : (config as { text: string }).text);
-    return Reflect.apply(originalQuery, this, args);
-  } as typeof appPool.query;
-  try {
-    const baseline = (await listCompetitions()).filter(row => row.title.startsWith(prefix));
-    const baselineQueries = statements.splice(0);
-    const started = performance.now();
-    const first = await listPublicCompetitionSummaries({ keyword: prefix, limit: 100 });
-    const total = await countPublicCompetitions({ keyword: prefix });
-    const summaryDuration = performance.now() - started;
-    const summaryQueries = statements.splice(0);
-    assert.equal(first.length, 100);
-    assert.equal(total, 105);
-    assert.equal(summaryQueries.length, 2);
-    assert.ok(summaryQueries.every(sql => !/description|competition_faq|competition_attachment|highlights_json/.test(sql)));
-    assert.ok(/limit/.test(summaryQueries[0]));
-    const second = await listPublicCompetitionSummaries({ keyword: prefix, offset: 100 });
-    assert.equal(second.length, 5);
-    assert.equal(new Set([...first, ...second].map(row => row.id)).size, 105);
-    assert.equal(await countPublicCompetitions({ keyword: prefix, status: "draft" }), 0);
-    assert.equal(await countPublicCompetitions({ keyword: prefix, status: "archived" }), 0);
-    assert.equal(await countPublicCompetitions({ keyword: prefix, year: 2025 }), 0);
-    assert.equal(await countPublicCompetitions({ keyword: prefix + "比赛%_" }), 105);
-    assert.deepEqual(Object.keys(first[0]).sort(), [...PUBLIC_COMPETITION_SUMMARY_FIELDS].sort());
-    const details = await getCompetitionById(id);
-    assert.equal(details?.faqs[0].answer, "合成回答");
-    assert.deepEqual(details?.attachments, ["合成附件"]);
-    assert.ok(details!.description.length > 1000);
-    const visible = baseline.filter(row => row.status !== "draft" && row.status !== "archived");
-    assert.deepEqual([...first, ...second].sort((a,b) => a.id.localeCompare(b.id)),
-      visible.map(toPublicCompetitionSummary).sort((a,b) => a.id.localeCompare(b.id)));
-    t.diagnostic(JSON.stringify({ fixture: "107 competitions, 105 public, 1000 repeated body phrases, 1 FAQ, 1 attachment",
-      baselineQueries: baselineQueries.length, summaryAndCountQueries: summaryQueries.length,
-      internalDetailBytes: Buffer.byteLength(JSON.stringify(baseline)),
-      publicSummaryBytes: Buffer.byteLength(JSON.stringify([...first,...second])),
-      summaryFirstPageAndCountMs: Number(summaryDuration.toFixed(2)),
-      note: "Local synthetic DB; original public wire already excluded body; no production speedup claim" }));
-  } finally {
-    appPool.query = originalQuery;
-    await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
-  }
+test("SQL public execution isolates competition scope, masked IDs and result truncation", async () => {
+  const { getSqlConsoleSchema, runSqlConsoleQuery, validateSqlConsoleQuery } = await import("@/server/services/admin-sql-console");
+  const input = await fixture();
+  await submitApplicationService(input, { id: input.applicantUserId });
+  const actor: SessionUser = { name: "合成范围管理员", role: "student_user", roles: ["student_user", "competition_admin"], scopedCompetitionIds: [input.competitionId], scopedClubSlugs: [], source: "authjs" };
+  const table = (await getSqlConsoleSchema(actor)).tables.find(table => table.label === "比赛分析视图")!;
+  const fields = ["比赛ID", "比赛名称", "报名量"].map(label => table.fields.find(field => field.label === label)!);
+  const draft = { from: table.tableName, select: fields.map(field => `${table.tableName}.${field.fieldName}`), joins: [], where: [], groupBy: [], having: [], orderBy: [], limit: 1 };
+  const result = await runSqlConsoleQuery(actor, draft);
+  assert.equal(result.rowCount, 1);
+  assert.equal(result.truncated, false);
+  assert.equal(result.rows.length, 1);
+  assert.ok(result.columns.every(column => /^out_[0-9a-f]{12}$/.test(column.key)));
+  assert.equal(result.rows[0][result.columns[2].key], 1);
+  assert.notEqual(result.rows[0][result.columns[0].key], input.competitionId);
+  assert.doesNotMatch(JSON.stringify(result), /20260001|13800000000|password_hash|phone_enc/);
+  assert.equal((await runSqlConsoleQuery({ ...actor, scopedCompetitionIds: [] }, draft)).rowCount, 0);
+  await assert.rejects(runSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft), /无权访问/);
+  assert.equal((await validateSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft)).valid, false);
+  const global = await runSqlConsoleQuery({ ...actor, role: "business_admin", roles: ["business_admin"] }, draft);
+  assert.ok(global.rowCount > 1);
+  assert.equal(global.rows.length, 1);
+  assert.equal(global.truncated, true);
 });

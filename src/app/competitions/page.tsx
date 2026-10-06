@@ -10,8 +10,7 @@ import { NewNavbar } from "@/components/marketing/new-navbar";
 import { Section } from "@/components/marketing/section";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import type { CompetitionStatus } from "@/lib/types";
-import type { PublicCompetitionSummary as Competition } from "@/lib/contracts/public-portal";
+import type { Competition, CompetitionStatus } from "@/lib/types";
 
 function resolveCompetitionSortTimestamp(competition: Competition) {
   if (!competition.registrationStartAt) return Number.MAX_SAFE_INTEGER;
@@ -32,21 +31,16 @@ export default function CompetitionsPage() {
     const run = async () => {
       setLoading(true);
       try {
-        // Keep the existing year/filter UI complete while each server read is bounded.
-        const records: Competition[] = [];
-        let total = 0;
-        do {
-          const response = await fetch(`/api/competitions?limit=100&offset=${records.length}`, {
-            method: "GET", cache: "no-store",
-          });
-          if (!response.ok) throw new Error("加载比赛列表失败");
-          const payload = await response.json() as { competitions: Competition[]; total: number };
-          records.push(...payload.competitions);
-          total = payload.total;
-          if (!active || payload.competitions.length === 0) break;
-        } while (records.length < total);
+        const response = await fetch("/api/competitions", {
+          method: "GET",
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error("加载比赛列表失败");
+        }
+        const payload = (await response.json()) as { competitions: Competition[] };
         if (active) {
-          setCompetitions(records);
+          setCompetitions(payload.competitions ?? []);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "加载比赛列表失败";

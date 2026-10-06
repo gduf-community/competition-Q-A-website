@@ -1,28 +1,42 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { competitionStatusValues } from "@/lib/competition-status";
 
 import { reportApiError, reportEvent } from "@/lib/server/observability";
-import { countPublicCompetitions, listPublicCompetitionSummaries } from "@/server/repositories/competition-repository";
+import { listCompetitions } from "@/server/repositories/competition-repository";
 
-const querySchema = z.object({
-  keyword: z.string().trim().max(120).optional(),
-  status: z.enum(competitionStatusValues).optional(),
-  year: z.coerce.number().int().min(1900).max(9999).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(100),
-  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
-});
+function toPublicCompetitionPayload(
+  competition: Awaited<ReturnType<typeof listCompetitions>>[number],
+) {
+  return {
+    id: competition.id,
+    title: competition.title,
+    category: competition.category,
+    competitionYear: competition.competitionYear,
+    recognition: competition.recognition,
+    status: competition.status,
+    summary: competition.summary,
+    department: competition.department,
+    registrationMode: competition.registrationMode,
+    maxTeamSize: competition.maxTeamSize,
+    maxAdvisors: competition.maxAdvisors,
+    registrationStartAt: competition.registrationStartAt,
+    registrationEndAt: competition.registrationEndAt,
+    eventStartAt: competition.eventStartAt,
+    eventEndAt: competition.eventEndAt,
+    officialUrl: competition.officialUrl,
+    wechatArticleUrl: competition.wechatArticleUrl,
+    ctaType: competition.ctaType,
+    ctaLabelOverride: competition.ctaLabelOverride,
+  };
+}
 
 export async function GET(request: Request) {
   try {
-    const parsed = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-    if (!parsed.success) {
-      return NextResponse.json({ message: "无效的比赛列表参数。", code: "INVALID_REQUEST" }, { status: 400 });
-    }
-    const query = parsed.data;
-    const [competitions, total] = await Promise.all([
-      listPublicCompetitionSummaries(query), countPublicCompetitions(query),
-    ]);
+    const competitions = await listCompetitions();
+    // Public endpoint: do not expose draft or archived competitions.
+    const visibleCompetitions = competitions.filter(
+      (competition) =>
+        competition.status !== "draft" && competition.status !== "archived",
+    );
 
     await reportEvent({
       eventType: "view_competition_list",
@@ -30,12 +44,12 @@ export async function GET(request: Request) {
       sourcePage: "/api/competitions",
       referrer: request.headers.get("referer"),
       metadata: {
-        count: competitions.length,
+        count: visibleCompetitions.length,
       },
     });
 
     return NextResponse.json({
-      competitions, total, limit: query.limit, offset: query.offset,
+      competitions: visibleCompetitions.map(toPublicCompetitionPayload),
     });
   } catch (error) {
     await reportApiError(error, {

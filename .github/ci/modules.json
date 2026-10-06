@@ -60,9 +60,11 @@
       "unitTests": [
         "tests/unit/http-client.test.ts",
         "tests/unit/data-mode.test.ts",
+        "tests/unit/schema.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/unit/admin-ui.test.ts",
-        "tests/ci/module-ci.test.mjs"
+        "tests/ci/module-ci.test.mjs",
+        "tests/ci/toolchain.test.mjs"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
@@ -96,7 +98,8 @@
       ],
       "unitTests": [
         "tests/unit/header-policy.test.ts",
-        "tests/unit/security-boundaries.test.ts"
+        "tests/unit/security-boundaries.test.ts",
+        "tests/unit/security-situation.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/security-repository.ts": [
@@ -136,7 +139,8 @@
         "src/app/api/admin/competitions/",
         "src/app/(dashboard)/admin/competitions/",
         "src/lib/competition-",
-        "src/app/(dashboard)/admin/schedule/"
+        "src/app/(dashboard)/admin/schedule/",
+        "src/components/admin/use-competition-management.ts"
       ],
       "publicPaths": [
         "src/lib/competition-",
@@ -156,12 +160,12 @@
         "notices",
         "portal"
       ],
-      "unitTests": [],
+      "unitTests": [
+        "tests/unit/competition-form.test.ts"
+      ],
       "publicSymbols": {
         "src/server/repositories/competition-repository.ts": [
           "listCompetitions",
-          "listPublicCompetitionSummaries",
-          "countPublicCompetitions",
           "getCompetitionById"
         ]
       }
@@ -181,7 +185,8 @@
         "src/app/api/applications/",
         "src/app/api/me/applications/",
         "src/app/api/admin/applications/",
-        "src/app/(dashboard)/admin/applications/"
+        "src/app/(dashboard)/admin/applications/",
+        "src/components/competitions/use-application-form.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/applications.ts",
@@ -196,7 +201,8 @@
         "portal"
       ],
       "unitTests": [
-        "tests/unit/application-contracts.test.ts"
+        "tests/unit/application-contracts.test.ts",
+        "tests/unit/form-models.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/application-repository.ts": [
@@ -391,7 +397,9 @@
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
         "src/app/api/admin/search/",
-        "src/app/(dashboard)/admin/analytics/"
+        "src/app/(dashboard)/admin/analytics/",
+        "src/server/services/sql-console-",
+        "src/components/admin/sql-console/"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -405,7 +413,10 @@
         "questions",
         "notices"
       ],
-      "unitTests": []
+      "unitTests": [
+        "tests/unit/sql-console.test.ts",
+        "tests/unit/sql-console-ui.test.ts"
+      ]
     },
     "portal": {
       "paths": [
