@@ -215,7 +215,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: 238f8f7289073f09cdcb0ed103578775944312ac
+          ref: 2c6f651f11e11e35d0d26a4af619cc3b952188c8
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials

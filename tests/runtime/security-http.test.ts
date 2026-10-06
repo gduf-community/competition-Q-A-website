@@ -369,6 +369,56 @@ test("actual club and experience adapters retain ownership, conflict status and 
   assert.equal(postConflict.status, 409); assertSecurity(postConflict, true);
 });
 
+test("security reads, writes and actions retain authorization, TTL, receipt and rollback", async () => {
+  const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const studentHeaders = { ...adminHeaders, cookie: studentCookie };
+  for (const route of ["situation/overview", "situation/map", "situation/events", "access-policy", "ip-whitelist", "actions", "events", "alerts"]) {
+    const denied = await request("/api/admin/security/" + route, { headers: studentHeaders });
+    assert.equal(denied.status, 403, route); assertSecurity(denied, true);
+    const allowed = await request("/api/admin/security/" + route, { headers: adminHeaders });
+    assert.equal(allowed.status, 200, route); assertSecurity(allowed, true);
+  }
+  for (const [route, method, body] of [["access-policy","PATCH",{enabled:false}], ["ip-whitelist","POST",{ipCidr:"192.0.2.10/32"}], ["actions","POST",{actionType:"allow_ip",targetType:"ip",targetValue:"192.0.2.10/32",reason:"合成验证",ttlSeconds:60}]] as const) {
+    const response = await request("/api/admin/security/" + route, { method, headers: studentHeaders, body: JSON.stringify(body) });
+    assert.equal(response.status, 403); assertSecurity(response, true);
+  }
+  const created = await request("/api/admin/security/actions", { method: "POST", headers: adminHeaders,
+    body: JSON.stringify({actionType:"allow_ip",targetType:"ip",targetValue:"192.0.2.10/32",reason:"合成验证",ttlSeconds:60}) });
+  assert.equal(created.status, 201); assertSecurity(created, true);
+  const { action } = await created.json();
+  assert.equal(action.status, "pending"); assert.equal(action.ttlSeconds, 60);
+  assert.ok(Math.abs(new Date(action.expiresAt).getTime() - new Date(action.createdAt).getTime() - 60000) < 1000);
+  const actionPath = "/api/admin/security/actions/" + action.id;
+  for (const operation of ["execute", "rollback"]) {
+    const denied = await request(actionPath + "/" + operation, { method: "POST", headers: studentHeaders, body: "{}" });
+    assert.equal(denied.status, 403); assertSecurity(denied, true);
+  }
+  const executed = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: JSON.stringify({detail:"合成执行"}) });
+  assert.equal(executed.status, 200); assertSecurity(executed, true);
+  const execution = await executed.json();
+  assert.equal(execution.action.status, "success"); assert.equal(execution.receipt.status, "success");
+  const whitelistId = execution.action.metadata.whitelist_entry_id;
+  const whitelist = await request("/api/admin/security/ip-whitelist", { headers: adminHeaders });
+  const entry = (await whitelist.json()).items.find((item: {id:number}) => item.id === whitelistId);
+  assert.equal(entry.ipCidr, action.targetValue); assert.equal(entry.enabled, true);
+  assert.ok(new Date(entry.expiresAt).getTime() > Date.now());
+  const second = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body:"{}" });
+  assert.equal(second.status, 409);
+  const rollback = await request(actionPath + "/rollback", { method: "POST", headers: adminHeaders, body: JSON.stringify({detail:"合成回滚"}) });
+  assert.equal(rollback.status, 200); assertSecurity(rollback, true);
+  const rolled = await rollback.json(); assert.equal(rolled.action.status, "rolled_back"); assert.equal(rolled.receipt.status,"rolled_back");
+  const remaining = await request("/api/admin/security/ip-whitelist", { headers: adminHeaders });
+  assert.ok(!(await remaining.json()).items.some((item: {id:number}) => item.id === whitelistId));
+  const receipts = await pool.query("SELECT status FROM security_action_receipts WHERE action_id=$1",[action.id]);
+  assert.deepEqual(receipts.rows.map(item => item.status).sort(), ["rolled_back","success"]);
+  const page = await request("/api/admin/security/actions?status=rolled_back&target_value=192.0.2.10%2F32&page_size=1",{headers:adminHeaders});
+  const listing = await page.json(); assert.equal(listing.total,1); assert.equal(listing.items[0].id,action.id);
+  const unsupported = await request("/api/admin/security/actions",{method:"POST",headers:adminHeaders,body:JSON.stringify({actionType:"block_ip",targetType:"ip",targetValue:"192.0.2.20/32",reason:"未接执行器"})});
+  assert.equal(unsupported.status,201); const unsupportedId=(await unsupported.json()).action.id;
+  const noExecutor = await request("/api/admin/security/actions/"+unsupportedId+"/execute",{method:"POST",headers:adminHeaders,body:"{}"});
+  assert.equal(noExecutor.status,501); assertSecurity(noExecutor,true);
+});
+
 
 test("infrastructure health exposes only status and private no-store responses", async () => {
   for (const [suffix, status] of [["", "ok"], ["?ready=1", "ready"]]) {

@@ -1,3 +1,7 @@
+import { getDb } from "@/lib/db/client";
+import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
+import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
+import { pathToFileURL } from "node:url";
 import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,10 +15,6 @@ import { createCompetitionService, updateCompetitionService, changeCompetitionSt
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
 import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
-import { getDb } from "@/lib/db/client";
-import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
-import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
-import { pathToFileURL } from "node:url";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -844,4 +844,29 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
     await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
     await query('DELETE FROM "user" WHERE id=$1', [user]);
   }
+});
+
+test("SQL public execution isolates competition scope, masked IDs and result truncation", async () => {
+  const { getSqlConsoleSchema, runSqlConsoleQuery, validateSqlConsoleQuery } = await import("@/server/services/admin-sql-console");
+  const input = await fixture();
+  await submitApplicationService(input, { id: input.applicantUserId });
+  const actor: SessionUser = { name: "合成范围管理员", role: "student_user", roles: ["student_user", "competition_admin"], scopedCompetitionIds: [input.competitionId], scopedClubSlugs: [], source: "authjs" };
+  const table = (await getSqlConsoleSchema(actor)).tables.find(table => table.label === "比赛分析视图")!;
+  const fields = ["比赛ID", "比赛名称", "报名量"].map(label => table.fields.find(field => field.label === label)!);
+  const draft = { from: table.tableName, select: fields.map(field => `${table.tableName}.${field.fieldName}`), joins: [], where: [], groupBy: [], having: [], orderBy: [], limit: 1 };
+  const result = await runSqlConsoleQuery(actor, draft);
+  assert.equal(result.rowCount, 1);
+  assert.equal(result.truncated, false);
+  assert.equal(result.rows.length, 1);
+  assert.ok(result.columns.every(column => /^out_[0-9a-f]{12}$/.test(column.key)));
+  assert.equal(result.rows[0][result.columns[2].key], 1);
+  assert.notEqual(result.rows[0][result.columns[0].key], input.competitionId);
+  assert.doesNotMatch(JSON.stringify(result), /20260001|13800000000|password_hash|phone_enc/);
+  assert.equal((await runSqlConsoleQuery({ ...actor, scopedCompetitionIds: [] }, draft)).rowCount, 0);
+  await assert.rejects(runSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft), /无权访问/);
+  assert.equal((await validateSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft)).valid, false);
+  const global = await runSqlConsoleQuery({ ...actor, role: "business_admin", roles: ["business_admin"] }, draft);
+  assert.ok(global.rowCount > 1);
+  assert.equal(global.rows.length, 1);
+  assert.equal(global.truncated, true);
 });

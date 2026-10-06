@@ -27,6 +27,7 @@ for (const [file, module] of modules) {
   const name = relative(file);
   for (const edge of module.imports) {
     const target = resolve(root, file, edge.value), targetName = target ? relative(target) : null;
+    if (name.startsWith("server/") && targetName?.startsWith("components/")) fail(file, edge, "server implementation must not import UI components");
     if (name.startsWith("server/repositories/") && targetName?.startsWith("server/services/")) fail(file, edge, "repository must not import upper service");
     if (name.startsWith("server/repositories/") && targetName?.startsWith("lib/storage/") && !edge.typeOnly) {
       const allowed = targetName === "lib/storage/public-url.ts" ||

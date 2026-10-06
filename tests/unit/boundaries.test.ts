@@ -17,6 +17,7 @@ test("boundary CLI rejects architectural regressions and allows explicit server 
     { files: { "server/errors/club-errors.ts": 'import { NextResponse } from "next/server";' }, expected: "HTTP adapters" },
     { files: { "view.ts": '"use client"; import { save } from "./actions/save"; import type { Row } from "./lib/contracts/rows";', "actions/save.ts": '"use server"; import "../server/db"; export async function save() {}', "server/db.ts": 'import "node:fs";', "lib/contracts/rows.ts": 'export type Row = string;' }, expected: null },
   ];
+  fixtures.push({ files: { "server/services/query.ts": 'import type { Row } from "@/components/admin/view";', "components/admin/view.ts": 'export type Row = string;' }, expected: "must not import UI" });
   for (const call of ["import", "require"]) {
     for (const quote of ['"', "`"]) {
       const load = (value: string) => `${call}(${quote}${value}${quote})`;

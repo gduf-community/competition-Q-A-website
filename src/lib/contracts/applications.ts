@@ -64,6 +64,7 @@ export interface ApplicationForEdit {
   }> | null;
 }
 
+import type { ApplicationStatus } from "@/lib/types";
 import { z } from "zod";
 
 export const MAX_APPLICATION_ADVISORS = 5;
@@ -128,3 +129,12 @@ export interface ApplicationAuditLog {
   applicationId: string; fromStatus: string | null; toStatus: string; action: string;
   comment: string | null; createdAt: string; operatorName: string;
 }
+export type ApplicationQueryFilters = {
+  applicationId?: string;
+  keyword?: string;
+  status?: ApplicationStatus;
+  competitionId?: string;
+  applicantName?: string;
+  applicantUserId?: string;
+  allowedCompetitionIds?: string[];
+};
