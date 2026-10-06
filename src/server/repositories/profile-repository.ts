@@ -1,15 +1,15 @@
 import type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
 export type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { users, userProfiles } from "@/lib/db/schema";
+import { users, userProfiles, hallOfFameEntries } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import type { ExperiencePostRow } from "@/lib/contracts/profiles";
 import { getPublishedPostsForUser, getPublishedPostById } from "@/server/repositories/experience-post-repository";
 import type { HallOfFameRow } from "@/lib/contracts/profiles";
-import { listActive, getForUser } from "@/server/repositories/hall-of-fame-repository";
+import { getForUser } from "@/server/repositories/hall-of-fame-repository";
 import type { HallOfFameEntry, ExperiencePost } from "@/lib/types";
 import { users as mockUsers, hallOfFameEntries as mockHallOfFame, experiencePosts as mockExperience } from "@/lib/mock-data";
 
@@ -76,8 +76,17 @@ function dbToPublicPost(
 
 export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
   if (!isDemoDataEnabled()) {
-    const dbEntries = await listActive();
-    return dbEntries.map(dbHofToPublic);
+    const rows = await getDb().select({entry: hallOfFameEntries, user: users, profile: userProfiles})
+      .from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
+      .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .where(eq(hallOfFameEntries.status, "active")).orderBy(asc(hallOfFameEntries.displayOrder));
+    return rows.map(({entry, user, profile}) => ({
+      id: entry.id, userId: user.id, userName: user.name,
+      userImage: profile?.publicShowAvatar === false ? null : normalizeUploadPublicUrl(user.image),
+      college: profile?.publicShowCollegeMajor === false ? null : user.college,
+      tag: profile?.publicShowTitles === false ? "" : entry.tag,
+      bio: entry.adminBio ?? entry.bio, displayOrder: entry.displayOrder,
+    }));
   }
   return [...mockHallOfFame]
     .sort((a, b) => a.displayOrder - b.displayOrder)
@@ -117,7 +126,7 @@ export async function getPublicProfile(
       name: userRow.name,
       college: showCollege ? userRow.college : null,
       image: showAvatar ? normalizeUploadPublicUrl(userRow.image) : null,
-      hallOfFame: hofEntry,
+      hallOfFame: {...hofEntry, userImage: showAvatar ? hofEntry.userImage : null, college: showCollege ? hofEntry.college : null, tag: profileRow?.publicShowTitles === false ? "" : hofEntry.tag},
       experiencePosts: posts,
     };
   }

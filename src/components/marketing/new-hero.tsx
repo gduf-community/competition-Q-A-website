@@ -13,7 +13,8 @@ import {
 import { CompetitionStatusBadge } from "@/components/competitions/competition-status-badge";
 import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
-import type { Competition, UserRole } from "@/lib/types";
+import type { UserRole } from "@/lib/types";
+import type { PublicCompetitionSummary as Competition } from "@/lib/contracts/public-portal";
 import { formatRegistrationWindow } from "@/lib/competition-date";
 
 interface NewHeroProps {

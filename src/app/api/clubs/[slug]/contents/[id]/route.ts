@@ -1,3 +1,4 @@
+import type { PublicClubContent } from "@/lib/contracts/clubs";
 import { NextResponse } from "next/server";
 
 import { clubsData } from "@/lib/data/clubs";
@@ -26,10 +27,19 @@ export async function GET(
       return NextResponse.json({ message: "内容不存在。" }, { status: 404 });
     }
 
-    return NextResponse.json({ data: content });
+    const data: PublicClubContent = {
+      id: content.id, clubSlug: content.clubSlug, contentType: content.contentType,
+      title: content.title, content: content.content, coverImage: content.coverImage,
+      coverImages: content.coverImages, status: content.status,
+      recruitmentStartAt: content.recruitmentStartAt, recruitmentEndAt: content.recruitmentEndAt,
+      registrationUrl: content.registrationUrl, eventStartAt: content.eventStartAt, eventEndAt: content.eventEndAt,
+      eventLocation: content.eventLocation, publishedAt: content.publishedAt,
+      createdAt: content.createdAt, updatedAt: content.updatedAt,
+    };
+    return NextResponse.json({data});
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({ message: "内容不存在。" }, { status: 404 });
+      return NextResponse.json({ message: "社团服务暂不可用。" }, { status: 503 });
     }
     console.error("[clubs/[slug]/contents/[id]:GET]", error);
     return NextResponse.json({ message: "获取内容详情失败。" }, { status: 500 });

@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ data: posts });
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({ data: [] });
+      return NextResponse.json({ message: "经验文章功能尚未就绪。" }, { status: 503 });
     }
     console.error("[me/experience-posts:GET]", error);
     return NextResponse.json(

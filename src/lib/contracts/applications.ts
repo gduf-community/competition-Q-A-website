@@ -1,3 +1,69 @@
+import type { ApplicationRecord } from "@/lib/types";
+export interface ApplicationDetailForReview {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  applicantName: string;
+  college: string;
+  major: string;
+  grade: string;
+  submittedAt: string;
+  mode: ApplicationRecord["mode"];
+  status: ApplicationRecord["status"];
+  reviewer: string;
+  note: string;
+  selectedSubTrack: string | null;
+  statement: string | null;
+  teamName: string | null;
+  teamMembers: Array<{
+    name: string;
+    college: string;
+    major: string;
+    grade: string;
+  }>;
+  advisors?: Array<{
+    name: string;
+    college: string;
+    major: string;
+  }> | null;
+  accessRole?: "owner" | "team_member";
+  readOnly?: boolean;
+}
+
+export interface ApplicationForEdit {
+  id: string;
+  competitionId: string;
+  competitionTitle: string;
+  applicantName: string;
+  studentNo: string | null;
+  college: string;
+  major: string;
+  grade: string;
+  phone: string | null;
+  email: string | null;
+  selectedSubTrack: string | null;
+  statement: string | null;
+  teamName: string | null;
+  mode: ApplicationRecord["mode"];
+  status: ApplicationRecord["status"];
+  teamMembers: Array<{
+    name: string;
+    studentId: string | null;
+    college: string | null;
+    major: string | null;
+    grade: string | null;
+    phone: string | null;
+    email: string | null;
+  }>;
+  advisors?: Array<{
+    name: string;
+    college: string;
+    major: string;
+    phone: string | null;
+    email: string | null;
+  }> | null;
+}
+
 import type { ApplicationStatus } from "@/lib/types";
 import { z } from "zod";
 
@@ -52,6 +118,17 @@ export const applicationSubmissionSchema = applicationFieldsSchema.extend({
 export type ApplicationSubmission = z.infer<typeof applicationSubmissionSchema>;
 export type ApplicationFields = z.infer<typeof applicationFieldsSchema>;
 
+export const applicationReviewSchema = z.object({
+  action: z.enum(["approve", "reject", "withdraw", "cancel"]), comment: z.string().min(1),
+});
+export const bulkApplicationReviewSchema = applicationReviewSchema.extend({
+  ids: z.array(z.string().min(1)).min(1), competitionId: z.string().optional(),
+});
+
+export interface ApplicationAuditLog {
+  applicationId: string; fromStatus: string | null; toStatus: string; action: string;
+  comment: string | null; createdAt: string; operatorName: string;
+}
 export type ApplicationQueryFilters = {
   applicationId?: string;
   keyword?: string;

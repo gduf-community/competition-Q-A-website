@@ -1,3 +1,5 @@
+import type { ApplicationDetailForReview, ApplicationForEdit } from "@/lib/contracts/applications";
+export type { ApplicationDetailForReview, ApplicationForEdit } from "@/lib/contracts/applications";
 import type { ApplicationQueryFilters as QueryFilters } from "@/lib/contracts/applications";
 import { queryDemoApplications } from "./application-demo";
 import { normalizeExportValue, extractPlainTextField, extractTeamName, extractStatement, extractSelectedSubTrack, extractTeamMemberNames, type ApplicationExportRecord, type ApplicationTeamMemberExportRecord } from "@/lib/application-export";
@@ -206,36 +208,6 @@ function extractAttachmentStorageKeys(payload: Record<string, unknown>) {
 }
 
 
-export interface ApplicationDetailForReview {
-  id: string;
-  competitionId: string;
-  competitionTitle: string;
-  applicantName: string;
-  college: string;
-  major: string;
-  grade: string;
-  submittedAt: string;
-  mode: ApplicationRecord["mode"];
-  status: ApplicationRecord["status"];
-  reviewer: string;
-  note: string;
-  selectedSubTrack: string | null;
-  statement: string | null;
-  teamName: string | null;
-  teamMembers: Array<{
-    name: string;
-    college: string;
-    major: string;
-    grade: string;
-  }>;
-  advisors?: Array<{
-    name: string;
-    college: string;
-    major: string;
-  }> | null;
-  accessRole?: "owner" | "team_member";
-  readOnly?: boolean;
-}
 
 export async function getApplicationDetailForReview(
   id: string,
@@ -758,39 +730,6 @@ export async function listRegistrationTeamMembersForExport(
   });
 }
 
-export interface ApplicationForEdit {
-  id: string;
-  competitionId: string;
-  competitionTitle: string;
-  applicantName: string;
-  studentNo: string | null;
-  college: string;
-  major: string;
-  grade: string;
-  phone: string | null;
-  email: string | null;
-  selectedSubTrack: string | null;
-  statement: string | null;
-  teamName: string | null;
-  mode: ApplicationRecord["mode"];
-  status: ApplicationRecord["status"];
-  teamMembers: Array<{
-    name: string;
-    studentId: string | null;
-    college: string | null;
-    major: string | null;
-    grade: string | null;
-    phone: string | null;
-    email: string | null;
-  }>;
-  advisors?: Array<{
-    name: string;
-    college: string;
-    major: string;
-    phone: string | null;
-    email: string | null;
-  }> | null;
-}
 
 export async function getApplicationForEdit(
   id: string,

@@ -1,4 +1,5 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
 
 import { getDb, type Database } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
@@ -188,6 +189,101 @@ async function resolveCompetitionDescription(row: CompetitionRow) {
   });
 }
 
+export interface PublicCompetitionQuery {
+  keyword?: string;
+  status?: Competition["status"];
+  year?: number;
+  limit?: number;
+  offset?: number;
+  sort?: "recent" | "featured";
+}
+
+const publicCompetitionColumns = {
+  id: competitionsTable.id, title: competitionsTable.title,
+  category: competitionsTable.category, competitionYear: competitionsTable.competitionYear,
+  recognition: competitionsTable.recognition, status: competitionsTable.status,
+  summary: competitionsTable.summary, department: competitionsTable.department,
+  registrationMode: competitionsTable.registrationMode,
+  maxTeamSize: competitionsTable.maxTeamSize, maxAdvisors: competitionsTable.maxAdvisors,
+  registrationStartAt: competitionsTable.registrationStartAt,
+  registrationEndAt: competitionsTable.registrationEndAt,
+  eventStartAt: competitionsTable.eventStartAt, eventEndAt: competitionsTable.eventEndAt,
+  officialUrl: competitionsTable.officialUrl, wechatArticleUrl: competitionsTable.wechatArticleUrl,
+  ctaType: competitionsTable.ctaType, ctaLabelOverride: competitionsTable.ctaLabelOverride,
+};
+
+function publicCompetitionWhere(query: PublicCompetitionQuery) {
+  const keyword = query.keyword;
+  return and(
+    notInArray(competitionsTable.status, ["draft", "archived"]),
+    query.status ? eq(competitionsTable.status, query.status) : undefined,
+    query.year !== undefined ? eq(competitionsTable.competitionYear, query.year) : undefined,
+    keyword ? or(...[competitionsTable.title, competitionsTable.category, competitionsTable.department]
+      .map(column => ilike(column, `%${keyword.replace(/[\\%_]/g, "\\$&")}%`))) : undefined,
+  );
+}
+
+function boundedPublicQuery(query: PublicCompetitionQuery) {
+  if ((query.limit !== undefined && (!Number.isInteger(query.limit) || query.limit < 1)) ||
+    (query.offset !== undefined && (!Number.isInteger(query.offset) || query.offset < 0))) {
+    throw new Error("Invalid public competition pagination.");
+  }
+  return { ...query, limit: Math.min(query.limit ?? 100, 100), offset: query.offset ?? 0 };
+}
+
+const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
+  registration_open: 0, previous_recording: 1, upcoming: 2,
+  in_progress: 3, finished: 4, archived: 5, draft: 6,
+};
+
+function filterDemoSummaries(query: PublicCompetitionQuery) {
+  return [...mockCompetitions].filter(competition =>
+    competition.status !== "draft" && competition.status !== "archived" &&
+    (!query.status || competition.status === query.status) &&
+    (query.year === undefined || competition.competitionYear === query.year) &&
+    (!query.keyword || [competition.title, competition.category, competition.department]
+      .some(value => value.toLowerCase().includes(query.keyword!.toLowerCase()))))
+    .sort(query.sort === "featured" ? (left, right) =>
+      FEATURED_STATUS_ORDER[left.status] - FEATURED_STATUS_ORDER[right.status] ||
+      left.title.localeCompare(right.title, "zh-CN") : compareCompetitionByRecent);
+}
+
+/** Public projection is bounded in SQL. No rich text, FAQ, attachments or private rows. */
+export async function listPublicCompetitionSummaries(input: PublicCompetitionQuery = {}): Promise<PublicCompetitionSummary[]> {
+  const query = boundedPublicQuery(input);
+  if (isDemoDataEnabled()) {
+    return filterDemoSummaries(query).slice(query.offset, query.offset + query.limit)
+      .map(toPublicCompetitionSummary);
+  }
+  const rows = await getDb().select(publicCompetitionColumns).from(competitionsTable)
+    .where(publicCompetitionWhere(query))
+    .orderBy(...(query.sort === "featured" ? [
+      sql`CASE ${competitionsTable.status} WHEN 'registration_open' THEN 0 WHEN 'previous_recording' THEN 1
+        WHEN 'upcoming' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'finished' THEN 4 ELSE 5 END`,
+      sql`${competitionsTable.title} COLLATE "zh-Hans-CN-x-icu"`,
+      desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
+      desc(competitionsTable.createdAt), asc(competitionsTable.id),
+    ] : [desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
+      desc(competitionsTable.createdAt), asc(competitionsTable.id)]))
+    .limit(query.limit).offset(query.offset);
+  return rows.map(row => ({
+    ...row, registrationMode: row.registrationMode === "both" ? "team" : row.registrationMode,
+    maxAdvisors: row.maxAdvisors ?? 2,
+    registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
+    registrationEndAt: row.registrationEndAt?.toISOString() ?? null,
+    eventStartAt: row.eventStartAt?.toISOString() ?? null,
+    eventEndAt: row.eventEndAt?.toISOString() ?? null,
+  }));
+}
+
+export async function countPublicCompetitions(query: PublicCompetitionQuery = {}) {
+  if (isDemoDataEnabled()) return filterDemoSummaries(query).length;
+  const [row] = await getDb().select({ total: count() }).from(competitionsTable)
+    .where(publicCompetitionWhere(query));
+  return row.total;
+}
+
+// Internal consumers retain the full detail contract, including hidden records.
 export async function listCompetitions() {
   if (isDemoDataEnabled()) {
     return [...mockCompetitions].sort(compareCompetitionByRecent);

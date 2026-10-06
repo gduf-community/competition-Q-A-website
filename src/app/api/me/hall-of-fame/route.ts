@@ -115,3 +115,11 @@ export async function DELETE(request: Request) {
     },
   );
 }
+
+export async function GET(request: Request) {
+  return withApiGuard(request, { scope: "api:me:hall-of-fame:read", auth: true }, async ({ sessionUser }) => {
+    const record = await getForUser(sessionUser.id!);
+    const entry = record ? { tag: record.tag, bio: record.status === "active" ? record.adminBio ?? record.bio : record.bio, status: record.status } : null;
+    return NextResponse.json({ entry });
+  });
+}

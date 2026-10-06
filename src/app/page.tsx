@@ -28,7 +28,6 @@ export default async function HomePage() {
     sourcePage: "/",
     metadata: {
       featuredCompetitionCount: homepageData.featuredCompetitions.length,
-      latestNoticeCount: homepageData.latestNotices.length,
     },
   });
 

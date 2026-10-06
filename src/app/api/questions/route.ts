@@ -1,71 +1,34 @@
-import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
-import { z } from "zod";
-
-import { withApiGuard } from "@/lib/security/api-guard";
-import { askQuestionService } from "@/server/services/question-service";
-
-const SAFE_QUESTION_ERROR_MESSAGES = new Set([
-  "请先登录后再提问。",
-  "比赛不存在或暂不可提问。",
-]);
-
-const askQuestionSchema = z.object({
-  competitionId: z.string().min(1),
-  title: z.string().min(4, "标题至少 4 个字符").max(255),
-  body: z.string().min(10, "正文至少 10 个字符"),
-});
-
-function mapQuestionError(error: unknown) {
-  if (error instanceof z.ZodError) {
-    return { status: 400, message: "提问参数不合法，请检查后重试。" };
-  }
-
-  if (error instanceof SyntaxError) {
-    return { status: 400, message: "请求体格式不正确。" };
-  }
-
-  if (error instanceof Error) {
-    if (SAFE_QUESTION_ERROR_MESSAGES.has(error.message)) {
-      return { status: 400, message: error.message };
-    }
-  }
-
-  return { status: 500, message: "发布问题失败，请稍后再试。" };
-}
+import { POST as command } from "./commands/route";
 
 export async function POST(request: Request) {
-  return withApiGuard(
-    request,
-    {
-      scope: "api:questions:ask",
-      auth: true,
-      rateLimit: {
-        namespace: "api:questions:ask",
-        limit: 10,
-        windowMs: 60_000,
-        message: "提问过于频繁，请稍后再试。",
-      },
-      onError(error) {
-        const mapped = mapQuestionError(error);
-        return NextResponse.json({ message: mapped.message }, { status: mapped.status });
-      },
-    },
-    async ({ request: guardedRequest, sessionUser }) => {
-      const body = askQuestionSchema.parse(await guardedRequest.json());
-      const question = await askQuestionService({
-        ...body,
-        actor: {
-          userId: sessionUser.id!,
-          role: sessionUser.role,
-          scopedCompetitionIds: sessionUser.scopedCompetitionIds ?? [],
-        },
-      });
+  // Do not turn invalid JSON into a successful empty command.
+  const raw = await request.text();
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { body = null; }
+  const forwarded = new Request(request.url, { method: "POST", headers: request.headers,
+    body: JSON.stringify({ ...(body && typeof body === "object" ? body : {}), operation: "ask" }) });
+  const response = await command(forwarded);
+  const value = await response.json();
+  return Response.json(response.ok ? { question: value.result } : value, { status: response.status, headers: response.headers });
+}
 
-      revalidatePath(`/competitions/${body.competitionId}/questions`);
-      revalidatePath(`/competitions/${body.competitionId}`);
+import { z } from "zod";
+import { withApiGuard } from "@/lib/security/api-guard";
+import { getCompetitionById } from "@/server/repositories/competition-repository";
+import { listQuestionsByCompetition } from "@/server/repositories/question-repository";
 
-      return NextResponse.json({ question }, { status: 201 });
-    },
-  );
+const querySchema = z.object({ competitionId: z.string().min(1),
+  page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20) });
+
+export async function GET(request: Request) {
+  return withApiGuard(request, { scope: "api:questions:list",
+    onError(error) { return error instanceof z.ZodError ? Response.json({ message: "筛选参数不合法。" }, { status: 400 }) : null; },
+  }, async () => {
+    const url = new URL(request.url);
+    const query = querySchema.parse(Object.fromEntries(url.searchParams));
+    const competition = await getCompetitionById(query.competitionId);
+    if (!competition || ["draft", "archived"].includes(competition.status)) return Response.json({ message: "比赛不存在。" }, { status: 404 });
+    const questions = await listQuestionsByCompetition(query.competitionId, { limit: query.pageSize + 1, offset: (query.page - 1) * query.pageSize });
+    return Response.json({ questions: questions.slice(0, query.pageSize), page: query.page, pageSize: query.pageSize, hasMore: questions.length > query.pageSize });
+  });
 }

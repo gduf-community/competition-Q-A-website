@@ -1,5 +1,5 @@
-import type { NoticeRecord, Competition } from "@/lib/types";
-import type { HomepageResourceRecord } from "@/lib/homepage-resource";
+import type { NoticeRecord } from "@/lib/types";
+import type { PublicCompetitionSummary } from "./public-portal";
 import type { HallOfFameRow, AwardShowcaseRow } from "./profiles";
 
 export type AdminNoticeRecord = NoticeRecord;
@@ -27,10 +27,7 @@ export interface HomepageFaqRecord {
 }
 
 export interface HomepagePortalData {
-  featuredCompetitions: Competition[];
-  latestNotices: PublishedNoticeRecord[];
-  resourceLibrary: HomepageResourceRecord[];
+  featuredCompetitions: PublicCompetitionSummary[];
   hallOfFameEntries: HallOfFameRow[];
   awardShowcaseEntries: AwardShowcaseRow[];
-  featuredFaqs: HomepageFaqRecord[];
 }

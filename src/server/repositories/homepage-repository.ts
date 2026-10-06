@@ -1,159 +1,17 @@
-import type { HomepageFaqRecord, HomepagePortalData } from "@/lib/contracts/portal";
+import type { HomepagePortalData } from "@/lib/contracts/portal";
 export type { HomepageFaqRecord, HomepagePortalData } from "@/lib/contracts/portal";
-import { desc, eq } from "drizzle-orm";
-
-import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import {
-  competitionAttachments,
-  competitions as competitionsTable,
-} from "@/lib/db/schema";
-import type { Competition } from "@/lib/types";
-import { competitions as mockCompetitions } from "@/lib/mock-data";
-import type { HomepageResourceRecord } from "@/lib/homepage-resource";
-
-import {
-  listVisibleAwards,
-} from "./award-showcase-repository";
-import { listCompetitions } from "./competition-repository";
-import { listActive, type HallOfFameRow } from "./hall-of-fame-repository";
-import {
-  listPublishedNotices,
-} from "./notice-repository";
-
-const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
-  registration_open: 0,
-  previous_recording: 1,
-  upcoming: 2,
-  in_progress: 3,
-  finished: 4,
-  archived: 5,
-  draft: 6,
-};
-
-function getFeaturedCompetitions(competitions: Competition[]) {
-  return [...competitions]
-    .sort((left, right) => {
-      const statusDiff =
-        FEATURED_STATUS_ORDER[left.status] - FEATURED_STATUS_ORDER[right.status];
-      if (statusDiff !== 0) {
-        return statusDiff;
-      }
-      return left.title.localeCompare(right.title, "zh-CN");
-    })
-    .slice(0, 6);
-}
-
-function buildAttachmentHref(storageKey: string | null | undefined) {
-  if (!storageKey) {
-    return undefined;
-  }
-
-  return storageKey.startsWith("uploads/") ? `/${storageKey}` : undefined;
-}
-
-function buildMockResourceLibrary(limit: number): HomepageResourceRecord[] {
-  return mockCompetitions
-    .flatMap((competition, competitionIndex) =>
-      competition.attachments.map((attachment, attachmentIndex) => ({
-        id: `${competition.id}-${attachmentIndex + 1}`,
-        title: attachment,
-        competitionId: competition.id,
-        competitionTitle: competition.title,
-        competitionSummary: competition.summary,
-        sortIndex: competitionIndex * 10 + attachmentIndex,
-      })),
-    )
-    .sort((left, right) => left.sortIndex - right.sortIndex)
-    .slice(0, limit)
-    .map((item) => ({
-      id: item.id,
-      title: item.title,
-      competitionId: item.competitionId,
-      competitionTitle: item.competitionTitle,
-      competitionSummary: item.competitionSummary,
-    }));
-}
-
-async function listHomepageResources(limit = 6) {
-  if (isDemoDataEnabled()) {
-    return buildMockResourceLibrary(limit);
-  }
-
-  const db = getDb();
-  const rows = await db
-    .select({
-      id: competitionAttachments.id,
-      title: competitionAttachments.name,
-      competitionId: competitionsTable.id,
-      competitionTitle: competitionsTable.title,
-      competitionSummary: competitionsTable.summary,
-      storageKey: competitionAttachments.storageKey,
-    })
-    .from(competitionAttachments)
-    .innerJoin(
-      competitionsTable,
-      eq(competitionAttachments.competitionId, competitionsTable.id),
-    )
-    .where(eq(competitionAttachments.visibility, "public"))
-    .orderBy(desc(competitionAttachments.createdAt))
-    .limit(limit);
-
-  return rows.map<HomepageResourceRecord>((row) => {
-    const downloadHref = buildAttachmentHref(row.storageKey);
-
-    return {
-      id: row.id,
-      title: row.title,
-      competitionId: row.competitionId,
-      competitionTitle: row.competitionTitle,
-      competitionSummary: row.competitionSummary,
-      downloadHref,
-    };
-  });
-}
-
-function buildHomepageFaqs(
-  competitions: Competition[],
-  limit = 5,
-): HomepageFaqRecord[] {
-  return competitions
-    .flatMap((competition) =>
-      competition.faqs.map((faq, index) => ({
-        id: `${competition.id}-faq-${index + 1}`,
-        question: faq.question,
-        answer: faq.answer,
-        competitionId: competition.id,
-        competitionTitle: competition.title,
-      })),
-    )
-    .slice(0, limit);
-}
-
-async function getHomepageHallOfFame(): Promise<HallOfFameRow[]> {
-  if (isDemoDataEnabled()) {
-    const { hallOfFameEntries } = await import("@/lib/mock-data");
-    return hallOfFameEntries;
-  }
-  return listActive();
-}
+import { listVisibleAwards } from "./award-showcase-repository";
+import { listPublicCompetitionSummaries } from "./competition-repository";
+import { listActive } from "./hall-of-fame-repository";
 
 export async function getHomepagePortalData(): Promise<HomepagePortalData> {
-  const competitions = await listCompetitions();
-  const featuredCompetitions = getFeaturedCompetitions(competitions);
-  const [latestNotices, resourceLibrary, awardShowcaseEntries] =
-    await Promise.all([
-      listPublishedNotices(4),
-      listHomepageResources(6),
-      listVisibleAwards(20),
-    ]);
-
-  return {
-    featuredCompetitions,
-    latestNotices,
-    resourceLibrary,
-    hallOfFameEntries: await getHomepageHallOfFame(),
-    awardShowcaseEntries,
-    featuredFaqs: buildHomepageFaqs(featuredCompetitions, 5),
-  };
+  const [featuredCompetitions, hallOfFameEntries, awardShowcaseEntries] = await Promise.all([
+    listPublicCompetitionSummaries({ sort: "featured", limit: 6 }),
+    isDemoDataEnabled()
+      ? import("@/lib/mock-data").then(data => data.hallOfFameEntries.filter(row => row.status === "active"))
+      : listActive(),
+    listVisibleAwards(20),
+  ]);
+  return { featuredCompetitions, hallOfFameEntries, awardShowcaseEntries };
 }

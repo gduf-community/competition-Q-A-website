@@ -5,6 +5,8 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
   getApplicationDetailForUser,
+  getApplicationForEdit,
+  listRegistrationAuditLogsByApplicationIds,
 } from "@/server/repositories/application-repository";
 
 interface RouteContext {
@@ -69,4 +71,15 @@ export async function DELETE(request: Request, ctx: RouteContext) {
       return NextResponse.json({ application });
     },
   );
+}
+
+export async function GET(request: Request, ctx: RouteContext) {
+  return withApiGuard(request, { scope: "api:me:applications:detail", auth: true }, async ({ sessionUser }) => {
+    const { id } = await ctx.params;
+    const application = await getApplicationDetailForUser({ applicationId: id, userId: sessionUser.id!, email: sessionUser.email });
+    if (!application) return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
+    const [logs, editData] = await Promise.all([listRegistrationAuditLogsByApplicationIds([id]),
+      application.accessRole === "owner" ? getApplicationForEdit(id, sessionUser.id!) : undefined]);
+    return NextResponse.json({ application, logs, editData: editData ?? null });
+  });
 }
