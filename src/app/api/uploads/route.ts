@@ -21,7 +21,6 @@ import { canUserDownloadRegistrationAttachment } from "@/server/repositories/app
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
-import { getAssetReferences, getPublicAssetVersion } from "@/server/services/public-asset-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "club"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
@@ -200,8 +199,7 @@ export async function GET(request: Request) {
 
     const scope = parsedStorageKey.scope;
     const isPublicScope =
-      !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope) &&
-      Boolean(await getPublicAssetVersion(storageKey));
+      !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope);
     if (!isPublicScope) {
       const sessionUser = await getSessionUser();
       if (!sessionUser.id) {
@@ -237,24 +235,7 @@ export async function GET(request: Request) {
       }
     }
 
-    if (!isPublicScope && (scope === "award" || scope === "club" || scope === "competition" || scope === "notice")) {
-      const user = await getSessionUser();
-      if (scope === "award" && !canReadPrivateUserUploads(user) &&
-          !(await getAssetReferences(storageKey)).some(row => row.owner === user.id)) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-      }
-      if (scope === "club" && !isPlatformAdminRole(user) && !user.scopedClubSlugs.includes(parsedStorageKey.bucket)) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-      }
-      if (scope === "notice" || scope === "competition") {
-        try { assertCanEditCompetitionContent(user, parsedStorageKey.bucket); }
-        catch { return NextResponse.json({ message: "Forbidden." }, { status: 403 }); }
-      }
-    }
     const file = await readUploadedFile(parsedStorageKey.storageKey);
-    if (isPublicScope && !await getPublicAssetVersion(storageKey)) {
-      return NextResponse.json({ message: "File not found." }, { status: 404 });
-    }
     const fileName = parsedStorageKey.fileName;
     const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
     const dispositionType = mimeType.startsWith("image/") ? "inline" : "attachment";
@@ -280,7 +261,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
     }
     logUploadError("GET", error);
-    return NextResponse.json({ message: "File unavailable." }, { status: isUploadNotFoundError(error) ? 404 : 503 });
+    return NextResponse.json({ message: "File not found." }, { status: 404 });
   }
 }
 

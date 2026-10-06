@@ -204,8 +204,6 @@ jobs:
         run: pnpm run test:db
       - name: Build for local HTTP regression
         run: pnpm run build
-      - name: Build independent public portal without production credentials
-        run: pnpm portal:build
       - name: Test actual production-mode HTTP with disposable local data
         run: pnpm run test:http
 

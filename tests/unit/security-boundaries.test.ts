@@ -126,3 +126,15 @@ test("registration window preserves deadline equality and the previous-recording
   assert.throws(() => assertCompetitionRegistrationWindow(competition, 'submit', new Date(end.getTime() + 1)), /报名已截止/);
   assert.doesNotThrow(() => assertCompetitionRegistrationWindow({ ...competition, status: 'previous_recording' }, 'resubmit', end));
 });
+
+test("registration windows distinguish start/end +/-1ms for submit, resubmit and withdraw", () => {
+  const start = new Date("2026-10-05T00:00:00Z");
+  const end = new Date("2026-10-06T00:00:00Z");
+  const competition = { status: "registration_open" as const, registrationStartAt: start, registrationEndAt: end };
+  for (const action of ["submit", "resubmit", "withdraw"] as const) {
+    assert.throws(() => assertCompetitionRegistrationWindow(competition, action, new Date(start.getTime() - 1)), /尚未开始/);
+    for (const now of [start, new Date(start.getTime() + 1), new Date(end.getTime() - 1), end]) assert.doesNotThrow(() => assertCompetitionRegistrationWindow(competition, action, now));
+    assert.throws(() => assertCompetitionRegistrationWindow(competition, action, new Date(end.getTime() + 1)), /已截止/);
+    assert.throws(() => assertCompetitionRegistrationWindow({ ...competition, status: "archived" }, action, start));
+  }
+});

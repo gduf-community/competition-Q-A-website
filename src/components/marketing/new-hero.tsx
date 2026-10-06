@@ -13,12 +13,10 @@ import {
 import { CompetitionStatusBadge } from "@/components/competitions/competition-status-badge";
 import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
-import type { UserRole } from "@/lib/types";
-import type { PublicCompetitionSummary as Competition } from "@/lib/contracts/public-portal";
+import type { Competition, UserRole } from "@/lib/types";
 import { formatRegistrationWindow } from "@/lib/competition-date";
 
 interface NewHeroProps {
-  businessOrigin?: string;
   featuredCompetitions: Competition[];
   currentUser: { name: string; role: UserRole } | null;
 }
@@ -40,7 +38,7 @@ const heroVars = {
   "--hero-my": "36%",
 } as CSSProperties;
 
-export function NewHero({ featuredCompetitions, currentUser, businessOrigin = "" }: NewHeroProps) {
+export function NewHero({ featuredCompetitions, currentUser }: NewHeroProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const [primaryCompetition, ...rest] = featuredCompetitions;
   const secondaryCards = rest.slice(0, 2);
@@ -131,7 +129,7 @@ export function NewHero({ featuredCompetitions, currentUser, businessOrigin = ""
                 asChild
                 className="border-white/35 bg-white/5 text-white hover:bg-white/10 hover:text-white"
               >
-                <Link href={businessOrigin + secondaryActionHref}>{secondaryActionLabel}</Link>
+                <Link href={secondaryActionHref}>{secondaryActionLabel}</Link>
               </Button>
               {currentUser && canAccessAdmin(currentUser.role) && (
                 <Button
@@ -140,7 +138,7 @@ export function NewHero({ featuredCompetitions, currentUser, businessOrigin = ""
                   asChild
                   className="text-white/85 hover:bg-white/10 hover:text-white"
                 >
-                  <Link href={businessOrigin + "/admin"}>进入管理台</Link>
+                  <Link href="/admin">进入管理台</Link>
                 </Button>
               )}
             </div>
