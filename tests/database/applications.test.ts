@@ -964,3 +964,113 @@ test("public asset references track notices, attachments, avatar visibility and 
     await query('DELETE FROM "user" WHERE id=$1',[user]);
   }
 });
+
+async function passwordResetFixture() {
+  const { buildPasswordResetIdentifier, hashPasswordResetCode } = await import("@/lib/auth/password-reset");
+  const userId = randomUUID(), email = `${userId}@example.invalid`, token = randomUUID();
+  const identifier = buildPasswordResetIdentifier(email);
+  await query('INSERT INTO "user" (id,name,email,password_hash) VALUES ($1,$2,$3,$4)', [userId, "密码重置回归用户", email, "unchanged-synthetic-hash"]);
+  await query("INSERT INTO auth_verification_token (identifier,token,expires) VALUES ($1,$2,now()+interval '5 minutes')", [identifier, hashPasswordResetCode(token)]);
+  return { userId, email, token, identifier };
+}
+
+async function resetPassword(fixture: Awaited<ReturnType<typeof passwordResetFixture>>, password: string, token = fixture.token) {
+  const { POST } = await import("@/app/api/auth/reset-password/route");
+  const response = await POST(new Request("http://localhost:3000/api/auth/reset-password", {
+    method: "POST",
+    headers: { origin: "http://localhost:3000", "content-type": "application/json", cookie: "competition_csrf_token=reset-regression", "x-csrf-token": "reset-regression" },
+    body: JSON.stringify({ email: fixture.email, token, password, confirmPassword: password }),
+  }));
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.match(response.headers.get("cache-control") ?? "", /private.*no-store/);
+  return response;
+}
+
+async function waitForBlockedPasswordResets(count: number) {
+  // A held user row lock makes the race reproducible: both requests have passed
+  // the preflight reads and bcrypt before either can finish its transaction.
+  const { setTimeout: delay } = await import("node:timers/promises");
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await query("SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'");
+    if (result.rows[0].count >= count) return;
+    await delay(25);
+  }
+  assert.fail(`Expected ${count} password reset transaction(s) to reach the row lock`);
+}
+
+for (const separateTokens of [false, true]) {
+  test(`password reset concurrency has one committed write and event with ${separateTokens ? "different" : "the same"} tokens`, async () => {
+    const fixture = await passwordResetFixture();
+    const { hashPasswordResetCode } = await import("@/lib/auth/password-reset");
+    const secondToken = separateTokens ? randomUUID() : fixture.token;
+    if (separateTokens) await query("INSERT INTO auth_verification_token (identifier,token,expires) VALUES ($1,$2,now()+interval '5 minutes')", [fixture.identifier, hashPasswordResetCode(secondToken)]);
+    await query("CREATE TABLE reset_write_audit (user_id uuid, transaction_id bigint)");
+    await query("CREATE FUNCTION audit_reset_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO reset_write_audit VALUES (NEW.id,txid_current()); RETURN NEW; END $$");
+    await query('CREATE TRIGGER audit_reset_write AFTER UPDATE OF password_hash ON "user" FOR EACH ROW EXECUTE FUNCTION audit_reset_write()');
+    const blocker = await testPool.connect();
+    let pending: Promise<Response[]> | undefined;
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE', [fixture.userId]);
+      const passwords = ["synthetic-race-password-12", "synthetic-race-password-34"];
+      pending = Promise.all(passwords.map((password, index) => resetPassword(fixture, password, index ? secondToken : fixture.token)));
+      await waitForBlockedPasswordResets(2);
+      await blocker.query("COMMIT");
+      const responses = await pending;
+      assert.deepEqual(responses.map(response => response.status).sort(), [200, 400]);
+      assert.equal((await query("SELECT count(*)::int AS count FROM reset_write_audit WHERE user_id=$1", [fixture.userId])).rows[0].count, 1);
+      const { compare } = await import("bcryptjs");
+      const passwordHash = (await query('SELECT password_hash FROM "user" WHERE id=$1', [fixture.userId])).rows[0].password_hash;
+      for (const [index, password] of passwords.entries()) assert.equal(await compare(password, passwordHash), responses[index].status === 200);
+      assert.equal((await query("SELECT count(*)::int AS count FROM event_log WHERE event_type='auth.password_reset.completed' AND user_id=$1", [fixture.userId])).rows[0].count, 1);
+      assert.equal((await query("SELECT count(*)::int AS count FROM auth_verification_token WHERE identifier=$1", [fixture.identifier])).rows[0].count, 0);
+      assert.equal((await resetPassword(fixture, passwords[0])).status, 400);
+    } finally {
+      await blocker.query("ROLLBACK"); blocker.release();
+      await pending;
+      await query('DROP TRIGGER audit_reset_write ON "user"');
+      await query("DROP FUNCTION audit_reset_write()");
+      await query("DROP TABLE reset_write_audit");
+    }
+  });
+}
+
+test("failed password write rolls back token consumption and permits a later retry", async () => {
+  const fixture = await passwordResetFixture();
+  await query("CREATE FUNCTION fail_reset_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic reset write failure'; END $$");
+  await query('CREATE TRIGGER fail_reset_write BEFORE UPDATE OF password_hash ON "user" FOR EACH ROW EXECUTE FUNCTION fail_reset_write()');
+  try {
+    assert.equal((await resetPassword(fixture, "synthetic-retry-password-12")).status, 500);
+    assert.equal((await query('SELECT password_hash FROM "user" WHERE id=$1', [fixture.userId])).rows[0].password_hash, "unchanged-synthetic-hash");
+    assert.equal((await query("SELECT count(*)::int AS count FROM auth_verification_token WHERE identifier=$1", [fixture.identifier])).rows[0].count, 1);
+    assert.equal((await query("SELECT count(*)::int AS count FROM event_log WHERE event_type='auth.password_reset.completed' AND user_id=$1", [fixture.userId])).rows[0].count, 0);
+  } finally {
+    await query('DROP TRIGGER fail_reset_write ON "user"');
+    await query("DROP FUNCTION fail_reset_write()");
+  }
+  assert.equal((await resetPassword(fixture, "synthetic-retry-password-12")).status, 200);
+});
+
+for (const change of ["expired", "disabled"] as const) {
+  test(`password reset rechecks ${change} state after hashing and lock waits`, async () => {
+    const fixture = await passwordResetFixture();
+    const blocker = await testPool.connect();
+    let pending: Promise<Response> | undefined;
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE', [fixture.userId]);
+      pending = resetPassword(fixture, "synthetic-recheck-password-12");
+      await waitForBlockedPasswordResets(1);
+      if (change === "expired") await query("UPDATE auth_verification_token SET expires=clock_timestamp()-interval '1 second' WHERE identifier=$1", [fixture.identifier]);
+      else await blocker.query('UPDATE "user" SET status=\'disabled\' WHERE id=$1', [fixture.userId]);
+      await blocker.query("COMMIT");
+      assert.equal((await pending).status, 400);
+      assert.equal((await query('SELECT password_hash FROM "user" WHERE id=$1', [fixture.userId])).rows[0].password_hash, "unchanged-synthetic-hash");
+      assert.equal((await query("SELECT count(*)::int AS count FROM auth_verification_token WHERE identifier=$1", [fixture.identifier])).rows[0].count, 1);
+      assert.equal((await query("SELECT count(*)::int AS count FROM event_log WHERE event_type='auth.password_reset.completed' AND user_id=$1", [fixture.userId])).rows[0].count, 0);
+    } finally {
+      await blocker.query("ROLLBACK"); blocker.release(); await pending;
+    }
+  });
+}
