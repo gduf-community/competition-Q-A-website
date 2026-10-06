@@ -913,7 +913,7 @@ test("public asset references track notices, attachments, avatar visibility and 
   try {
     await query("INSERT INTO competition_attachment(competition_id,name,storage_key,visibility) VALUES($1,'说明',$2,'public')",[competition,attachment]);
     const version=await getPublicAssetVersion(attachment); assert.ok(version);
-    await query("UPDATE competition_attachment SET visibility='private' WHERE competition_id=$1",[competition]);
+    await query("UPDATE competition_attachment SET visibility='admin_only' WHERE competition_id=$1",[competition]);
     assert.equal(await getPublicAssetVersion(attachment),null);
     await query("UPDATE competition_attachment SET visibility='public' WHERE competition_id=$1",[competition]);
     await query("UPDATE competition SET status='draft' WHERE id=$1",[competition]);
@@ -923,7 +923,7 @@ test("public asset references track notices, attachments, avatar visibility and 
     await query("UPDATE competition_notice SET expires_at=now()-interval '1 second' WHERE id=$1",[notice]);
     assert.equal(await getPublicAssetVersion(image),null);
     assert.equal(await getPublicAssetVersion(avatar),null);
-    await query("INSERT INTO hall_of_fame_entry(user_id,status) VALUES($1,'active')",[user]);
+    await query("INSERT INTO hall_of_fame_entry(user_id,status,tag,bio) VALUES($1,'active','合成','合成简介')",[user]);
     assert.ok(await getPublicAssetVersion(avatar));
     await query("INSERT INTO user_profile(user_id,public_show_avatar) VALUES($1,false)",[user]);
     assert.equal(await getPublicAssetVersion(avatar),null);
