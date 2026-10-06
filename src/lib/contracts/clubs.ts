@@ -74,3 +74,5 @@ export interface ClubAdminCandidateUser {
   name: string;
   email: string;
 }
+
+export type PublicClubContent = Pick<ClubContentRow, keyof ClubContentSummaryRow | "content">;

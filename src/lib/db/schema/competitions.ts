@@ -1,0 +1,152 @@
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { attachmentVisibilityEnum, competitionCtaTypeEnum, competitionRecognitionEnum, competitionStatusEnum, registrationModeEnum, userRoleEnum } from "./enums";
+import { sql } from "drizzle-orm";
+import { users } from "./users";
+
+export const competitions = pgTable(
+  "competition",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: varchar("slug", { length: 128 }).notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    category: varchar("category", { length: 120 }).notNull(),
+    competitionYear: integer("competition_year").default(2026).notNull(),
+    recognition: competitionRecognitionEnum("recognition")
+      .default("unlisted")
+      .notNull(),
+    status: competitionStatusEnum("status").default("draft").notNull(),
+    summary: text("summary").notNull(),
+    department: varchar("department", { length: 120 }).notNull(),
+    registrationMode: registrationModeEnum("registration_mode")
+      .default("individual")
+      .notNull(),
+    maxTeamSize: integer("max_team_size").default(1).notNull(),
+    maxAdvisors: integer("max_advisors").default(2).notNull(),
+    advisorsRequired: boolean("advisors_required").default(false).notNull(),
+    registrationStartAt: timestamp("registration_start_at", { withTimezone: true }),
+    registrationEndAt: timestamp("registration_end_at", { withTimezone: true }),
+    eventStartAt: timestamp("event_start_at", { withTimezone: true }),
+    eventEndAt: timestamp("event_end_at", { withTimezone: true }),
+    location: varchar("location", { length: 255 }),
+    coverLabel: varchar("cover_label", { length: 120 }),
+    description: text("description"),
+    descriptionStorageKey: varchar("description_storage_key", { length: 512 }),
+    highlightsJson: jsonb("highlights_json")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    subTracksJson: jsonb("sub_tracks_json")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    timelineJson: jsonb("timeline_json")
+      .$type<Array<{ label: string; date: string; description: string }>>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    relatedQuestionsJson: jsonb("related_questions_json")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    officialUrl: varchar("official_url", { length: 512 }),
+    wechatArticleUrl: varchar("wechat_article_url", { length: 512 }),
+    ctaType: competitionCtaTypeEnum("cta_type")
+      .default("internal_only")
+      .notNull(),
+    ctaLabelOverride: varchar("cta_label_override", { length: 120 }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    slugUnique: uniqueIndex("competition_slug_unique").on(table.slug),
+    statusIdx: index("competition_status_idx").on(table.status),
+  }),
+);
+
+export const competitionStatusLogs = pgTable(
+  "competition_status_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    competitionId: uuid("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    fromStatus: competitionStatusEnum("from_status").notNull(),
+    toStatus: competitionStatusEnum("to_status").notNull(),
+    operatorUserId: uuid("operator_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    operatorRole: userRoleEnum("operator_role").notNull(),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    competitionCreatedAtIdx: index("competition_status_log_competition_created_idx").on(
+      table.competitionId,
+      table.createdAt,
+    ),
+  }),
+);
+
+export const competitionAttachments = pgTable(
+  "competition_attachment",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    competitionId: uuid("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    storageKey: varchar("storage_key", { length: 512 }).notNull(),
+    mimeType: varchar("mime_type", { length: 128 }),
+    sizeBytes: integer("size_bytes"),
+    visibility: attachmentVisibilityEnum("visibility")
+      .default("public")
+      .notNull(),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    competitionIdx: index("competition_attachment_competition_idx").on(
+      table.competitionId,
+    ),
+    competitionCreatedAtIdx: index(
+      "competition_attachment_competition_created_idx",
+    ).on(table.competitionId, table.createdAt),
+  }),
+);
+
+export const competitionFaqs = pgTable(
+  "competition_faq",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    competitionId: uuid("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    displayOrder: integer("display_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    competitionIdx: index("competition_faq_competition_idx").on(table.competitionId),
+    competitionDisplayOrderIdx: index(
+      "competition_faq_competition_display_idx",
+    ).on(table.competitionId, table.displayOrder, table.createdAt),
+  }),
+);

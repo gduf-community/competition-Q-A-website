@@ -1,3 +1,4 @@
+import { listMyAwards } from "@/server/repositories/award-showcase-repository";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -136,4 +137,9 @@ export async function POST(request: Request) {
       });
     },
   );
+}
+
+export async function GET(request: Request) {
+  return withApiGuard(request, { scope: "api:me:award-certificates:list", auth: true }, async ({ sessionUser }) =>
+    NextResponse.json({ awards: await listMyAwards(sessionUser.id!) }));
 }

@@ -1,3 +1,9 @@
+import type { ApplicationDetailForReview, ApplicationForEdit } from "@/lib/contracts/applications";
+export type { ApplicationDetailForReview, ApplicationForEdit } from "@/lib/contracts/applications";
+import type { ApplicationQueryFilters as QueryFilters } from "@/lib/contracts/applications";
+import { queryDemoApplications } from "./application-demo";
+import { normalizeExportValue, extractPlainTextField, extractTeamName, extractStatement, extractSelectedSubTrack, extractTeamMemberNames, type ApplicationExportRecord, type ApplicationTeamMemberExportRecord } from "@/lib/application-export";
+export type { ApplicationExportRecord, ApplicationTeamMemberExportRecord } from "@/lib/application-export";
 import * as commands from "@/server/repositories/application-commands";
 import type { SubmitApplicationInput } from "@/server/repositories/application-commands";
 import {
@@ -18,7 +24,6 @@ import { canReadCompetitionApplications, hasGlobalApplicationReadScope } from "@
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import type { ApplicationRecord } from "@/lib/types";
-import { applications as mockApplications } from "@/lib/mock-data";
 import {
   competitions,
   registrationAuditLogs,
@@ -49,45 +54,8 @@ function defaultNoteByStatus(status: RegistrationStatus) {
 
 export type { SubmitApplicationInput } from "@/server/repositories/application-commands";
 
-export interface ApplicationExportRecord extends ApplicationRecord {
-  studentNo: string | null;
-  phone: string | null;
-  email: string | null;
-  lastReviewedAt: string;
-  revisionNo: number;
-  selectedSubTrack: string | null;
-  statement: string | null;
-  teamMembers: string | null;
-}
-
-export interface ApplicationTeamMemberExportRecord {
-  applicationId: string;
-  competitionId: string;
-  competitionTitle: string;
-  teamNameOrLeader: string;
-  isLeader: boolean;
-  memberRole: string | null;
-  name: string;
-  studentNo: string | null;
-  phone: string | null;
-  email: string | null;
-  college: string | null;
-  major: string | null;
-  grade: string | null;
-}
-
 const applicantUser = alias(users, "applicant_user");
 const reviewerUser = alias(users, "reviewer_user");
-
-type QueryFilters = {
-  applicationId?: string;
-  keyword?: string;
-  status?: RegistrationStatus;
-  competitionId?: string;
-  applicantName?: string;
-  applicantUserId?: string;
-  allowedCompetitionIds?: string[];
-};
 
 type QueryApplicationRow = {
   registrationId: string;
@@ -135,44 +103,13 @@ function mapQueryRowToApplication(
   };
 }
 
-function queryMockApplications(filters: QueryFilters = {}) {
-  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
-    return [];
-  }
-
-  const keyword = filters.keyword?.trim().toLowerCase();
-
-  return [...mockApplications]
-    .filter((item) => {
-      if (filters.applicationId && item.id !== filters.applicationId) return false;
-      if (filters.status && item.status !== filters.status) return false;
-      if (filters.competitionId && item.competitionId !== filters.competitionId) return false;
-      if (filters.applicantName && item.applicantName !== filters.applicantName) return false;
-      if (filters.applicantUserId) return false;
-      if (
-        filters.allowedCompetitionIds &&
-        filters.allowedCompetitionIds.length > 0 &&
-        !filters.allowedCompetitionIds.includes(item.competitionId)
-      ) {
-        return false;
-      }
-
-      if (!keyword) return true;
-
-      return [item.competitionTitle, item.applicantName, item.college].some((value) =>
-        value.toLowerCase().includes(keyword),
-      );
-    })
-    .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
-}
-
 async function queryApplications(filters: QueryFilters = {}) {
   if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
     return [];
   }
 
   if (isDemoDataEnabled()) {
-    return queryMockApplications(filters);
+    return queryDemoApplications(filters);
   }
 
   const db = getDb();
@@ -270,83 +207,7 @@ function extractAttachmentStorageKeys(payload: Record<string, unknown>) {
     .filter((item): item is string => Boolean(item));
 }
 
-function normalizeExportValue(value: string | null | undefined) {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
 
-function extractPlainTextField(source: unknown, key: string) {
-  if (!source || typeof source !== "object" || Array.isArray(source)) {
-    return null;
-  }
-
-  const value = (source as Record<string, unknown>)[key];
-  return typeof value === "string" ? normalizeExportValue(value) : null;
-}
-
-function extractTeamName(payload: Record<string, unknown>) {
-  const raw = payload.teamName;
-  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
-}
-
-function extractStatement(payload: Record<string, unknown>) {
-  const raw = payload.statement;
-  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
-}
-
-function extractSelectedSubTrack(payload: Record<string, unknown>) {
-  const raw = payload.selectedSubTrack;
-  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
-}
-
-interface TeamMemberPayload {
-  name?: unknown;
-}
-
-function extractTeamMemberNames(payload: Record<string, unknown>) {
-  const members = payload.teamMembers;
-  if (!Array.isArray(members) || members.length === 0) return null;
-  return members
-    .map((m: TeamMemberPayload) => {
-      if (m && typeof m === "object" && typeof m.name === "string") {
-        return m.name.trim();
-      }
-      return null;
-    })
-    .filter((n): n is string => n !== null && n.length > 0)
-    .join("、");
-}
-
-export interface ApplicationDetailForReview {
-  id: string;
-  competitionId: string;
-  competitionTitle: string;
-  applicantName: string;
-  college: string;
-  major: string;
-  grade: string;
-  submittedAt: string;
-  mode: ApplicationRecord["mode"];
-  status: ApplicationRecord["status"];
-  reviewer: string;
-  note: string;
-  selectedSubTrack: string | null;
-  statement: string | null;
-  teamName: string | null;
-  teamMembers: Array<{
-    name: string;
-    college: string;
-    major: string;
-    grade: string;
-  }>;
-  advisors?: Array<{
-    name: string;
-    college: string;
-    major: string;
-  }> | null;
-  accessRole?: "owner" | "team_member";
-  readOnly?: boolean;
-}
 
 export async function getApplicationDetailForReview(
   id: string,
@@ -636,7 +497,7 @@ export async function listApplicationsForExport(filters: QueryFilters) {
   }
 
   if (isDemoDataEnabled()) {
-    return queryMockApplications(filters).map<ApplicationExportRecord>((item) => ({
+    return queryDemoApplications(filters).map<ApplicationExportRecord>((item) => ({
       ...item,
       studentNo: null,
       phone: null,
@@ -869,39 +730,6 @@ export async function listRegistrationTeamMembersForExport(
   });
 }
 
-export interface ApplicationForEdit {
-  id: string;
-  competitionId: string;
-  competitionTitle: string;
-  applicantName: string;
-  studentNo: string | null;
-  college: string;
-  major: string;
-  grade: string;
-  phone: string | null;
-  email: string | null;
-  selectedSubTrack: string | null;
-  statement: string | null;
-  teamName: string | null;
-  mode: ApplicationRecord["mode"];
-  status: ApplicationRecord["status"];
-  teamMembers: Array<{
-    name: string;
-    studentId: string | null;
-    college: string | null;
-    major: string | null;
-    grade: string | null;
-    phone: string | null;
-    email: string | null;
-  }>;
-  advisors?: Array<{
-    name: string;
-    college: string;
-    major: string;
-    phone: string | null;
-    email: string | null;
-  }> | null;
-}
 
 export async function getApplicationForEdit(
   id: string,

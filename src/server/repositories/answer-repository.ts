@@ -6,16 +6,8 @@ import { mockAnswers, mockQuestions } from "@/lib/mock-data";
 import { answers, questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface AnswerWithAuthor {
-  id: string;
-  questionId: string;
-  authorId: string;
-  authorName: string;
-  authorImage?: string | null;
-  body: string;
-  isAccepted: boolean;
-  createdAt: string;
-}
+import type { AnswerWithAuthor } from "@/lib/contracts/questions";
+export type { AnswerWithAuthor } from "@/lib/contracts/questions";
 
 export interface CreateAnswerInput {
   questionId: string;
@@ -120,6 +112,9 @@ export async function createAnswer(input: CreateAnswerInput) {
 
   const db = getDb();
   return db.transaction(async (tx) => {
+    const [question] = await tx.select({ status: questions.status }).from(questions).where(eq(questions.id, input.questionId)).for("update");
+    if (!question) throw new Error("问题不存在。");
+    if (question.status !== "open") throw new Error("该问题已关闭，无法回答。");
     const [row] = await tx
       .insert(answers)
       .values({
@@ -159,6 +154,11 @@ export async function acceptAnswer(answerId: string, questionId: string) {
 
   const db = getDb();
   return db.transaction(async (tx) => {
+    // Serialize acceptance even when neither answer was previously accepted.
+    const [question] = await tx.select({ id: questions.id }).from(questions).where(eq(questions.id, questionId)).for("update");
+    if (!question) throw new Error("问题不存在。");
+    const [target] = await tx.select({ id: answers.id }).from(answers).where(and(eq(answers.id, answerId), eq(answers.questionId, questionId)));
+    if (!target) throw new Error("回答与问题不匹配。");
     await tx
       .update(answers)
       .set({ isAccepted: false, updatedAt: new Date() })

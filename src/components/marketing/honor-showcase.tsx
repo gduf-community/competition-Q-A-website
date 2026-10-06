@@ -3,7 +3,7 @@ import { Award } from "lucide-react";
 import { FadeInOnScroll } from "@/components/motion/fade-in-on-scroll";
 import { DashedLine } from "@/components/ui/dashed-line";
 import type { AwardShowcaseRow } from "@/lib/contracts/profiles";
-import type { PublicHallOfFameEntry as HallOfFameRow } from "@/lib/contracts/profiles";
+import type { HallOfFameRow } from "@/lib/contracts/profiles";
 
 import { AwardWall } from "./award-wall";
 import { HallOfFameCompact } from "./hall-of-fame-compact";

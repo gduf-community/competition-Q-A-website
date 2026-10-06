@@ -1,3 +1,4 @@
+import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { competitionStatusValues } from "@/lib/competition-status";
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ message: "无效的比赛列表参数。", code: "INVALID_REQUEST" }, { status: 400 });
     }
     const query = parsed.data;
-    const [competitions, total] = await Promise.all([
+    const [competitions, total] = await getCachedPublicPortalResource("competitions", query, () => Promise.all([
       listPublicCompetitionSummaries(query), countPublicCompetitions(query),
-    ]);
+    ]));
 
     await reportEvent({
       eventType: "view_competition_list",

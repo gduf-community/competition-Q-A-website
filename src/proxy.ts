@@ -36,8 +36,10 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
   // Forwarded responses retain the route's cache policy (in particular SSE no-transform).
   // Only responses terminated by this proxy need a cache policy here.
   secureResponse(response, response.status >= 300 ? "privateNoStore" : undefined);
-  if (request.nextUrl.pathname.startsWith("/api/portal/")) return response;
-  if (request.cookies.get(CSRF_COOKIE_NAME)?.value) {
+  const path=request.nextUrl.pathname;
+  const publicRead = ["GET","HEAD"].includes(request.method) &&
+    (["/api/homepage","/api/competitions","/api/hall-of-fame","/api/awards"].includes(path) || /^\/api\/clubs\/[^/]+(?:\/contents(?:\/[^/]+)?)?$/.test(path));
+  if (publicRead || request.cookies.get(CSRF_COOKIE_NAME)?.value) {
     return response;
   }
 
@@ -53,7 +55,7 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
 function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: boolean) {
   if (blocked) return true;
   if (request.method !== "GET") return false;
-  if (isApiPath(pathname)) return false;
+  if (isApiPath(pathname) && pathname !== "/api/web/access") return false;
 
   const purpose = request.headers.get("purpose") ?? request.headers.get("sec-purpose") ?? "";
   if (purpose.toLowerCase().includes("prefetch")) {
@@ -69,7 +71,8 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const publicPortal = pathname.startsWith("/api/portal/");
+  // Infrastructure probe has no business data; readiness checks its own DB access.
+  if (pathname === "/api/health") return secureResponse(NextResponse.next(), "privateNoStore");
   if (pathname === "/login") {
     return ensureCsrfCookie(
       request,
@@ -94,7 +97,7 @@ export async function proxy(request: NextRequest) {
 
   const [policy, token] = await Promise.all([
     getAccessPolicy(),
-    publicPortal ? Promise.resolve(null) : getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
+    getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
   ]);
 
   const userId =
@@ -125,7 +128,7 @@ export async function proxy(request: NextRequest) {
         province: geo.province,
         city: geo.city,
         isp: geo.isp,
-        path: pathname,
+        path: pathname === "/api/web/access" ? new URL(request.url).searchParams.get("path")?.slice(0, 255) ?? pathname : pathname,
         method: request.method,
         userAgent: request.headers.get("user-agent"),
         referer: request.headers.get("referer"),

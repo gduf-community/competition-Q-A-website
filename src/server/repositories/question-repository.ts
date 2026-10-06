@@ -1,25 +1,14 @@
+import type { QuestionStatus } from "@/lib/types";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import type { QuestionStatus } from "@/lib/types";
 import { mockQuestions } from "@/lib/mock-data";
 import { questions, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface QuestionWithAuthor {
-  id: string;
-  competitionId: string;
-  authorId: string;
-  authorName: string;
-  authorImage?: string | null;
-  title: string;
-  body: string;
-  status: QuestionStatus;
-  isPinned: boolean;
-  answerCount: number;
-  createdAt: string;
-}
+import type { QuestionWithAuthor } from "@/lib/contracts/questions";
+export type { QuestionWithAuthor } from "@/lib/contracts/questions";
 
 export interface CreateQuestionInput {
   competitionId: string;
@@ -57,7 +46,7 @@ function formatRow(
 
 export async function listQuestionsByCompetition(
   competitionId: string,
-  options?: { includeHidden?: boolean },
+  options?: { includeHidden?: boolean; limit?: number; offset?: number },
 ): Promise<QuestionWithAuthor[]> {
   if (isDemoDataEnabled()) {
     let result = mockQuestions.filter((item) => item.competitionId === competitionId);
@@ -68,6 +57,8 @@ export async function listQuestionsByCompetition(
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
+    if (options?.offset) result = result.slice(options.offset);
+    if (options?.limit) result = result.slice(0, options.limit);
     return result.map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
   }
 
@@ -86,7 +77,9 @@ export async function listQuestionsByCompetition(
     .from(questions)
     .innerJoin(users, eq(questions.authorId, users.id))
     .where(and(...conditions))
-    .orderBy(desc(questions.isPinned), desc(questions.createdAt));
+    .orderBy(desc(questions.isPinned), desc(questions.createdAt))
+    .limit(options?.limit ?? 2147483647)
+    .offset(options?.offset ?? 0);
 
   return rows.map((row) =>
     formatRow(row.question, row.authorName, row.authorImage),

@@ -1,3 +1,4 @@
+import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -56,10 +57,10 @@ export async function GET(
         ? Math.floor(rawOffset)
         : 0;
 
-    const [contents, total] = await Promise.all([
+    const [contents, total] = await getCachedPublicPortalResource("clubs", {slug, type: typeFilter, limit, offset}, () => Promise.all([
       listPublishedClubContents(slug, typeFilter, limit, offset),
       countPublishedClubContents(slug, typeFilter),
-    ]);
+    ]));
 
     return NextResponse.json({
       data: contents,
@@ -67,10 +68,7 @@ export async function GET(
     });
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({
-        data: [],
-        pagination: { total: 0, limit: DEFAULT_LIMIT, offset: 0 },
-      });
+      return NextResponse.json({message: "社团服务暂不可用。"}, {status: 503});
     }
     console.error("[clubs/[slug]/contents:GET]", error);
     return NextResponse.json({ message: "获取社团内容失败。" }, { status: 500 });

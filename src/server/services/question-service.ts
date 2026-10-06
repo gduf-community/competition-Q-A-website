@@ -1,3 +1,5 @@
+import { questionCommandSchema, questionWriteLimits } from "@/lib/contracts/questions";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
 import type { PermissionActor } from "@/server/permissions/competition-permissions";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import {
@@ -215,4 +217,34 @@ export async function deleteCommentService(input: {
 
   assertCanDeleteOwnContent(input.actor, comment.authorId, question.competitionId);
   return deleteComment(input.commentId);
+}
+
+// Both the legacy Action and HTTP adapters pass a server-resolved actor here.
+export async function executeQuestionCommand(input: unknown, actor: ActorWithId) {
+  if (!actor.userId) throw new Error("请先登录。");
+  const payload = questionCommandSchema.parse(input);
+  const limit = payload.operation === "ask" || payload.operation === "answer" || payload.operation === "comment"
+    ? questionWriteLimits[payload.operation] : null;
+  if (limit) await enforceRateLimit({ ...limit, key: `user:${actor.userId}` });
+  if ("questionId" in payload) {
+    const question = await getQuestionById(payload.questionId);
+    if (!question || question.competitionId !== payload.competitionId) throw new Error("问题与比赛不匹配。");
+    if (["answer", "comment", "accept"].includes(payload.operation) && question.status === "hidden") {
+      assertCanModerateQA(actor, question.competitionId);
+    }
+  }
+  // Preserve the narrower legacy delete-entry permission, including secondary roles.
+  if (["moderate", "deleteQuestion", "deleteAnswer", "deleteComment"].includes(payload.operation)) {
+    assertCanModerateQA(actor, payload.competitionId);
+  }
+  switch (payload.operation) {
+    case "ask": return askQuestionService({ ...payload, actor });
+    case "answer": return answerQuestionService({ ...payload, actor });
+    case "comment": return addCommentService({ ...payload, actor });
+    case "accept": return acceptAnswerService({ ...payload, actor });
+    case "moderate": return moderateQuestionService({ ...payload, actor });
+    case "deleteQuestion": return deleteQuestionService({ ...payload, actor });
+    case "deleteAnswer": return deleteAnswerService({ ...payload, actor });
+    case "deleteComment": return deleteCommentService({ ...payload, actor });
+  }
 }

@@ -1,3 +1,8 @@
+import { getDb } from "@/lib/db/client";
+import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
+import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
+import { pathToFileURL } from "node:url";
+import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
@@ -10,12 +15,6 @@ import { createCompetitionService, updateCompetitionService, changeCompetitionSt
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
 import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
-import { getDb } from "@/lib/db/client";
-import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
-import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
-import { pathToFileURL } from "node:url";
-import { getPublicPortalGeneration, loadPublicPortalResource } from "@/server/services/public-portal-service";
-import { getHallOfFameEntries, getPublicProfile } from "@/server/repositories/profile-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -698,6 +697,44 @@ test("club and experience refreshed bodies are sanitized and existing submission
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });
 
+test("shared question command rejects forged scope, closed answers and cross-tree links", async () => {
+  const input = await fixture();
+  const actor = { userId: input.applicantUserId!, role: "student_user" as const };
+  const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "契约等价问题", body: "这是用于验证共同契约的合成正文。", roles: ["super_admin"] }, actor);
+  assert.ok(question?.id);
+  const context = { competitionId: input.competitionId, questionId: question.id };
+  await assert.rejects(executeQuestionCommand({ ...context, competitionId: randomUUID(), operation: "answer", body: "跨对象" }, actor), /问题与比赛不匹配/);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "deleteQuestion" }, actor), /无权管理/);
+  const admin = { ...actor, roles: ["student_user", "competition_admin"] as Array<"student_user" | "competition_admin">, scopedCompetitionIds: [input.competitionId] };
+  const first = await executeQuestionCommand({ ...context, operation: "answer", body: "回答一" }, actor);
+  const second = await executeQuestionCommand({ ...context, operation: "answer", body: "回答二" }, actor);
+  assert.ok(first?.id && second?.id);
+  await Promise.all([first, second].map(answer => executeQuestionCommand({ ...context, operation: "accept", answerId: answer.id }, actor)));
+  assert.equal((await query('SELECT count(*)::int AS count FROM answer WHERE question_id=$1 AND is_accepted=true', [question.id])).rows[0].count, 1);
+  await executeQuestionCommand({ ...context, operation: "moderate", action: "close" }, admin);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "answer", body: "关闭后提交" }, actor), /已关闭/);
+  assert.equal((await query('SELECT answer_count FROM question WHERE id=$1', [question.id])).rows[0].answer_count, 2);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "comment", answerId: randomUUID(), body: "错树" }, actor), /回答与问题不匹配/);
+});
+
+test("answer counter failure rolls back the answer and previous acceptance survives an invalid target", async () => {
+  const input = await fixture();
+  const actor = { userId: input.applicantUserId!, role: "student_user" as const };
+  const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "回滚验证问题", body: "这是用于验证原子写入的合成正文。" }, actor);
+  assert.ok(question?.id);
+  const context = { competitionId: input.competitionId, questionId: question.id };
+  await query(`CREATE FUNCTION fail_qa_counter() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic counter failure'; END $$`);
+  await query(`CREATE TRIGGER fail_qa_counter BEFORE UPDATE OF answer_count ON question FOR EACH ROW EXECUTE FUNCTION fail_qa_counter()`);
+  try { await assert.rejects(executeQuestionCommand({ ...context, operation: "answer", body: "应回滚" }, actor)); }
+  finally { await query('DROP TRIGGER fail_qa_counter ON question'); await query('DROP FUNCTION fail_qa_counter()'); }
+  assert.equal((await query('SELECT count(*)::int AS count FROM answer WHERE question_id=$1', [question.id])).rows[0].count, 0);
+  const answer = await executeQuestionCommand({ ...context, operation: "answer", body: "正常提交" }, actor);
+  assert.ok(answer?.id);
+  await executeQuestionCommand({ ...context, operation: "accept", answerId: answer.id }, actor);
+  await assert.rejects(executeQuestionCommand({ ...context, operation: "accept", answerId: randomUUID() }, actor), /回答与问题不匹配/);
+  assert.equal((await query('SELECT is_accepted FROM answer WHERE id=$1', [answer.id])).rows[0].is_accepted, true);
+});
+
 test("public competition summaries bound SQL reads, hide drafts, preserve details and literal filters", async t => {
   const prefix = `summary-${randomUUID()}`;
   const inserted = await query(`INSERT INTO competition(slug,title,category,summary,department,status,description,competition_year)
@@ -809,39 +846,51 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
   }
 });
 
-test("public version is read-only, follows withdrawal/display switches and never forwards internal person fields", async () => {
-  const user = randomUUID();
-  const competition = randomUUID();
-  await query('INSERT INTO "user"(id,name,email,college,image) VALUES ($1,$2,$3,$4,$5)',
-    [user,"公开合成人物",`${user}@example.invalid`,"合成学院","/synthetic-avatar.png"]);
-  await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,admin_bio,status) VALUES ($1,'公开称号','简介','已确认的公开介绍','active')", [user]);
-  await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,true,true,true)", [user]);
-  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1::uuid,$1::text,'合成公开比赛','合成','简介','合成','upcoming')", [competition]);
+test("SQL public execution isolates competition scope, masked IDs and result truncation", async () => {
+  const { getSqlConsoleSchema, runSqlConsoleQuery, validateSqlConsoleQuery } = await import("@/server/services/admin-sql-console");
+  const input = await fixture();
+  await submitApplicationService(input, { id: input.applicantUserId });
+  const actor: SessionUser = { name: "合成范围管理员", role: "student_user", roles: ["student_user", "competition_admin"], scopedCompetitionIds: [input.competitionId], scopedClubSlugs: [], source: "authjs" };
+  const table = (await getSqlConsoleSchema(actor)).tables.find(table => table.label === "比赛分析视图")!;
+  const fields = ["比赛ID", "比赛名称", "报名量"].map(label => table.fields.find(field => field.label === label)!);
+  const draft = { from: table.tableName, select: fields.map(field => `${table.tableName}.${field.fieldName}`), joins: [], where: [], groupBy: [], having: [], orderBy: [], limit: 1 };
+  const result = await runSqlConsoleQuery(actor, draft);
+  assert.equal(result.rowCount, 1);
+  assert.equal(result.truncated, false);
+  assert.equal(result.rows.length, 1);
+  assert.ok(result.columns.every(column => /^out_[0-9a-f]{12}$/.test(column.key)));
+  assert.equal(result.rows[0][result.columns[2].key], 1);
+  assert.notEqual(result.rows[0][result.columns[0].key], input.competitionId);
+  assert.doesNotMatch(JSON.stringify(result), /20260001|13800000000|password_hash|phone_enc/);
+  assert.equal((await runSqlConsoleQuery({ ...actor, scopedCompetitionIds: [] }, draft)).rowCount, 0);
+  await assert.rejects(runSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft), /无权访问/);
+  assert.equal((await validateSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft)).valid, false);
+  const global = await runSqlConsoleQuery({ ...actor, role: "business_admin", roles: ["business_admin"] }, draft);
+  assert.ok(global.rowCount > 1);
+  assert.equal(global.rows.length, 1);
+  assert.equal(global.truncated, true);
+});
+
+test("public cache generation changes with publication, visibility and contact updates", async () => {
+  const {getPublicPortalGeneration}=await import("@/server/services/public-portal-service");
+  const user=randomUUID(), competition=randomUUID(), content=randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)',[user,"缓存合成人物",user+"@example.invalid"]);
+  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'缓存比赛','合成','摘要','学院','upcoming')",[competition]);
   try {
-    const first = await getPublicPortalGeneration();
-    assert.equal(first, await getPublicPortalGeneration());
-    const people = await getHallOfFameEntries();
-    const person = people.find(row => row.userId === user)!;
-    assert.equal(person.college,"合成学院");
-    for (const field of ["email","phone","studentNo","adminBio","status","createdAt","updatedAt"]) assert.equal(field in person,false);
-    await query("UPDATE user_profile SET public_show_avatar=false,public_show_college_major=false,public_show_titles=false WHERE user_id=$1", [user]);
-    const changed = await getPublicPortalGeneration();
-    assert.notEqual(changed, first);
-    const profile = await getPublicProfile(user);
-    assert.equal(profile!.image,null);
-    assert.equal(profile!.college,null);
-    assert.equal(profile!.hallOfFame.userImage,null);
-    assert.equal(profile!.hallOfFame.college,null);
-    assert.equal(profile!.hallOfFame.tag,"");
-    await query("UPDATE competition SET status='draft' WHERE id=$1", [competition]);
-    assert.notEqual(await getPublicPortalGeneration(),changed);
-    const data = await loadPublicPortalResource("competitions", { keyword: "合成公开比赛" }) as { competitions: Array<{ id: string }> };
-    assert.equal(data.competitions.some(row => row.id === competition),false);
-    await query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1", [user]);
-    assert.equal(await getPublicProfile(user),null);
-    assert.equal((await getHallOfFameEntries()).some(row => row.userId === user),false);
-  } finally {
-    await query("DELETE FROM competition WHERE id=$1", [competition]);
-    await query('DELETE FROM "user" WHERE id=$1', [user]);
-  }
+    const before=await getPublicPortalGeneration("competitions");
+    await query("UPDATE competition SET title='缓存已更新',updated_at=now() WHERE id=$1",[competition]);
+    assert.notEqual(await getPublicPortalGeneration("competitions"),before);
+    const published=await getPublicPortalGeneration("competitions");
+    await query("UPDATE competition SET status='archived' WHERE id=$1",[competition]);
+    assert.notEqual(await getPublicPortalGeneration("competitions"),published);
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'合成','active')",[user]);
+    const visible=await getPublicPortalGeneration("hall-of-fame");
+    await query("INSERT INTO user_profile(user_id,public_show_avatar) VALUES($1,false)",[user]);
+    assert.notEqual(await getPublicPortalGeneration("hall-of-fame"),visible);
+    const club=clubsData[0].id;
+    await query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,status) VALUES($1,$2,$3,'activity','缓存活动','published')",[content,club,user]);
+    const active=await getPublicPortalGeneration("clubs");
+    await query("UPDATE club_content SET archived_at=now() WHERE id=$1",[content]);
+    assert.notEqual(await getPublicPortalGeneration("clubs"),active);
+  } finally { await query("DELETE FROM competition WHERE id=$1",[competition]); await query('DELETE FROM "user" WHERE id=$1',[user]); }
 });

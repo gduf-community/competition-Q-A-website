@@ -20,6 +20,13 @@ const markdown = [
   path.join(root, "src/lib/db/migrations/README.md"),
 ];
 
+const packageScripts = JSON.parse(read(path.join(root, "package.json"))).scripts;
+for (const file of markdown.filter(file => !relative(file).startsWith("docs/archive/"))) {
+  for (const command of read(file).matchAll(/(?:pnpm|npm) run ([a-z][a-z0-9:-]*)/g)) {
+    if (!(command[1] in packageScripts)) fail("Unknown package script in " + relative(file) + ": " + command[1]);
+  }
+}
+
 function links(text) {
   // Examples in fenced blocks and inline code are not navigation links.
   let fence;
