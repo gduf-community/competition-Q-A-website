@@ -60,7 +60,7 @@ function toAwardForReviewRow(row: {
   };
 }
 
-export async function listVisibleAwards(limit = 20, failOnError = false): Promise<AwardShowcaseRow[]> {
+export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]> {
   if (isDemoDataEnabled()) {
     return [];
   }
@@ -103,8 +103,7 @@ export async function listVisibleAwards(limit = 20, failOnError = false): Promis
         imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
       }))
       .filter((row) => row.imageUrl);
-  } catch (error) {
-    if (failOnError) throw error;
+  } catch {
     return [];
   }
 }

@@ -41,13 +41,17 @@ export function toNextStatus(
   return nextStatus;
 }
 
+// Duplicate protection and command guards share this definition. Withdrawn records are reusable.
+export const ACTIVE_REGISTRATION_STATUSES: readonly ApplicationStatus[] = Object.freeze([
+  "draft", "submitted", "approved", "rejected",
+]);
+
 export function isActiveRegistration(status: ApplicationStatus): boolean {
-  return (
-    status === "draft" ||
-    status === "submitted" ||
-    status === "approved" ||
-    status === "rejected"
-  );
+  return ACTIVE_REGISTRATION_STATUSES.includes(status);
+}
+
+export function normalizeSelectedSubTrackKey(value: string | null | undefined) {
+  return value?.trim() ?? "";
 }
 
 export function assertRegistrationTransition(

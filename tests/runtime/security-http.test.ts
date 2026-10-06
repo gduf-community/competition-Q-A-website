@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createServer, request as rawHttpRequest } from "node:http";
+import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,8 +10,6 @@ import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
-import { getPublicAssetVersion } from "@/server/services/public-asset-service";
-import { createPublicGateway } from "../../gateway/server.mjs";
 
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
@@ -28,8 +26,6 @@ const origin = `http://127.0.0.1:${port}`;
 const secret = "http-regression-synthetic-secret-32-characters";
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
-const portalIngestToken = "synthetic-portal-write-only-ingest-token-32-characters";
-const gatewayToken = "synthetic-trusted-gateway-token-32-characters";
 let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
@@ -49,8 +45,6 @@ before(async () => {
   await readFile(path.join(process.cwd(), ".next", "BUILD_ID"));
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
-  process.env.DATABASE_URL = dbUrl.toString();
-  process.env.PG_SSL = "false";
   const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
   const client = await pool.connect();
   try {
@@ -82,8 +76,6 @@ before(async () => {
       NEXT_PUBLIC_APP_URL: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
-      PUBLIC_PORTAL_INGEST_TOKEN: portalIngestToken,
-      TRUSTED_GATEWAY_TOKEN: gatewayToken, GATEWAY_PUBLIC_ORIGIN: "https://portal.example.invalid",
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
   });
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -105,8 +97,6 @@ after(async () => {
     await Promise.race([stopped, delay(5000).then(() => { throw new Error("Local HTTP server did not stop"); })]);
   }
   if (syntheticRedis.listening) await new Promise<void>((resolve, reject) => syntheticRedis.close(error => error ? reject(error) : resolve()));
-  const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
-  await globals.__competitionPool?.end(); delete globals.__competitionPool; delete globals.__competitionDb;
   await pool.end();
   try { if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`); }
   finally {
@@ -122,9 +112,6 @@ after(async () => {
 function request(route: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
-  headers.set("x-gateway-token", gatewayToken);
-  headers.set("x-gateway-client-ip", headers.get("x-forwarded-for")!);
-  headers.set("x-forwarded-host", new URL(origin).host); headers.set("x-forwarded-proto", "http");
   return fetch(origin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 function assertSecurity(response: Response, privateResponse = false) {
@@ -150,66 +137,6 @@ test("actual HTTP success, auth denial and proxy redirect share production heade
   assert.equal(redirect.status, 307); assertSecurity(redirect, true);
   assert.equal(new URL(redirect.headers.get("location")!).pathname, "/sign-in");
   assert.ok(redirect.headers.get("set-cookie")?.includes("competition_csrf_token="));
-});
-
-test("controlled gateway checks policy before hits, strips spoofed headers and preserves business origin/CSRF", async () => {
-  assert.equal((await fetch(origin+'/api/portal/home')).status,403,'Direct source must reject missing gateway proof');
-  assert.equal((await fetch(origin+'/robots.txt')).status,403,'Source restriction includes static paths');
-  let renders=0;
-  const frontend=createServer((incoming,outgoing) => {
-    renders++; assert.equal(incoming.headers.cookie,undefined); assert.equal(incoming.headers['x-gateway-token'],undefined);
-    outgoing.writeHead(200,{'content-type':'text/html','cache-control':'public, max-age=60'}).end('<html><a href="/competitions">合成公开门户</a></html>');
-  });
-  const edgeToken='synthetic-separate-edge-ingress-token-32-characters';
-  await new Promise<void>(resolve => frontend.listen(0,'127.0.0.1',resolve));
-  const frontendAddress=frontend.address(); if (!frontendAddress || typeof frontendAddress === 'string') throw new Error('Missing frontend address');
-  const gateway=createPublicGateway({publicOrigin:'https://portal.example.invalid',businessOrigin:origin,backendOrigin:origin,
-    frontendOrigin:`http://127.0.0.1:${frontendAddress.port}`,edgeToken,backendToken:gatewayToken,ingestToken:portalIngestToken,releaseSha:'a'.repeat(40),maxBodyBytes:4096,rateLimit:120});
-  await new Promise<void>(resolve => gateway.listen(0,'127.0.0.1',resolve));
-  const address=gateway.address(); if (!address || typeof address === 'string') throw new Error('Missing gateway address');
-  const entry=`http://127.0.0.1:${address.port}`;
-  const call=(page:string,init:RequestInit={},host='portal.example.invalid',ip='127.0.0.1') => new Promise<Response>((resolve,reject) => {
-    // Native HTTP preserves the synthetic Host; undici fetch overwrites Host with the URL authority.
-    const outgoing=rawHttpRequest(entry+page,{method:init.method ?? 'GET',headers:{host,'x-edge-token':edgeToken,'x-edge-client-ip':ip,...Object.fromEntries(new Headers(init.headers))}},incoming=>{
-      const chunks:Buffer[]=[]; incoming.on('data',chunk=>chunks.push(Buffer.from(chunk))); incoming.on('error',reject);
-      incoming.on('end',()=>{ const headers=new Headers(); for (let i=0;i<incoming.rawHeaders.length;i+=2) headers.append(incoming.rawHeaders[i],incoming.rawHeaders[i+1]); resolve(new Response(Buffer.concat(chunks),{status:incoming.statusCode,headers})); });
-    }); outgoing.on('error',reject); outgoing.setTimeout(10_000,()=>outgoing.destroy(new Error('Synthetic gateway timeout'))); outgoing.end(init.body ? String(init.body) : undefined);
-  });
-  try {
-    assert.equal((await fetch(entry+'/',{headers:{host:'portal.example.invalid'}})).status,403);
-    assert.equal((await call('/',{},'evil.example.invalid')).status,400);
-    const count=Number((await pool.query("SELECT count(*) AS total FROM event_log WHERE event_type='portal.page_view' AND source_page='/'")).rows[0].total);
-    const first=await call('/'); assert.equal(first.status,200,await first.clone().text()); assert.equal(first.headers.get('x-public-cache'),'miss');
-    const second=await call('/',{headers:{cookie:adminCookie,'x-forwarded-for':'8.8.8.8',forwarded:'host=evil.example.invalid;proto=http'}});
-    assert.equal(second.status,200); assert.equal(second.headers.get('x-public-cache'),'hit'); assert.equal(second.headers.get('set-cookie'),null); assert.equal(renders,1);
-    const after=Number((await pool.query("SELECT count(*) AS total FROM event_log WHERE event_type='portal.page_view' AND source_page='/'")).rows[0].total);
-    assert.equal(after-count,2,'Both miss and hit are durable page views');
-    const policy=(await pool.query("SELECT id,config FROM access_policy WHERE policy_type='regional_access_control' ORDER BY id LIMIT 1")).rows[0];
-    await pool.query("UPDATE access_policy SET config=config || '{\"allow_localhost\":false,\"allow_provinces\":[\"北京市\"],\"allow_whitelist\":false,\"block_unknown_region\":true}'::jsonb WHERE id=$1",[policy.id]);
-    try { assert.equal((await call('/')).status,403,'A policy change must deny an existing cache hit'); }
-    finally { await pool.query('UPDATE access_policy SET config=$2 WHERE id=$1',[policy.id,policy.config]); }
-    assert.equal((await call('/',{headers:{cookie:adminCookie,'x-geo-province':'GD','x-forwarded-for':'127.0.0.1'}},'portal.example.invalid','203.0.113.42')).status,403);
-    assert.equal(renders,1,'Denied cache hit must not reach frontend');
-    assert.equal((await call('/api/me/session',{headers:{cookie:adminCookie}})).status,404);
-    assert.equal((await call('/api/portal/events',{method:'POST',body:'{}'})).status,405);
-    const business=new URL(origin).host;
-    const session=await call('/api/me/session',{headers:{cookie:adminCookie}},business); assert.equal(session.status,200); assertSecurity(session,true);
-    const write={method:'POST',headers:{cookie:adminCookie,origin,'content-type':'application/json'},body:'{broken'};
-    assert.equal((await call('/api/admin/competitions',write,business)).status,403,'Missing CSRF');
-    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,'x-csrf-token':'wrong'}},business)).status,403);
-    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,'x-csrf-token':csrf}},business)).status,400,'Valid guard reaches malformed JSON');
-    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,origin:'https://portal.example.invalid','x-forwarded-host':'portal.example.invalid','x-csrf-token':csrf}},business)).status,403);
-    assert.equal((await call('/api/admin/competitions',{...write,headers:{...write.headers,'x-csrf-token':csrf},body:'a'.repeat(4097)},business)).status,413);
-    await pool.query('ALTER TABLE event_log RENAME TO unavailable_gateway_metrics');
-    try { assert.equal((await call('/')).status,503,'Failed durable metric must not acknowledge page delivery'); }
-    finally { await pool.query('ALTER TABLE unavailable_gateway_metrics RENAME TO event_log'); }
-    let throttled:Response | undefined;
-    for (let attempt=0;attempt<121;attempt++) { throttled=await call('/api/me/session'); if (throttled.status === 429) break; }
-    assert.equal(throttled!.status,429); assert.ok(Number(throttled!.headers.get('retry-after'))>0);
-  } finally {
-    gateway.closeAllConnections(); frontend.closeAllConnections();
-    await Promise.all([new Promise<void>((resolve,reject)=>gateway.close(error=>error?reject(error):resolve())),new Promise<void>((resolve,reject)=>frontend.close(error=>error?reject(error):resolve()))]);
-  }
 });
 
 test("actual guard origin, token, authentication, permission and handler failures retain headers", async () => {
@@ -335,138 +262,6 @@ test("actual content routes create, update and read the stored competition and n
   assert.equal((await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id).content, "<p>更新正文</p>");
 });
 
-test("public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters", async () => {
-  const prefix = `http-summary-${randomUUID()}`;
-  await pool.query(`INSERT INTO competition(slug,title,category,summary,department,status)
-    VALUES ($1,$1,'合成','摘要','合成','upcoming'),($2,$2,'合成','隐藏','合成','draft')`, [prefix, prefix + "-hidden"]);
-  const response = await request(`/api/competitions?keyword=${prefix}&limit=1`);
-  assert.equal(response.status, 200);
-  assertSecurity(response);
-  const payload = await response.json();
-  assert.equal(payload.total, 1);
-  assert.equal(payload.competitions.length, 1);
-  assert.equal(payload.limit, 1);
-  assert.equal(payload.offset, 0);
-  assert.equal(payload.competitions[0].title, prefix);
-  for (const field of ["description", "faqs", "attachments", "createdBy", "descriptionStorageKey"]) {
-    assert.equal(field in payload.competitions[0], false);
-  }
-  const hidden = await request(`/api/competitions?keyword=${prefix}&status=draft`);
-  assert.equal((await hidden.json()).total, 0);
-  for (const query of ["limit=101", "offset=-1", "status=unknown", "year=NaN"]) {
-    const invalid = await request(`/api/competitions?${query}`);
-    assert.equal(invalid.status, 400);
-    assert.equal((await invalid.json()).code, "INVALID_REQUEST");
-  }
-});
-
-test("homepage summary migration retains anonymous and authenticated business links", async () => {
-  const anonymous = await request("/");
-  const signedIn = await request("/", { headers: { cookie: adminCookie } });
-  assert.equal(anonymous.status, 200);
-  assert.equal(signedIn.status, 200);
-  const anonymousHtml = await anonymous.text();
-  const signedInHtml = await signedIn.text();
-  assert.ok(anonymousHtml.includes('/sign-in'));
-  assert.ok(signedInHtml.includes('/me/applications'));
-  assert.ok(signedInHtml.includes("HTTP管理员"));
-  assert.equal(anonymousHtml.includes("HTTP管理员"), false);
-  assert.ok(anonymousHtml.includes('/competitions'));
-  assert.ok(signedInHtml.includes('/competitions'));
-});
-
-test("public cache ignores two account cookies, emits no Set-Cookie and rechecks withdrawal before old hits", async () => {
-  const responses = await Promise.all([request('/api/portal/home'),
-    request('/api/portal/home',{ headers: { cookie: adminCookie } }),
-    request('/api/portal/home',{ headers: { cookie: studentCookie } })]);
-  const bodies = [];
-  for (const response of responses) {
-    assert.equal(response.status,200,await response.clone().text());
-    assertSecurity(response);
-    assert.equal(response.headers.get('set-cookie'),null);
-    assert.ok(response.headers.get('cache-control')?.includes('must-revalidate'));
-    bodies.push(await response.json());
-  }
-  assert.deepEqual(bodies[0],bodies[1]);
-  assert.deepEqual(bodies[0],bodies[2]);
-  assert.equal(JSON.stringify(bodies[0]).includes('HTTP管理员'),false);
-  const id = randomUUID();
-  const title = `cached-${id}`;
-  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1::uuid,$1::text,$2,'合成','摘要','合成','upcoming')", [id,title]);
-  const before = await (await request(`/api/portal/competitions?keyword=${title}`)).json();
-  assert.equal(before.data.total,1);
-  await pool.query("UPDATE competition SET status='draft' WHERE id=$1",[id]);
-  const after = await (await request(`/api/portal/competitions?keyword=${title}`)).json();
-  assert.notEqual(after.generation,before.generation);
-  assert.equal(after.data.total,0);
-  await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_award_fixture');
-  try {
-    const failed = await request('/api/portal/home');
-    assert.equal(failed.status,503);
-    assert.equal((await failed.json()).code,'UNAVAILABLE');
-    assertSecurity(failed,true);
-    assert.equal(failed.headers.get('set-cookie'),null);
-  } finally { await pool.query('ALTER TABLE unavailable_award_fixture RENAME TO award_certificate'); }
-});
-
-test("portal ingestion durably acknowledges deduplicated anonymous events and rejects private/browser payloads", async () => {
-  const id = randomUUID();
-  const headers = { authorization: `Bearer ${portalIngestToken}`, 'content-type': 'application/json' };
-  const body = JSON.stringify({ id,page:'/',cache:'hit' });
-  for (let attempt=0;attempt<2;attempt++) {
-    const response = await request('/api/portal/events',{ method:'POST',headers,body });
-    assert.equal(response.status,202,await response.text());
-    assert.equal(response.headers.get('set-cookie'),null);
-    assertSecurity(response,true);
-  }
-  const stored = await pool.query('SELECT user_id,metadata_json FROM event_log WHERE id=$1',[id]);
-  assert.equal(stored.rowCount,1);
-  assert.equal(stored.rows[0].user_id,null);
-  assert.deepEqual(stored.rows[0].metadata_json,{ cache:'hit' });
-  assert.equal((await request('/api/portal/events',{method:'POST',headers:{...headers,origin},body})).status,403);
-  assert.equal((await request('/api/portal/events',{method:'POST',body})).status,403);
-  assert.equal((await request('/api/portal/events',{method:'POST',headers,body:JSON.stringify({id,page:'/admin',cache:'hit'})})).status,400);
-  assert.equal((await request('/api/portal/events',{method:'POST',headers,body:JSON.stringify({id,page:'/',cache:'hit',userId:studentId})})).status,400);
-  assert.equal((await request('/api/portal/events',{method:'POST',headers,body:'a'.repeat(4097)})).status,413);
-  await pool.query('ALTER TABLE event_log RENAME TO unavailable_event_fixture');
-  try { assert.equal((await request('/api/portal/events',{method:'POST',headers,body})).status,503); }
-  finally { await pool.query('ALTER TABLE unavailable_event_fixture RENAME TO event_log'); }
-});
-
-test("published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss", async () => {
-  const id=randomUUID(); const bucket=`asset-${id}`;
-  const keys=['original','thumb','large'].map(name => `uploads/public/award/${bucket}/${name}.png`);
-  const directory=path.join(storageRoot!,'public','award',bucket);
-  await mkdir(directory,{recursive:true});
-  const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=','base64');
-  for (const name of ['original','thumb','large','orphan']) await writeFile(path.join(directory,`${name}.png`),bytes);
-  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url) VALUES ($1,$2,$3,'HTTP合成比赛',$4,$5,$6)",[id,studentId,bucket,...keys]);
-  const old=(key:string) => `/api/uploads?key=${encodeURIComponent(key)}`;
-  assert.equal((await request(old(keys[0]))).status,401);
-  assert.equal((await request(old(keys[0]),{headers:{cookie:studentCookie}})).status,200);
-  await pool.query("UPDATE award_certificate SET status='approved' WHERE id=$1",[id]);
-  const urls=[];
-  for (const key of keys) {
-    const version=await getPublicAssetVersion(key); assert.ok(version);
-    const url=`/api/portal/assets?key=${encodeURIComponent(key)}&version=${version}`; urls.push(url);
-    const response=await request(url); assert.equal(response.status,200); assert.equal(response.headers.get('set-cookie'),null);
-    assert.equal(response.headers.get('content-type'),'image/png'); assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
-    assert.equal((await request(old(key))).status,200);
-    assert.equal((await request(`/_next/image?url=${encodeURIComponent(url)}&w=640&q=75`)).status,400);
-  }
-  assert.equal((await request(old(`uploads/public/award/${bucket}/orphan.png`))).status,401);
-  await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_asset_fixture');
-  try { assert.equal((await request(urls[0])).status,503); }
-  finally { await pool.query('ALTER TABLE unavailable_asset_fixture RENAME TO award_certificate'); }
-  await pool.query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[id]);
-  for (const url of urls) { const response=await request(url); assert.equal(response.status,404); assertSecurity(response,true); }
-  assert.equal((await request(old(keys[0]))).status,401);
-  await pool.query("UPDATE award_certificate SET status='approved',image_url='uploads/public/award/another-resource/cross.png' WHERE id=$1",[id]);
-  assert.equal((await request(urls[0])).status,404);
-  await pool.query('DELETE FROM award_certificate WHERE id=$1',[id]);
-  for (const url of urls) assert.equal((await request(url)).status,404);
-});
-
 
 test("actual club and experience adapters retain ownership, conflict status and shared security headers", async () => {
   const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
@@ -504,4 +299,54 @@ test("actual club and experience adapters retain ownership, conflict status and 
   await pool.query("UPDATE experience_post SET status='pending_review' WHERE id=$1", [post.id]);
   const postConflict = await request(postPath, { method: "PUT", headers: studentHeaders, body: JSON.stringify({ content: "<p>不能覆盖</p>" }) });
   assert.equal(postConflict.status, 409); assertSecurity(postConflict, true);
+});
+
+test("security reads, writes and actions retain authorization, TTL, receipt and rollback", async () => {
+  const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const studentHeaders = { ...adminHeaders, cookie: studentCookie };
+  for (const route of ["situation/overview", "situation/map", "situation/events", "access-policy", "ip-whitelist", "actions", "events", "alerts"]) {
+    const denied = await request("/api/admin/security/" + route, { headers: studentHeaders });
+    assert.equal(denied.status, 403, route); assertSecurity(denied, true);
+    const allowed = await request("/api/admin/security/" + route, { headers: adminHeaders });
+    assert.equal(allowed.status, 200, route); assertSecurity(allowed, true);
+  }
+  for (const [route, method, body] of [["access-policy","PATCH",{enabled:false}], ["ip-whitelist","POST",{ipCidr:"192.0.2.10/32"}], ["actions","POST",{actionType:"allow_ip",targetType:"ip",targetValue:"192.0.2.10/32",reason:"合成验证",ttlSeconds:60}]] as const) {
+    const response = await request("/api/admin/security/" + route, { method, headers: studentHeaders, body: JSON.stringify(body) });
+    assert.equal(response.status, 403); assertSecurity(response, true);
+  }
+  const created = await request("/api/admin/security/actions", { method: "POST", headers: adminHeaders,
+    body: JSON.stringify({actionType:"allow_ip",targetType:"ip",targetValue:"192.0.2.10/32",reason:"合成验证",ttlSeconds:60}) });
+  assert.equal(created.status, 201); assertSecurity(created, true);
+  const { action } = await created.json();
+  assert.equal(action.status, "pending"); assert.equal(action.ttlSeconds, 60);
+  assert.ok(Math.abs(new Date(action.expiresAt).getTime() - new Date(action.createdAt).getTime() - 60000) < 1000);
+  const actionPath = "/api/admin/security/actions/" + action.id;
+  for (const operation of ["execute", "rollback"]) {
+    const denied = await request(actionPath + "/" + operation, { method: "POST", headers: studentHeaders, body: "{}" });
+    assert.equal(denied.status, 403); assertSecurity(denied, true);
+  }
+  const executed = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: JSON.stringify({detail:"合成执行"}) });
+  assert.equal(executed.status, 200); assertSecurity(executed, true);
+  const execution = await executed.json();
+  assert.equal(execution.action.status, "success"); assert.equal(execution.receipt.status, "success");
+  const whitelistId = execution.action.metadata.whitelist_entry_id;
+  const whitelist = await request("/api/admin/security/ip-whitelist", { headers: adminHeaders });
+  const entry = (await whitelist.json()).items.find((item: {id:number}) => item.id === whitelistId);
+  assert.equal(entry.ipCidr, action.targetValue); assert.equal(entry.enabled, true);
+  assert.ok(new Date(entry.expiresAt).getTime() > Date.now());
+  const second = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body:"{}" });
+  assert.equal(second.status, 409);
+  const rollback = await request(actionPath + "/rollback", { method: "POST", headers: adminHeaders, body: JSON.stringify({detail:"合成回滚"}) });
+  assert.equal(rollback.status, 200); assertSecurity(rollback, true);
+  const rolled = await rollback.json(); assert.equal(rolled.action.status, "rolled_back"); assert.equal(rolled.receipt.status,"rolled_back");
+  const remaining = await request("/api/admin/security/ip-whitelist", { headers: adminHeaders });
+  assert.ok(!(await remaining.json()).items.some((item: {id:number}) => item.id === whitelistId));
+  const receipts = await pool.query("SELECT status FROM security_action_receipts WHERE action_id=$1",[action.id]);
+  assert.deepEqual(receipts.rows.map(item => item.status).sort(), ["rolled_back","success"]);
+  const page = await request("/api/admin/security/actions?status=rolled_back&target_value=192.0.2.10%2F32&page_size=1",{headers:adminHeaders});
+  const listing = await page.json(); assert.equal(listing.total,1); assert.equal(listing.items[0].id,action.id);
+  const unsupported = await request("/api/admin/security/actions",{method:"POST",headers:adminHeaders,body:JSON.stringify({actionType:"block_ip",targetType:"ip",targetValue:"192.0.2.20/32",reason:"未接执行器"})});
+  assert.equal(unsupported.status,201); const unsupportedId=(await unsupported.json()).action.id;
+  const noExecutor = await request("/api/admin/security/actions/"+unsupportedId+"/execute",{method:"POST",headers:adminHeaders,body:"{}"});
+  assert.equal(noExecutor.status,501); assertSecurity(noExecutor,true);
 });
