@@ -755,7 +755,9 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
     let expected: string | undefined;
     for (const cookie of [undefined,studentCookie,adminCookie]) {
       const response=await request(route,{headers:cookie?{cookie}:{}});
-      assert.equal(response.status,200,route); assertSecurity(response,true);
+      assert.equal(response.status,200,route);
+      assert.ok(response.headers.get("cache-control")?.includes("no-store"),route+": "+response.headers.get("cache-control"));
+      assertSecurity(response,true);
       assert.equal(response.headers.get("set-cookie"),null,route);
       const body=await response.text(); if(expected===undefined) expected=body; else assert.equal(body,expected,route);
       assert.ok(!body.includes(user+"@example.invalid")); assert.ok(!body.includes('"capabilities"')); assert.ok(!body.includes('"reviewComment"'));
