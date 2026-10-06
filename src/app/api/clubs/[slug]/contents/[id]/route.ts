@@ -1,5 +1,6 @@
 // Run policy, generation checks and audit on every request; cache only the public DTO loader.
 export const dynamic = "force-dynamic";
+import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import type { PublicClubContent } from "@/lib/contracts/clubs";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
@@ -43,7 +44,7 @@ export async function GET(
       return data;
       });
     if (!data) return jsonWithPrivateNoStore({ message: "内容不存在。" }, { status: 404 });
-    return jsonWithPrivateNoStore({data});
+    return jsonWithPrivateNoStore({data: await resolvePublicAssetUrls(data)});
   } catch (error) {
     if (isMissingRelationError(error)) {
       return jsonWithPrivateNoStore({ message: "社团服务暂不可用。" }, { status: 503 });

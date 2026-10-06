@@ -1,3 +1,4 @@
+import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { NextResponse } from "next/server";
 
 import { reportApiError } from "@/lib/server/observability";
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const limit = parseLimit(searchParams.get("limit"));
     const notices = await listPublishedNotices(limit);
-    return NextResponse.json({ notices });
+    return NextResponse.json(await resolvePublicAssetUrls({ notices }));
   } catch (error) {
     await reportApiError(error, {
       scope: "api:notices:published",

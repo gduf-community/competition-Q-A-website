@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
+import { normalizeUploadPublicUrl, normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey, sanitizeSegment } from "@/lib/storage/storage-key";
 import { resolveRichTextContent, type RichTextEntityType } from "@/lib/storage/rich-text";
 import { clubsData } from "@/lib/data/clubs";
@@ -54,12 +54,12 @@ export async function getAssetReferences(storageKey: string): Promise<AssetRefer
   const matched: AssetReference[] = [];
   for (const row of rows) {
     if (sanitizeSegment(row.bucket) !== key.bucket) continue;
-    let referenced = row.images.some(value => value && normalizeUploadStorageKey(value) === key.storageKey);
+    let referenced = row.images.some(value => value && normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value) === key.storageKey);
     if (!referenced && row.entity) {
       const html = await resolveRichTextContent({ entityType: row.entity, entityId: row.id,
         storageKey: row.content_key, fallbackPlainText: row.content });
       referenced = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].some(match =>
-        normalizeUploadStorageKey(match[1].replace(/&amp;/g, "&")) === key.storageKey);
+        normalizeUploadStorageKey(normalizeUploadPublicUrl(match[1].replace(/&amp;/g, "&")) ?? "") === key.storageKey);
     }
     if (referenced) matched.push(row);
   }
@@ -81,7 +81,37 @@ export async function getPublicAssetUrl(value: string | null | undefined) {
   if (!value) return null;
   // Existing repository-owned static art remains part of the public build. No external source grants.
   if (/^\/(?!\/|uploads(?:\/|$)|api(?:\/|$))/.test(value) && !value.includes('\\') && !value.split('/').includes('..')) return value;
-  const key = normalizeUploadStorageKey(value);
+  const key = normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value);
   const version = await getPublicAssetVersion(key);
   return version ? `/api/portal/assets?key=${encodeURIComponent(key)}&version=${version}` : null;
+}
+
+/** Apply only to public DTOs after loading/caching. Private editors retain object-authorized URLs. */
+export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
+  const urls = new Map<string, Promise<string | null>>();
+  const imageUrl = (value: string) => {
+    if (!urls.has(value)) urls.set(value, getPublicAssetUrl(value));
+    return urls.get(value)!;
+  };
+  async function visit(value: unknown, field = ""): Promise<unknown> {
+    if (typeof value === "string") {
+      if (["imageUrl", "imageLargeUrl", "userImage", "image", "coverImage", "coverImages"].includes(field)) return (await imageUrl(value)) ?? "";
+      if (["description", "content"].includes(field)) {
+        const replacements = new Map<string, string>();
+        for (const match of value.matchAll(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
+          const url = await imageUrl(match[1].replace(/&amp;/g, "&"));
+          replacements.set(match[0], url ? match[0].replace(match[1], url.replace(/&/g, "&amp;")) : "");
+        }
+        return value.replace(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g, tag => replacements.get(tag) ?? "");
+      }
+      return value;
+    }
+    if (Array.isArray(value)) {
+      const mapped = await Promise.all(value.map(item => visit(item, field)));
+      return field === "coverImages" ? mapped.filter(Boolean) : mapped;
+    }
+    if (value && typeof value === "object" && !(value instanceof Date)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([key, item]) => [key, await visit(item, key)])));
+    return value;
+  }
+  return await visit(data) as T;
 }

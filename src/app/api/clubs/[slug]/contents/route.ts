@@ -1,5 +1,6 @@
 // Run policy, generation checks and audit on every request; cache only the public DTO loader.
 export const dynamic = "force-dynamic";
+import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { z } from "zod";
@@ -65,7 +66,7 @@ export async function GET(
     ]));
 
     return jsonWithPrivateNoStore({
-      data: contents,
+      data: await resolvePublicAssetUrls(contents),
       pagination: { total, limit, offset },
     });
   } catch (error) {

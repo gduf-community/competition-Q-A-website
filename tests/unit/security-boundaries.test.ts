@@ -7,12 +7,19 @@ import { resolveRichTextContent, storeRichTextContent } from "@/lib/storage/rich
 import { resolveLocalFilePath } from "@/lib/storage/local-storage";
 import { readS3File } from "@/lib/storage/s3-storage";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
+import { sanitizeRichTextImageSrc } from "@/lib/security/html-sanitize";
 
 import { createCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME, isValidCsrfPair } from "@/lib/security/csrf";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { assertUploadAllowedForScope, MAX_CLUB_FILE_SIZE_BYTES } from "@/lib/storage/upload-policy";
 import { toNextStatus } from "@/server/services/application-status-service";
+
+test("legacy absolute rich text image references normalize locally without external fetching", () => {
+  const key="uploads/public/club/synthetic/cover.png";
+  assert.equal(sanitizeRichTextImageSrc("https://legacy.example.invalid/api/uploads?key="+encodeURIComponent(key)), buildUploadPublicUrlFromKey(key));
+  for(const value of ["https://external.example.invalid/picture.png", "https://user:pass@legacy.example.invalid/api/uploads?key="+key, "/api/uploads?key="+key+"&extra=1", "/api/uploads?key=uploads/public/club/synthetic/../file.png"]) assert.equal(sanitizeRichTextImageSrc(value),null);
+});
 
 test("configured S3 prefix roundtrips rich text and preserves legacy fallback and ownership", async t => {
   const configuration = { UPLOAD_STORAGE_DRIVER: "s3", S3_OBJECT_PREFIX: " School Files ", S3_BUCKET: "synthetic-bucket", S3_REGION: "us-east-1", S3_ACCESS_KEY_ID: "synthetic-access", S3_SECRET_ACCESS_KEY: "synthetic-secret" };

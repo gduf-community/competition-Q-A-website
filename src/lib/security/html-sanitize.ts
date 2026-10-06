@@ -117,7 +117,7 @@ export function sanitizeRichTextHtml(raw: string) {
 export function sanitizeRichTextImageSrc(raw: string) {
   const normalizedInput = normalizeRichTextHrefInput(raw);
   if (
-    !normalizedInput.startsWith("/api/uploads?") ||
+    !/^(?:\/api\/uploads\?|https?:\/\/)/i.test(normalizedInput) ||
     normalizedInput.length > MAX_RICH_TEXT_HREF_LENGTH ||
     CONTROL_CHAR_PATTERN.test(normalizedInput)
   ) {
@@ -128,7 +128,7 @@ export function sanitizeRichTextImageSrc(raw: string) {
     const parsed = new URL(normalizedInput, "https://rich-text.invalid");
     const queryEntries = [...parsed.searchParams.entries()];
     if (
-      parsed.origin !== "https://rich-text.invalid" ||
+      !["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password ||
       parsed.pathname !== "/api/uploads" ||
       parsed.hash ||
       queryEntries.length !== 1 ||
