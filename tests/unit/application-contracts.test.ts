@@ -64,3 +64,27 @@ test("dashboard entry does not confer registration attachment visibility", () =>
   assert.equal(canReadPrivateUserUploads({ role: "student_user", roles: ["club_admin"] }), false);
   assert.throws(() => assertCanReviewApplications({ role: "supervisor" }, "A"));
 });
+
+test("active registration and track normalization have one pure policy", async () => {
+  const { ACTIVE_REGISTRATION_STATUSES, isActiveRegistration, normalizeSelectedSubTrackKey } = await import("@/lib/registration-policy");
+  assert.deepEqual(ACTIVE_REGISTRATION_STATUSES, ["draft", "submitted", "approved", "rejected"]);
+  assert.ok(Object.isFrozen(ACTIVE_REGISTRATION_STATUSES));
+  assert.equal(isActiveRegistration("withdrawn"), false);
+  assert.equal(isActiveRegistration("cancelled"), false);
+  for (const value of [undefined, null, "", "  "]) assert.equal(normalizeSelectedSubTrackKey(value), "");
+  assert.equal(normalizeSelectedSubTrackKey("  赛道 A  "), "赛道 A");
+  assert.equal(normalizeSelectedSubTrackKey("A"), "A");
+  assert.equal(normalizeSelectedSubTrackKey("a"), "a");
+});
+
+test("export mapping preserves legacy nulls, whitespace and member order", async () => {
+  const { normalizeExportValue, extractPlainTextField, extractTeamName, extractStatement, extractSelectedSubTrack, extractTeamMemberNames } = await import("@/lib/application-export");
+  for (const value of [undefined, null, "", "  "]) assert.equal(normalizeExportValue(value), null);
+  assert.equal(extractPlainTextField({ name: "  历史姓名  " }, "name"), "历史姓名");
+  for (const source of [null, [], "name", { name: 1 }]) assert.equal(extractPlainTextField(source, "name"), null);
+  assert.equal(extractTeamName({ teamName: " 队伍 A " }), "队伍 A");
+  assert.equal(extractStatement({ statement: "  " }), null);
+  assert.equal(extractSelectedSubTrack({ selectedSubTrack: " A " }), "A");
+  assert.equal(extractTeamMemberNames({ teamMembers: [{ name: " 甲 " }, null, { name: 3 }, { name: " " }, { name: "乙" }] }), "甲、乙");
+  assert.equal(extractTeamMemberNames({ teamMembers: [] }), null);
+});

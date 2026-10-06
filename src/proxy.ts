@@ -4,7 +4,6 @@ import { getToken } from "next-auth/jwt";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { secureResponse } from "@/lib/security/response-headers";
-import { applyTrustedGatewayHeaders } from "@/lib/security/gateway-trust";
 
 import { CSRF_COOKIE_NAME, createCsrfToken } from "@/lib/security/csrf";
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
@@ -37,7 +36,6 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
   // Forwarded responses retain the route's cache policy (in particular SSE no-transform).
   // Only responses terminated by this proxy need a cache policy here.
   secureResponse(response, response.status >= 300 ? "privateNoStore" : undefined);
-  if (request.nextUrl.pathname.startsWith("/api/portal/")) return response;
   if (request.cookies.get(CSRF_COOKIE_NAME)?.value) {
     return response;
   }
@@ -69,22 +67,7 @@ function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: 
 }
 
 export async function proxy(request: NextRequest) {
-  if (!applyTrustedGatewayHeaders(request.headers)) {
-    return secureResponse(NextResponse.json({ message: "Trusted gateway required." }, { status: 403 }), "privateNoStore");
-  }
   const pathname = request.nextUrl.pathname;
-  const publicPortal = pathname.startsWith("/api/portal/");
-  if (pathname === "/_next/image") {
-    const source = request.nextUrl.searchParams.get("url");
-    if (source) {
-      try {
-        const path = new URL(source, request.url).pathname;
-        if (path === "/api/uploads" || path.startsWith("/api/portal/") || path.startsWith("/uploads/")) {
-          return secureResponse(NextResponse.json({ message: "Use the authorized asset delivery URL." }, { status: 400 }), "privateNoStore");
-        }
-      } catch { return secureResponse(NextResponse.json({ message: "Invalid image URL." }, { status: 400 }), "privateNoStore"); }
-    }
-  }
   if (pathname === "/login") {
     return ensureCsrfCookie(
       request,
@@ -99,7 +82,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (shouldSkip(pathname)) {
-    return ensureCsrfCookie(request, NextResponse.next({ request: { headers: request.headers } }));
+    return ensureCsrfCookie(request, NextResponse.next());
   }
 
   const detectedIp = resolveClientIpFromHeaders(request.headers);
@@ -109,7 +92,7 @@ export async function proxy(request: NextRequest) {
 
   const [policy, token] = await Promise.all([
     getAccessPolicy(),
-    publicPortal ? Promise.resolve(null) : getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
+    getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
   ]);
 
   const userId =
@@ -121,7 +104,7 @@ export async function proxy(request: NextRequest) {
   const currentUser = userId ? await resolveCurrentSessionUser(userId).catch(() => undefined) : undefined;
   const role = currentUser?.role ?? null;
   const isAdmin = currentUser ? canAccessDashboard(currentUser) : false;
-  const whitelistMatched = ip ? await checkIpWhitelisted(ip, new Date(), publicPortal) : false;
+  const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
   const decision = evaluateSituationAccessDecision({
     country: geo.country,
     province: geo.province,
@@ -189,7 +172,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (decision.allowed) {
-    return ensureCsrfCookie(request, NextResponse.next({ request: { headers: request.headers } }));
+    return ensureCsrfCookie(request, NextResponse.next());
   }
 
   if (isApiPath(pathname)) {
@@ -217,6 +200,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/:path*",
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.[^/]+$).*)",
   ],
 };

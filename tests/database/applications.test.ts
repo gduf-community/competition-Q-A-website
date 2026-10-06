@@ -9,14 +9,7 @@ import { ClubForbiddenError, ClubStatusConflictError } from "@/server/errors/clu
 import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
-import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
-import { getDb } from "@/lib/db/client";
-import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
-import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
-import { pathToFileURL } from "node:url";
-import { getPublicPortalGeneration, loadPublicPortalResource } from "@/server/services/public-portal-service";
-import { getHallOfFameEntries, getPublicProfile } from "@/server/repositories/profile-repository";
-import { getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { listCompetitions } from "@/server/repositories/competition-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -699,180 +692,27 @@ test("club and experience refreshed bodies are sanitized and existing submission
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });
 
-test("public competition summaries bound SQL reads, hide drafts, preserve details and literal filters", async t => {
-  const prefix = `summary-${randomUUID()}`;
-  const inserted = await query(`INSERT INTO competition(slug,title,category,summary,department,status,description,competition_year)
-    SELECT $1 || '-' || n, $1 || '比赛%_' || n, '合成摘要', '简介', '合成学院',
-      (CASE WHEN n=106 THEN 'draft' WHEN n=107 THEN 'archived' ELSE 'upcoming' END)::competition_status,
-      repeat('较长的合成正文',1000),2026 FROM generate_series(1,107) n RETURNING id`, [prefix]);
-  const id = inserted.rows[0].id;
-  await query("INSERT INTO competition_faq(competition_id,question,answer) VALUES ($1,'合成问题','合成回答')", [id]);
-  await query("INSERT INTO competition_attachment(competition_id,name,storage_key) VALUES ($1,'合成附件','unused-synthetic-key')", [id]);
-  getDb();
-  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
-  const originalQuery = appPool.query;
-  const statements: string[] = [];
-  appPool.query = function(this: Pool, ...args: unknown[]) {
-    const config = args[0];
-    statements.push(typeof config === "string" ? config : (config as { text: string }).text);
-    return Reflect.apply(originalQuery, this, args);
-  } as typeof appPool.query;
-  try {
-    const baseline = (await listCompetitions()).filter(row => row.title.startsWith(prefix));
-    const baselineQueries = statements.splice(0);
-    const started = performance.now();
-    const first = await listPublicCompetitionSummaries({ keyword: prefix, limit: 100 });
-    const total = await countPublicCompetitions({ keyword: prefix });
-    const summaryDuration = performance.now() - started;
-    const summaryQueries = statements.splice(0);
-    assert.equal(first.length, 100);
-    assert.equal(total, 105);
-    assert.equal(summaryQueries.length, 2);
-    assert.ok(summaryQueries.every(sql => !/description|competition_faq|competition_attachment|highlights_json/.test(sql)));
-    assert.ok(/limit/.test(summaryQueries[0]));
-    const second = await listPublicCompetitionSummaries({ keyword: prefix, offset: 100 });
-    assert.equal(second.length, 5);
-    assert.equal(new Set([...first, ...second].map(row => row.id)).size, 105);
-    assert.equal(await countPublicCompetitions({ keyword: prefix, status: "draft" }), 0);
-    assert.equal(await countPublicCompetitions({ keyword: prefix, status: "archived" }), 0);
-    assert.equal(await countPublicCompetitions({ keyword: prefix, year: 2025 }), 0);
-    assert.equal(await countPublicCompetitions({ keyword: prefix + "比赛%_" }), 105);
-    assert.deepEqual(Object.keys(first[0]).sort(), [...PUBLIC_COMPETITION_SUMMARY_FIELDS].sort());
-    const details = await getCompetitionById(id);
-    assert.equal(details?.faqs[0].answer, "合成回答");
-    assert.deepEqual(details?.attachments, ["合成附件"]);
-    assert.ok(details!.description.length > 1000);
-    const visible = baseline.filter(row => row.status !== "draft" && row.status !== "archived");
-    assert.deepEqual([...first, ...second].sort((a,b) => a.id.localeCompare(b.id)),
-      visible.map(toPublicCompetitionSummary).sort((a,b) => a.id.localeCompare(b.id)));
-    t.diagnostic(JSON.stringify({ fixture: "107 competitions, 105 public, 1000 repeated body phrases, 1 FAQ, 1 attachment",
-      baselineQueries: baselineQueries.length, summaryAndCountQueries: summaryQueries.length,
-      internalDetailBytes: Buffer.byteLength(JSON.stringify(baseline)),
-      publicSummaryBytes: Buffer.byteLength(JSON.stringify([...first,...second])),
-      summaryFirstPageAndCountMs: Number(summaryDuration.toFixed(2)),
-      note: "Local synthetic DB; original public wire already excluded body; no production speedup claim" }));
-  } finally {
-    appPool.query = originalQuery;
-    await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
-  }
-});
-
-test("homepage aggregation reads only consumed summaries and preserves featured ordering and honors", async t => {
-  const prefix = `000-home-${randomUUID()}`;
-  const user = randomUUID();
-  await query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3)', [user, "合成人物", `${user}@example.invalid`]);
-  await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,status) VALUES ($1,'合成称号','公开介绍','active')", [user]);
-  await query("INSERT INTO award_certificate(user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES ($1,'synthetic','合成比赛','/synthetic.png','approved',true)", [user]);
-  await query(`INSERT INTO competition(slug,title,category,summary,department,status,description)
-    SELECT $1 || n, $1 || name, '合成','摘要','合成', 'registration_open', repeat('富文本',1000)
-    FROM unnest(ARRAY['数模','阿','中','北','安','数据','重','文','陈','吴','赵','周']) WITH ORDINALITY AS names(name,n)`, [prefix]);
-  getDb();
-  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
-  const originalQuery = appPool.query;
-  const statements: string[] = [];
-  appPool.query = function(this: Pool, ...args: unknown[]) {
-    const config = args[0];
-    statements.push(typeof config === "string" ? config : (config as { text: string }).text);
-    return Reflect.apply(originalQuery, this, args);
-  } as typeof appPool.query;
-  try {
-    // Optional measurement uses an exact git-show source copy in a disposable local path.
-    // CI needs no historical helper; it always checks the current data/SQL contract.
-    const baselinePath = process.env.PORTAL_BASELINE_MODULE;
-    let baselineMetrics;
-    let baselineFeatured;
-    if (baselinePath) {
-      const baselineModule = await import(pathToFileURL(baselinePath).href);
-      const started = performance.now();
-      const baseline = await baselineModule.getHomepagePortalData();
-      baselineMetrics = { queries: statements.length, bytes: Buffer.byteLength(JSON.stringify(baseline)), ms: performance.now()-started };
-      baselineFeatured = baseline.featuredCompetitions.map(toPublicCompetitionSummary);
-      statements.length = 0;
-    }
-    const started = performance.now();
-    const data = await getHomepagePortalData();
-    const metrics = { queries: statements.length, bytes: Buffer.byteLength(JSON.stringify(data)), ms: performance.now()-started };
-    assert.deepEqual(Object.keys(data).sort(), ["featuredCompetitions","awardShowcaseEntries","hallOfFameEntries"].sort());
-    assert.equal(data.featuredCompetitions.length, 6);
-    assert.ok(data.featuredCompetitions.every(row => row.status !== "draft" && row.status !== "archived"));
-    assert.deepEqual(data.featuredCompetitions.map(row => row.title),
-      [...data.featuredCompetitions].sort((a,b) => a.title.localeCompare(b.title,"zh-CN")).map(row => row.title));
-    assert.ok(data.hallOfFameEntries.some(row => row.userId === user));
-    assert.ok(data.awardShowcaseEntries.some(row => row.userId === user));
-    assert.ok(statements.every(sql => !/competition_faq|competition_attachment|competition_notice|description_storage_key/.test(sql)));
-    assert.ok(statements.some(sql => /limit/.test(sql) && /competition/.test(sql)));
-    if (baselineFeatured) assert.deepEqual(data.featuredCompetitions, baselineFeatured);
-    t.diagnostic(JSON.stringify({ fixture: "12 Chinese-title competitions, one active person, one approved displayed award", baselineSource: baselinePath ? "b74a5e0 homepage-repository.ts" : null, baseline: baselineMetrics, current: metrics, note: "Local fixture and one sample; includes no browser/production claim" }));
-  } finally {
-    appPool.query = originalQuery;
-    await query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]);
-    await query('DELETE FROM "user" WHERE id=$1', [user]);
-  }
-});
-
-test("public version is read-only, follows withdrawal/display switches and never forwards internal person fields", async () => {
-  const user = randomUUID();
-  const competition = randomUUID();
-  await query('INSERT INTO "user"(id,name,email,college,image) VALUES ($1,$2,$3,$4,$5)',
-    [user,"公开合成人物",`${user}@example.invalid`,"合成学院","/synthetic-avatar.png"]);
-  await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,admin_bio,status) VALUES ($1,'公开称号','简介','已确认的公开介绍','active')", [user]);
-  await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,true,true,true)", [user]);
-  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1::uuid,$1::text,'合成公开比赛','合成','简介','合成','upcoming')", [competition]);
-  try {
-    const first = await getPublicPortalGeneration();
-    assert.equal(first, await getPublicPortalGeneration());
-    const people = await getHallOfFameEntries();
-    const person = people.find(row => row.userId === user)!;
-    assert.equal(person.college,"合成学院");
-    for (const field of ["email","phone","studentNo","adminBio","status","createdAt","updatedAt"]) assert.equal(field in person,false);
-    await query("UPDATE user_profile SET public_show_avatar=false,public_show_college_major=false,public_show_titles=false WHERE user_id=$1", [user]);
-    const changed = await getPublicPortalGeneration();
-    assert.notEqual(changed, first);
-    const profile = await getPublicProfile(user);
-    assert.equal(profile!.image,null);
-    assert.equal(profile!.college,null);
-    assert.equal(profile!.hallOfFame.userImage,null);
-    assert.equal(profile!.hallOfFame.college,null);
-    assert.equal(profile!.hallOfFame.tag,"");
-    await query("UPDATE competition SET status='draft' WHERE id=$1", [competition]);
-    assert.notEqual(await getPublicPortalGeneration(),changed);
-    const data = await loadPublicPortalResource("competitions", { keyword: "合成公开比赛" }) as { competitions: Array<{ id: string }> };
-    assert.equal(data.competitions.some(row => row.id === competition),false);
-    await query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1", [user]);
-    assert.equal(await getPublicProfile(user),null);
-    assert.equal((await getHallOfFameEntries()).some(row => row.userId === user),false);
-  } finally {
-    await query("DELETE FROM competition WHERE id=$1", [competition]);
-    await query('DELETE FROM "user" WHERE id=$1', [user]);
-  }
-});
-
-test("asset admission requires live references, matching buckets and current publication of every variant", async () => {
-  const user=randomUUID(); const id=randomUUID(); const clubId=randomUUID();
-  await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'素材合成人物\',$2)',[user,`${user}@example.invalid`]);
-  const keys=['original','thumb','large'].map(name => `uploads/public/award/synthetic-asset/${name}.png`);
-  await query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url) VALUES ($1,$2,'synthetic-asset','合成比赛',$3,$4,$5)",[id,user,...keys]);
-  const club=clubsData[0].id; const cover=`uploads/public/club/${club}/cover.png`;
-  await query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,cover_image,status) VALUES ($1,$2,$3,'activity','合成活动',$4,'pending_review')",[clubId,club,user,cover]);
-  try {
-    assert.equal(await getPublicAssetVersion(keys[0]),null);
-    assert.equal(await getPublicAssetVersion(cover),null);
-    await query("UPDATE award_certificate SET status='approved' WHERE id=$1",[id]);
-    const versions=await Promise.all(keys.map(getPublicAssetVersion));
-    assert.ok(versions.every(Boolean));
-    assert.equal(await getPublicAssetVersion('uploads/public/award/synthetic-asset/unreferenced.png'),null);
-    const cross='uploads/public/award/other-competition/cross.png';
-    await query('UPDATE award_certificate SET image_url=$2 WHERE id=$1',[id,cross]);
-    assert.equal(await getPublicAssetVersion(cross),null);
-    assert.equal(await getPublicAssetVersion(keys[0]),null);
-    await query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[id]);
-    for (const key of keys) assert.equal(await getPublicAssetVersion(key),null);
-    await query("UPDATE club_content SET status='published' WHERE id=$1",[clubId]);
-    assert.ok(await getPublicAssetVersion(cover));
-    await query("UPDATE club_content SET cover_image=null WHERE id=$1",[clubId]);
-    assert.equal(await getPublicAssetVersion(cover),null);
-    await query("UPDATE club_content SET cover_image=$2,status='offline' WHERE id=$1",[clubId,cover]);
-    assert.equal(await getPublicAssetVersion(cover),null);
-    assert.equal(await getPublicAssetVersion(`uploads/private/registration/user-${user}/hidden.png`),null);
-  } finally { await query('DELETE FROM club_content WHERE id=$1',[clubId]); await query('DELETE FROM "user" WHERE id=$1',[user]); }
+test("SQL public execution isolates competition scope, masked IDs and result truncation", async () => {
+  const { getSqlConsoleSchema, runSqlConsoleQuery, validateSqlConsoleQuery } = await import("@/server/services/admin-sql-console");
+  const input = await fixture();
+  await submitApplicationService(input, { id: input.applicantUserId });
+  const actor: SessionUser = { name: "合成范围管理员", role: "student_user", roles: ["student_user", "competition_admin"], scopedCompetitionIds: [input.competitionId], scopedClubSlugs: [], source: "authjs" };
+  const table = (await getSqlConsoleSchema(actor)).tables.find(table => table.label === "比赛分析视图")!;
+  const fields = ["比赛ID", "比赛名称", "报名量"].map(label => table.fields.find(field => field.label === label)!);
+  const draft = { from: table.tableName, select: fields.map(field => `${table.tableName}.${field.fieldName}`), joins: [], where: [], groupBy: [], having: [], orderBy: [], limit: 1 };
+  const result = await runSqlConsoleQuery(actor, draft);
+  assert.equal(result.rowCount, 1);
+  assert.equal(result.truncated, false);
+  assert.equal(result.rows.length, 1);
+  assert.ok(result.columns.every(column => /^out_[0-9a-f]{12}$/.test(column.key)));
+  assert.equal(result.rows[0][result.columns[2].key], 1);
+  assert.notEqual(result.rows[0][result.columns[0].key], input.competitionId);
+  assert.doesNotMatch(JSON.stringify(result), /20260001|13800000000|password_hash|phone_enc/);
+  assert.equal((await runSqlConsoleQuery({ ...actor, scopedCompetitionIds: [] }, draft)).rowCount, 0);
+  await assert.rejects(runSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft), /无权访问/);
+  assert.equal((await validateSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft)).valid, false);
+  const global = await runSqlConsoleQuery({ ...actor, role: "business_admin", roles: ["business_admin"] }, draft);
+  assert.ok(global.rowCount > 1);
+  assert.equal(global.rows.length, 1);
+  assert.equal(global.truncated, true);
 });
