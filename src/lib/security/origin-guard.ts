@@ -18,6 +18,10 @@ function safeOrigin(raw: string | null | undefined) {
 }
 
 function resolveAllowedOrigins(request: Request) {
+  if (process.env.WEB_TRUSTED_ORIGIN) {
+    const origin = safeOrigin(process.env.WEB_TRUSTED_ORIGIN);
+    return new Set(origin ? [origin] : []);
+  }
   const allowed = new Set<string>();
   const fromEnv = [
     process.env.NEXT_PUBLIC_APP_URL,
@@ -31,9 +35,6 @@ function resolveAllowedOrigins(request: Request) {
       allowed.add(normalized);
     }
   }
-
-  // Split deployment pins browser authority; never grant an origin from supplied forwarding headers.
-  if (process.env.WEB_TRUSTED_ORIGIN) return allowed;
 
   const requestOrigin = safeOrigin(request.url);
   if (requestOrigin) {

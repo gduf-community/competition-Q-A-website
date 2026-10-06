@@ -73,6 +73,14 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // Infrastructure probe has no business data; readiness checks its own DB access.
   if (pathname === "/api/health") return secureResponse(NextResponse.next(), "privateNoStore");
+  if (isApiPath(pathname) && process.env.WEB_TRUSTED_ORIGIN) {
+    const web = new URL(process.env.WEB_TRUSTED_ORIGIN);
+    if (request.headers.get("x-forwarded-host") !== web.host ||
+        request.headers.get("x-forwarded-proto") !== web.protocol.slice(0, -1) ||
+        !resolveClientIpFromHeaders(request.headers)) {
+      return secureResponse(NextResponse.json({code: "UNTRUSTED_TRANSPORT"}, {status: 403}), "privateNoStore");
+    }
+  }
   if (pathname === "/login") {
     return ensureCsrfCookie(
       request,
