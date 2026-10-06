@@ -96,3 +96,9 @@ API CI固定构建公开Web@238f8f7289073f09cdcb0ed103578775944312ac，再运行
 固定 Node22.23.3/pnpm10.34.5：API lint/typecheck、权限脚本、54 单元、17 CI规则、43 隔离 PostgreSQL、旧全栈与 API standalone build；Web main@2c6f651 的 lint/typecheck、3边界回归与 build。旧兼容 HTTP 24项中19通过、5 split专项跳过；独立API+可信Web+public预览 HTTP 23项中22通过、1旧页面Action专项跳过。覆盖当前角色/撤权/禁用、归属、Origin/CSRF、多Cookie、上传下载、SSE、问答、字段开关与API故障。数据库及存储均为合成一次性数据，浏览器与生产未验证，远程CI另按PR exact SHA记录。
 
 环境影响：开发/CI恢复独立API构建与双仓回归；未来Web/API分别读取既有配置。未改变production ref、Zeabur、生产SQL或真实对象存储。
+
+## #99 管理 HTTP 与 Web 消费
+
+管理页面与社团工作台只消费既有 admin/me HTTP。现有读取/命令已覆盖管理消费者；补齐社团内容详情 canEdit，值来自 API 的现行可编辑状态，读取仍先检查当前社团赋权和对象归属，写入继续复用服务。保留旧审核状态，#53产品改版另行实施。Web沿用main的SQL/安全/表单组件拆分，不复制后端SQL、授权、事务或存储。浏览器与合成HTTP分别记录。环境影响：开发/CI增加管理Web，生产环境本轮不改。
+
+#99 本地验证：Web lint/typecheck/3 边界测试/build，API check（权限、54 单元、17 CI规则）与 standalone build 通过；双仓 HTTP 24 项中 23 通过、1 旧 Action 专项跳过，覆盖24个管理/社团SSR入口、撤权、拒绝、状态能力与停机。Next 流式拒绝可能为200携带明确拒绝重定向，API仍403。内置浏览器使用一次性账号完成登录、SQL查询、社团待审核撤回至草稿、编辑/保存/回显和安全态势读取；不代表所有角色/交互或生产验收。

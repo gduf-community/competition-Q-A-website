@@ -5,6 +5,7 @@ import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   assertCanManageClubContent,
+  EDITABLE_CLUB_CONTENT_STATUSES,
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
@@ -35,7 +36,7 @@ export async function GET(
       if (!content || content.clubSlug !== clubSlug) {
         throw new ClubNotFoundError("内容不存在。");
       }
-      return jsonWithPrivateNoStore({ data: content });
+      return jsonWithPrivateNoStore({ data: content, canEdit: EDITABLE_CLUB_CONTENT_STATUSES.some(status => status === content.status) });
     },
   );
 }

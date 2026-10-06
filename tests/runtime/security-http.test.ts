@@ -11,6 +11,7 @@ import { Pool } from "pg";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
 
+const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
 const runtimeUnit = process.env.TEST_RUNTIME_UNIT ?? "monolith";
 if (!["monolith", "api"].includes(runtimeUnit)) throw new Error("TEST_RUNTIME_UNIT must be monolith or api");
 const runtimeDirectory = runtimeUnit === "api" ? path.join(process.cwd(), "build/api") : process.cwd();
@@ -64,6 +65,11 @@ before(async () => {
   } finally { client.release(); }
   const adminId = randomUUID();
   studentId = randomUUID();
+  if (browserDoneFile) {
+    const { hash } = await import("bcryptjs");
+    await pool.query('INSERT INTO "user"(id,name,email,password_hash) VALUES ($1,$2,$3,$4)', [randomUUID(), "合成浏览器管理员", "browser-admin@example.invalid", await hash("synthetic-browser-password-99", 10)]);
+    await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) SELECT id,'super_admin','global' FROM \"user\" WHERE email=$1", ["browser-admin@example.invalid"]);
+  }
   await pool.query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3),($4,$5,$6)', [adminId, "HTTP管理员", `${adminId}@example.invalid`, studentId, "HTTP学生", `${studentId}@example.invalid`]);
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [adminId]);
   const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
@@ -115,6 +121,14 @@ before(async () => {
 });
 
 after(async () => {
+  if (browserDoneFile && webDirectory) {
+    console.log("Synthetic browser environment ready at " + origin + "; disposable browser-admin@example.invalid");
+    let complete = false;
+    for (let attempt = 0; attempt < 3000; attempt++) {
+      try { await readFile(browserDoneFile); complete = true; break; } catch { await delay(200); }
+    }
+    if (!complete) console.error("Browser verification window expired; cleaning synthetic data.");
+  }
   for (const webChild of webChildren) if (webChild.exitCode === null && webChild.signalCode === null) {
     const stopped = new Promise<void>(resolve => webChild.once("exit", () => resolve()));
     webChild.kill(); await Promise.race([stopped, delay(5000).then(() => {throw new Error("Web test process did not stop");})]);
@@ -346,10 +360,14 @@ test("actual club and experience adapters retain ownership, conflict status and 
     body: JSON.stringify({ content: "<p>社团修改</p>" }) });
   assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
   const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
-  assert.equal((await freshClub.json()).data.content, "<p>社团修改</p>");
+  const freshClubData = await freshClub.json();
+  assert.equal(freshClubData.data.content, "<p>社团修改</p>");
+  assert.equal(freshClubData.canEdit, true);
+  assert.equal((await request(clubPath + "/" + club.id, { headers: studentHeaders })).status, 403);
   await pool.query("UPDATE club_content SET status='pending_review' WHERE id=$1", [club.id]);
   const clubConflict = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ title: "不能覆盖" }) });
   assert.equal(clubConflict.status, 409); assertSecurity(clubConflict, true);
+  assert.equal((await (await request(clubPath + "/" + club.id, { headers: adminHeaders })).json()).canEdit, false);
 
   const competitionId = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department) VALUES ($1,$2,'HTTP经验比赛','数学','摘要','学院')", [competitionId, competitionId]);
@@ -644,7 +662,34 @@ test("split Web question pages show current commands, scoped capabilities and pa
   await unavailablePage(await request(`/competitions/${competitionId}/questions`));
 });
 
-test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory}, async () => {
+test("split management Web preserves all existing page routes and API-owned capabilities", {skip: !webDirectory}, async () => {
+  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/clubs/reviews", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/analytics/sql", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation", "/me/clubs", "/me/clubs/" + clubsData[0].id]) {
+    const response = await request(route, {headers: {cookie: adminCookie}});
+    assert.equal(response.status, 200, route); assertSecurity(response, true);
+    const html = await response.text(); assert.ok(!html.includes("服务暂不可用"), route);
+  }
+  const student = await request("/admin", {headers: {cookie: studentCookie}});
+  const forbiddenPage = async (response: Response) => {
+    assertSecurity(response, true);
+    if (response.status === 307) assert.equal(new URL(response.headers.get("location")!).pathname, "/errors/forbidden");
+    else {
+      // Next may flush the shared layout before resolving the authorization redirect.
+      assert.equal(response.status, 200);
+      assert.match(await response.text(), /NEXT_REDIRECT;replace;\/errors\/forbidden;307;/);
+    }
+  };
+  await forbiddenPage(student);
+  const userId = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES ($1,$2,$3)', [userId, "撤权浏览器范围", userId + "@example.invalid"]);
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [userId]);
+  const cookie = cookieName + "=" + await encode({token:{uid:userId},secret,salt:cookieName});
+  assert.equal((await request("/admin", {headers:{cookie}})).status,200);
+  await pool.query("DELETE FROM role_assignment WHERE user_id=$1",[userId]);
+  await forbiddenPage(await request("/admin", {headers:{cookie}}));
+  assert.equal((await request("/api/admin/users", {headers:{cookie}})).status,403);
+});
+
+test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory || !!browserDoneFile}, async () => {
   assert.ok(child); const stopped=new Promise<void>(resolve=>child!.once("exit",()=>resolve())); child.kill(); await stopped;
   const page=await request("/me/applications",{headers:{cookie:studentCookie}}); assert.equal(page.status,503); const text=await page.text(); assert.ok(text.includes("服务暂不可用")); assert.ok(!text.includes("HTTP学生"));
   const gateway=await request("/api/me/applications",{headers:{cookie:studentCookie}}); assert.equal(gateway.status,502); assertSecurity(gateway,true);
