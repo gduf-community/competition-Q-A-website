@@ -437,7 +437,9 @@
         "src/app/team/",
         "src/app/layout.tsx",
         "src/app/api/uploads/",
-        "src/app/api/homepage/"
+        "src/app/api/homepage/",
+        "src/server/services/public-asset-service.ts",
+        "src/app/api/portal/assets/"
       ],
       "publicPaths": [
         "src/components/marketing/portal-navbar.tsx",
@@ -445,7 +447,8 @@
         "src/components/marketing/new-navbar.tsx",
         "src/components/marketing/new-footer.tsx",
         "src/components/marketing/section.tsx",
-        "src/lib/homepage-resource.ts"
+        "src/lib/homepage-resource.ts",
+        "src/server/services/public-asset-service.ts"
       ],
       "dependsOn": [
         "core",

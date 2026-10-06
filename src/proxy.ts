@@ -38,7 +38,7 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
   secureResponse(response, response.status >= 300 ? "privateNoStore" : undefined);
   const path=request.nextUrl.pathname;
   const publicRead = ["GET","HEAD"].includes(request.method) &&
-    (["/api/homepage","/api/competitions","/api/hall-of-fame","/api/awards"].includes(path) || /^\/api\/clubs\/[^/]+(?:\/contents(?:\/[^/]+)?)?$/.test(path));
+    (["/api/portal/assets","/api/homepage","/api/competitions","/api/hall-of-fame","/api/awards"].includes(path) || /^\/api\/clubs\/[^/]+(?:\/contents(?:\/[^/]+)?)?$/.test(path));
   if (publicRead || request.cookies.get(CSRF_COOKIE_NAME)?.value) {
     return response;
   }
