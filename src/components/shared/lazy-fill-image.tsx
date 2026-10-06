@@ -1,7 +1,4 @@
-"use client";
-
 import Image from "next/image";
-import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -27,8 +24,7 @@ export function LazyFillImage({
   fallbackText = "暂无图片",
   fallbackClassName,
 }: LazyFillImageProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  if (!src || failedSrc === src) {
+  if (!src) {
     return (
       <div
         className={cn(
@@ -42,7 +38,7 @@ export function LazyFillImage({
   }
 
   const isDynamicUploadRoute =
-    src.includes("/api/uploads?") || src.includes("/api/portal/assets?");
+    src.startsWith("/api/uploads?") || src.includes("/api/uploads?");
   const isExternal = isExternalUrl(src);
 
   return (
@@ -55,7 +51,6 @@ export function LazyFillImage({
       quality={70}
       sizes={sizes}
       className={cn("object-cover", className)}
-      onError={() => setFailedSrc(src)}
     />
   );
 }
