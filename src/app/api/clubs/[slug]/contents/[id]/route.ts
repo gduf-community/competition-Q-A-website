@@ -1,6 +1,6 @@
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import type { PublicClubContent } from "@/lib/contracts/clubs";
-import { NextResponse } from "next/server";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 
 import { clubsData } from "@/lib/data/clubs";
 import { isMissingRelationError } from "@/lib/db/errors";
@@ -19,7 +19,7 @@ export async function GET(
 
     const club = clubsData.find((c) => c.id === slug);
     if (!club) {
-      return NextResponse.json({ message: "内容不存在。" }, { status: 404 });
+      return jsonWithPrivateNoStore({ message: "内容不存在。" }, { status: 404 });
     }
 
     const data = await getCachedPublicPortalResource("clubs", {slug, id}, async () => {
@@ -40,13 +40,13 @@ export async function GET(
       };
       return data;
       });
-    if (!data) return NextResponse.json({ message: "内容不存在。" }, { status: 404 });
-    return NextResponse.json({data});
+    if (!data) return jsonWithPrivateNoStore({ message: "内容不存在。" }, { status: 404 });
+    return jsonWithPrivateNoStore({data});
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({ message: "社团服务暂不可用。" }, { status: 503 });
+      return jsonWithPrivateNoStore({ message: "社团服务暂不可用。" }, { status: 503 });
     }
     console.error("[clubs/[slug]/contents/[id]:GET]", error);
-    return NextResponse.json({ message: "获取内容详情失败。" }, { status: 500 });
+    return jsonWithPrivateNoStore({ message: "获取内容详情失败。" }, { status: 500 });
   }
 }

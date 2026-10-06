@@ -1,5 +1,5 @@
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
-import { NextResponse } from "next/server";
+import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { z } from "zod";
 
 import { clubsData } from "@/lib/data/clubs";
@@ -31,7 +31,7 @@ export async function GET(
     // 校验 slug 是否属于固定社团
     const club = clubsData.find((c) => c.id === slug);
     if (!club) {
-      return NextResponse.json({ message: "社团不存在。" }, { status: 404 });
+      return jsonWithPrivateNoStore({ message: "社团不存在。" }, { status: 404 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -39,7 +39,7 @@ export async function GET(
       searchParams.get("type") ?? undefined,
     );
     if (!parsedType.success) {
-      return NextResponse.json(
+      return jsonWithPrivateNoStore(
         { message: "无效的内容类型参数。" },
         { status: 400 },
       );
@@ -62,15 +62,15 @@ export async function GET(
       countPublishedClubContents(slug, typeFilter),
     ]));
 
-    return NextResponse.json({
+    return jsonWithPrivateNoStore({
       data: contents,
       pagination: { total, limit, offset },
     });
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({message: "社团服务暂不可用。"}, {status: 503});
+      return jsonWithPrivateNoStore({message: "社团服务暂不可用。"}, {status: 503});
     }
     console.error("[clubs/[slug]/contents:GET]", error);
-    return NextResponse.json({ message: "获取社团内容失败。" }, { status: 500 });
+    return jsonWithPrivateNoStore({ message: "获取社团内容失败。" }, { status: 500 });
   }
 }
