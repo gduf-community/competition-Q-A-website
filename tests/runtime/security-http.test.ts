@@ -1,3 +1,4 @@
+import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -54,6 +55,8 @@ before(async () => {
   await readFile(path.join(runtimeDirectory, ".next", "BUILD_ID"));
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
+  process.env.DATABASE_URL = dbUrl.toString();
+  process.env.PG_SSL = "false";
   const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
   const client = await pool.connect();
   try {
@@ -139,6 +142,8 @@ after(async () => {
     await Promise.race([stopped, delay(5000).then(() => { throw new Error("Local HTTP server did not stop"); })]);
   }
   if (syntheticRedis.listening) await new Promise<void>((resolve, reject) => syntheticRedis.close(error => error ? reject(error) : resolve()));
+  const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
+  await globals.__competitionPool?.end(); delete globals.__competitionPool; delete globals.__competitionDb;
   await pool.end();
   try { if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`); }
   finally {
@@ -342,6 +347,43 @@ test("homepage summary migration retains anonymous and authenticated business li
   assert.equal(anonymousHtml.includes("HTTP管理员"), false);
   assert.ok(anonymousHtml.includes('/competitions'));
   assert.ok(signedInHtml.includes('/competitions'));
+});
+
+
+test("published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss", async () => {
+  const id=randomUUID(); const bucket=`asset-${id}`;
+  const keys=['original','thumb','large'].map(name => `uploads/public/award/${bucket}/${name}.png`);
+  const directory=path.join(storageRoot!,'public','award',bucket);
+  await mkdir(directory,{recursive:true});
+  const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=','base64');
+  for (const name of ['original','thumb','large','orphan']) await writeFile(path.join(directory,`${name}.png`),bytes);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url) VALUES ($1,$2,$3,'HTTP合成比赛',$4,$5,$6)",[id,studentId,bucket,...keys]);
+  const old=(key:string) => `/api/uploads?key=${encodeURIComponent(key)}`;
+  assert.equal((await request(old(keys[0]))).status,401);
+  assert.equal((await request(old(keys[0]),{headers:{cookie:studentCookie}})).status,200);
+  assert.equal((await request(old(keys[0]),{headers:{cookie:adminCookie}})).status,200);
+  assert.equal((await request('/api/uploads?key=uploads/private/rich_text/notice-test/body.html',{headers:{cookie:studentCookie}})).status,403);
+  await pool.query("UPDATE award_certificate SET status='approved' WHERE id=$1",[id]);
+  const urls=[];
+  for (const key of keys) {
+    const version=await getPublicAssetVersion(key); assert.ok(version);
+    const url=`/api/portal/assets?key=${encodeURIComponent(key)}&version=${version}`; urls.push(url);
+    const response=await request(url); assert.equal(response.status,200); assert.equal(response.headers.get('set-cookie'),null);
+    assert.equal(response.headers.get('content-type'),'image/png'); assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+    assert.equal((await request(old(key))).status,200);
+
+  }
+  assert.equal((await request(old(`uploads/public/award/${bucket}/orphan.png`))).status,401);
+  await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_asset_fixture');
+  try { assert.equal((await request(urls[0])).status,503); }
+  finally { await pool.query('ALTER TABLE unavailable_asset_fixture RENAME TO award_certificate'); }
+  await pool.query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[id]);
+  for (const url of urls) { const response=await request(url); assert.equal(response.status,404); assertSecurity(response,true); }
+  assert.equal((await request(old(keys[0]))).status,401);
+  await pool.query("UPDATE award_certificate SET status='approved',image_url='uploads/public/award/another-resource/cross.png' WHERE id=$1",[id]);
+  assert.equal((await request(urls[0])).status,404);
+  await pool.query('DELETE FROM award_certificate WHERE id=$1',[id]);
+  for (const url of urls) assert.equal((await request(url)).status,404);
 });
 
 

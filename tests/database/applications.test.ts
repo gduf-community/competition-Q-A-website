@@ -1,3 +1,4 @@
+import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import { getDb } from "@/lib/db/client";
 import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
@@ -869,4 +870,73 @@ test("SQL public execution isolates competition scope, masked IDs and result tru
   assert.ok(global.rowCount > 1);
   assert.equal(global.rows.length, 1);
   assert.equal(global.truncated, true);
+});
+
+test("asset admission requires live references, matching buckets and current publication of every variant", async () => {
+  const user=randomUUID(); const id=randomUUID(); const clubId=randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'素材合成人物\',$2)',[user,`${user}@example.invalid`]);
+  const keys=['original','thumb','large'].map(name => `uploads/public/award/synthetic-asset/${name}.png`);
+  await query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url) VALUES ($1,$2,'synthetic-asset','合成比赛',$3,$4,$5)",[id,user,...keys]);
+  const club=clubsData[0].id; const cover=`uploads/public/club/${club}/cover.png`;
+  await query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,cover_image,status) VALUES ($1,$2,$3,'activity','合成活动',$4,'pending_review')",[clubId,club,user,cover]);
+  try {
+    assert.equal(await getPublicAssetVersion(keys[0]),null);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    await query("UPDATE award_certificate SET status='approved' WHERE id=$1",[id]);
+    const versions=await Promise.all(keys.map(getPublicAssetVersion));
+    assert.ok(versions.every(Boolean));
+    assert.equal(await getPublicAssetVersion('uploads/public/award/synthetic-asset/unreferenced.png'),null);
+    const cross='uploads/public/award/other-competition/cross.png';
+    await query('UPDATE award_certificate SET image_url=$2 WHERE id=$1',[id,cross]);
+    assert.equal(await getPublicAssetVersion(cross),null);
+    assert.equal(await getPublicAssetVersion(keys[0]),null);
+    await query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[id]);
+    for (const key of keys) assert.equal(await getPublicAssetVersion(key),null);
+    await query("UPDATE club_content SET status='published' WHERE id=$1",[clubId]);
+    assert.ok(await getPublicAssetVersion(cover));
+    await query("UPDATE club_content SET cover_image=null WHERE id=$1",[clubId]);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    await query("UPDATE club_content SET cover_image=$2,status='offline' WHERE id=$1",[clubId,cover]);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    assert.equal(await getPublicAssetVersion(`uploads/private/registration/user-${user}/hidden.png`),null);
+  } finally { await query('DELETE FROM club_content WHERE id=$1',[clubId]); await query('DELETE FROM "user" WHERE id=$1',[user]); }
+});
+
+test("public asset references track notices, attachments, avatar visibility and experience publication", async () => {
+  const user=randomUUID(), competition=randomUUID(), notice=randomUUID(), post=randomUUID();
+  const avatar=`uploads/private/avatar/user-${user}/avatar.png`;
+  const cover=`uploads/private/experience_cover/user-${user}/cover.png`;
+  const attachment=`uploads/public/competition/${competition}/guide.pdf`;
+  const image=`uploads/public/notice/${competition}/notice.png`;
+  await query('INSERT INTO "user"(id,name,email,image) VALUES($1,$2,$3,$4)',[user,"素材范围合成",user+"@example.invalid",avatar]);
+  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'素材比赛','合成','摘要','学院','upcoming')",[competition]);
+  try {
+    await query("INSERT INTO competition_attachment(competition_id,name,storage_key,visibility) VALUES($1,'说明',$2,'public')",[competition,attachment]);
+    const version=await getPublicAssetVersion(attachment); assert.ok(version);
+    await query("UPDATE competition_attachment SET visibility='admin_only' WHERE competition_id=$1",[competition]);
+    assert.equal(await getPublicAssetVersion(attachment),null);
+    await query("UPDATE competition_attachment SET visibility='public' WHERE competition_id=$1",[competition]);
+    await query("UPDATE competition SET status='draft' WHERE id=$1",[competition]);
+    assert.equal(await getPublicAssetVersion(attachment),null);
+    await query("INSERT INTO competition_notice(id,competition_id,title,content,status) VALUES($1,$2,'素材通知',$3,'published')",[notice,competition,`<p><img src="/api/uploads?key=${encodeURIComponent(image)}"></p>`]);
+    assert.ok(await getPublicAssetVersion(image));
+    await query("UPDATE competition_notice SET expires_at=now()-interval '1 second' WHERE id=$1",[notice]);
+    assert.equal(await getPublicAssetVersion(image),null);
+    assert.equal(await getPublicAssetVersion(avatar),null);
+    await query("INSERT INTO hall_of_fame_entry(user_id,status,tag,bio) VALUES($1,'active','合成','合成简介')",[user]);
+    assert.ok(await getPublicAssetVersion(avatar));
+    await query("INSERT INTO user_profile(user_id,public_show_avatar) VALUES($1,false)",[user]);
+    assert.equal(await getPublicAssetVersion(avatar),null);
+    await query("UPDATE user_profile SET public_show_avatar=true WHERE user_id=$1",[user]);
+    await query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1",[user]);
+    assert.equal(await getPublicAssetVersion(avatar),null);
+    await query("INSERT INTO experience_post(id,user_id,title,cover_image,status) VALUES($1,$2,'封面',$3,'published')",[post,user,cover]);
+    assert.ok(await getPublicAssetVersion(cover));
+    await query("UPDATE experience_post SET status='offline' WHERE id=$1",[post]);
+    assert.equal(await getPublicAssetVersion(cover),null);
+    assert.equal(await getPublicAssetVersion(`uploads/private/avatar/user-${randomUUID()}/avatar.png`),null);
+  } finally {
+    await query("DELETE FROM competition WHERE id=$1",[competition]);
+    await query('DELETE FROM "user" WHERE id=$1',[user]);
+  }
 });
