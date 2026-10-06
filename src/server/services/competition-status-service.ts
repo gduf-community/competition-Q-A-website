@@ -15,7 +15,8 @@ import {
 } from "@/lib/db/schema";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
 
-const ACTIVE_REGISTRATION_STATUSES = [
+// Archiving also cancels withdrawn records; this differs from duplicate protection.
+const ARCHIVABLE_REGISTRATION_STATUSES = [
   "draft",
   "submitted",
   "approved",
@@ -172,7 +173,7 @@ async function changeCompetitionStatusInTransaction(
         .where(
           and(
             eq(registrations.competitionId, input.competitionId),
-            inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
+            inArray(registrations.status, [...ARCHIVABLE_REGISTRATION_STATUSES]),
           ),
         ).for("update");
 
@@ -189,7 +190,7 @@ async function changeCompetitionStatusInTransaction(
           .where(
             and(
               eq(registrations.competitionId, input.competitionId),
-              inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
+              inArray(registrations.status, [...ARCHIVABLE_REGISTRATION_STATUSES]),
             ),
           );
 

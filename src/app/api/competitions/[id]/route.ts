@@ -19,6 +19,8 @@ function toCompetitionDetailPayload(
     registrationMode: competition.registrationMode,
     maxTeamSize: competition.maxTeamSize,
     maxAdvisors: competition.maxAdvisors,
+    advisorsRequired: competition.advisorsRequired,
+    subTracks: competition.subTracks,
     registrationStartAt: competition.registrationStartAt,
     registrationEndAt: competition.registrationEndAt,
     eventStartAt: competition.eventStartAt,

@@ -22,6 +22,7 @@ function resolveAllowedOrigins(request: Request) {
   const fromEnv = [
     process.env.NEXT_PUBLIC_APP_URL,
     process.env.AUTH_URL,
+    process.env.WEB_TRUSTED_ORIGIN,
   ];
 
   for (const candidate of fromEnv) {
@@ -30,6 +31,9 @@ function resolveAllowedOrigins(request: Request) {
       allowed.add(normalized);
     }
   }
+
+  // Split deployment pins browser authority; never grant an origin from supplied forwarding headers.
+  if (process.env.WEB_TRUSTED_ORIGIN) return allowed;
 
   const requestOrigin = safeOrigin(request.url);
   if (requestOrigin) {

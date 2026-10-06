@@ -38,7 +38,7 @@ export function LazyFillImage({
   }
 
   const isDynamicUploadRoute =
-    src.includes("/api/uploads?") || src.includes("/api/portal/assets?");
+    src.startsWith("/api/uploads?") || src.includes("/api/uploads?");
   const isExternal = isExternalUrl(src);
 
   return (

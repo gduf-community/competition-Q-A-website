@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { applicationReviewSchema } from "@/lib/contracts/applications";
 
 import { hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
@@ -10,10 +10,7 @@ import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { getApplicationById } from "@/server/repositories/application-repository";
 import { reviewApplicationService } from "@/server/services/application-service";
 
-const reviewSchema = z.object({
-  action: z.enum(["approve", "reject", "withdraw", "cancel"]),
-  comment: z.string().min(1),
-});
+const reviewSchema = applicationReviewSchema;
 
 export async function POST(
   request: Request,
@@ -25,7 +22,7 @@ export async function POST(
       scope: "api:admin:applications:review",
       auth: true,
       rateLimit: {
-        namespace: "api:admin:applications:review",
+        namespace: "applications:review",
         limit: 30,
         windowMs: 60_000,
         message: "审核操作过于频繁，请稍后再试。",
@@ -36,8 +33,10 @@ export async function POST(
         }
       },
       onError(error) {
-        const message = error instanceof Error ? error.message : "审核失败";
-        return NextResponse.json({ message }, { status: 400 });
+        const message = error instanceof Error ? error.message : "";
+        const safe = /^(报名记录不存在|报名 .* 不属于当前筛选比赛|报名不属于当前筛选比赛|非法状态流转|当前状态不允许|比赛已归档|当前角色无权|没有权限)/.test(message);
+        const invalidInput = error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError");
+        return NextResponse.json({ message: safe ? message : "审核失败，请检查状态或稍后重试。" }, { status: safe || invalidInput ? 400 : 500 });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {

@@ -1,0 +1,14 @@
+import { withApiGuard } from "@/lib/security/api-guard";
+import { listPublicCompetitionSummaries } from "@/server/repositories/competition-repository";
+import { listVisibleAwards } from "@/server/repositories/award-showcase-repository";
+import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
+import { reportEvent } from "@/lib/server/observability";
+export async function GET(request: Request) {
+  return withApiGuard(request, {scope: "api:homepage:read"}, async ({sessionUser}) => {
+    const [featuredCompetitions, awardShowcaseEntries, hallOfFameEntries] = await Promise.all([
+      listPublicCompetitionSummaries({sort: "featured", limit: 6}), listVisibleAwards(20), getHallOfFameEntries(),
+    ]);
+    await reportEvent({userId: sessionUser.id, eventType: "view_home", targetType: "portal", sourcePage: "/api/homepage", metadata: {featuredCompetitionCount: featuredCompetitions.length}});
+    return Response.json({featuredCompetitions, awardShowcaseEntries, hallOfFameEntries});
+  });
+}

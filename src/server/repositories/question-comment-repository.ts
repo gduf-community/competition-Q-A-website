@@ -7,18 +7,8 @@ import { mockComments } from "@/lib/mock-data";
 import { questionComments, users } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface CommentWithAuthor {
-  id: string;
-  questionId: string;
-  answerId: string | null;
-  parentId: string | null;
-  depth: number;
-  authorId: string;
-  authorName: string;
-  authorImage?: string | null;
-  body: string;
-  createdAt: string;
-}
+import type { CommentWithAuthor } from "@/lib/contracts/questions";
+export type { CommentWithAuthor } from "@/lib/contracts/questions";
 
 export interface CreateCommentInput {
   questionId: string;

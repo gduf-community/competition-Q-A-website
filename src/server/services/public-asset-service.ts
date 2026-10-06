@@ -35,6 +35,11 @@ export async function getAssetReferences(storageKey: string): Promise<AssetRefer
       ARRAY(SELECT storage_key FROM competition_attachment WHERE competition_id=c.id AND visibility='public') AS images,
       description AS content,description_storage_key AS content_key,'competition' AS entity
       FROM competition c WHERE c.id::text=${key.bucket}`)).rows;
+  } else if (key.scope === "notice") {
+    rows = (await db.execute<AssetReference>(sql`SELECT n.id::text,n.created_by::text AS owner,n.competition_id::text AS bucket,
+      n.updated_at::text AS version,n.status='published' AND (n.expires_at IS NULL OR n.expires_at>now()) AS eligible,
+      ARRAY[]::text[] AS images,n.content,n.content_storage_key AS content_key,'notice' AS entity
+      FROM competition_notice n WHERE n.competition_id::text=${key.bucket}`)).rows;
   } else if (key.scope === "avatar") {
     rows = (await db.execute<AssetReference>(sql`SELECT u.id::text,u.id::text AS owner,'user-'||u.id AS bucket,
       concat(u.image,p.public_show_avatar,h.status) AS version,
@@ -68,14 +73,14 @@ export async function getPublicAssetVersion(storageKey: string) {
   if (!references.length) return null;
   // All legitimate references participate: deleting one changes the old address even if another remains.
   return createHash("sha256").update(JSON.stringify([key.storageKey,
-    references.map(row => [row.id,row.version,row.images,row.content_key]).sort((a,b) => String(a[0]).localeCompare(String(b[0])))]))
+    references.map(row => [row.id,row.version,row.images,row.content_key,row.content]).sort((a,b) => String(a[0]).localeCompare(String(b[0])))]))
     .digest("hex");
 }
 
 export async function getPublicAssetUrl(value: string | null | undefined) {
   if (!value) return null;
   // Existing repository-owned static art remains part of the public build. No external source grants.
-  if (value.startsWith('/') && !value.startsWith('/uploads/') && !value.startsWith('/api/')) return value;
+  if (/^\/(?!\/|uploads(?:\/|$)|api(?:\/|$))/.test(value) && !value.includes('\\') && !value.split('/').includes('..')) return value;
   const key = normalizeUploadStorageKey(value);
   const version = await getPublicAssetVersion(key);
   return version ? `/api/portal/assets?key=${encodeURIComponent(key)}&version=${version}` : null;

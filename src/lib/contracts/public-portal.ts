@@ -2,14 +2,6 @@
 import type { Competition } from "@/lib/types";
 
 export const PUBLIC_PORTAL_CONTRACT_VERSION = 1 as const;
-export const PUBLIC_PORTAL_RESOURCES = ["generation", "home", "competitions"] as const;
-export type PublicPortalResource = (typeof PUBLIC_PORTAL_RESOURCES)[number];
-export interface PublicPortalEnvelope<T> {
-  version: typeof PUBLIC_PORTAL_CONTRACT_VERSION;
-  locale: "zh-CN";
-  generation: string;
-  data: T;
-}
 
 // Keep the existing /api/competitions wire fields. Detail-only fields are excluded.
 export const PUBLIC_COMPETITION_SUMMARY_FIELDS = [

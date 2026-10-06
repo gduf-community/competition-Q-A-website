@@ -67,10 +67,7 @@ export async function GET(
     });
   } catch (error) {
     if (isMissingRelationError(error)) {
-      return NextResponse.json({
-        data: [],
-        pagination: { total: 0, limit: DEFAULT_LIMIT, offset: 0 },
-      });
+      return NextResponse.json({message: "社团服务暂不可用。"}, {status: 503});
     }
     console.error("[clubs/[slug]/contents:GET]", error);
     return NextResponse.json({ message: "获取社团内容失败。" }, { status: 500 });

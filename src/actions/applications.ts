@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { applicationSubmissionSchema } from "@/lib/contracts/applications";
+import { applicationSubmissionSchema, applicationReviewSchema, bulkApplicationReviewSchema } from "@/lib/contracts/applications";
 
 import { isAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
@@ -18,18 +18,9 @@ import {
   submitApplicationService,
 } from "@/server/services/application-service";
 
-const reviewSchema = z.object({
-  id: z.string().min(1),
-  action: z.enum(["approve", "reject", "withdraw", "cancel"]),
-  comment: z.string().min(1),
-});
+const reviewSchema = applicationReviewSchema.extend({ id: z.string().min(1) });
 
-const bulkReviewSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1),
-  action: z.enum(["approve", "reject", "withdraw", "cancel"]),
-  comment: z.string().min(1),
-  competitionId: z.string().optional(),
-});
+const bulkReviewSchema = bulkApplicationReviewSchema;
 
 function assertCanReviewApplicationsBySession(sessionUser: SessionUser) {
   if (!sessionUser.id) {
@@ -71,7 +62,7 @@ export async function submitApplicationAction(input: unknown) {
     throw new Error("请先登录后再提交报名。");
   }
   await enforceRateLimit({
-    namespace: "action:applications:submit",
+    namespace: "applications:submit",
     key: `user:${sessionUser.id}`,
     limit: 6,
     windowMs: 60_000,
@@ -101,7 +92,7 @@ export async function reviewApplicationAction(input: unknown) {
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
   await enforceRateLimit({
-    namespace: "action:applications:review",
+    namespace: "applications:review",
     key: `user:${sessionUser.id}`,
     limit: 30,
     windowMs: 60_000,
@@ -142,7 +133,7 @@ export async function bulkReviewApplicationsAction(input: unknown) {
   const sessionUser = await getSessionUser();
   assertCanReviewApplicationsBySession(sessionUser);
   await enforceRateLimit({
-    namespace: "action:applications:bulk-review",
+    namespace: "applications:bulk-review",
     key: `user:${sessionUser.id}`,
     limit: 10,
     windowMs: 60_000,

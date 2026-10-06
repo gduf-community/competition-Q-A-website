@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       scope: "api:applications:submit",
       auth: true,
       rateLimit: {
-        namespace: "api:applications:submit",
+        namespace: "applications:submit",
         limit: 6,
         windowMs: 60_000,
         message: "报名提交过于频繁，请稍后再试。",

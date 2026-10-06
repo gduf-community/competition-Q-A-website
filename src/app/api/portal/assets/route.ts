@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { secureResponse } from "@/lib/security/response-headers";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
-import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
+import { assertFileContentMatchesExtension, resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import { enforceRateLimit, RateLimitExceededError, resolveRateLimitClientKey } from "@/lib/security/rate-limit";
@@ -21,9 +21,12 @@ export async function GET(request:Request) {
     if (input.data.check) return secureResponse(NextResponse.json({version}), 'privateNoStore');
     const file=await readUploadedFile(key.storageKey);
     if (version !== await getPublicAssetVersion(key.storageKey)) return error(404,'NOT_FOUND');
+    try { assertFileContentMatchesExtension(key.fileName, file); }
+    catch { return error(415,'UNSUPPORTED_MEDIA_TYPE'); }
+    const mime=resolveMimeTypeFromBytes(key.fileName,file);
     const response=secureResponse(new NextResponse(new Uint8Array(file),{headers:{
-      'Content-Type':resolveMimeTypeFromBytes(key.fileName,file),
-      'Content-Disposition':`inline; filename="${encodeURIComponent(key.fileName)}"`,
+      'Content-Type':mime,
+      'Content-Disposition':`${mime.startsWith("image/") ? "inline" : "attachment"}; filename="${encodeURIComponent(key.fileName)}"`,
       'X-Public-Asset-Version':version,
     }}));
     response.headers.set('Cache-Control','public, max-age=0, must-revalidate');

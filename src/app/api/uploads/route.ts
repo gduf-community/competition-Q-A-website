@@ -199,9 +199,10 @@ export async function GET(request: Request) {
     }
 
     const scope = parsedStorageKey.scope;
+    const publicVersion = await getPublicAssetVersion(storageKey);
     const isPublicScope =
       !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope) &&
-      Boolean(await getPublicAssetVersion(storageKey));
+      Boolean(publicVersion);
     if (!isPublicScope) {
       const sessionUser = await getSessionUser();
       if (!sessionUser.id) {
@@ -225,6 +226,9 @@ export async function GET(request: Request) {
       ) {
         return NextResponse.json({ message: "Forbidden." }, { status: 403 });
       }
+
+      // Raw HTML objects are only consumed by the resource-aware server adapter.
+      if (scope === "rich_text") return NextResponse.json({ message: "Forbidden." }, { status: 403 });
 
       if (scope === "registration") {
         const canDownload = await canUserDownloadRegistrationAttachment(
@@ -252,7 +256,7 @@ export async function GET(request: Request) {
       }
     }
     const file = await readUploadedFile(parsedStorageKey.storageKey);
-    if (isPublicScope && !await getPublicAssetVersion(storageKey)) {
+    if (isPublicScope && publicVersion !== await getPublicAssetVersion(storageKey)) {
       return NextResponse.json({ message: "File not found." }, { status: 404 });
     }
     const fileName = parsedStorageKey.fileName;
