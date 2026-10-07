@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-test("boundary CLI rejects architectural regressions and allows explicit server actions", () => {
+test("API boundary CLI rejects Web implementations and architectural regressions", () => {
   const fixtures: Array<{ files: Record<string, string>; expected: string | null }> = [
     { files: { "view.ts": '"use client"; import type { Row } from "./helper";', "helper.ts": 'export type { Row } from "@/server/repositories/rows";', "server/repositories/rows.ts": "export type Row = string;" }, expected: "client graph" },
     { files: { "view.ts": '"use client"; import type { Row } from "@/server/repositories/rows";', "server/repositories/rows.ts": "export type Row = string;" }, expected: "client graph" },
@@ -15,7 +15,11 @@ test("boundary CLI rejects architectural regressions and allows explicit server 
     { files: { "view.ts": 'import { data, type Row } from "@/lib/mock-data";', "lib/mock-data.ts": "" }, expected: "business types" },
     { files: { "lib/security/header-policy.ts": 'import "../helper";', "lib/helper.ts": 'const fs = import("node:fs");' }, expected: "runtime I/O" },
     { files: { "server/errors/club-errors.ts": 'import { NextResponse } from "next/server";' }, expected: "HTTP adapters" },
-    { files: { "view.ts": '"use client"; import { save } from "./actions/save"; import type { Row } from "./lib/contracts/rows";', "actions/save.ts": '"use server"; import "../server/db"; export async function save() {}', "server/db.ts": 'import "node:fs";', "lib/contracts/rows.ts": 'export type Row = string;' }, expected: null },
+    { files: { "view.ts": '"use client"; import { save } from "./actions/save"; import type { Row } from "./lib/contracts/rows";', "actions/save.ts": '"use server"; import "../server/db"; export async function save() {}', "server/db.ts": 'import "node:fs";', "lib/contracts/rows.ts": 'export type Row = string;' }, expected: "client graph" },
+    { files: { "app/page.tsx": "export default function Page() { return null; }" }, expected: "Web route" },
+    { files: { "helper.js": '"use client";' }, expected: "client graph" },
+    { files: { "helper.ts": '"use server"; export async function save() {}' }, expected: "Server Action" },
+    { files: { "server/services/query.ts": 'import type { Row } from "@/lib/contracts/rows";', "lib/contracts/rows.ts": "export type Row = string;" }, expected: null },
   ];
   fixtures.push({ files: { "server/services/query.ts": 'import type { Row } from "@/components/admin/view";', "components/admin/view.ts": 'export type Row = string;' }, expected: "must not import UI" });
   for (const call of ["import", "require"]) {

@@ -19,7 +19,12 @@ test("development, frozen installation and CI use one exact toolchain", () => {
 });
 
 test("local CI requires every phase and preserves the permission regression", () => {
-  assert.equal(pkg.scripts.ci, "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build && pnpm run build:api");
+  assert.equal(pkg.scripts.ci, "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build");
+  assert.equal(pkg.scripts.build, "node scripts/build-api.mjs");
+  assert.equal(pkg.scripts.start, "node scripts/start-api.mjs");
+  assert.equal(pkg.scripts["build:api"], "pnpm build");
+  assert.equal(pkg.scripts["start:api"], "pnpm start");
+  assert.doesNotMatch(pkg.scripts.start, /migrat|next start/);
   assert.match(pkg.scripts.test, /^pnpm run test:permissions && /);
   assert.doesNotMatch(pkg.scripts.ci + pkg.scripts.test, /--if-present|\|\|/);
   for (const phase of ["lint", "typecheck", "test", "build"]) assert.match(workflow, new RegExp(`run: pnpm ${phase === "test" ? "test" : `run ${phase}`}\\b`));

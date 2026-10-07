@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // Migrations belong to the single release runner, never a replica's startup.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const server = path.join(root, "build/api/.next/standalone/build/api/server.js");
-if (!fs.existsSync(server)) throw new Error("Build the API with pnpm build:api before starting it.");
+if (!fs.existsSync(server)) throw new Error("Build the API with pnpm build before starting it.");
 if (process.env.APP_DATA_MODE && process.env.APP_DATA_MODE !== "database") throw new Error("The API runtime requires database mode.");
 if (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.trim().length < 32) throw new Error("The API runtime requires AUTH_SECRET of at least 32 characters.");
 if (!process.env.DATABASE_URL && !["PGHOST", "PGPORT", "PGDATABASE", "PGUSER"].every(key => process.env[key])) throw new Error("The API runtime requires database configuration.");

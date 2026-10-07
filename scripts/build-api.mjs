@@ -55,9 +55,14 @@ export function prepareApi(root = repository, outputName = "api") {
     if (selected.has(file)) continue;
     selected.add(file);
     const text = fs.readFileSync(file, "utf8");
-    for (const edge of edges(file, text).imports) {
+    const parsedModule = edges(file, text);
+    if (parsedModule.client || parsedModule.action) throw new Error("API graph imports client/Action module: " + file);
+    for (const edge of parsedModule.imports) {
       const target = resolve(source, file, edge.value);
-      if (target) queue.push(target);
+      if (target) {
+        if (!target.startsWith(source + path.sep)) throw new Error("Dependency outside API source: " + target);
+        queue.push(target);
+      }
       else if (edge.value.startsWith("@/") || edge.value.startsWith(".")) throw new Error("Unresolved API dependency: " + edge.value + " in " + file);
     }
     const relative = path.relative(source, file);

@@ -5,7 +5,7 @@ import ts from "typescript";
 export function walk(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const file = path.join(directory, entry.name);
-    return entry.isDirectory() ? walk(file) : /\.tsx?$/.test(file) ? [file] : [];
+    return entry.isDirectory() ? walk(file) : /\.[cm]?[jt]sx?$/.test(file) ? [file] : [];
   });
 }
 export function edges(file, text) {

@@ -16,22 +16,6 @@ import {
   getAccessPolicy,
 } from "@/server/repositories/security-situation-repository";
 
-const SKIP_PATH_PREFIXES = ["/_next", "/favicon.ico", "/robots.txt", "/sitemap.xml"];
-
-function shouldSkip(pathname: string) {
-  if (SKIP_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return true;
-  }
-  if (pathname.startsWith("/errors/forbidden")) {
-    return true;
-  }
-  return false;
-}
-
-function isApiPath(pathname: string) {
-  return pathname.startsWith("/api/");
-}
-
 function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
   // Forwarded responses retain the route's cache policy (in particular SSE no-transform).
   // Only responses terminated by this proxy need a cache policy here.
@@ -55,7 +39,7 @@ function ensureCsrfCookie(request: NextRequest, response: NextResponse) {
 function shouldRecordAccessLog(request: NextRequest, pathname: string, blocked: boolean) {
   if (blocked) return true;
   if (request.method !== "GET") return false;
-  if (isApiPath(pathname) && pathname !== "/api/web/access") return false;
+  if (pathname !== "/api/web/access") return false;
 
   const purpose = request.headers.get("purpose") ?? request.headers.get("sec-purpose") ?? "";
   if (purpose.toLowerCase().includes("prefetch")) {
@@ -73,7 +57,7 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // Infrastructure probe has no business data; readiness checks its own DB access.
   if (pathname === "/api/health") return secureResponse(NextResponse.next(), "privateNoStore");
-  if (isApiPath(pathname) && process.env.WEB_TRUSTED_ORIGIN) {
+  if (process.env.WEB_TRUSTED_ORIGIN) {
     const web = new URL(process.env.WEB_TRUSTED_ORIGIN);
     if (request.headers.get("x-forwarded-host") !== web.host ||
         request.headers.get("x-forwarded-proto") !== web.protocol.slice(0, -1) ||
@@ -81,23 +65,6 @@ export async function proxy(request: NextRequest) {
       return secureResponse(NextResponse.json({code: "UNTRUSTED_TRANSPORT"}, {status: 403}), "privateNoStore");
     }
   }
-  if (pathname === "/login") {
-    return ensureCsrfCookie(
-      request,
-      NextResponse.redirect(new URL("/sign-in", request.url)),
-    );
-  }
-  if (pathname === "/register") {
-    return ensureCsrfCookie(
-      request,
-      NextResponse.redirect(new URL("/sign-up", request.url)),
-    );
-  }
-
-  if (shouldSkip(pathname)) {
-    return ensureCsrfCookie(request, NextResponse.next());
-  }
-
   const detectedIp = resolveClientIpFromHeaders(request.headers);
   const fallbackIp = request.nextUrl.hostname === "localhost" ? "127.0.0.1" : null;
   const ip = detectedIp ?? fallbackIp;
@@ -188,31 +155,16 @@ export async function proxy(request: NextRequest) {
     return ensureCsrfCookie(request, NextResponse.next());
   }
 
-  if (isApiPath(pathname)) {
-    const response = NextResponse.json(
-      {
-        message: "访问已被地域访问策略拦截",
-        reason: decision.reason,
-      },
-      { status: 403 },
-    );
-    return ensureCsrfCookie(request, response);
-  }
-
-  const blockedUrl = new URL("/errors/forbidden", request.url);
-  blockedUrl.searchParams.set("mode", "regional-policy");
-  if (ip) blockedUrl.searchParams.set("ip", ip);
-  if (geo.province) blockedUrl.searchParams.set("province", geo.province);
-  if (geo.city) blockedUrl.searchParams.set("city", geo.city);
-  blockedUrl.searchParams.set("path", pathname);
-  return ensureCsrfCookie(
-    request,
-    NextResponse.redirect(blockedUrl, { status: 307 }),
+  const response = NextResponse.json(
+    {
+      message: "访问已被地域访问策略拦截",
+      reason: decision.reason,
+    },
+    { status: 403 },
   );
+  return ensureCsrfCookie(request, response);
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.[^/]+$).*)",
-  ],
+  matcher: ["/api/:path*"],
 };

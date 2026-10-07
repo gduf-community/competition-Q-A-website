@@ -153,14 +153,12 @@ jobs:
       - name: Verify installation did not rewrite the manifest or lock
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Build without production services
-        # Do not use pnpm start here: the production start command runs migrations.
+        # Build API-only; migrations are a separate release job.
         run: pnpm run build
-      - name: Build standalone API without production services
-        run: pnpm run build:api
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: 367636c49965b4185318f6e2c215e4f2858435e4
+          COMPANION_WEB_SHA: 3a8324df5acd248047f53e2ef27945c076567d5f
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -217,13 +215,11 @@ jobs:
       - name: Test actual production-mode HTTP with disposable local data
         run: pnpm run test:http
 
-      - name: Build isolated API runtime
-        run: pnpm run build:api
       - name: Check out the exact companion Web revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: 367636c49965b4185318f6e2c215e4f2858435e4
+          ref: 3a8324df5acd248047f53e2ef27945c076567d5f
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -236,7 +232,6 @@ jobs:
           pnpm run build
       - name: Test standalone API and both Web trust modes with disposable local data
         env:
-          TEST_RUNTIME_UNIT: api
           TEST_WEB_DIRECTORY: ${{ github.workspace }}/build/web-ci
         run: node --import tsx --test tests/runtime/security-http.test.ts
 

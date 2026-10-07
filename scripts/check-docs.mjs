@@ -121,9 +121,7 @@ for (const file of routeFiles) {
 for (const file of (graph.get(indexPath) ?? [])) {
   if (/[/\\](page\.tsx|route\.ts)$/.test(file) && !indexed.has(file)) fail("Stale indexed route: " + relative(file));
 }
-for (const file of walk(path.join(root, "src/actions")).filter((file) => file.endsWith(".ts"))) {
-  if (!(graph.get(indexPath) ?? []).includes(file)) fail("Action source missing: " + relative(file));
-}
+if (fs.existsSync(path.join(root, "src/actions"))) fail("API repository must not contain Server Actions.");
 
 for (const name of ["数据库表字段映射.md", "数据库表字段映射_查询白名单标注版.md"]) {
   const markers = [...read(path.join(root, "docs", name)).matchAll(/<!-- source-sha256: (\S+) ([a-f0-9]{64}) -->/g)];

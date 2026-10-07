@@ -5,13 +5,7 @@ import {
   calculateOverview,
   buildMapPayload,
 } from "@/server/repositories/security-situation-metrics";
-import { maskIp } from "@/lib/security/ip-utils";
-import { calculateSituationMetrics } from "@/components/security/security-situation-presentation";
 
-const mapView = (map: ReturnType<typeof buildMapPayload>) => ({
-  ...map,
-  points: map.points.map((point) => ({ ...point, maskedIp: maskIp(point.ip) })),
-});
 const now = new Date("2026-10-05T16:00:00.000Z"); // East-eight midnight.
 function row(
   offset: number,
@@ -94,10 +88,6 @@ test("situation counts duplicates and keeps unknown geography in totals without 
     points: [],
     stats: { total: 2, blocked: 1, whitelist: 1, guangdong: 0 },
   });
-  const metrics = calculateSituationMetrics(overview, mapView(map));
-  assert.equal(metrics.blockedRate24h, 50);
-  assert.equal(metrics.highRiskCount, 2);
-  assert.equal(metrics.guangdongRatio, 0);
 });
 
 test("map merges locations, ORs blocking and uses the latest event while keeping tied order", () => {
@@ -132,29 +122,15 @@ test("map merges locations, ORs blocking and uses the latest event while keeping
   assert.equal(result.points[0].blocked, true);
   assert.equal(result.points[0].ip, latest.ip);
   assert.equal(result.points[0].riskLevel, "low");
-  assert.equal(
-    calculateSituationMetrics(
-      calculateOverview([old, latest, tied], now),
-      mapView(result),
-    ).guangdongRatio,
-    100,
-  );
 });
 
-test("empty situation retains fixed bucket counts and zero denominator presentation", () => {
+test("empty situation retains fixed bucket counts and zero API totals", () => {
   const overview = calculateOverview([], now),
     map = buildMapPayload([]);
   assert.deepEqual(
     Object.values(overview.trends).map((points) => points.length),
     [5, 12, 24],
   );
-  assert.deepEqual(
-    calculateSituationMetrics(overview, mapView(map)),
-    calculateSituationMetrics(null, null),
-  );
-  assert.ok(
-    Object.values(calculateSituationMetrics(overview, mapView(map))).every(
-      (value) => value === 0,
-    ),
-  );
+  assert.equal(map.points.length, 0);
+  assert.deepEqual(map.stats, { total: 0, blocked: 0, whitelist: 0, guangdong: 0 });
 });

@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { questionCommandSchema } from "@/lib/contracts/questions";
@@ -27,10 +26,6 @@ export async function POST(request: Request) {
     const payload = questionCommandSchema.parse(await guardedRequest.json());
     const result = await executeQuestionCommand(payload, { userId: sessionUser.id!, role: sessionUser.role,
       roles: sessionUser.roles, scopedCompetitionIds: sessionUser.scopedCompetitionIds });
-    // Local compatibility only. The independent Web uses uncached reads and refresh after writes.
-    revalidatePath(`/competitions/${payload.competitionId}`);
-    revalidatePath(`/competitions/${payload.competitionId}/questions`);
-    if ("questionId" in payload) revalidatePath(`/competitions/${payload.competitionId}/questions/${payload.questionId}`);
     return NextResponse.json({ result }, { status: ["ask", "answer", "comment"].includes(payload.operation) ? 201 : 200 });
   });
 }
