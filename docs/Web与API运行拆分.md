@@ -1,5 +1,34 @@
 # Web 与 API 物理拆分
 
+## 私有 API 安全基线（2026-10-07）
+
+公开入口仅为 Web。BFF 位于 Web 仓库的传输层（`src/app/api/[...path]/route.ts`与`src/lib/web-transport.ts`），使用逐路径、逐方法允许列表；未命中返回 404，不向 API 转发。公开 DTO 由 Web 的 server-only SSR 私网读取；浏览器不再代理公开 competitions/homepage/notices/published/awards/profiles/clubs/questions JSON。素材字节、官方链接和通知打开跳转为明确例外，身份/交互、私有下载、后台业务与 SSE 保留既有权限。
+
+所有业务请求必须带 Web 在运行时创建的 `Authorization: Bearer <API_SERVICE_TOKEN>`，浏览器 Authorization 被丢弃。API proxy 在会话、地域与数据库操作前以固定长度摘要的 constant-time compare 验证凭据。缺少、错误或未配置凭据均 403；唯一例外 `/api/health`无业务数据。start 同时要求凭据是 32 随机字节的 64 位小写 hex 编码。API 用户会话/对象授权仍独立执行，服务凭据不授予用户权限。
+
+Web 与 API 运行环境必须配置同一 `API_SERVICE_TOKEN`，仅运行时注入，不得 NEXT_PUBLIC_、提交真实值或把生产凭据提供给 fork/预览/CI。生成方式为受限本机 `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`，结果通过受限部署配置传递。Web 仅持有 API_ORIGIN、服务凭据和 Web 入口配置，不持有 DB/PG、认证签名、S3/MinIO 管理凭据。两仓配对发布需要维护窗口或平台原子切换；旧 Web 不发送凭据，新 Web 依赖比赛年份聚合响应，不能混配旧版本。未执行实际生产设置或部署。
+
+比赛 SSR 按 keyword/status/year/page 在 API 内分页查询，每页 30 条，仅渲染当前记录；年份导航来自 SQL GROUP BY 计数，Flight 不含全表。通知铃铛/弹窗使用 SSR 的最多 20 条记录。成果表单选项使用需登录、限流、每次最多 20 个 id/title 的 `GET /api/me/competition-options?keyword=...`，不提供匿名导出。
+
+SQL 页面、组件、类型、schema/run/validate API、catalog/query/loaders/执行服务及专属测试已删除，不提供替代运维 SQL。`GET /api/admin/analytics`固定分析保留。Web 边界检查禁止 client graph 引入服务凭据及恢复 SQL；API build-api 反向门禁拒绝 SQL 路由或传递输入模块，api-inputs.json 与正式 standalone 均不包含该能力。
+
+平台验收仍独立：API 无 public domain/port forwarding；Web 能访问 private API；外网无法直达源站；Web 无法连接 DB/MinIO。跨 Project 私网必须在真实容器验证，不能用同服务器推定；Zeabur Server Firewall 只限制 ingress，禁连需要 service/container egress policy。不得用平台公网 /api 直路由绕过 BFF。
+
+
+## 本次本地安全验收
+
+起点为 Web main@720a3978c5fb982ab4f90dc802f7429b176537a3 与 API main@793d7b473d9d5b29aa02aab35a9a25b71d4dd42f。配套 Web 本地提交 `e89c13e8ae69867cea3e1431781071ceb3cf0090` 已冻结，CI checkout 与 runtime companion 均使用该 SHA；提交未推送时不能由远程 CI 获取，不宣称远程检查通过。
+
+| 层级 | 本地结果（Node 22.23.3 / pnpm 10.34.5） |
+| --- | --- |
+| 两仓 lint/边界、typecheck、production build | 通过；API 103 route / 228 输入模块，源码 231 模块、0 client graph |
+| Web / API 单元 / CI 门禁 | 47 / 33 / 22 项通过 |
+| PostgreSQL 18 独立 loopback 合成实例 | 50 项通过，0 跳过；含年份聚合与原排序 SQL 分页 |
+| API + trusted Web + public preview HTTP | 29 项通过，0 跳过；无/假服务令牌 403、Web 公共 JSON/SQL 404、SSR 当前页30条；认证、报名、上传下载、问答、后台与 SSE 保留 |
+| BFF handler / 浏览器产物规则 | 拒绝请求零上游 fetch；客户端图及 bundle 凭据规则正反例通过 |
+| 文档/差异 | 只读 docs checker 与 diff check 通过 |
+| 未验证事项 | 浏览器 DevTools、远程 CI、实际 provider artifact、跨 Project 网络/egress 和配对生产发布；本地 HTTP 不替代这些证据 |
+
 ## 固定职责
 
 Browser → [Web](https://github.com/gduf-community/ai-data-competitions-ui) → [API](https://github.com/gduf-community/competition-Q-A-website) → DB / Object Storage。
@@ -19,7 +48,7 @@ Web 承担全部页面、组件、SSR、同源 BFF 和前端测试；不持有�
 | Web Zeabur project / service | 6ac4ea2f5998d74f9f739bc3 / 6ac502da5998d74f9f73a7b7 |
 | API Zeabur project / service | 6a05c8d794a8d7877ad348b1 / 6ac4e92ecc325b8dc5d62a28 |
 
-2026-10-07 用户确认部署完成；GitHub deployment 的 Zeabur bot 回执为 success，分别对应上述仓库与 SHA。#105/#106 当次查询仍 open，无独立完整验收记录。未取得 provider 实际 artifact digest、入口网络配置或分别回滚演练证据；不能用 success 回执或源码 SHA 代替这些材料。本次 cleanup 不执行生产部署或数据库操作。
+2026-10-07 用户确认部署完成；GitHub deployment 的 Zeabur bot 回执为 success，分别对应上述仓库与 SHA。原 Web #105/#106 当次查询仍 open，无独立完整验收记录；#106 当前身份为[API #95](https://github.com/gduf-community/competition-Q-A-website/issues/95)。未取得 provider 实际 artifact digest、入口网络配置或分别回滚演练证据；不能用 success 回执或源码 SHA 代替这些材料。本次 cleanup 不执行生产部署或数据库操作。
 
 ## 构建与运行 C1–C10
 

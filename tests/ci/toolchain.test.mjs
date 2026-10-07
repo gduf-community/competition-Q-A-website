@@ -31,20 +31,17 @@ test("local CI requires every phase and preserves the permission regression", ()
   assert.doesNotMatch(workflow, /run:.*(?:pnpm (?:run )?start|seed|db:push)/);
 });
 
-test("manual CI remains read-only until an explicitly requested successful main promotion", () => {
+test("API CI remains manual and read-only, with all required checks and no CD", () => {
   const trigger = workflow.split("\npermissions:")[0];
   assert.match(trigger, /workflow_dispatch:/);
-  assert.doesNotMatch(trigger, /pull_request|push:|merge_group|workflow_run/);
-  const required = workflow.split("\n  required:\n")[1].split("\n  promote:\n")[0];
+  assert.match(trigger, /base_sha:/);
+  assert.doesNotMatch(trigger, /pull_request|push:|merge_group|workflow_run|deploy:/);
+  const required = workflow.split("\n  required:\n")[1];
   for (const job of ["plan", "modules", "quality", "build", "database"]) {
     assert.match(required, new RegExp(`needs\\.${job}\\.result`));
     assert.ok(required.includes(`"${'${'}${job.toUpperCase()}_RESULT}" != "success"`));
   }
   assert.match(required, /exit 1/);
-  const promote = workflow.split("\n  promote:\n")[1];
-  for (const condition of ["inputs.deploy == true", "github.ref == 'refs/heads/main'", "needs.required.result == 'success'"]) assert.ok(promote.includes(condition));
-  assert.doesNotMatch(promote, /uses: actions\/checkout|pnpm /);
-  assert.match(promote, /force:false/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.doesNotMatch(workflow, /secrets\./);
+  assert.doesNotMatch(workflow, /promote:|contents: write|inputs\.deploy|secrets\./);
 });

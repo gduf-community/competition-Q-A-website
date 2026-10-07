@@ -48,10 +48,17 @@ export function prepareApi(root = repository, outputName = "api") {
   fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(output, { recursive: true });
   const routes = walk(path.join(source, "app/api")).filter(file => file.endsWith("route.ts"));
+  const forbiddenInput = /(?:^|\/)(?:sql-console[^/]*|admin-sql-console[^/]*)|\/api\/admin\/analytics\/(?:sql|schema)(?:\/|$)/;
+  const assertAllowedInput = file => {
+    const relative = path.relative(root, file).replaceAll(path.sep, "/");
+    if (forbiddenInput.test(relative)) throw new Error("SQL console is forbidden in the API artifact: " + relative);
+  };
+  for (const route of routes) assertAllowedInput(route);
   const queue = [...routes, path.join(source, "proxy.ts"), path.join(source, "lib/security/header-policy.ts")];
   const selected = new Set();
   for (let index = 0; index < queue.length; index++) {
     const file = queue[index];
+    assertAllowedInput(file);
     if (selected.has(file)) continue;
     selected.add(file);
     const text = fs.readFileSync(file, "utf8");

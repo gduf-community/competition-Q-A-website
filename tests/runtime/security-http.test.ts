@@ -33,6 +33,7 @@ const previewOrigin = "http://127.0.0.1:55442";
 const webChildren: ChildProcess[] = [];
 const webIngresses: ReturnType<typeof createServer>[] = [];
 const secret = "http-regression-synthetic-secret-32-characters";
+const serviceToken = "c".repeat(64);
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
 let child: ChildProcess | undefined;
@@ -90,7 +91,7 @@ before(async () => {
   child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
-      NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
+      NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
@@ -102,7 +103,7 @@ before(async () => {
     for (const [release, ingressPort, webPort] of [["trusted", 55441, 55443], ["public", 55442, 55444]] as const) {
       const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1"},
+        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1"},
       });
       webChildren.push(processHandle);
       for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
@@ -169,11 +170,64 @@ after(async () => {
 });
 
 function request(route: string, init: RequestInit = {}) {
+  if (!webDirectory) return apiRequest(route, init);
   const headers = new Headers(init.headers);
   if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
   if (webDirectory && !headers.has("x-test-client-ip")) headers.set("x-test-client-ip", headers.get("x-forwarded-for")!);
   return fetch(origin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
+// Private API tests use an explicit service identity; browser denial tests still call Web.
+function apiRequest(route: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", "Bearer " + serviceToken);
+  headers.set("x-forwarded-host", new URL(origin).host);
+  headers.set("x-forwarded-proto", "http");
+  if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
+  return fetch(apiOrigin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
+}
+
+test("API service identity precedes business access, and Web overrides browser credentials", async () => {
+  const headers = { "x-forwarded-host": new URL(origin).host, "x-forwarded-proto": "http", "x-forwarded-for": "127.0.0.1", cookie: adminCookie };
+  for (const authorization of ["", "Bearer attacker", "Bearer " + "d".repeat(64)]) {
+    const denied = await fetch(apiOrigin + "/api/me/session", { headers: { ...headers, authorization } });
+    assert.equal(denied.status, 403); assertSecurity(denied, true);
+    assert.equal((await denied.json()).code, "UNTRUSTED_SERVICE");
+  }
+  assert.equal((await fetch(apiOrigin + "/api/health")).status, 200);
+  assert.equal((await apiRequest("/api/me/session", {headers:{cookie:adminCookie}})).status, 200);
+  if (webDirectory) assert.equal((await request("/api/me/session", {headers:{cookie:adminCookie, authorization:"Bearer attacker"}})).status, 200);
+  for (const route of ["/api/admin/analytics/schema", "/api/admin/analytics/sql/run", "/api/admin/analytics/sql/validate"]) {
+    assert.equal((await apiRequest(route, {method:route.endsWith("schema")?"GET":"POST",headers:{origin,cookie:adminCookie,"x-csrf-token":csrf},body:route.endsWith("schema")?undefined:"{}"})).status,404);
+  }
+});
+
+test("browser BFF denies JSON exports, SQL and unknown methods while competition pages stay bounded", async t => {
+  if (!webDirectory) { t.skip("Requires the paired Web runtime"); return; }
+  const paths = ["/api/competitions", "/api/homepage", "/api/notices/published", "/api/portal/competitions/id", "/api/awards", "/api/hall-of-fame", "/api/profiles/id", "/api/clubs/id", "/api/questions", "/api/questions/id", "/api/admin/analytics/schema", "/api/admin/analytics/sql/run", "/api/admin/analytics/sql/validate", "/api/admin/unknown", "/api/auth/unknown"];
+  for (const path of paths) for (const browserOrigin of [origin, previewOrigin]) {
+    const denied=await fetch(browserOrigin+path,{headers:{cookie:adminCookie}});
+    assert.equal(denied.status,404,path); assertSecurity(denied,true);
+  }
+  assert.equal((await request("/api/applications")).status,404);
+  assert.equal((await request("/api/admin/security/situation/live",{method:"OPTIONS"})).status,404);
+  const prefix="ssr-bounded-"+randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,registration_start_at) SELECT gen_random_uuid(),$1||'-'||n,$1||'-'||lpad(n::text,3,'0'),'合成','摘要','学院','upcoming',2026,'2026-01-01'::timestamptz+n*interval '1 day' FROM generate_series(0,64) n",[prefix]);
+  try {
+    const url="/competitions?keyword="+prefix+"&year=2026&status=upcoming&page=2";
+    const response=await request(url); assert.equal(response.status,200);
+    const html=await response.text();
+    const data=await (await apiRequest("/api/competitions?keyword="+prefix+"&year=2026&status=upcoming&limit=30&offset=30&sort=registration")).json();
+    assert.equal(data.competitions.length,30); assert.equal(data.total,65);
+    for(const row of data.competitions) assert.ok(html.includes(row.title),row.title);
+    assert.ok(!html.includes(prefix+"-064")); assert.ok(!html.includes(prefix+"-000"));
+    assert.ok(!html.includes(serviceToken));
+    assert.equal((await request("/api/me/competition-options")).status,401);
+    const options=await request("/api/me/competition-options?keyword="+prefix,{headers:{cookie:studentCookie}});
+    const choices=(await options.json()).competitions;
+    assert.equal(options.status,200); assert.equal(choices.length,20);
+    assert.ok(choices.every((row:object)=>Object.keys(row).sort().join(",")==="id,title"));
+  } finally { await pool.query("DELETE FROM competition WHERE slug LIKE $1",[prefix+"%"]); }
+});
 function assertSecurity(response: Response, privateResponse = false) {
   assert.equal(response.headers.get("x-frame-options"), "DENY");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
@@ -336,7 +390,7 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   const prefix = `http-summary-${randomUUID()}`;
   await pool.query(`INSERT INTO competition(slug,title,category,summary,department,status)
     VALUES ($1,$1,'合成','摘要','合成','upcoming'),($2,$2,'合成','隐藏','合成','draft')`, [prefix, prefix + "-hidden"]);
-  const response = await request(`/api/competitions?keyword=${prefix}&limit=1`);
+  const response = await apiRequest(`/api/competitions?keyword=${prefix}&limit=1`);
   assert.equal(response.status, 200);
   assertSecurity(response);
   const payload = await response.json();
@@ -348,10 +402,10 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   for (const field of ["description", "faqs", "attachments", "createdBy", "descriptionStorageKey"]) {
     assert.equal(field in payload.competitions[0], false);
   }
-  const hidden = await request(`/api/competitions?keyword=${prefix}&status=draft`);
+  const hidden = await apiRequest(`/api/competitions?keyword=${prefix}&status=draft`);
   assert.equal((await hidden.json()).total, 0);
   for (const query of ["limit=101", "offset=-1", "status=unknown", "year=NaN"]) {
-    const invalid = await request(`/api/competitions?${query}`);
+    const invalid = await apiRequest(`/api/competitions?${query}`);
     assert.equal(invalid.status, 400);
     assert.equal((await invalid.json()).code, "INVALID_REQUEST");
   }
@@ -505,7 +559,7 @@ test("security reads, writes and actions retain authorization, TTL, receipt and 
 
 test("infrastructure health exposes only status and private no-store responses", async () => {
   for (const [suffix, status] of [["", "ok"], ["?ready=1", "ready"]]) {
-    const response = await request("/api/health" + suffix);
+    const response = await apiRequest("/api/health" + suffix);
     assert.equal(response.status, 200); assertSecurity(response, true);
     assert.deepEqual(await response.json(), { status });
   }
@@ -532,15 +586,15 @@ test("actual question HTTP and legacy ask share identity, scope, state and fresh
   await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP问答','数学','registration_open','合成摘要','合成学院','individual',1)", [competitionId]);
   const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf, "content-type": "application/json" };
   const command = (payload: object, cookie = studentCookie) => request("/api/questions/commands", { method: "POST", headers: { ...headers, cookie }, body: JSON.stringify({ competitionId, ...payload }) });
-  const asked = await request("/api/questions", { method: "POST", headers, body: JSON.stringify({ competitionId, title: "HTTP契约问题", body: "用于验证独立API内容与权限的合成正文。", authorId: "forged" }) });
+  const asked = await apiRequest("/api/questions", { method: "POST", headers, body: JSON.stringify({ competitionId, title: "HTTP契约问题", body: "用于验证独立API内容与权限的合成正文。", authorId: "forged" }) });
   assert.equal(asked.status, 201); assertSecurity(asked, true);
   const questionId = (await asked.json()).question.id;
   assert.equal((await pool.query('SELECT author_id FROM question WHERE id=$1', [questionId])).rows[0].author_id, studentId);
   const detailUrl = `/api/questions/${questionId}?competitionId=${competitionId}`;
   const listUrl = `/api/questions?competitionId=${competitionId}&pageSize=1`;
-  const list = await request(listUrl); assert.equal(list.status, 200); assertSecurity(list, true);
+  const list = await apiRequest(listUrl); assert.equal(list.status, 200); assertSecurity(list, true);
   assert.equal((await list.json()).questions.length, 1);
-  assert.equal((await request(`/api/questions?competitionId=${competitionId}&pageSize=51`)).status, 400);
+  assert.equal((await apiRequest(`/api/questions?competitionId=${competitionId}&pageSize=51`)).status, 400);
   const foreign = await command({ operation: "answer", competitionId: randomUUID(), questionId, body: "越界" }); assert.equal(foreign.status, 400);
   const answered = await command({ operation: "answer", questionId, body: "HTTP回答", actor: { userId: "forged", role: "super_admin" } });
   assert.equal(answered.status, 201); const answerId = (await answered.json()).result.id;
@@ -551,14 +605,14 @@ test("actual question HTTP and legacy ask share identity, scope, state and fresh
   const deniedDelete = await command({ operation: "deleteAnswer", questionId, answerId, roles: ["super_admin"] }); assert.equal(deniedDelete.status, 403);
   const closed = await command({ operation: "moderate", questionId, action: "close" }, adminCookie); assert.equal(closed.status, 200);
   assert.equal((await command({ operation: "answer", questionId, body: "关闭后回答" })).status, 400);
-  const fresh = await request(detailUrl); assert.equal(fresh.status, 200); assertSecurity(fresh, true);
+  const fresh = await apiRequest(detailUrl); assert.equal(fresh.status, 200); assertSecurity(fresh, true);
   const value = await fresh.json(); assert.equal(value.question.status, "closed"); assert.equal(value.answers.length, 1); assert.equal(value.comments.length, 1);
   const hidden = await command({ operation: "moderate", questionId, action: "hide" }, adminCookie); assert.equal(hidden.status, 200);
-  const withdrawn = await request(detailUrl); assert.equal(withdrawn.status, 404); assertSecurity(withdrawn, true);
-  assert.equal((await (await request(listUrl)).json()).questions.length, 0);
-  assert.equal((await request(detailUrl, { headers: { cookie: adminCookie } })).status, 200);
+  const withdrawn = await apiRequest(detailUrl); assert.equal(withdrawn.status, 404); assertSecurity(withdrawn, true);
+  assert.equal((await (await apiRequest(listUrl)).json()).questions.length, 0);
+  assert.equal((await apiRequest(detailUrl, { headers: { cookie: adminCookie } })).status, 200);
   const deleted = await command({ operation: "deleteQuestion", questionId }, adminCookie); assert.equal(deleted.status, 200);
-  assert.equal((await request(detailUrl, { headers: { cookie: adminCookie } })).status, 404);
+  assert.equal((await apiRequest(detailUrl, { headers: { cookie: adminCookie } })).status, 404);
 });
 
 test("actual legacy ask and command ask cannot double their rate quota", async () => {
@@ -567,7 +621,7 @@ test("actual legacy ask and command ask cannot double their rate quota", async (
   await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'限流问答','数学','registration_open','摘要','学院','individual',1)", [competitionId]);
   const cookie = `${cookieName}=${await encode({ token: { uid: userId }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
   for (let i = 0; i < 11; i++) {
-    const response = await request(i % 2 ? "/api/questions/commands" : "/api/questions", { method: "POST",
+    const response = await apiRequest(i % 2 ? "/api/questions/commands" : "/api/questions", { method: "POST",
       headers: { origin, cookie, "x-csrf-token": csrf, "content-type": "application/json" },
       body: JSON.stringify({ operation: "ask", competitionId, title: `限流问题${i}`, body: "用于验证两个入口共享额度的合成正文。" }) });
     assert.equal(response.status, i < 10 ? 201 : 429); assertSecurity(response, true);
@@ -595,8 +649,8 @@ test("split Web SSR and application reads retain owner/member boundaries and cur
   const revised=await request(`/api/applications/${applicationId}`,{method:"PUT",headers,body:JSON.stringify({...input,statement:"修改后重新提交"})});
   assert.equal(revised.status,200,await revised.clone().text());
   const refreshed=await request(`/me/applications/${applicationId}`,{headers:{cookie:studentCookie}}); assert.equal(refreshed.status,200); assert.ok((await refreshed.text()).includes("修改后重新提交"));
-  const publicDetail=await request(`/api/portal/competitions/${competitionId}`); assert.equal(publicDetail.status,200); assert.ok(!("subTracks" in (await publicDetail.json()).competition));
-  assert.equal((await request(`/api/competitions/${competitionId}`)).status,401);
+  const publicDetail=await apiRequest(`/api/portal/competitions/${competitionId}`); assert.equal(publicDetail.status,200); assert.ok(!("subTracks" in (await publicDetail.json()).competition));
+  assert.equal((await apiRequest(`/api/competitions/${competitionId}`)).status,401);
   const registration=await request(`/competitions/${competitionId}/apply`,{headers:{cookie:studentCookie}}); assert.equal(registration.status,200); assert.ok((await registration.text()).includes("校内报名"));
 });
 
@@ -604,8 +658,8 @@ test("public preview drops real identity, blocks forms and writes, and canonical
   for (const route of ["/sign-in", "/sign-up", "/reset-password", "/me/profile", "/admin", "/competitions/synthetic/apply"]) {
     const response=await fetch(previewOrigin+route,{headers:{cookie:studentCookie},redirect:"manual"}); assert.equal(response.status,503); assert.equal(response.headers.get("set-cookie"),null); assert.ok(!(await response.text()).includes('type="password"'));
   }
-  const identity=await fetch(previewOrigin+"/api/me/session",{headers:{cookie:studentCookie}}); assert.equal(identity.status,403);
-  const write=await fetch(previewOrigin+"/api/applications",{method:"POST",headers:{origin:previewOrigin,cookie:studentCookie,"x-csrf-token":csrf},body:"{}"}); assert.equal(write.status,403);
+  const identity=await fetch(previewOrigin+"/api/me/session",{headers:{cookie:studentCookie}}); assert.equal(identity.status,404);
+  const write=await fetch(previewOrigin+"/api/applications",{method:"POST",headers:{origin:previewOrigin,cookie:studentCookie,"x-csrf-token":csrf},body:"{}"}); assert.equal(write.status,404);
   const home=await fetch(previewOrigin+"/",{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(home.status,200); const html=await home.text(); assert.ok(!html.includes("HTTP学生")); assert.equal(home.headers.get("set-cookie"),null);
   const forged=await request("/api/applications",{method:"POST",headers:{origin:"https://foreign.invalid",cookie:studentCookie,"x-csrf-token":csrf,"x-forwarded-host":"foreign.invalid","x-forwarded-proto":"https"},body:"{}"}); assert.equal(forged.status,403);
   const direct=await fetch(apiOrigin+"/api/applications",{method:"POST",headers:{origin:"https://foreign.invalid",cookie:studentCookie,"x-csrf-token":csrf,"x-forwarded-host":"foreign.invalid","x-forwarded-proto":"https","x-forwarded-for":"127.0.0.1"},body:"{}"}); assert.equal(direct.status,403);
@@ -627,14 +681,14 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
   await pool.query('INSERT INTO "user"(id,name,email,college,image) VALUES($1,$2,$3,$4,$5)',[userId,"展示合成用户", `${userId}@example.invalid`,"隐藏学院","https://example.invalid/avatar.png"]);
   await pool.query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES($1,false,false,false)",[userId]);
   await pool.query("INSERT INTO hall_of_fame_entry(id,user_id,tag,bio,status) VALUES($1,$2,'隐藏头衔','合成公开简介','active')",[hofId,userId]);
-  const hall=await request("/api/hall-of-fame"); assert.equal(hall.status,200); const entry=(await hall.json()).entries.find((row:{userId:string})=>row.userId===userId); assert.equal(entry.college,null); assert.equal(entry.userImage,null); assert.equal(entry.tag,""); assert.equal(entry.adminBio,undefined);
-  const profile=await request(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
+  const hall=await apiRequest("/api/hall-of-fame"); assert.equal(hall.status,200); const entry=(await hall.json()).entries.find((row:{userId:string})=>row.userId===userId); assert.equal(entry.college,null); assert.equal(entry.userImage,null); assert.equal(entry.tag,""); assert.equal(entry.adminBio,undefined);
+  const profile=await apiRequest(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
   const competitionId=randomUUID(); await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'不可公开比赛','数学','archived','摘要','学院','individual',1)",[competitionId]);
-  assert.equal((await request(`/api/portal/competitions/${competitionId}`)).status,404);
-  assert.equal((await request(`/api/competitions/${competitionId}/showcase`)).status,404);
+  assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}`)).status,404);
+  assert.equal((await apiRequest(`/api/competitions/${competitionId}/showcase`)).status,404);
   const club=clubsData[0].id, contentId=randomUUID();
   await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,content,status,review_comment) VALUES($1,$2,$3,'activity','公开社团内容','<p>公开正文</p>','published','内部审核备注')",[contentId,club,userId]);
-  const content=await request(`/api/clubs/${club}/contents/${contentId}`); assert.equal(content.status,200); const publicRow=(await content.json()).data;
+  const content=await apiRequest(`/api/clubs/${club}/contents/${contentId}`); assert.equal(content.status,200); const publicRow=(await content.json()).data;
   for(const field of ["authorId","reviewerId","reviewComment","reviewedAt","archivedAt"]) assert.equal(publicRow[field],undefined);
 });
 
@@ -683,8 +737,8 @@ test("split Web question pages show current commands, scoped capabilities and pa
   };
   const page=`/competitions/${competitionId}/questions/${questionId}`;
   const json=`/api/questions/${questionId}?competitionId=${competitionId}`;
-  assert.equal((await (await request(json,{headers:{cookie:studentCookie}})).json()).canAccept,true);
-  assert.equal((await (await request(json)).json()).canAccept,false);
+  assert.equal((await (await apiRequest(json,{headers:{cookie:studentCookie}})).json()).canAccept,true);
+  assert.equal((await (await apiRequest(json)).json()).canAccept,false);
   await unavailablePage(await request(`/competitions/${randomUUID()}/questions/${questionId}`,{headers:{cookie:studentCookie}}));
   const answer=await command({operation:"answer",questionId,body:"可见的迁移回答"});
   assert.equal(answer.status,201); const answerId=(await answer.json()).result.id;
@@ -716,12 +770,12 @@ test("split Web question pages show current commands, scoped capabilities and pa
   assert.equal((await command({operation:"deleteQuestion",questionId},adminCookie)).status,200);
   await unavailablePage(await request(page,{headers:{cookie:adminCookie}}));
   await pool.query("UPDATE competition SET status='archived' WHERE id=$1",[competitionId]);
-  assert.equal((await request(`/api/questions?competitionId=${competitionId}`)).status,404);
+  assert.equal((await apiRequest(`/api/questions?competitionId=${competitionId}`)).status,404);
   await unavailablePage(await request(`/competitions/${competitionId}/questions`));
 });
 
 test("split management Web preserves all existing page routes and API-owned capabilities", {skip: !webDirectory}, async () => {
-  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/clubs/reviews", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/analytics/sql", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation", "/me/clubs", "/me/clubs/" + clubsData[0].id]) {
+  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/clubs/reviews", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation", "/me/clubs", "/me/clubs/" + clubsData[0].id]) {
     const response = await request(route, {headers: {cookie: adminCookie}});
     assert.equal(response.status, 200, route); assertSecurity(response, true);
     const html = await response.text(); assert.ok(!html.includes("服务暂不可用"), route);
@@ -766,11 +820,11 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'图片合成比赛','合成','摘要','学院','upcoming')",[competition]);
   await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES($1,$2,$3,'旧证书图片消费',$4,'approved',true)",[award,user,competition,legacy(awardKey)]);
   await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,content,cover_image,cover_images_json,status) VALUES($1,$2,$3,'activity','图片消费合成社团',$4,$5,$6,'published')",[content,club,user,`<p>合法历史正文图片</p><img src="${legacy(clubKey)}" alt="正文素材"/>`,brokenKey,JSON.stringify([clubKey,badKey])]);
-  const detail=await (await request("/api/awards/"+award)).json();
+  const detail=await (await apiRequest("/api/awards/"+award)).json();
   const image=detail.award.imageUrl; assert.ok(image.startsWith("/api/portal/assets?")); assert.ok(!image.includes("retired.example.invalid"));
-  const hall=await (await request("/api/hall-of-fame")).json(); assert.ok(hall.entries.find((row:{userId:string})=>row.userId===user).userImage.startsWith("/api/portal/assets?"));
-  const profile=await (await request("/api/profiles/"+user)).json(); assert.ok(profile.profile.image.startsWith("/api/portal/assets?"));
-  const clubData=(await (await request(`/api/clubs/${club}/contents/${content}`)).json()).data;
+  const hall=await (await apiRequest("/api/hall-of-fame")).json(); assert.ok(hall.entries.find((row:{userId:string})=>row.userId===user).userImage.startsWith("/api/portal/assets?"));
+  const profile=await (await apiRequest("/api/profiles/"+user)).json(); assert.ok(profile.profile.image.startsWith("/api/portal/assets?"));
+  const clubData=(await (await apiRequest(`/api/clubs/${club}/contents/${content}`)).json()).data;
   assert.match(clubData.content, /src="\/api\/portal\/assets\?/); assert.ok(!clubData.content.includes("retired.example.invalid"));
   for(const url of [image,clubData.coverImages[0],profile.profile.image]) {
     const response=await request(url); assert.equal(response.status,200); assertSecurity(response);
@@ -781,12 +835,12 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   assert.equal((await request(clubData.coverImage)).status,404);
   assert.equal((await request(clubData.coverImages[1])).status,415);
   await pool.query("UPDATE award_certificate SET image_url=$2,updated_at=now() WHERE id=$1",[award,legacy(replacementKey)]);
-  const replaced=(await (await request("/api/awards/"+award)).json()).award.imageUrl; assert.notEqual(replaced,image);
+  const replaced=(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl; assert.notEqual(replaced,image);
   assert.equal((await request(image)).status,404); assert.equal((await request(replaced)).status,200);
   await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[award]);
-  assert.equal((await request(replaced)).status,404); assert.equal((await request("/api/awards/"+award)).status,404);
+  assert.equal((await request(replaced)).status,404); assert.equal((await apiRequest("/api/awards/"+award)).status,404);
   await pool.query("UPDATE award_certificate SET status='approved',updated_at=now() WHERE id=$1",[award]);
-  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await request("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
+  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
 });
 
 test("public cache cold/hot reads isolate identities and invalidate current published DTOs", async () => {
@@ -798,7 +852,7 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'缓存人物','active')",[user]);
   await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,status) VALUES($1,$2,$3,'activity',$4,'published')",[content,club,user,title]);
   const routes=["/api/homepage","/api/competitions?keyword="+title,"/api/hall-of-fame","/api/awards","/api/clubs/"+club,"/api/clubs/"+club+"/contents","/api/clubs/"+club+"/contents/"+content];
-  assert.equal((await request(routes[1])).status,200);
+  assert.equal((await apiRequest(routes[1])).status,200);
   const cacheDir=path.join(runtimeDirectory, ".next/standalone/build/api/.next/cache/fetch-cache");
   const coldEntries=[];
   for (const file of await readdir(cacheDir)) {
@@ -811,7 +865,7 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   for (const route of routes) {
     let expected: string | undefined;
     for (const cookie of [undefined,studentCookie,adminCookie]) {
-      const response=await request(route,{headers:cookie?{cookie}:{}});
+      const response=await apiRequest(route,{headers:cookie?{cookie}:{}});
       assert.equal(response.status,200,route);
       assert.ok(response.headers.get("cache-control")?.includes("no-store"),route+": "+response.headers.get("cache-control"));
       assertSecurity(response,true);
@@ -826,13 +880,13 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   await pool.query("UPDATE award_certificate SET status='rejected' WHERE id=$1",[award]);
   await pool.query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1",[user]);
   await pool.query("UPDATE club_content SET status='offline' WHERE id=$1",[content]);
-  const homepage=await (await request('/api/homepage')).json(); assert.ok(!homepage.featuredCompetitions.some((row:{id:string})=>row.id===competition)); assert.ok(!homepage.awardShowcaseEntries.some((row:{id:string})=>row.id===award)); assert.ok(!homepage.hallOfFameEntries.some((row:{userId:string})=>row.userId===user));
-  assert.equal((await (await request(routes[1])).json()).total,0);
-  assert.ok(!(await (await request('/api/awards')).json()).awards.some((row:{id:string})=>row.id===award));
-  assert.equal((await request(routes[6])).status,404);
-  assert.ok(!(await (await request(routes[5])).json()).data.some((row:{id:string})=>row.id===content));
+  const homepage=await (await apiRequest('/api/homepage')).json(); assert.ok(!homepage.featuredCompetitions.some((row:{id:string})=>row.id===competition)); assert.ok(!homepage.awardShowcaseEntries.some((row:{id:string})=>row.id===award)); assert.ok(!homepage.hallOfFameEntries.some((row:{userId:string})=>row.userId===user));
+  assert.equal((await (await apiRequest(routes[1])).json()).total,0);
+  assert.ok(!(await (await apiRequest('/api/awards')).json()).awards.some((row:{id:string})=>row.id===award));
+  assert.equal((await apiRequest(routes[6])).status,404);
+  assert.ok(!(await (await apiRequest(routes[5])).json()).data.some((row:{id:string})=>row.id===content));
   await pool.query('ALTER TABLE club_content RENAME TO unavailable_cache_fixture');
-  try { const failed=await request(routes[5]); assert.equal(failed.status,503); assertSecurity(failed,true); }
+  try { const failed=await apiRequest(routes[5]); assert.equal(failed.status,503); assertSecurity(failed,true); }
   finally { await pool.query('ALTER TABLE unavailable_cache_fixture RENAME TO club_content'); }
 });
 

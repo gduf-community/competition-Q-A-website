@@ -4,6 +4,7 @@ import { getToken } from "next-auth/jwt";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { secureResponse } from "@/lib/security/response-headers";
+import { hasValidServiceToken } from "@/lib/security/service-auth";
 
 import { CSRF_COOKIE_NAME, createCsrfToken } from "@/lib/security/csrf";
 import { isLocalIp, resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
@@ -57,6 +58,9 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // Infrastructure probe has no business data; readiness checks its own DB access.
   if (pathname === "/api/health") return secureResponse(NextResponse.next(), "privateNoStore");
+  if (!hasValidServiceToken(request.headers)) {
+    return secureResponse(NextResponse.json({ code: "UNTRUSTED_SERVICE" }, { status: 403 }), "privateNoStore");
+  }
   if (process.env.WEB_TRUSTED_ORIGIN) {
     const web = new URL(process.env.WEB_TRUSTED_ORIGIN);
     if (request.headers.get("x-forwarded-host") !== web.host ||

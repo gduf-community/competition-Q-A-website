@@ -119,7 +119,8 @@
         "src/server/permissions/competition-",
         "src/app/api/competitions/",
         "src/app/api/admin/competitions/",
-        "src/lib/competition-"
+        "src/lib/competition-",
+        "src/app/api/me/competition-options/"
       ],
       "publicPaths": [
         "src/lib/competition-",
@@ -141,7 +142,8 @@
           "listCompetitions",
           "getCompetitionById",
           "listPublicCompetitionSummaries",
-          "countPublicCompetitions"
+          "countPublicCompetitions",
+          "listPublicCompetitionYears"
         ]
       }
     },
@@ -323,11 +325,9 @@
     "analytics": {
       "paths": [
         "src/lib/admin/",
-        "src/server/services/admin-sql-console.ts",
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
-        "src/app/api/admin/search/",
-        "src/server/services/sql-console-"
+        "src/app/api/admin/search/"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -341,9 +341,7 @@
         "questions",
         "notices"
       ],
-      "unitTests": [
-        "tests/unit/sql-console.test.ts"
-      ]
+      "unitTests": []
     },
     "portal": {
       "paths": [
