@@ -19,7 +19,7 @@ Web 承担全部页面、组件、SSR、同源 BFF 和前端测试；不持有�
 | Web Zeabur project / service | 6ac4ea2f5998d74f9f739bc3 / 6ac502da5998d74f9f73a7b7 |
 | API Zeabur project / service | 6a05c8d794a8d7877ad348b1 / 6ac4e92ecc325b8dc5d62a28 |
 
-2026-10-07 用户确认部署完成；GitHub deployment 的 Zeabur bot 回执为 success，分别对应上述仓库与 SHA。#105/#106 当次查询仍 open，无独立完整验收记录。未取得 provider 实际 artifact digest、入口网络配置或分别回滚演练证据；不能用 success 回执或源码 SHA 代替这些材料。本次 cleanup 不执行生产部署或数据库操作。
+2026-10-07 用户确认部署完成；GitHub deployment 的 Zeabur bot 回执为 success，分别对应上述仓库与 SHA。原 Web #105/#106 当次查询仍 open，无独立完整验收记录；#106 当前身份为[API #95](https://github.com/gduf-community/competition-Q-A-website/issues/95)。未取得 provider 实际 artifact digest、入口网络配置或分别回滚演练证据；不能用 success 回执或源码 SHA 代替这些材料。本次 cleanup 不执行生产部署或数据库操作。
 
 ## 构建与运行 C1–C10
 
