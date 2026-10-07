@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { test } from "node:test";
 import { prepareApi } from "../../scripts/build-api.mjs";
 
@@ -20,4 +21,18 @@ test("API staging retains every HTTP route and shared rule without Web or creden
   fs.writeFileSync(path.join(staged.output, "stale-secret.txt"), "synthetic");
   prepareApi(process.cwd(), "api-test");
   assert.ok(!fs.existsSync(path.join(staged.output, "stale-secret.txt")));
+});
+
+test("API staging rejects imports from another runtime or artifact", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-api-boundary-"));
+  try {
+    fs.mkdirSync(path.join(root, "src/app/api/example"), { recursive: true });
+    fs.mkdirSync(path.join(root, "web"));
+    fs.writeFileSync(path.join(root, "web/value.ts"), "export const value = 1;");
+    fs.writeFileSync(path.join(root, "src/app/api/example/route.ts"), 'import { value } from "../../../../web/value"; export const GET = () => value;');
+    assert.throws(() => prepareApi(root), /Dependency outside API source/);
+  } finally {
+    if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-api-boundary-")) throw new Error("Unexpected fixture cleanup target");
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

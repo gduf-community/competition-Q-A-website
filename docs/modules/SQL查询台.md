@@ -1,5 +1,7 @@
 # SQL 查询台
 
+物理拆分后的职责：本仓只保留可信 HTTP API；本文涉及的页面、组件、SSR、BFF 和前端交互在[独立 Web](https://github.com/gduf-community/ai-data-competitions-ui)维护。已删除源码的冻结链接用于历史追溯，现行后端入口以[HTTP 索引](../路由与接口索引.md)为准。
+
 最后核对：2026-10-05（堆叠实现基线 937d32a8024c7e4a71008ce97e1e1ca67e6916e9，未合并至main）。当前是白名单结构化查询构建器，SQL 预览最终通过安全数据加载器在应用内计算。
 
 ## 入口与实现
@@ -11,7 +13,7 @@
 | `/api/admin/analytics/sql/validate` | 校验结构化 QueryDraft，返回预览、错误和警告 |
 | `/api/admin/analytics/sql/run` | 重校验、加载安全数据、计算并返回结果 |
 
-[服务](../../src/server/services/admin-sql-console.ts)、[共享类型](../../src/lib/admin/sql-console-types.ts)、[界面](../../src/components/admin/analytics-sql-console-view.tsx)构成调用链。物理 Schema 和可查询目录是不同事实源：见[数据库映射](../数据库表字段映射.md)与[当前查询白名单](../数据库表字段映射_查询白名单标注版.md)。
+[服务](../../src/server/services/admin-sql-console.ts)、[共享类型](../../src/lib/admin/sql-console-types.ts)、[界面](https://github.com/gduf-community/ai-data-competitions-ui/blob/3a8324df5acd248047f53e2ef27945c076567d5f/src/components/admin/analytics-sql-console-view.tsx)构成调用链。物理 Schema 和可查询目录是不同事实源：见[数据库映射](../数据库表字段映射.md)与[当前查询白名单](../数据库表字段映射_查询白名单标注版.md)。
 
 服务职责：兼容服务入口只负责一次 public→internal 转换、准备、加载与执行组合；catalog 维护原目录/角色/关系/映射，query 承接纯校验/预览/内存计算，loaders 承接服务端 scope 与八个数据源。公开函数/常量、API、白名单和审计契约保持。
 

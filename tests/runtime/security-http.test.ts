@@ -13,9 +13,7 @@ import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
 
 const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
-const runtimeUnit = process.env.TEST_RUNTIME_UNIT ?? "monolith";
-if (!["monolith", "api"].includes(runtimeUnit)) throw new Error("TEST_RUNTIME_UNIT must be monolith or api");
-const runtimeDirectory = runtimeUnit === "api" ? path.join(process.cwd(), "build/api") : process.cwd();
+const runtimeDirectory = path.join(process.cwd(), "build/api");
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
 const dbUrl = new URL(rawUrl);
@@ -88,13 +86,11 @@ before(async () => {
   const address = syntheticRedis.address();
   if (!address || typeof address === "string") throw new Error("Synthetic Redis did not start");
   const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
-  const serverArgs = runtimeUnit === "api"
-    ? [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")]
-    : [path.join(process.cwd(), "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)];
+  const serverArgs = [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
   child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
-      NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: webDirectory ? origin : "", PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
+      NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
       UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
@@ -191,16 +187,24 @@ function assertSecurity(response: Response, privateResponse = false) {
   }
 }
 
-test("actual HTTP success, auth denial and proxy redirect share production headers", async () => {
+test("actual HTTP success and auth denial retain headers; legacy pages belong only to Web", async () => {
   const session = await request("/api/me/session", { headers: { cookie: adminCookie } });
   assert.equal(session.status, 200); assertSecurity(session, true);
   assert.equal((await session.json()).user.role, "super_admin");
   const denied = await request("/api/me/session");
   assert.equal(denied.status, 401); assertSecurity(denied, true);
-  const redirect = await request("/login");
-  assert.equal(redirect.status, 307); assertSecurity(redirect, true);
-  assert.equal(new URL(redirect.headers.get("location")!).pathname, "/sign-in");
-  assert.ok(redirect.headers.get("set-cookie")?.includes("competition_csrf_token="));
+  for (const route of ["/", "/login", "/register", "/competitions", "/me", "/admin"]) {
+    const removed = await fetch(apiOrigin + route, { redirect: "manual" });
+    assert.equal(removed.status, 404);
+    assert.equal(removed.headers.get("location"), null);
+    assert.equal(removed.headers.get("set-cookie"), null);
+  }
+  if (webDirectory) {
+    const redirect = await request("/login");
+    assert.equal(redirect.status, 307); assertSecurity(redirect, true);
+    assert.equal(new URL(redirect.headers.get("location")!).pathname, "/sign-in");
+    assert.ok(redirect.headers.get("set-cookie")?.includes("competition_csrf_token="));
+  }
 });
 
 test("actual guard origin, token, authentication, permission and handler failures retain headers", async () => {
@@ -217,14 +221,16 @@ test("actual guard origin, token, authentication, permission and handler failure
   }
 });
 
-test("actual regional proxy block returns JSON or redirect with private security headers", async () => {
+test("actual regional API block returns JSON; page redirects belong only to Web", async () => {
   const headers = { "x-forwarded-for": "203.0.113.42", "x-geo-country": "CN", "x-geo-province": "BJ" };
   const api = await request("/api/me/session", { headers });
   assert.equal(api.status, 403); assertSecurity(api, true);
   assert.ok((await api.json()).reason);
-  const page = await request("/competitions", { headers });
-  assert.equal(page.status, 307); assertSecurity(page, true);
-  assert.equal(new URL(page.headers.get("location")!).pathname, "/errors/forbidden");
+  if (webDirectory) {
+    const page = await request("/competitions", { headers });
+    assert.equal(page.status, 307); assertSecurity(page, true);
+    assert.equal(new URL(page.headers.get("location")!).pathname, "/errors/forbidden");
+  }
 });
 
 test("actual authenticated download preserves private caching and MIME", async () => {
@@ -351,7 +357,7 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   }
 });
 
-test("homepage summary migration retains anonymous and authenticated business links", {skip: runtimeUnit === "api" && !webDirectory}, async () => {
+test("homepage summary migration retains anonymous and authenticated business links", {skip: !webDirectory}, async () => {
   const anonymous = await request("/");
   const signedIn = await request("/", { headers: { cookie: adminCookie } });
   assert.equal(anonymous.status, 200);
@@ -503,7 +509,7 @@ test("infrastructure health exposes only status and private no-store responses",
     assert.equal(response.status, 200); assertSecurity(response, true);
     assert.deepEqual(await response.json(), { status });
   }
-  if (runtimeUnit === "api" && !webDirectory) assert.equal((await request("/")).status, 404);
+  assert.equal((await fetch(apiOrigin + "/")).status, 404);
 });
 
 test("standalone HTTP session rechecks revoked grants and disabled identity", async () => {
@@ -567,24 +573,6 @@ test("actual legacy ask and command ask cannot double their rate quota", async (
     assert.equal(response.status, i < 10 ? 201 : 429); assertSecurity(response, true);
     if (i === 10) assert.ok(Number(response.headers.get("retry-after")) > 0);
   }
-});
-
-test("actual legacy answer Action and HTTP reject the same objects and state", { skip: runtimeUnit !== "monolith" }, async () => {
-  const manifest = JSON.parse(await readFile(path.join(runtimeDirectory, ".next/server/server-reference-manifest.json"), "utf8"));
-  const actionId = Object.entries(manifest.node).find(([, value]) => (value as { exportedName?: string }).exportedName === "answerQuestionAction")?.[0];
-  assert.ok(actionId, "The existing answer Action must be present in the real build");
-  const competitionId = randomUUID(); const questionId = randomUUID();
-  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'Action问答','数学','registration_open','摘要','学院','individual',1)", [competitionId]);
-  await pool.query("INSERT INTO question(id,competition_id,author_id,title,body) VALUES($1,$2,$3,'Action契约问题','用于真实Action请求的合成正文。')", [questionId, competitionId, studentId]);
-  const action = (changes: object) => request(`/competitions/${competitionId}/questions/${questionId}`, { method: "POST",
-    headers: { origin, cookie: studentCookie, "Next-Action": actionId, "content-type": "text/plain;charset=UTF-8" },
-    body: JSON.stringify([{ competitionId, questionId, body: "真实Action回答", ...changes }]) });
-  const accepted = await action({}); assert.equal(accepted.status, 200, await accepted.text());
-  assert.equal((await pool.query('SELECT count(*)::int AS count FROM answer WHERE question_id=$1', [questionId])).rows[0].count, 1);
-  const invalid = await action({ competitionId: randomUUID() }); assert.equal(invalid.status, 500);
-  await pool.query("UPDATE question SET status='closed' WHERE id=$1", [questionId]);
-  const closed = await action({}); assert.equal(closed.status, 500);
-  assert.equal((await pool.query('SELECT answer_count FROM question WHERE id=$1', [questionId])).rows[0].answer_count, 1);
 });
 
 test("split Web SSR and application reads retain owner/member boundaries and current state", {skip: !webDirectory}, async () => {
@@ -811,7 +799,7 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,status) VALUES($1,$2,$3,'activity',$4,'published')",[content,club,user,title]);
   const routes=["/api/homepage","/api/competitions?keyword="+title,"/api/hall-of-fame","/api/awards","/api/clubs/"+club,"/api/clubs/"+club+"/contents","/api/clubs/"+club+"/contents/"+content];
   assert.equal((await request(routes[1])).status,200);
-  const cacheDir=path.join(runtimeDirectory, runtimeUnit === "api" ? ".next/standalone/build/api/.next/cache/fetch-cache" : ".next/cache/fetch-cache");
+  const cacheDir=path.join(runtimeDirectory, ".next/standalone/build/api/.next/cache/fetch-cache");
   const coldEntries=[];
   for (const file of await readdir(cacheDir)) {
     const fullPath=path.join(cacheDir,file);

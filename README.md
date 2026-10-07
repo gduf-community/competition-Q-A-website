@@ -1,30 +1,21 @@
-# 学院竞赛管理与问答平台
+# 学院竞赛管理与问答平台 API
 
-面向学院的比赛发现、报名审核、比赛问答、社团内容和成果展示平台。当前根目录是 Next.js 全栈应用，业务源码位于 src，第三方模板目录只作参考。
+本仓库是平台唯一可信 API，负责 HTTP、认证与授权、事务、数据库、对象存储和后台业务逻辑。唯一 Web 位于 [gduf-community/ai-data-competitions-ui](https://github.com/gduf-community/ai-data-competitions-ui)，负责全部页面、组件、SSR 和 BFF。
 
-- [文档总入口](./docs/README.md)：现行基线、操作手册、活动计划和历史归档。
-- [模块文档](./docs/modules/README.md)：全部 20 个业务/基础模块的入口、权限、数据、限制及验证。
-- [路由与接口](./docs/路由与接口索引.md)、[代码组织](./docs/代码组织.md)、[回归清单](./docs/端到端回归执行清单.md)。
-- [公开协作与任务拆分](./docs/公开协作与任务拆分.md)：公开 UI 与完整系统的协作边界。
+浏览器 → Web → API → PostgreSQL / Object Storage。本仓库不包含可启动的 Web 页面或 Server Actions。
 
-## 本地开发
+## 开发与检查
 
-项目规定 Node.js **22.23.3**、pnpm **10.34.5**；唯一 pnpm-lock.yaml，先确认版本与依赖。配置要求见[开发/生产差异](./docs/开发环境与生产环境差异.md)，不要提交实际密钥或用生产数据库做测试。
+使用 Node.js 22.23.3、pnpm 10.34.5 和唯一 pnpm-lock.yaml。
 
-```powershell
-pnpm install --frozen-lockfile
-pnpm dev
-```
+`pnpm install --frozen-lockfile` 后按[环境说明](./docs/开发环境与生产环境差异.md)配置变量。`pnpm dev` 仅开发 API；Web 在其仓库启动。
 
-`pnpm run check` 执行 lint、typecheck 和测试；`pnpm run ci` 追加 build；数据库回归使用隔离 TEST_DATABASE_URL，见[数据模块](./docs/modules/数据与迁移.md)。
+`pnpm lint`、`pnpm typecheck`、`pnpm test` 和 `pnpm build` 构成默认 CI。数据库和 HTTP 回归另用 loopback 的合成 TEST_DATABASE_URL，见[工程模块](./docs/modules/工程与发布.md)。
 
-`pnpm start` **先运行 SQL 迁移，再启动应用**；迁移、seed、回填和调试账号脚本均可能写数据库，执行前阅读[迁移与回滚手册](./docs/生产数据库迁移与回滚手册.md)。
+`pnpm build` 生成 build/api/.next/standalone；`pnpm start` 只启动该 API，不执行迁移。`pnpm db:migrate` 是单一 release runner 的显式 SQL 步骤，执行前阅读[迁移与回滚手册](./docs/生产数据库迁移与回滚手册.md)。build:api/start:api 暂作 alias，稳定一个发布周期后再移除。
 
-## 文档维护与证据
+API 生产运行要求数据库、AUTH_SECRET、规范 WEB_TRUSTED_ORIGIN，以及与它一致的 AUTH_URL/NEXT_PUBLIC_APP_URL；详情见[运行拆分](./docs/Web与API运行拆分.md)和[公共边界](./docs/公开门户运行边界.md)。
 
-```powershell
-node scripts/check-docs.mjs
-git diff --check
-```
+## 文档入口
 
-按[文档维护约定](./docs/文档维护约定.md)同步模块、路由、数据参考和导航；[根规则](./AGENTS.md)与[文档规则](./docs/AGENTS.md)约束开发协作。模块说明按源码核对，测试、CI、浏览器和生产状态各自需要证据；历史方案不作为现行实现承诺。
+[总入口](./docs/README.md) → [模块](./docs/modules/README.md)、[HTTP 接口索引](./docs/路由与接口索引.md)、[历史归档](./docs/archive/README.md)。部署与晋级见[CI 与 Zeabur](./docs/CI与Zeabur发布.md)。源码、本地测试、浏览器、远程 CI 和生产证据分别记录。

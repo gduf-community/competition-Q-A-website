@@ -23,10 +23,27 @@ assert.deepEqual(edges("fixture.ts", 'import { storeRichTextContent as save } fr
 const modules = new Map(walk(root).map(file => [file, edges(file, fs.readFileSync(file, "utf8"))]));
 const errors = new Set();
 const fail = (file, edge, reason) => errors.add(`${relative(file)}:${edge.line} ${reason}: ${edge.value}`);
+// This repository is the HTTP API. Reject Web implementations even when unused.
+for (const directory of ["components", "actions", "contexts", "hooks", "styles", "fonts", "assets"]) {
+  if (fs.existsSync(path.join(root, directory))) errors.add(`API repository forbids UI/Action directory: ${directory}`);
+}
+const manifestFile = path.join(root, "..", "package.json");
+if (fs.existsSync(manifestFile)) {
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  const webOnly = /^(?:@dnd-kit\/|@radix-ui\/|@hookform\/|@reduxjs\/|@tanstack\/react-table$|@tailwindcss\/|(?:class-variance-authority|clsx|cmdk|echarts|framer-motion|lucide-react|next-themes|postcss|react-day-picker|react-hook-form|react-markdown|react-resizable-panels|recharts|remark-gfm|sonner|tailwind-merge|tailwindcss|tw-animate-css|vaul|zustand)$)/;
+  for (const name of Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })) {
+    if (webOnly.test(name)) errors.add(`API repository forbids Web-only dependency: ${name}`);
+  }
+}
 for (const [file, module] of modules) {
   const name = relative(file);
+  if (module.client) errors.add(`${name}: API repository forbids client graph (use client)`);
+  if (module.action) errors.add(`${name}: API repository forbids Server Action (use server)`);
+  if (/(^|\/)(page|layout|loading|not-found)\.[jt]sx?$/.test(name)) errors.add(`${name}: API repository forbids Web route`);
   for (const edge of module.imports) {
     const target = resolve(root, file, edge.value), targetName = target ? relative(target) : null;
+    if ((edge.value.startsWith("@/") || edge.value.startsWith(".")) && !target) fail(file, edge, "unresolved API dependency");
+    if (targetName?.startsWith("../")) fail(file, edge, "dependency outside API source");
     if (name.startsWith("server/") && targetName?.startsWith("components/")) fail(file, edge, "server implementation must not import UI components");
     if (name.startsWith("server/repositories/") && targetName?.startsWith("server/services/")) fail(file, edge, "repository must not import upper service");
     if (name.startsWith("server/repositories/") && targetName?.startsWith("lib/storage/") && !edge.typeOnly) {
@@ -64,11 +81,6 @@ function visitClient(file) {
   for (const edge of modules.get(file)?.imports ?? []) {
     const target = resolve(root, file, edge.value), targetName = target ? relative(target) : null;
     if (forbidden(edge.value, targetName)) fail(file, edge, "client graph must use contracts instead of server implementation");
-    // Next's explicit Server Action boundary is allowed only in src/actions with use server.
-    if (targetName?.startsWith("actions/")) {
-      if (!modules.get(target)?.action || edge.typeOnly) fail(file, edge, "action boundary requires use server; DTOs belong to contracts");
-      continue;
-    }
     if (target) visitClient(target);
   }
 }

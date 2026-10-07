@@ -12,9 +12,9 @@ const all = Object.keys(manifest.modules).sort();
 
 test("module manifest accounts for every current unit and integration test", () => {
   validateManifest(process.cwd(), manifest);
-  assert.equal(ownerOf("src/components/competitions/application-form.tsx", manifest), "registrations");
-  assert.equal(ownerOf("src/app/competitions/[id]/questions/page.tsx", manifest), "questions");
-  assert.equal(ownerOf("src/components/marketing/home-club-preview.tsx", manifest), "clubs");
+  assert.equal(ownerOf("src/app/api/applications/route.ts", manifest), "registrations");
+  assert.equal(ownerOf("src/app/api/questions/commands/route.ts", manifest), "questions");
+  assert.equal(ownerOf("src/app/api/clubs/[slug]/route.ts", manifest), "clubs");
 });
 test("common security, contracts, migrations, lock and unknown paths select all modules", () => {
   for (const file of ["src/lib/security/header-policy.ts", "src/lib/contracts/applications.ts", "src/lib/db/migrations/new.sql", "pnpm-lock.yaml", ".github/workflows/ci.yml", "new-config.json", "src/lib/new-common-helper.ts"]) {
@@ -46,7 +46,7 @@ test("empty, unavailable and invalid Git ranges conservatively select everything
 test("type imports, re-exports and literal dynamic imports cannot cross private module boundaries", () => {
   for (const source of ['import type { Row } from "./internal";', 'export { value } from "./internal";', 'const value = import("./internal");', 'const value = require("./internal");', 'const value = import(`./internal`);', 'const value = require(`./internal`);']) {
     const edge = edges("fixture.ts", source).imports[0];
-    assert.match(boundaryError("src/actions/questions.ts", edge, "src/server/services/competition-status-service.ts", manifest), /private competitions/);
+    assert.match(boundaryError("src/app/api/questions/commands/route.ts", edge, "src/server/services/competition-status-service.ts", manifest), /private competitions/);
   }
 });
 test("static template imports match quoted imports without treating interpolation as static", () => {

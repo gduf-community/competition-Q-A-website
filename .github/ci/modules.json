@@ -19,7 +19,6 @@
     "next.config.ts",
     "tsconfig",
     "eslint.config.mjs",
-    "postcss.config.mjs",
     "drizzle.config.ts",
     ".env.example"
   ],
@@ -27,7 +26,6 @@
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/runtime/security-http.test.ts",
-    "tests/runtime/demo-http.test.ts",
     "tests/ci/release.test.mjs"
   ],
   "modules": {
@@ -37,20 +35,10 @@
       ],
       "publicPaths": [
         "src/lib/",
-        "src/hooks/",
-        "src/contexts/",
-        "src/components/ui/",
-        "src/components/shared/",
-        "src/components/forms/",
-        "src/components/motion/",
-        "src/components/admin/admin-data-table.tsx",
-        "src/components/logo.tsx",
         "src/server/services/upload-service.ts",
         "src/server/services/rich-text-content-service.ts",
         "src/server/repositories/user-repository.ts",
         "src/server/repositories/observability-repository.ts",
-        "src/components/theme-provider.tsx",
-        "src/app/globals.css",
         "src/server/services/public-portal-service.ts"
       ],
       "dependsOn": [
@@ -60,11 +48,9 @@
         "portal"
       ],
       "unitTests": [
-        "tests/unit/http-client.test.ts",
         "tests/unit/data-mode.test.ts",
         "tests/unit/schema.test.ts",
         "tests/unit/boundaries.test.ts",
-        "tests/unit/admin-ui.test.ts",
         "tests/ci/module-ci.test.mjs",
         "tests/ci/api-runtime.test.mjs",
         "tests/ci/toolchain.test.mjs"
@@ -82,17 +68,13 @@
     "security": {
       "paths": [
         "src/lib/security/",
-        "src/components/security/",
         "src/server/services/security-",
         "src/server/repositories/security-",
         "src/app/api/security/",
-        "src/app/api/admin/security/",
-        "src/app/(dashboard)/admin/security/"
+        "src/app/api/admin/security/"
       ],
       "publicPaths": [
         "src/lib/security/",
-        "src/components/security/security-fetch-provider.tsx",
-        "src/components/security/anti-debug-probe.tsx",
         "src/server/repositories/security-repository.ts",
         "src/server/repositories/security-situation-repository.ts"
       ],
@@ -132,27 +114,17 @@
     },
     "competitions": {
       "paths": [
-        "src/components/competitions/",
-        "src/components/admin/competition-",
         "src/server/repositories/competition-",
         "src/server/services/competition-",
         "src/server/permissions/competition-",
-        "src/app/competitions/",
         "src/app/api/competitions/",
         "src/app/api/admin/competitions/",
-        "src/app/(dashboard)/admin/competitions/",
-        "src/lib/competition-",
-        "src/app/(dashboard)/admin/schedule/",
-        "src/components/admin/use-competition-management.ts"
+        "src/lib/competition-"
       ],
       "publicPaths": [
         "src/lib/competition-",
         "src/server/permissions/competition-permissions.ts",
-        "src/server/repositories/competition-repository.ts",
-        "src/components/competitions/competition-status-badge.tsx",
-        "src/components/competitions/competition-recognition-badge.tsx",
-        "src/components/competitions/competition-card.tsx",
-        "src/components/competitions/competition-picker.tsx"
+        "src/server/repositories/competition-repository.ts"
       ],
       "dependsOn": [
         "core",
@@ -163,9 +135,7 @@
         "notices",
         "portal"
       ],
-      "unitTests": [
-        "tests/unit/competition-form.test.ts"
-      ],
+      "unitTests": [],
       "publicSymbols": {
         "src/server/repositories/competition-repository.ts": [
           "listCompetitions",
@@ -179,19 +149,11 @@
       "paths": [
         "src/lib/registration-policy.ts",
         "src/lib/contracts/applications.ts",
-        "src/actions/applications.ts",
         "src/server/services/application-",
         "src/server/repositories/application-",
-        "src/components/competitions/application-",
-        "src/components/profile/application-list.tsx",
-        "src/components/admin/application-",
-        "src/app/competitions/[id]/apply/",
-        "src/app/me/applications/",
         "src/app/api/applications/",
         "src/app/api/me/applications/",
-        "src/app/api/admin/applications/",
-        "src/app/(dashboard)/admin/applications/",
-        "src/components/competitions/use-application-form.ts"
+        "src/app/api/admin/applications/"
       ],
       "publicPaths": [
         "src/lib/contracts/applications.ts",
@@ -206,8 +168,7 @@
         "portal"
       ],
       "unitTests": [
-        "tests/unit/application-contracts.test.ts",
-        "tests/unit/form-models.test.ts"
+        "tests/unit/application-contracts.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/application-repository.ts": [
@@ -218,8 +179,6 @@
     },
     "clubs": {
       "paths": [
-        "src/components/clubs",
-        "src/components/admin/club-",
         "src/server/services/club-",
         "src/server/repositories/club-",
         "src/server/permissions/club-",
@@ -227,20 +186,14 @@
         "src/lib/contracts/clubs.ts",
         "src/lib/validation/club-",
         "src/lib/data/club",
-        "src/app/clubs/",
-        "src/app/me/clubs/",
         "src/app/api/clubs/",
         "src/app/api/me/clubs/",
         "src/app/api/admin/clubs/",
-        "src/app/api/club-error-response.ts",
-        "src/app/(dashboard)/admin/clubs/",
-        "src/components/marketing/clubs-",
-        "src/components/marketing/home-club-preview.tsx"
+        "src/app/api/club-error-response.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/clubs.ts",
         "src/lib/data/club",
-        "src/components/marketing/home-club-preview.tsx",
         "src/server/permissions/club-permissions.ts"
       ],
       "dependsOn": [
@@ -254,10 +207,6 @@
       "paths": [
         "src/lib/contracts/profiles.ts",
         "src/lib/constants/user-titles.ts",
-        "src/components/profile/",
-        "src/components/admin/award-",
-        "src/components/admin/hall-of-fame-",
-        "src/components/admin/experience-",
         "src/server/repositories/profile-",
         "src/server/repositories/me-profile-",
         "src/server/repositories/award-",
@@ -266,13 +215,6 @@
         "src/server/services/experience-",
         "src/server/services/award-",
         "src/server/services/user-title-",
-        "src/app/profile/",
-        "src/app/awards/",
-        "src/app/hall-of-fame/",
-        "src/app/me/profile/",
-        "src/app/me/experiences/",
-        "src/app/me/achievements/",
-        "src/app/me/hall-of-fame/",
         "src/app/api/me/profile/",
         "src/app/api/me/experience-posts/",
         "src/app/api/me/award-certificates/",
@@ -281,11 +223,6 @@
         "src/app/api/admin/award-certificates/",
         "src/app/api/admin/hall-of-fame/",
         "src/app/api/admin/experience-posts/",
-        "src/app/(dashboard)/admin/awards/",
-        "src/app/(dashboard)/admin/hall-of-fame/",
-        "src/app/(dashboard)/admin/experiences/",
-        "src/app/(dashboard)/admin/award-reviews/",
-        "src/app/(dashboard)/admin/experience-reviews/",
         "src/app/api/awards/",
         "src/app/api/hall-of-fame/",
         "src/app/api/profiles/"
@@ -297,10 +234,7 @@
         "src/server/repositories/profile-repository.ts",
         "src/server/repositories/award-showcase-repository.ts",
         "src/server/repositories/hall-of-fame-repository.ts",
-        "src/server/repositories/experience-post-repository.ts",
-        "src/components/profile/user-title-badges.tsx",
-        "src/components/profile/experience-post-list.tsx",
-        "src/components/profile/me-sidebar.tsx"
+        "src/server/repositories/experience-post-repository.ts"
       ],
       "dependsOn": [
         "core",
@@ -331,18 +265,13 @@
     },
     "questions": {
       "paths": [
-        "src/actions/questions.ts",
-        "src/components/questions/",
         "src/server/services/question-",
         "src/server/permissions/qa-",
         "src/server/repositories/question-",
         "src/server/repositories/answer-",
-        "src/app/competitions/[id]/questions/",
-        "src/app/api/questions/",
-        "src/app/(dashboard)/admin/questions/"
+        "src/app/api/questions/"
       ],
       "publicPaths": [
-        "src/components/questions/question-summary-card.tsx",
         "src/server/repositories/question-repository.ts",
         "src/server/repositories/answer-repository.ts",
         "src/server/repositories/question-comment-repository.ts"
@@ -368,20 +297,14 @@
     },
     "notices": {
       "paths": [
-        "src/components/notifications/",
         "src/server/services/notice-",
         "src/server/repositories/notice-",
-        "src/lib/notice-",
-        "src/app/notifications/",
         "src/app/api/notices/",
         "src/app/api/me/notices/",
-        "src/app/api/admin/notices/",
-        "src/app/(dashboard)/admin/notices/"
+        "src/app/api/admin/notices/"
       ],
       "publicPaths": [
-        "src/components/notifications/",
-        "src/server/repositories/notice-repository.ts",
-        "src/lib/notice-"
+        "src/server/repositories/notice-repository.ts"
       ],
       "dependsOn": [
         "core",
@@ -401,13 +324,10 @@
       "paths": [
         "src/lib/admin/",
         "src/server/services/admin-sql-console.ts",
-        "src/components/admin/analytics-",
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
         "src/app/api/admin/search/",
-        "src/app/(dashboard)/admin/analytics/",
-        "src/server/services/sql-console-",
-        "src/components/admin/sql-console/"
+        "src/server/services/sql-console-"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -422,33 +342,18 @@
         "notices"
       ],
       "unitTests": [
-        "tests/unit/sql-console.test.ts",
-        "tests/unit/sql-console-ui.test.ts"
+        "tests/unit/sql-console.test.ts"
       ]
     },
     "portal": {
       "paths": [
-        "src/components/marketing/",
         "src/server/repositories/homepage-repository.ts",
-        "src/lib/homepage-resource.ts",
-        "src/app/page.tsx",
-        "src/app/me/page.tsx",
-        "src/app/me/layout.tsx",
-        "src/app/(dashboard)/admin/page.tsx",
-        "src/app/team/",
-        "src/app/layout.tsx",
         "src/app/api/uploads/",
         "src/app/api/homepage/",
         "src/server/services/public-asset-service.ts",
         "src/app/api/portal/assets/"
       ],
       "publicPaths": [
-        "src/components/marketing/portal-navbar.tsx",
-        "src/components/marketing/portal-footer.tsx",
-        "src/components/marketing/new-navbar.tsx",
-        "src/components/marketing/new-footer.tsx",
-        "src/components/marketing/section.tsx",
-        "src/lib/homepage-resource.ts",
         "src/server/services/public-asset-service.ts"
       ],
       "dependsOn": [
