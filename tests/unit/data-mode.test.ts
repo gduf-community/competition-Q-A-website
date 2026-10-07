@@ -79,19 +79,3 @@ test("a disconnected formal database never produces successful demo registration
   });
   assert.equal(result.status, 0, result.stderr);
 });
-
-test("all SQL source loaders reject missing formal configuration instead of returning empty demo results", () => {
-  const result = spawnSync(process.execPath, ["--import", "tsx", "-e", `(async () => {
-    const assert = require('node:assert/strict');
-    const { getSqlConsoleSchema, runSqlConsoleQuery } = require('./src/server/services/admin-sql-console.ts');
-    const actor = { name:'synthetic', role:'super_admin', roles:['super_admin'], scopedCompetitionIds:[], scopedClubSlugs:[], source:'authjs' };
-    for (const table of (await getSqlConsoleSchema(actor)).tables) {
-      const field = table.fields.find(field => field.allowedIn.includes('select') && ['queryable','masked'].includes(field.permission));
-      await assert.rejects(runSqlConsoleQuery(actor, {from:table.tableName,select:[table.tableName+'.'+field.fieldName],joins:[],where:[],groupBy:[],having:[],orderBy:[],limit:1}), /数据库未配置/, table.label);
-    }
-  })().catch(error => { console.error(error); process.exitCode = 1; });`], {
-    windowsHide: true, encoding: "utf8", timeout: 10_000,
-    env: { ...process.env, NODE_ENV: "test", APP_DATA_MODE: "database", DATABASE_URL: "", PGHOST: "", PGPORT: "", PGDATABASE: "", PGUSER: "", PGPASSWORD: "" },
-  });
-  assert.equal(result.status, 0, result.stderr);
-});

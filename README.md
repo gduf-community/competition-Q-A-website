@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm dev --port 3001
 ```
 
-先按[环境说明](./docs/开发环境与生产环境差异.md)配置本地数据库与认证变量；Web 在自己的仓库启动。联调使用隔离合成数据，后端凭据只放 API。
+先按[环境说明](./docs/开发环境与生产环境差异.md)配置本地数据库与认证变量，并在 Web/API 两端注入同一 `API_SERVICE_TOKEN`（32 随机字节，64 位小写 hex）；Web 在自己的仓库启动。联调使用隔离合成数据，后端管理凭据只放 API。
 
 ## 检查、构建与运行
 
@@ -24,7 +24,7 @@ node scripts/check-docs.mjs
 
 默认检查包括 lint/边界、typecheck、权限/单元/CI 规则测试与 API 构建。数据库和实际 HTTP 回归使用显式 loopback `TEST_DATABASE_URL`，运行方式见[工程模块](./docs/modules/工程与发布.md)。
 
-`pnpm build` 只生成 `build/api/.next/standalone`；`pnpm start` 只启动 API，不执行迁移。`build:api`/`start:api` 暂保留 alias。生产启动要求数据库、`AUTH_SECRET`、规范 `WEB_TRUSTED_ORIGIN`，并核对 `AUTH_URL`/`NEXT_PUBLIC_APP_URL` 一致。
+`pnpm build` 只生成 `build/api/.next/standalone`；`pnpm start` 只启动 API，不执行迁移。`build:api`/`start:api` 暂保留 alias。生产启动要求数据库、`AUTH_SECRET`、`API_SERVICE_TOKEN`、规范 `WEB_TRUSTED_ORIGIN`，并核对 `AUTH_URL`/`NEXT_PUBLIC_APP_URL` 一致。
 
 `pnpm db:migrate` 由单一 release runner 显式执行，执行前阅读[迁移与回滚手册](./docs/生产数据库迁移与回滚手册.md)。Web/API replica 启动均不写 Schema。
 
@@ -37,5 +37,7 @@ node scripts/check-docs.mjs
 ## 文档
 
 [总入口](./docs/README.md) → [模块](./docs/modules/README.md)、[HTTP 接口索引](./docs/路由与接口索引.md)、[历史归档](./docs/archive/README.md)。Web 页面/组件规范链接到 Web 当前文档，API 保留接口、权限、Schema、状态机与运维事实源。
+
+API 在会话、地域和数据库前恒时验证 Web 服务身份；缺少、错误或未配置服务凭据返回 403，仅无业务数据的 `/api/health` 例外。BFF 逐路径/方法允许和公开数据 SSR 私网读取在 Web；SQL 查询台已删除，固定分析保留，生产构建门禁拒绝恢复。配对发布和真实网络隔离要求见[公共边界](./docs/公开门户运行边界.md)。
 
 构建产物、测试、浏览器、远程 CI 与生产证据分别记录。停止 GitHub CD 不等于已改 Zeabur 自身触发配置；平台边界见[CI 与 Zeabur](./docs/CI与Zeabur发布.md)，运行和历史部署记录见[物理拆分](./docs/Web与API运行拆分.md)。

@@ -29,9 +29,6 @@ const { sanitizeRichTextHtml, sanitizeRichTextImageSrc } = await import(
 const { hashEmailVerificationCode } = await import(
   "../src/lib/auth/email-verification.ts"
 );
-const { sqlConsoleQueryDraftSchema } = await import(
-  "../src/lib/admin/sql-console-types.ts"
-);
 
 function run(name, fn) {
   try {
@@ -256,30 +253,6 @@ run("email verification codes use a keyed deterministic digest", () => {
   assert.notEqual(digest, createHash("sha256").update(code).digest("hex"));
 });
 
-run("SQL console API schema rejects malformed and oversized payloads", () => {
-  const validDraft = {
-    select: [],
-    from: null,
-    joins: [],
-    where: [],
-    groupBy: [],
-    having: [],
-    orderBy: [],
-    limit: 100,
-  };
-
-  assert.equal(sqlConsoleQueryDraftSchema.safeParse(validDraft).success, true);
-  assert.equal(
-    sqlConsoleQueryDraftSchema.safeParse({ ...validDraft, where: "all" })
-      .success,
-    false,
-  );
-  assert.equal(
-    sqlConsoleQueryDraftSchema.safeParse({ ...validDraft, limit: 1001 })
-      .success,
-    false,
-  );
-});
 
 const platformAdminActor = buildClubPermissionActor({
   id: "u-1",
