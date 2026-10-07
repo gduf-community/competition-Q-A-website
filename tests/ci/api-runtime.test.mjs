@@ -13,6 +13,8 @@ test("API staging retains every HTTP route and shared rule without Web or creden
   assert.ok(inventory.modules.includes("src/lib/auth/auth.ts"));
   assert.ok(inventory.modules.includes("src/lib/db/client.ts"));
   assert.ok(inventory.routes.some(route => route.path === "/api/health"));
+  assert.ok(inventory.routes.every(route => !/\/admin\/analytics\/(?:sql|schema)(?:\/|$)/.test(route.path)));
+  assert.ok(inventory.modules.every(file => !/sql-console/.test(file)));
   assert.ok(inventory.modules.every(file => !file.startsWith("src/components/") && !file.startsWith("src/actions/")));
   assert.ok(!fs.existsSync(path.join(staged.output, ".env.local")));
   assert.ok(!fs.existsSync(path.join(staged.output, "src/app/page.tsx")));
@@ -21,6 +23,28 @@ test("API staging retains every HTTP route and shared rule without Web or creden
   fs.writeFileSync(path.join(staged.output, "stale-secret.txt"), "synthetic");
   prepareApi(process.cwd(), "api-test");
   assert.ok(!fs.existsSync(path.join(staged.output, "stale-secret.txt")));
+});
+
+test("API production staging refuses restored SQL routes and transitively imported console modules", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-api-sql-deny-"));
+  const write = (name, text) => { const file=path.join(root,name); fs.mkdirSync(path.dirname(file),{recursive:true}); fs.writeFileSync(file,text); };
+  try {
+    for (const endpoint of ["schema", "sql/run", "sql/validate"]) {
+      const route = "src/app/api/admin/analytics/" + endpoint + "/route.ts";
+      write(route, "export const GET = () => null;");
+      assert.throws(() => prepareApi(root), /SQL console is forbidden/);
+      fs.unlinkSync(path.join(root,route));
+    }
+    write("src/app/api/example/route.ts", 'import "@/server/services/admin-sql-console"; export const GET = () => null;');
+    write("src/proxy.ts", "export const proxy = () => null;");
+    write("src/lib/security/header-policy.ts", "export const value = 1;");
+    write("src/server/services/admin-sql-console.ts", 'export * from "./sql-console-query";');
+    write("src/server/services/sql-console-query.ts", "export const query = () => null;");
+    assert.throws(() => prepareApi(root), /SQL console is forbidden/);
+  } finally {
+    if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-api-sql-deny-")) throw new Error("Unexpected fixture cleanup target");
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("API staging rejects imports from another runtime or artifact", () => {

@@ -15,7 +15,7 @@ import { ClubForbiddenError, ClubStatusConflictError } from "@/server/errors/clu
 import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
-import { listCompetitions, listPublicCompetitionSummaries, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
+import { listCompetitions, listPublicCompetitionSummaries, listPublicCompetitionYears, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -774,6 +774,10 @@ test("public competition summaries bound SQL reads, hide drafts, preserve detail
     assert.equal(await countPublicCompetitions({ keyword: prefix, status: "archived" }), 0);
     assert.equal(await countPublicCompetitions({ keyword: prefix, year: 2025 }), 0);
     assert.equal(await countPublicCompetitions({ keyword: prefix + "比赛%_" }), 105);
+    const registrationPage = await listPublicCompetitionSummaries({ keyword: prefix, sort: "registration", limit: 30 });
+    assert.deepEqual(registrationPage.map(row => row.id), [...first, ...second].sort((a,b) => a.title.localeCompare(b.title,"zh-CN")).slice(0,30).map(row => row.id));
+    const years = await listPublicCompetitionYears();
+    assert.equal(years.find(row => row.year === 2026)?.total, await countPublicCompetitions({ year: 2026 }));
     assert.deepEqual(Object.keys(first[0]).sort(), [...PUBLIC_COMPETITION_SUMMARY_FIELDS].sort());
     const details = await getCompetitionById(id);
     assert.equal(details?.faqs[0].answer, "合成回答");
@@ -847,30 +851,6 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
   }
 });
 
-test("SQL public execution isolates competition scope, masked IDs and result truncation", async () => {
-  const { getSqlConsoleSchema, runSqlConsoleQuery, validateSqlConsoleQuery } = await import("@/server/services/admin-sql-console");
-  const input = await fixture();
-  await submitApplicationService(input, { id: input.applicantUserId });
-  const actor: SessionUser = { name: "合成范围管理员", role: "student_user", roles: ["student_user", "competition_admin"], scopedCompetitionIds: [input.competitionId], scopedClubSlugs: [], source: "authjs" };
-  const table = (await getSqlConsoleSchema(actor)).tables.find(table => table.label === "比赛分析视图")!;
-  const fields = ["比赛ID", "比赛名称", "报名量"].map(label => table.fields.find(field => field.label === label)!);
-  const draft = { from: table.tableName, select: fields.map(field => `${table.tableName}.${field.fieldName}`), joins: [], where: [], groupBy: [], having: [], orderBy: [], limit: 1 };
-  const result = await runSqlConsoleQuery(actor, draft);
-  assert.equal(result.rowCount, 1);
-  assert.equal(result.truncated, false);
-  assert.equal(result.rows.length, 1);
-  assert.ok(result.columns.every(column => /^out_[0-9a-f]{12}$/.test(column.key)));
-  assert.equal(result.rows[0][result.columns[2].key], 1);
-  assert.notEqual(result.rows[0][result.columns[0].key], input.competitionId);
-  assert.doesNotMatch(JSON.stringify(result), /20260001|13800000000|password_hash|phone_enc/);
-  assert.equal((await runSqlConsoleQuery({ ...actor, scopedCompetitionIds: [] }, draft)).rowCount, 0);
-  await assert.rejects(runSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft), /无权访问/);
-  assert.equal((await validateSqlConsoleQuery({ ...actor, roles: ["student_user"] }, draft)).valid, false);
-  const global = await runSqlConsoleQuery({ ...actor, role: "business_admin", roles: ["business_admin"] }, draft);
-  assert.ok(global.rowCount > 1);
-  assert.equal(global.rows.length, 1);
-  assert.equal(global.truncated, true);
-});
 
 test("public cache generation changes with publication, visibility and contact updates", async () => {
   const {getPublicPortalGeneration}=await import("@/server/services/public-portal-service");

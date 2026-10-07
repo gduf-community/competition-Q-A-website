@@ -19,3 +19,7 @@ API 生产运行要求数据库、AUTH_SECRET、规范 WEB_TRUSTED_ORIGIN，以�
 ## 文档入口
 
 [总入口](./docs/README.md) → [模块](./docs/modules/README.md)、[HTTP 接口索引](./docs/路由与接口索引.md)、[历史归档](./docs/archive/README.md)。部署与晋级见[CI 与 Zeabur](./docs/CI与Zeabur发布.md)。源码、本地测试、浏览器、远程 CI 和生产证据分别记录。
+
+## 私有服务认证与 BFF 配对
+
+业务 API 必须配置运行时 API_SERVICE_TOKEN（64 位小写 hex、32 随机字节），与配套 Web 相同。proxy 先验证服务身份，再读取用户/地域/数据库；只有 /api/health 例外。Web BFF 默认拒绝，公开 JSON 只供私网 SSR。SQL 查询台已删除，固定分析保留，生产构建拒绝恢复 SQL。开发/CI 只用合成值；Web 不持有 DB/认证签名/存储管理凭据。配对部署和真实网络/egress 验收见[公共边界](./docs/公开门户运行边界.md)。本次未部署、未修改数据库或存储。

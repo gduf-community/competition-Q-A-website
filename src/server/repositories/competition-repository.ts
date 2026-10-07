@@ -195,7 +195,7 @@ export interface PublicCompetitionQuery {
   year?: number;
   limit?: number;
   offset?: number;
-  sort?: "recent" | "featured";
+  sort?: "recent" | "featured" | "registration";
 }
 
 const publicCompetitionColumns = {
@@ -243,7 +243,8 @@ function filterDemoSummaries(query: PublicCompetitionQuery) {
     (query.year === undefined || competition.competitionYear === query.year) &&
     (!query.keyword || [competition.title, competition.category, competition.department]
       .some(value => value.toLowerCase().includes(query.keyword!.toLowerCase()))))
-    .sort(query.sort === "featured" ? (left, right) =>
+    .sort(query.sort === "registration" ? (left, right) =>
+      (left.registrationStartAt ? new Date(left.registrationStartAt).getTime() : Number.MAX_SAFE_INTEGER) - (right.registrationStartAt ? new Date(right.registrationStartAt).getTime() : Number.MAX_SAFE_INTEGER) || left.title.localeCompare(right.title, "zh-CN") : query.sort === "featured" ? (left, right) =>
       FEATURED_STATUS_ORDER[left.status] - FEATURED_STATUS_ORDER[right.status] ||
       left.title.localeCompare(right.title, "zh-CN") : compareCompetitionByRecent);
 }
@@ -257,7 +258,9 @@ export async function listPublicCompetitionSummaries(input: PublicCompetitionQue
   }
   const rows = await getDb().select(publicCompetitionColumns).from(competitionsTable)
     .where(publicCompetitionWhere(query))
-    .orderBy(...(query.sort === "featured" ? [
+    .orderBy(...(query.sort === "registration" ? [
+      asc(competitionsTable.registrationStartAt), sql`${competitionsTable.title} COLLATE "zh-Hans-CN-x-icu"`, asc(competitionsTable.id),
+    ] : query.sort === "featured" ? [
       sql`CASE ${competitionsTable.status} WHEN 'registration_open' THEN 0 WHEN 'previous_recording' THEN 1
         WHEN 'upcoming' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'finished' THEN 4 ELSE 5 END`,
       sql`${competitionsTable.title} COLLATE "zh-Hans-CN-x-icu"`,
@@ -281,6 +284,18 @@ export async function countPublicCompetitions(query: PublicCompetitionQuery = {}
   const [row] = await getDb().select({ total: count() }).from(competitionsTable)
     .where(publicCompetitionWhere(query));
   return row.total;
+}
+
+/** Year navigation contains aggregates only, never the full competition rows. */
+export async function listPublicCompetitionYears() {
+  if (isDemoDataEnabled()) {
+    const counts = new Map<number, number>();
+    for (const row of filterDemoSummaries({})) counts.set(row.competitionYear, (counts.get(row.competitionYear) ?? 0) + 1);
+    return [...counts].sort(([a], [b]) => b - a).map(([year, total]) => ({ year, total }));
+  }
+  return getDb().select({ year: competitionsTable.competitionYear, total: count() })
+    .from(competitionsTable).where(publicCompetitionWhere({}))
+    .groupBy(competitionsTable.competitionYear).orderBy(desc(competitionsTable.competitionYear));
 }
 
 // Internal consumers retain the full detail contract, including hidden records.

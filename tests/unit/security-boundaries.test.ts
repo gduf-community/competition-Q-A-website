@@ -9,6 +9,17 @@ import { readS3File } from "@/lib/storage/s3-storage";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { sanitizeRichTextImageSrc } from "@/lib/security/html-sanitize";
 import { resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
+import { hasValidServiceToken } from "@/lib/security/service-auth";
+
+test("service authentication fails closed and accepts only the configured Bearer credential", () => {
+  const token = "a".repeat(64);
+  for (const authorization of ["", "Bearer attacker", "Basic " + token, "Bearer " + "b".repeat(64), "Bearer " + token + " extra"]) {
+    assert.equal(hasValidServiceToken(new Headers({ authorization }), token), false);
+  }
+  const headers = new Headers({ authorization: "Bearer " + token, "x-forwarded-host": "forged.invalid" });
+  assert.equal(hasValidServiceToken(headers, token), true);
+  for (const configured of ["", "short", "g".repeat(64)]) assert.equal(hasValidServiceToken(headers, configured), false);
+});
 
 import { createCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME, isValidCsrfPair } from "@/lib/security/csrf";
 import { assertSameOrigin } from "@/lib/security/origin-guard";

@@ -60,7 +60,7 @@ test("static template imports match quoted imports without treating interpolatio
 });
 test("static dynamic imports enforce public module symbols", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-ci-literals-"));
-  const consumer = "src/server/services/admin-sql-console.ts";
+  const consumer = "src/lib/admin/analytics-types.ts";
   const target = "src/server/repositories/application-repository.ts";
   const targetSource = "export const submitApplication = () => {};";
   // Keep production module paths, dependencies and public symbols; this fixture has no owned tests.
@@ -73,7 +73,7 @@ test("static dynamic imports enforce public module symbols", () => {
     fs.writeFileSync(path.join(root, target), targetSource);
     for (const call of ["import", "require"]) {
       for (const quote of ['"', "`"]) {
-        const source = `export const read = async () => (await ${call}(${quote}../repositories/application-repository${quote})).submitApplication;`;
+        const source = `export const read = async () => (await ${call}(${quote}../../server/repositories/application-repository${quote})).submitApplication;`;
         fs.writeFileSync(path.join(root, consumer), source);
         const errors = checkModules(root, fixtureManifest).errors;
         assert.equal(errors.length, 1, source);
@@ -86,11 +86,11 @@ test("static dynamic imports enforce public module symbols", () => {
   }
 });
 test("static dynamic imports include affected consumers from both base and head graphs", () => {
-  const consumer = "src/server/services/admin-sql-console.ts";
+  const consumer = "src/lib/admin/analytics-types.ts";
   const target = "src/server/repositories/application-repository.ts";
   for (const call of ["import", "require"]) {
     for (const quote of ['"', "`"]) {
-      const source = `export const value = ${call}(${quote}../repositories/application-repository${quote});`;
+      const source = `export const value = ${call}(${quote}../../server/repositories/application-repository${quote});`;
       const withoutConsumer = new Map([[target, "export const value = 1;"]]);
       const withConsumer = new Map([...withoutConsumer, [consumer, source]]);
       for (const snapshots of [[withConsumer, withoutConsumer], [withoutConsumer, withConsumer]]) {
@@ -132,6 +132,6 @@ test("source graphs preserve removed consumers across rename and dependency dele
 });
 test("cross-module repository writes and broad namespace imports are rejected", () => {
   const target = "src/server/repositories/application-repository.ts";
-  for (const names of [["submitApplication"], ["*"], []]) assert.match(boundaryError("src/server/services/admin-sql-console.ts", { names }, target, manifest), /non-public/);
-  assert.match(boundaryError("src/server/services/admin-sql-console.ts", { names: ["createAccessLog"] }, "src/server/repositories/security-situation-repository.ts", manifest), /infrastructure exception/);
+  for (const names of [["submitApplication"], ["*"], []]) assert.match(boundaryError("src/lib/admin/analytics-types.ts", { names }, target, manifest), /non-public/);
+  assert.match(boundaryError("src/lib/admin/analytics-types.ts", { names: ["createAccessLog"] }, "src/server/repositories/security-situation-repository.ts", manifest), /infrastructure exception/);
 });
