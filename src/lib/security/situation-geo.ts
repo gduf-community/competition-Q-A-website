@@ -301,7 +301,8 @@ const builtinGeoRules: GeoCidrRule[] = [
 const MAXMIND_ROOT = join(process.cwd(), "data", "geoip", "maxmind");
 
 let geoRulesCache: GeoCidrRule[] | null = null;
-let maxMindReadersCache: MaxMindReaders | null = null;
+// undefined = never attempted; null = missing/invalid and must not be retried per request.
+const maxMindReadersCache: Partial<MaxMindReaders> = {};
 
 function parseGeoNumber(raw: string | null) {
   if (!raw) return null;
@@ -501,25 +502,26 @@ function readMaxMindReader<T extends CityResponse | CountryResponse | AsnRespons
   }
 }
 
-function getMaxMindReaders(): MaxMindReaders {
-  if (maxMindReadersCache) {
-    return maxMindReadersCache;
+function resolveMaxMindGeo(ip: string, includeIsp: boolean): SituationGeoLocation | null {
+  if (maxMindReadersCache.city === undefined) {
+    maxMindReadersCache.city = readMaxMindReader<CityResponse>("GeoLite2-City.mmdb");
   }
-
-  maxMindReadersCache = {
-    city: readMaxMindReader<CityResponse>("GeoLite2-City.mmdb"),
-    country: readMaxMindReader<CountryResponse>("GeoLite2-Country.mmdb"),
-    asn: readMaxMindReader<AsnResponse>("GeoLite2-ASN.mmdb"),
-  };
-  return maxMindReadersCache;
-}
-
-function resolveMaxMindGeo(ip: string): SituationGeoLocation | null {
-  const readers = getMaxMindReaders();
-  const city = readers.city?.get(ip) ?? null;
-  const country = city?.country ?? readers.country?.get(ip)?.country ?? null;
+  const city = maxMindReadersCache.city?.get(ip) ?? null;
+  let country = city?.country ?? null;
+  if (!country) {
+    if (maxMindReadersCache.country === undefined) {
+      maxMindReadersCache.country = readMaxMindReader<CountryResponse>("GeoLite2-Country.mmdb");
+    }
+    country = maxMindReadersCache.country?.get(ip)?.country ?? null;
+  }
   const subdivision = city?.subdivisions?.[0] ?? null;
-  const asn = readers.asn?.get(ip) ?? null;
+  let asn: AsnResponse | null = null;
+  if (includeIsp) {
+    if (maxMindReadersCache.asn === undefined) {
+      maxMindReadersCache.asn = readMaxMindReader<AsnResponse>("GeoLite2-ASN.mmdb");
+    }
+    asn = maxMindReadersCache.asn?.get(ip) ?? null;
+  }
 
   const location: SituationGeoLocation = fillCenter({
     country: normalizeCountryName(
@@ -558,6 +560,8 @@ export function isGuangdongRegion(location: Pick<SituationGeoLocation, "province
 export function resolveSituationGeo(input: {
   ip: string | null;
   headers?: HeaderCarrier;
+  /** Access decisions only need geography. Logging/snapshot consumers retain ISP by default. */
+  includeIsp?: boolean;
 }): SituationGeoLocation {
   const ip = normalizeIp(input.ip);
   if (!ip) {
@@ -632,7 +636,7 @@ export function resolveSituationGeo(input: {
     }
   }
 
-  const maxMindMatched = resolveMaxMindGeo(ip);
+  const maxMindMatched = resolveMaxMindGeo(ip, input.includeIsp !== false);
   if (maxMindMatched) {
     return maxMindMatched;
   }
