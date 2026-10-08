@@ -1,0 +1,5333 @@
+{
+  "version": 1,
+  "generatedAt": "2026-10-08T05:28:08.595Z",
+  "archiveSha256": "55879b744fcffa5b5621d4eb0d41768428f8849c297f8480433392c6df6f2bfb",
+  "method": "Each checkpoint carries its sampled timestamp; +5/+30 uses nearest within 1500ms. Peak is maximum observed process RSS since before, with all memory components at that instant and separate component maxima. No missing checkpoint is extrapolated. Serial bursts; idle observation overlaps on one Windows host.",
+  "excludedRuns": [
+    "geo-long and hall-long: flattened pnpm runtime failed to start",
+    "repeat-combined-2: interrupted before result",
+    "no-sampling controls: not completed"
+  ],
+  "runs": [
+    {
+      "label": "baseline-long",
+      "manifest": {
+        "label": "baseline-long",
+        "apiSha": "675d8528060cba670fe0217df5abbb451b0b7c65",
+        "apiDirty": "M src/lib/security/situation-geo.ts\n M src/proxy.ts",
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "DuxUeHLTbNlN59xxkOlq3",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          15892,
+          19752
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": true,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T03:34:33.443Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T03:34:33.447Z",
+          "completedAt": "2026-10-08T03:34:38.939Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 690.3523999999998,
+          "p95Ms": 1077.4767000000002,
+          "homeP50Ms": 706.5121999999992,
+          "homeP95Ms": 1083.7183,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T03:34:40.048Z",
+          "completedAt": "2026-10-08T03:34:44.200Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 513.1503999999986,
+          "p95Ms": 688.6355000000003,
+          "homeP50Ms": 559.1926000000003,
+          "homeP95Ms": 699.6280999999999,
+          "failed": 0
+        },
+        {
+          "phase": "+5min",
+          "at": "2026-10-08T03:39:45.324Z"
+        },
+        {
+          "phase": "+30min",
+          "at": "2026-10-08T04:04:45.319Z"
+        }
+      ],
+      "phaseEvidenceSource": "result.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 706.5121999999992,
+          "homeP95Ms": 1083.7183,
+          "p50Ms": 690.3523999999998,
+          "p95Ms": 1077.4767000000002,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 559.1926000000003,
+          "homeP95Ms": 699.6280999999999,
+          "p50Ms": 513.1503999999986,
+          "p95Ms": 688.6355000000003,
+          "homeBytes": 668263
+        }
+      ],
+      "events": [
+        {
+          "event_type": "view_competition_list",
+          "count": 48
+        },
+        {
+          "event_type": "view_home",
+          "count": 106
+        }
+      ],
+      "accesses": [
+        {
+          "source": "local",
+          "count": 130
+        }
+      ],
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 15892,
+          "startedAt": "2026-10-08T03:34:30.293Z",
+          "sampleCount": 1799,
+          "rawFile": "api-15892.jsonl",
+          "rawSha256": "de69151e8179802c5006b6ddb69257a640e628a47cb32d652f9c5c3ebc8a5e59",
+          "observedSeconds": 1812.49,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T03:34:32.537Z",
+              "phase": "sample",
+              "pid": 15892,
+              "startedAt": "2026-10-08T03:34:30.293Z",
+              "uptime": 2.2443288,
+              "memory": {
+                "rss": 145551360,
+                "heapTotal": 101519360,
+                "heapUsed": 68034760,
+                "external": 4291982,
+                "arrayBuffers": 343826
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 32.915455
+            },
+            "peak": {
+              "at": "2026-10-08T03:34:59.728Z",
+              "phase": "sample",
+              "pid": 15892,
+              "startedAt": "2026-10-08T03:34:30.293Z",
+              "uptime": 29.435136,
+              "memory": {
+                "rss": 180109312,
+                "heapTotal": 129568768,
+                "heapUsed": 101071584,
+                "external": 4408146,
+                "arrayBuffers": 460022
+              },
+              "counters": {
+                "queries": 1160,
+                "rows": 1027,
+                "rowBytes": 232833,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 324,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 33.619967
+            },
+            "last": {
+              "at": "2026-10-08T04:04:45.027Z",
+              "phase": "sample",
+              "pid": 15892,
+              "startedAt": "2026-10-08T03:34:30.293Z",
+              "uptime": 1814.7341431,
+              "memory": {
+                "rss": 126312448,
+                "heapTotal": 73732096,
+                "heapUsed": 69118680,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1160,
+                "rows": 1027,
+                "rowBytes": 232833,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 324,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 47.316991
+            },
+            "+5min": {
+              "at": "2026-10-08T03:39:45.470Z",
+              "phase": "sample",
+              "pid": 15892,
+              "startedAt": "2026-10-08T03:34:30.293Z",
+              "uptime": 315.1793248,
+              "memory": {
+                "rss": 125599744,
+                "heapTotal": 74780672,
+                "heapUsed": 68729200,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1160,
+                "rows": 1027,
+                "rowBytes": 232833,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 324,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 57.901055,
+              "checkpointGapMs": 146
+            },
+            "+30min": {
+              "at": "2026-10-08T04:04:45.027Z",
+              "phase": "sample",
+              "pid": 15892,
+              "startedAt": "2026-10-08T03:34:30.293Z",
+              "uptime": 1814.7341431,
+              "memory": {
+                "rss": 126312448,
+                "heapTotal": 73732096,
+                "heapUsed": 69118680,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1160,
+                "rows": 1027,
+                "rowBytes": 232833,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 324,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 47.316991,
+              "checkpointGapMs": -292
+            }
+          },
+          "peakDeltaRss": 34557952,
+          "componentPeaks": {
+            "rss": 180109312,
+            "heapTotal": 129568768,
+            "heapUsed": 101084992,
+            "external": 4521402,
+            "arrayBuffers": 573150
+          },
+          "counterDelta": {
+            "queries": 1155,
+            "rows": 1025,
+            "rowBytes": 232319,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 324,
+            "award_certificate": 1,
+            "hall_of_fame_entry": 1,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 19752,
+          "startedAt": "2026-10-08T03:34:30.301Z",
+          "sampleCount": 1799,
+          "rawFile": "web-19752.jsonl",
+          "rawSha256": "9a7ec55c64fc489a8e9dd093a190ec736da8d47b6bab4baedbcfea1933d87065",
+          "observedSeconds": 1811.814,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T03:34:33.359Z",
+              "phase": "sample",
+              "pid": 19752,
+              "startedAt": "2026-10-08T03:34:30.301Z",
+              "uptime": 3.057961,
+              "memory": {
+                "rss": 145698816,
+                "heapTotal": 90353664,
+                "heapUsed": 60661920,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 31.997951
+            },
+            "peak": {
+              "at": "2026-10-08T03:34:42.536Z",
+              "phase": "sample",
+              "pid": 19752,
+              "startedAt": "2026-10-08T03:34:30.301Z",
+              "uptime": 12.23496,
+              "memory": {
+                "rss": 356245504,
+                "heapTotal": 231038976,
+                "heapUsed": 201215840,
+                "external": 61616546,
+                "arrayBuffers": 57630238
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 69.599231
+            },
+            "last": {
+              "at": "2026-10-08T04:04:45.173Z",
+              "phase": "sample",
+              "pid": 19752,
+              "startedAt": "2026-10-08T03:34:30.301Z",
+              "uptime": 1814.8710037,
+              "memory": {
+                "rss": 143585280,
+                "heapTotal": 120266752,
+                "heapUsed": 64217624,
+                "external": 4125538,
+                "arrayBuffers": 139230
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 68.288511
+            },
+            "+5min": {
+              "at": "2026-10-08T03:39:45.474Z",
+              "phase": "sample",
+              "pid": 19752,
+              "startedAt": "2026-10-08T03:34:30.301Z",
+              "uptime": 315.172213,
+              "memory": {
+                "rss": 142999552,
+                "heapTotal": 121315328,
+                "heapUsed": 64282656,
+                "external": 4125538,
+                "arrayBuffers": 139230
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 57.802751,
+              "checkpointGapMs": 150
+            },
+            "+30min": {
+              "at": "2026-10-08T04:04:45.173Z",
+              "phase": "sample",
+              "pid": 19752,
+              "startedAt": "2026-10-08T03:34:30.301Z",
+              "uptime": 1814.8710037,
+              "memory": {
+                "rss": 143585280,
+                "heapTotal": 120266752,
+                "heapUsed": 64217624,
+                "external": 4125538,
+                "arrayBuffers": 139230
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 68.288511,
+              "checkpointGapMs": -146
+            }
+          },
+          "peakDeltaRss": 210546688,
+          "componentPeaks": {
+            "rss": 356245504,
+            "heapTotal": 231038976,
+            "heapUsed": 201215840,
+            "external": 61616546,
+            "arrayBuffers": 57630238
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Runtime was main a076eff; observed source checkout was #84 with dirty Geo work. Rebuild attempted against the running original build directory and partially removed files. Excluded from clean comparison, +30 retained as an interrupted-build observation."
+    },
+    {
+      "label": "baseline-long-clean",
+      "manifest": {
+        "label": "baseline-long-clean",
+        "apiSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "584c93b76918dab4e0e691f86fb6cc096d1f11e10a67d9a555d417adbe3fda25",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mhosPrHEIAiE8EC9fkSGP",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          27040,
+          23940
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:02:35.765Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:02:35.768Z",
+          "completedAt": "2026-10-08T04:02:41.744Z"
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:02:42.859Z",
+          "completedAt": "2026-10-08T04:02:47.424Z"
+        }
+      ],
+      "phaseEvidenceSource": "captured tool stdout",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 746.3074000000006,
+          "homeP95Ms": 1297.0321000000004,
+          "p50Ms": 737.0681999999997,
+          "p95Ms": 1295.8793000000005,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 615.5964999999997,
+          "homeP95Ms": 785.7491000000009,
+          "p50Ms": 601.6504000000004,
+          "p95Ms": 782.6532000000007,
+          "homeBytes": 668396
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 27040,
+          "startedAt": "2026-10-08T04:02:31.853Z",
+          "sampleCount": 217,
+          "rawFile": "api-27040.jsonl",
+          "rawSha256": "86da28d6881131b4f1031a67cbb0ae25907e7b85b779e86af185db971fed0eb5",
+          "observedSeconds": 215.871,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:02:34.858Z",
+              "phase": "sample",
+              "pid": 27040,
+              "startedAt": "2026-10-08T04:02:31.853Z",
+              "uptime": 3.0038338,
+              "memory": {
+                "rss": 150536192,
+                "heapTotal": 102830080,
+                "heapUsed": 66159528,
+                "external": 4291888,
+                "arrayBuffers": 343732
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 40.861695
+            },
+            "peak": {
+              "at": "2026-10-08T04:03:01.102Z",
+              "phase": "sample",
+              "pid": 27040,
+              "startedAt": "2026-10-08T04:02:31.853Z",
+              "uptime": 29.248057,
+              "memory": {
+                "rss": 180383744,
+                "heapTotal": 127995904,
+                "heapUsed": 100707976,
+                "external": 4410202,
+                "arrayBuffers": 462014
+              },
+              "counters": {
+                "queries": 1151,
+                "rows": 1007,
+                "rowBytes": 229968,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 315,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 33.439743
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.729Z",
+              "phase": "sample",
+              "pid": 27040,
+              "startedAt": "2026-10-08T04:02:31.853Z",
+              "uptime": 218.8741783,
+              "memory": {
+                "rss": 126365696,
+                "heapTotal": 75042816,
+                "heapUsed": 68389552,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1151,
+                "rows": 1007,
+                "rowBytes": 229968,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 315,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 34.340863
+            }
+          },
+          "peakDeltaRss": 29847552,
+          "componentPeaks": {
+            "rss": 180383744,
+            "heapTotal": 127995904,
+            "heapUsed": 100755488,
+            "external": 4628166,
+            "arrayBuffers": 597903
+          },
+          "counterDelta": {
+            "queries": 1146,
+            "rows": 1005,
+            "rowBytes": 229454,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 315,
+            "award_certificate": 1,
+            "hall_of_fame_entry": 1,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 23940,
+          "startedAt": "2026-10-08T04:02:31.855Z",
+          "sampleCount": 218,
+          "rawFile": "web-23940.jsonl",
+          "rawSha256": "04b4246162db9d228b866f05511bc7b77cf9022b54917373d8ccbc419ad8db8b",
+          "observedSeconds": 215.949,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:02:34.946Z",
+              "phase": "sample",
+              "pid": 23940,
+              "startedAt": "2026-10-08T04:02:31.855Z",
+              "uptime": 3.0901185,
+              "memory": {
+                "rss": 149307392,
+                "heapTotal": 90091520,
+                "heapUsed": 60718360,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 81.526783
+            },
+            "peak": {
+              "at": "2026-10-08T04:03:12.427Z",
+              "phase": "sample",
+              "pid": 23940,
+              "startedAt": "2026-10-08T04:02:31.855Z",
+              "uptime": 40.5717717,
+              "memory": {
+                "rss": 308944896,
+                "heapTotal": 196616192,
+                "heapUsed": 168194200,
+                "external": 46032003,
+                "arrayBuffers": 42056131
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 35.160063
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.895Z",
+              "phase": "sample",
+              "pid": 23940,
+              "startedAt": "2026-10-08T04:02:31.855Z",
+              "uptime": 219.03862,
+              "memory": {
+                "rss": 135450624,
+                "heapTotal": 89882624,
+                "heapUsed": 57997672,
+                "external": 4082306,
+                "arrayBuffers": 106434
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.570239
+            }
+          },
+          "peakDeltaRss": 159637504,
+          "componentPeaks": {
+            "rss": 308944896,
+            "heapTotal": 196616192,
+            "heapUsed": 168194200,
+            "external": 46032003,
+            "arrayBuffers": 42056131
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "geo-long-clean",
+      "manifest": {
+        "label": "geo-long-clean",
+        "apiSha": "9562523a654d9f544c059b0f7d086c880717d811",
+        "apiCheckoutSha": "9562523a654d9f544c059b0f7d086c880717d811",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "9562523a654d9f544c059b0f7d086c880717d811",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "539ad76311184284e8a83b922294cb41c858782f3ae0abc4a598bc43c97f6ece",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "GDz0vl6aE9uNL1KnXGCa-",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          18676,
+          22400
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:00:24.563Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:00:24.566Z",
+          "completedAt": "2026-10-08T04:00:29.697Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 629.6214,
+          "p95Ms": 1203.0648999999994,
+          "homeP50Ms": 649.4283999999998,
+          "homeP95Ms": 1206.5447000000004,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:00:30.810Z",
+          "completedAt": "2026-10-08T04:00:35.486Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 625.7888000000003,
+          "p95Ms": 810.421699999999,
+          "homeP50Ms": 645.7492999999995,
+          "homeP95Ms": 814.8890999999985,
+          "failed": 0
+        },
+        {
+          "phase": "+5min",
+          "at": "2026-10-08T04:05:36.643Z"
+        }
+      ],
+      "phaseEvidenceSource": "phases.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 649.4283999999998,
+          "homeP95Ms": 1206.5447000000004,
+          "p50Ms": 629.6214,
+          "p95Ms": 1203.0648999999994,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 645.7492999999995,
+          "homeP95Ms": 814.8890999999985,
+          "p50Ms": 625.7888000000003,
+          "p95Ms": 810.421699999999,
+          "homeBytes": 668396
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 18676,
+          "startedAt": "2026-10-08T04:00:21.289Z",
+          "sampleCount": 347,
+          "rawFile": "api-18676.jsonl",
+          "rawSha256": "98f3a24e0d883bf0dbc8b109278202f4fb2064a6579c59892a68bdea51bee744",
+          "observedSeconds": 347.132,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:00:23.597Z",
+              "phase": "sample",
+              "pid": 18676,
+              "startedAt": "2026-10-08T04:00:21.289Z",
+              "uptime": 2.3066033,
+              "memory": {
+                "rss": 146751488,
+                "heapTotal": 100212736,
+                "heapUsed": 68255000,
+                "external": 4291982,
+                "arrayBuffers": 343826
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 35.127295
+            },
+            "peak": {
+              "at": "2026-10-08T04:00:50.792Z",
+              "phase": "sample",
+              "pid": 18676,
+              "startedAt": "2026-10-08T04:00:21.289Z",
+              "uptime": 29.5020794,
+              "memory": {
+                "rss": 182009856,
+                "heapTotal": 130097152,
+                "heapUsed": 99726880,
+                "external": 4367001,
+                "arrayBuffers": 418845
+              },
+              "counters": {
+                "queries": 1163,
+                "rows": 1041,
+                "rowBytes": 235254,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 327,
+                "hall_of_fame_entry": 1,
+                "award_certificate": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 38.633471
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.729Z",
+              "phase": "sample",
+              "pid": 18676,
+              "startedAt": "2026-10-08T04:00:21.289Z",
+              "uptime": 349.4366533,
+              "memory": {
+                "rss": 125743104,
+                "heapTotal": 73736192,
+                "heapUsed": 68889552,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1163,
+                "rows": 1041,
+                "rowBytes": 235254,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 327,
+                "hall_of_fame_entry": 1,
+                "award_certificate": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 34.340863
+            },
+            "+5min": {
+              "at": "2026-10-08T04:05:36.503Z",
+              "phase": "sample",
+              "pid": 18676,
+              "startedAt": "2026-10-08T04:00:21.289Z",
+              "uptime": 315.210566,
+              "memory": {
+                "rss": 125558784,
+                "heapTotal": 73736192,
+                "heapUsed": 68742584,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1163,
+                "rows": 1041,
+                "rowBytes": 235254,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 327,
+                "hall_of_fame_entry": 1,
+                "award_certificate": 1,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 49.479679,
+              "checkpointGapMs": -140
+            }
+          },
+          "peakDeltaRss": 35258368,
+          "componentPeaks": {
+            "rss": 182009856,
+            "heapTotal": 130097152,
+            "heapUsed": 99740288,
+            "external": 4629108,
+            "arrayBuffers": 614584
+          },
+          "counterDelta": {
+            "queries": 1158,
+            "rows": 1039,
+            "rowBytes": 234740,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 327,
+            "hall_of_fame_entry": 1,
+            "award_certificate": 1,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 22400,
+          "startedAt": "2026-10-08T04:00:21.286Z",
+          "sampleCount": 347,
+          "rawFile": "web-22400.jsonl",
+          "rawSha256": "e2ca21f74d3a93fec28c64e81ff004bac7837c16c4ae7adfb3fd9deeffe94221",
+          "observedSeconds": 346.458,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:00:24.446Z",
+              "phase": "sample",
+              "pid": 22400,
+              "startedAt": "2026-10-08T04:00:21.286Z",
+              "uptime": 3.1598952,
+              "memory": {
+                "rss": 149524480,
+                "heapTotal": 90353664,
+                "heapUsed": 60635304,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.537471
+            },
+            "peak": {
+              "at": "2026-10-08T04:00:53.811Z",
+              "phase": "sample",
+              "pid": 22400,
+              "startedAt": "2026-10-08T04:00:21.286Z",
+              "uptime": 32.524706,
+              "memory": {
+                "rss": 259653632,
+                "heapTotal": 168108032,
+                "heapUsed": 134078256,
+                "external": 21015111,
+                "arrayBuffers": 17039239
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.373631
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.904Z",
+              "phase": "sample",
+              "pid": 22400,
+              "startedAt": "2026-10-08T04:00:21.286Z",
+              "uptime": 349.6145371,
+              "memory": {
+                "rss": 135643136,
+                "heapTotal": 85688320,
+                "heapUsed": 58400736,
+                "external": 4115102,
+                "arrayBuffers": 139230
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.603007
+            },
+            "+5min": {
+              "at": "2026-10-08T04:05:36.621Z",
+              "phase": "sample",
+              "pid": 22400,
+              "startedAt": "2026-10-08T04:00:21.286Z",
+              "uptime": 315.3313961,
+              "memory": {
+                "rss": 135520256,
+                "heapTotal": 85688320,
+                "heapUsed": 58265272,
+                "external": 4115102,
+                "arrayBuffers": 139230
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 49.545215,
+              "checkpointGapMs": -22
+            }
+          },
+          "peakDeltaRss": 110129152,
+          "componentPeaks": {
+            "rss": 259653632,
+            "heapTotal": 168108032,
+            "heapUsed": 137018624,
+            "external": 29954253,
+            "arrayBuffers": 25978381
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "hall-long-clean",
+      "manifest": {
+        "label": "hall-long-clean",
+        "apiSha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+        "apiCheckoutSha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "580e5ad204d97a35c03c66d77dc7aa1faf060d0d76ae7a48eff07394cd1cd10f",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "CRj0ncOE8NRLETVZxQeNF",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          3272,
+          2252
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T03:57:31.062Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T03:57:31.065Z",
+          "completedAt": "2026-10-08T03:57:36.050Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 609.0268999999998,
+          "p95Ms": 1061.1807000000003,
+          "homeP50Ms": 639.7381999999998,
+          "homeP95Ms": 1067.0923000000003,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T03:57:37.246Z",
+          "completedAt": "2026-10-08T03:57:44.634Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 636.203300000001,
+          "p95Ms": 1545.8132000000005,
+          "homeP50Ms": 1170.2859000000008,
+          "homeP95Ms": 1557.0505000000012,
+          "failed": 0
+        },
+        {
+          "phase": "+5min",
+          "at": "2026-10-08T04:02:45.765Z"
+        }
+      ],
+      "phaseEvidenceSource": "phases.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 639.7381999999998,
+          "homeP95Ms": 1067.0923000000003,
+          "p50Ms": 609.0268999999998,
+          "p95Ms": 1061.1807000000003,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 1170.2859000000008,
+          "homeP95Ms": 1557.0505000000012,
+          "p50Ms": 636.203300000001,
+          "p95Ms": 1545.8132000000005,
+          "homeBytes": 668396
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 3272,
+          "startedAt": "2026-10-08T03:57:27.889Z",
+          "sampleCount": 519,
+          "rawFile": "api-3272.jsonl",
+          "rawSha256": "d1e8c280664360730d7fdfc17f83dcedd4f9a17e87afb6357d654d0dfbfc87c3",
+          "observedSeconds": 520.64,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T03:57:30.221Z",
+              "phase": "sample",
+              "pid": 3272,
+              "startedAt": "2026-10-08T03:57:27.889Z",
+              "uptime": 2.3326357,
+              "memory": {
+                "rss": 148316160,
+                "heapTotal": 100999168,
+                "heapUsed": 66474448,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 33.947647
+            },
+            "peak": {
+              "at": "2026-10-08T03:58:16.702Z",
+              "phase": "sample",
+              "pid": 3272,
+              "startedAt": "2026-10-08T03:57:27.889Z",
+              "uptime": 48.8133931,
+              "memory": {
+                "rss": 180944896,
+                "heapTotal": 128524288,
+                "heapUsed": 93311528,
+                "external": 4301076,
+                "arrayBuffers": 352952
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216837,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 121.831423
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.861Z",
+              "phase": "sample",
+              "pid": 3272,
+              "startedAt": "2026-10-08T03:57:27.889Z",
+              "uptime": 522.973227,
+              "memory": {
+                "rss": 126668800,
+                "heapTotal": 73211904,
+                "heapUsed": 68400240,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216837,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 34.537471
+            },
+            "+5min": {
+              "at": "2026-10-08T04:02:46.153Z",
+              "phase": "sample",
+              "pid": 3272,
+              "startedAt": "2026-10-08T03:57:27.889Z",
+              "uptime": 318.2640507,
+              "memory": {
+                "rss": 126390272,
+                "heapTotal": 74260480,
+                "heapUsed": 68376904,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216837,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 34.308095,
+              "checkpointGapMs": 388
+            }
+          },
+          "peakDeltaRss": 32628736,
+          "componentPeaks": {
+            "rss": 180944896,
+            "heapTotal": 128524288,
+            "heapUsed": 101325304,
+            "external": 4627346,
+            "arrayBuffers": 606392
+          },
+          "counterDelta": {
+            "queries": 1161,
+            "rows": 1175,
+            "rowBytes": 216323,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 328,
+            "award_certificate": 2,
+            "hall_of_fame_entry": 2,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 2252,
+          "startedAt": "2026-10-08T03:57:27.884Z",
+          "sampleCount": 518,
+          "rawFile": "web-2252.jsonl",
+          "rawSha256": "1ab2b9485ae433c1688030706ce04aa772369ce0a9fb37724a8b18576dd48381",
+          "observedSeconds": 518.996,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T03:57:31.060Z",
+              "phase": "sample",
+              "pid": 2252,
+              "startedAt": "2026-10-08T03:57:27.884Z",
+              "uptime": 3.1753898,
+              "memory": {
+                "rss": 148897792,
+                "heapTotal": 90615808,
+                "heapUsed": 60761976,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.275327
+            },
+            "peak": {
+              "at": "2026-10-08T03:58:16.698Z",
+              "phase": "sample",
+              "pid": 2252,
+              "startedAt": "2026-10-08T03:57:27.884Z",
+              "uptime": 48.8136643,
+              "memory": {
+                "rss": 304234496,
+                "heapTotal": 194994176,
+                "heapUsed": 164411032,
+                "external": 43474360,
+                "arrayBuffers": 39498488
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 39.321599
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.056Z",
+              "phase": "sample",
+              "pid": 2252,
+              "startedAt": "2026-10-08T03:57:27.884Z",
+              "uptime": 522.169347,
+              "memory": {
+                "rss": 138432512,
+                "heapTotal": 88834048,
+                "heapUsed": 58934888,
+                "external": 4164290,
+                "arrayBuffers": 188418
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.537471
+            },
+            "+5min": {
+              "at": "2026-10-08T04:02:46.192Z",
+              "phase": "sample",
+              "pid": 2252,
+              "startedAt": "2026-10-08T03:57:27.884Z",
+              "uptime": 318.3057229,
+              "memory": {
+                "rss": 137900032,
+                "heapTotal": 89882624,
+                "heapUsed": 58987944,
+                "external": 4164290,
+                "arrayBuffers": 188418
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.340863,
+              "checkpointGapMs": 427
+            }
+          },
+          "peakDeltaRss": 155336704,
+          "componentPeaks": {
+            "rss": 304234496,
+            "heapTotal": 194994176,
+            "heapUsed": 165260384,
+            "external": 44374044,
+            "arrayBuffers": 40398172
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "combined-long-clean",
+      "manifest": {
+        "label": "combined-long-clean",
+        "apiSha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+        "apiCheckoutSha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "ee9c6c4ae39328cf923aef261b972c5315638ae5991e5d961f4283112e076d90",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mpoMDO1--Eb54nYJBRn0f",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          24860,
+          13716
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T03:55:01.565Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T03:55:01.568Z",
+          "completedAt": "2026-10-08T03:55:06.966Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 665.2368999999999,
+          "p95Ms": 1150.88,
+          "homeP50Ms": 684.9573,
+          "homeP95Ms": 1151.2520999999997,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T03:55:08.072Z",
+          "completedAt": "2026-10-08T03:55:12.546Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 573.3240999999998,
+          "p95Ms": 859.3330999999998,
+          "homeP50Ms": 585.5193999999992,
+          "homeP95Ms": 863.0131000000001,
+          "failed": 0
+        },
+        {
+          "phase": "+5min",
+          "at": "2026-10-08T04:00:13.680Z"
+        }
+      ],
+      "phaseEvidenceSource": "phases.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 684.9573,
+          "homeP95Ms": 1151.2520999999997,
+          "p50Ms": 665.2368999999999,
+          "p95Ms": 1150.88,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 585.5193999999992,
+          "homeP95Ms": 863.0131000000001,
+          "p50Ms": 573.3240999999998,
+          "p95Ms": 859.3330999999998,
+          "homeBytes": 668396
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 24860,
+          "startedAt": "2026-10-08T03:54:58.107Z",
+          "sampleCount": 667,
+          "rawFile": "api-24860.jsonl",
+          "rawSha256": "16fe2e6ad8cd7de87b45dab817ec8d66e5ee74b5ee38a89e18808a8ba2d8fee1",
+          "observedSeconds": 670.134,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T03:55:00.761Z",
+              "phase": "sample",
+              "pid": 24860,
+              "startedAt": "2026-10-08T03:54:58.107Z",
+              "uptime": 2.6530383,
+              "memory": {
+                "rss": 150159360,
+                "heapTotal": 102572032,
+                "heapUsed": 66269840,
+                "external": 4291888,
+                "arrayBuffers": 343732
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 34.013183
+            },
+            "peak": {
+              "at": "2026-10-08T03:55:31.044Z",
+              "phase": "sample",
+              "pid": 24860,
+              "startedAt": "2026-10-08T03:54:58.107Z",
+              "uptime": 32.9363626,
+              "memory": {
+                "rss": 182165504,
+                "heapTotal": 128786432,
+                "heapUsed": 96788240,
+                "external": 4377237,
+                "arrayBuffers": 429113
+              },
+              "counters": {
+                "queries": 1163,
+                "rows": 1174,
+                "rowBytes": 216623,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 325,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 35.160063
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.895Z",
+              "phase": "sample",
+              "pid": 24860,
+              "startedAt": "2026-10-08T03:54:58.107Z",
+              "uptime": 672.7851095,
+              "memory": {
+                "rss": 127336448,
+                "heapTotal": 73736192,
+                "heapUsed": 68806296,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1163,
+                "rows": 1174,
+                "rowBytes": 216623,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 325,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 34.406399
+            },
+            "+5min": {
+              "at": "2026-10-08T04:00:13.743Z",
+              "phase": "sample",
+              "pid": 24860,
+              "startedAt": "2026-10-08T03:54:58.107Z",
+              "uptime": 315.6347101,
+              "memory": {
+                "rss": 126775296,
+                "heapTotal": 74784768,
+                "heapUsed": 68889264,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1163,
+                "rows": 1174,
+                "rowBytes": 216623,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 325,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 36.339711,
+              "checkpointGapMs": 63
+            }
+          },
+          "peakDeltaRss": 32006144,
+          "componentPeaks": {
+            "rss": 182165504,
+            "heapTotal": 128786432,
+            "heapUsed": 101398952,
+            "external": 4565244,
+            "arrayBuffers": 598336
+          },
+          "counterDelta": {
+            "queries": 1158,
+            "rows": 1172,
+            "rowBytes": 216109,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 325,
+            "award_certificate": 2,
+            "hall_of_fame_entry": 2,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 13716,
+          "startedAt": "2026-10-08T03:54:58.106Z",
+          "sampleCount": 667,
+          "rawFile": "web-13716.jsonl",
+          "rawSha256": "19ac71710cca92f3f196ca6d4cb58f17427ec018dd899cb0dbe629ba3388826e",
+          "observedSeconds": 669.306,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T03:55:01.402Z",
+              "phase": "sample",
+              "pid": 13716,
+              "startedAt": "2026-10-08T03:54:58.106Z",
+              "uptime": 3.2958225,
+              "memory": {
+                "rss": 149184512,
+                "heapTotal": 90091520,
+                "heapUsed": 60740008,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 35.160063
+            },
+            "peak": {
+              "at": "2026-10-08T03:55:27.765Z",
+              "phase": "sample",
+              "pid": 13716,
+              "startedAt": "2026-10-08T03:54:58.106Z",
+              "uptime": 29.6590439,
+              "memory": {
+                "rss": 292245504,
+                "heapTotal": 181706752,
+                "heapUsed": 154426104,
+                "external": 45472717,
+                "arrayBuffers": 41496845
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.439167
+            },
+            "last": {
+              "at": "2026-10-08T04:06:10.708Z",
+              "phase": "sample",
+              "pid": 13716,
+              "startedAt": "2026-10-08T03:54:58.106Z",
+              "uptime": 672.5968556,
+              "memory": {
+                "rss": 136425472,
+                "heapTotal": 85950464,
+                "heapUsed": 59519552,
+                "external": 4164290,
+                "arrayBuffers": 188418
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.603007
+            },
+            "+5min": {
+              "at": "2026-10-08T04:00:13.519Z",
+              "phase": "sample",
+              "pid": 13716,
+              "startedAt": "2026-10-08T03:54:58.106Z",
+              "uptime": 315.4086614,
+              "memory": {
+                "rss": 135688192,
+                "heapTotal": 86999040,
+                "heapUsed": 58975968,
+                "external": 4164290,
+                "arrayBuffers": 188418
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 35.717119,
+              "checkpointGapMs": -161
+            }
+          },
+          "peakDeltaRss": 143060992,
+          "componentPeaks": {
+            "rss": 292245504,
+            "heapTotal": 181706752,
+            "heapUsed": 154470080,
+            "external": 45472717,
+            "arrayBuffers": 41496845
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "repeat-baseline-1",
+      "manifest": {
+        "label": "repeat-baseline-1",
+        "apiSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "584c93b76918dab4e0e691f86fb6cc096d1f11e10a67d9a555d417adbe3fda25",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mhosPrHEIAiE8EC9fkSGP",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          11152,
+          26404
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 0
+      },
+      "complete": true,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:04:05.978Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:04:05.979Z",
+          "completedAt": "2026-10-08T04:04:10.929Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 621.2055999999993,
+          "p95Ms": 982.1669000000002,
+          "homeP50Ms": 631.5582000000004,
+          "homeP95Ms": 986.6157999999996,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:04:12.041Z",
+          "completedAt": "2026-10-08T04:04:16.716Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 593.4251999999997,
+          "p95Ms": 813.2321000000011,
+          "homeP50Ms": 601.1380000000008,
+          "homeP95Ms": 817.0311999999994,
+          "failed": 0
+        }
+      ],
+      "phaseEvidenceSource": "result.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 631.5582000000004,
+          "homeP95Ms": 986.6157999999996,
+          "p50Ms": 621.2055999999993,
+          "p95Ms": 982.1669000000002,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 601.1380000000008,
+          "homeP95Ms": 817.0311999999994,
+          "p50Ms": 593.4251999999997,
+          "p95Ms": 813.2321000000011,
+          "homeBytes": 668396
+        }
+      ],
+      "events": [
+        {
+          "event_type": "view_competition_list",
+          "count": 48
+        },
+        {
+          "event_type": "view_home",
+          "count": 106
+        }
+      ],
+      "accesses": [
+        {
+          "source": "local",
+          "count": 130
+        }
+      ],
+      "homepageDiagnostic": {
+        "separateRequest": true,
+        "beforeAt": "2026-10-08T04:04:17.071Z",
+        "afterAt": "2026-10-08T04:04:19.094Z",
+        "queries": 4,
+        "rows": 3,
+        "rowBytes": 358,
+        "objects": 0,
+        "objectBytes": 0,
+        "tables": {
+          "access_policy": 1,
+          "ip_whitelist": 0,
+          "competition_notice": 0,
+          "access_log": 0,
+          "competition": 2,
+          "award_certificate": 0,
+          "hall_of_fame_entry": 0,
+          "event_log": 1
+        }
+      },
+      "processes": [
+        {
+          "role": "api",
+          "pid": 11152,
+          "startedAt": "2026-10-08T04:04:02.747Z",
+          "sampleCount": 17,
+          "rawFile": "api-11152.jsonl",
+          "rawSha256": "cd464f15e6d873878074d8db39678fc3c325fb09a4666dc99596346595859b43",
+          "observedSeconds": 13.141,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:04:05.953Z",
+              "phase": "sample",
+              "pid": 11152,
+              "startedAt": "2026-10-08T04:04:02.747Z",
+              "uptime": 3.2054291,
+              "memory": {
+                "rss": 147230720,
+                "heapTotal": 100995072,
+                "heapUsed": 66282416,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 34.078719
+            },
+            "peak": {
+              "at": "2026-10-08T04:04:19.094Z",
+              "phase": "sample",
+              "pid": 11152,
+              "startedAt": "2026-10-08T04:04:02.747Z",
+              "uptime": 16.3468087,
+              "memory": {
+                "rss": 181022720,
+                "heapTotal": 129044480,
+                "heapUsed": 93270512,
+                "external": 4498272,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1044,
+                "rowBytes": 235619,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 37.191679
+            },
+            "last": {
+              "at": "2026-10-08T04:04:19.094Z",
+              "phase": "sample",
+              "pid": 11152,
+              "startedAt": "2026-10-08T04:04:02.747Z",
+              "uptime": 16.3468087,
+              "memory": {
+                "rss": 181022720,
+                "heapTotal": 129044480,
+                "heapUsed": 93270512,
+                "external": 4498272,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1044,
+                "rowBytes": 235619,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 37.191679
+            }
+          },
+          "peakDeltaRss": 33792000,
+          "componentPeaks": {
+            "rss": 181022720,
+            "heapTotal": 129044480,
+            "heapUsed": 101758664,
+            "external": 4682901,
+            "arrayBuffers": 606392
+          },
+          "counterDelta": {
+            "queries": 1162,
+            "rows": 1042,
+            "rowBytes": 235105,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 415,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 329,
+            "award_certificate": 1,
+            "hall_of_fame_entry": 1,
+            "event_log": 155
+          }
+        },
+        {
+          "role": "web",
+          "pid": 26404,
+          "startedAt": "2026-10-08T04:04:02.747Z",
+          "sampleCount": 17,
+          "rawFile": "web-26404.jsonl",
+          "rawSha256": "96c7d3a9d4854db79e900976225301b13b25ed00c39e9efe9ff4ae70cf221528",
+          "observedSeconds": 13.205,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:04:05.905Z",
+              "phase": "sample",
+              "pid": 26404,
+              "startedAt": "2026-10-08T04:04:02.747Z",
+              "uptime": 3.1572891,
+              "memory": {
+                "rss": 148852736,
+                "heapTotal": 90091520,
+                "heapUsed": 60749896,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 34.471935
+            },
+            "peak": {
+              "at": "2026-10-08T04:04:19.110Z",
+              "phase": "sample",
+              "pid": 26404,
+              "startedAt": "2026-10-08T04:04:02.747Z",
+              "uptime": 16.3628695,
+              "memory": {
+                "rss": 328798208,
+                "heapTotal": 216702976,
+                "heapUsed": 190770072,
+                "external": 46212474,
+                "arrayBuffers": 42226166
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 37.191679
+            },
+            "last": {
+              "at": "2026-10-08T04:04:19.110Z",
+              "phase": "sample",
+              "pid": 26404,
+              "startedAt": "2026-10-08T04:04:02.747Z",
+              "uptime": 16.3628695,
+              "memory": {
+                "rss": 328798208,
+                "heapTotal": 216702976,
+                "heapUsed": 190770072,
+                "external": 46212474,
+                "arrayBuffers": 42226166
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 37.191679
+            }
+          },
+          "peakDeltaRss": 179945472,
+          "componentPeaks": {
+            "rss": 328798208,
+            "heapTotal": 216702976,
+            "heapUsed": 190770072,
+            "external": 46212474,
+            "arrayBuffers": 42226166
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": null
+    },
+    {
+      "label": "repeat-baseline-2",
+      "manifest": {
+        "label": "repeat-baseline-2",
+        "apiSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "584c93b76918dab4e0e691f86fb6cc096d1f11e10a67d9a555d417adbe3fda25",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mhosPrHEIAiE8EC9fkSGP",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          28216,
+          24712
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 0
+      },
+      "complete": true,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:05:32.030Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:05:32.033Z",
+          "completedAt": "2026-10-08T04:05:39.116Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 765.4826999999996,
+          "p95Ms": 1680.4575999999997,
+          "homeP50Ms": 769.7240000000002,
+          "homeP95Ms": 1687.1940000000013,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:05:40.219Z",
+          "completedAt": "2026-10-08T04:05:51.463Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 1443.7749000000003,
+          "p95Ms": 1789.2973999999995,
+          "homeP50Ms": 1482.4656000000014,
+          "homeP95Ms": 1802.0535999999993,
+          "failed": 0
+        }
+      ],
+      "phaseEvidenceSource": "result.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 769.7240000000002,
+          "homeP95Ms": 1687.1940000000013,
+          "p50Ms": 765.4826999999996,
+          "p95Ms": 1680.4575999999997,
+          "homeBytes": 668263
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 1482.4656000000014,
+          "homeP95Ms": 1802.0535999999993,
+          "p50Ms": 1443.7749000000003,
+          "p95Ms": 1789.2973999999995,
+          "homeBytes": 668263
+        }
+      ],
+      "events": [
+        {
+          "event_type": "view_competition_list",
+          "count": 48
+        },
+        {
+          "event_type": "view_home",
+          "count": 106
+        }
+      ],
+      "accesses": [
+        {
+          "source": "local",
+          "count": 130
+        }
+      ],
+      "homepageDiagnostic": {
+        "separateRequest": true,
+        "beforeAt": "2026-10-08T04:05:52.430Z",
+        "afterAt": "2026-10-08T04:05:54.445Z",
+        "queries": 4,
+        "rows": 3,
+        "rowBytes": 358,
+        "objects": 0,
+        "objectBytes": 0,
+        "tables": {
+          "access_policy": 1,
+          "ip_whitelist": 0,
+          "competition_notice": 0,
+          "access_log": 0,
+          "competition": 2,
+          "hall_of_fame_entry": 0,
+          "award_certificate": 0,
+          "event_log": 1
+        }
+      },
+      "processes": [
+        {
+          "role": "api",
+          "pid": 28216,
+          "startedAt": "2026-10-08T04:05:28.892Z",
+          "sampleCount": 26,
+          "rawFile": "api-28216.jsonl",
+          "rawSha256": "f8b8b197e25f4b6975fdbf8a8e10d5df96f90d2c9c15d5201595b42d36f3ed8d",
+          "observedSeconds": 23.182,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:05:31.263Z",
+              "phase": "sample",
+              "pid": 28216,
+              "startedAt": "2026-10-08T04:05:28.892Z",
+              "uptime": 2.3709674,
+              "memory": {
+                "rss": 148316160,
+                "heapTotal": 101257216,
+                "heapUsed": 66387976,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 33.144831
+            },
+            "peak": {
+              "at": "2026-10-08T04:05:54.445Z",
+              "phase": "sample",
+              "pid": 28216,
+              "startedAt": "2026-10-08T04:05:28.892Z",
+              "uptime": 25.5536012,
+              "memory": {
+                "rss": 181202944,
+                "heapTotal": 128782336,
+                "heapUsed": 101965184,
+                "external": 4455234,
+                "arrayBuffers": 507078
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1044,
+                "rowBytes": 235617,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "hall_of_fame_entry": 1,
+                "award_certificate": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 32.980991
+            },
+            "last": {
+              "at": "2026-10-08T04:05:54.445Z",
+              "phase": "sample",
+              "pid": 28216,
+              "startedAt": "2026-10-08T04:05:28.892Z",
+              "uptime": 25.5536012,
+              "memory": {
+                "rss": 181202944,
+                "heapTotal": 128782336,
+                "heapUsed": 101965184,
+                "external": 4455234,
+                "arrayBuffers": 507078
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1044,
+                "rowBytes": 235617,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "hall_of_fame_entry": 1,
+                "award_certificate": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 32.980991
+            }
+          },
+          "peakDeltaRss": 32886784,
+          "componentPeaks": {
+            "rss": 181202944,
+            "heapTotal": 128782336,
+            "heapUsed": 101965184,
+            "external": 4618758,
+            "arrayBuffers": 553879
+          },
+          "counterDelta": {
+            "queries": 1162,
+            "rows": 1042,
+            "rowBytes": 235103,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 415,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 329,
+            "hall_of_fame_entry": 1,
+            "award_certificate": 1,
+            "event_log": 155
+          }
+        },
+        {
+          "role": "web",
+          "pid": 24712,
+          "startedAt": "2026-10-08T04:05:28.893Z",
+          "sampleCount": 25,
+          "rawFile": "web-24712.jsonl",
+          "rawSha256": "e0910572caf98b1406380f35b59751744eae78974481dafb7d45547e06cf6abf",
+          "observedSeconds": 23.427,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:05:31.068Z",
+              "phase": "sample",
+              "pid": 24712,
+              "startedAt": "2026-10-08T04:05:28.893Z",
+              "uptime": 2.1755222,
+              "memory": {
+                "rss": 149966848,
+                "heapTotal": 90353664,
+                "heapUsed": 60753752,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 48.693247
+            },
+            "peak": {
+              "at": "2026-10-08T04:05:47.438Z",
+              "phase": "sample",
+              "pid": 24712,
+              "startedAt": "2026-10-08T04:05:28.893Z",
+              "uptime": 18.5454011,
+              "memory": {
+                "rss": 261115904,
+                "heapTotal": 162971648,
+                "heapUsed": 128588232,
+                "external": 32086077,
+                "arrayBuffers": 28110205
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 105.381887
+            },
+            "last": {
+              "at": "2026-10-08T04:05:54.495Z",
+              "phase": "sample",
+              "pid": 24712,
+              "startedAt": "2026-10-08T04:05:28.893Z",
+              "uptime": 25.6026956,
+              "memory": {
+                "rss": 256610304,
+                "heapTotal": 163315712,
+                "heapUsed": 129460192,
+                "external": 25360257,
+                "arrayBuffers": 21384385
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 33.144831
+            }
+          },
+          "peakDeltaRss": 111149056,
+          "componentPeaks": {
+            "rss": 261115904,
+            "heapTotal": 163315712,
+            "heapUsed": 129460192,
+            "external": 32086077,
+            "arrayBuffers": 28110205
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": null
+    },
+    {
+      "label": "repeat-geo-1",
+      "manifest": {
+        "label": "repeat-geo-1",
+        "apiSha": "9562523a654d9f544c059b0f7d086c880717d811",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "9562523a654d9f544c059b0f7d086c880717d811",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "539ad76311184284e8a83b922294cb41c858782f3ae0abc4a598bc43c97f6ece",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "GDz0vl6aE9uNL1KnXGCa-",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          10592,
+          23396
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 0
+      },
+      "complete": true,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:05:07.530Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:05:07.533Z",
+          "completedAt": "2026-10-08T04:05:12.766Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 601.3544999999995,
+          "p95Ms": 1008.3338999999996,
+          "homeP50Ms": 599.9978000000001,
+          "homeP95Ms": 1012.6063000000004,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:05:13.877Z",
+          "completedAt": "2026-10-08T04:05:24.157Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 1352.9063000000024,
+          "p95Ms": 1555.8945000000003,
+          "homeP50Ms": 1379.2703000000001,
+          "homeP95Ms": 1557.919100000001,
+          "failed": 0
+        }
+      ],
+      "phaseEvidenceSource": "result.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 599.9978000000001,
+          "homeP95Ms": 1012.6063000000004,
+          "p50Ms": 601.3544999999995,
+          "p95Ms": 1008.3338999999996,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 1379.2703000000001,
+          "homeP95Ms": 1557.919100000001,
+          "p50Ms": 1352.9063000000024,
+          "p95Ms": 1555.8945000000003,
+          "homeBytes": 668263
+        }
+      ],
+      "events": [
+        {
+          "event_type": "view_competition_list",
+          "count": 48
+        },
+        {
+          "event_type": "view_home",
+          "count": 106
+        }
+      ],
+      "accesses": [
+        {
+          "source": "local",
+          "count": 130
+        }
+      ],
+      "homepageDiagnostic": {
+        "separateRequest": true,
+        "beforeAt": "2026-10-08T04:05:24.713Z",
+        "afterAt": "2026-10-08T04:05:26.721Z",
+        "queries": 4,
+        "rows": 3,
+        "rowBytes": 358,
+        "objects": 0,
+        "objectBytes": 0,
+        "tables": {
+          "access_policy": 1,
+          "ip_whitelist": 0,
+          "competition_notice": 0,
+          "access_log": 0,
+          "competition": 2,
+          "award_certificate": 0,
+          "hall_of_fame_entry": 0,
+          "event_log": 1
+        }
+      },
+      "processes": [
+        {
+          "role": "api",
+          "pid": 10592,
+          "startedAt": "2026-10-08T04:05:04.169Z",
+          "sampleCount": 23,
+          "rawFile": "api-10592.jsonl",
+          "rawSha256": "14bd68e4aeb09b9c54502420f5fc9df5240b42482caa28616d3af600fef3f1a4",
+          "observedSeconds": 19.207,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:05:07.514Z",
+              "phase": "sample",
+              "pid": 10592,
+              "startedAt": "2026-10-08T04:05:04.169Z",
+              "uptime": 3.3452331,
+              "memory": {
+                "rss": 148475904,
+                "heapTotal": 101261312,
+                "heapUsed": 66546256,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 32.636927
+            },
+            "peak": {
+              "at": "2026-10-08T04:05:26.721Z",
+              "phase": "sample",
+              "pid": 10592,
+              "startedAt": "2026-10-08T04:05:04.169Z",
+              "uptime": 22.552284,
+              "memory": {
+                "rss": 180420608,
+                "heapTotal": 128000000,
+                "heapUsed": 100688968,
+                "external": 4471507,
+                "arrayBuffers": 523351
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1044,
+                "rowBytes": 235617,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 35.815423
+            },
+            "last": {
+              "at": "2026-10-08T04:05:26.721Z",
+              "phase": "sample",
+              "pid": 10592,
+              "startedAt": "2026-10-08T04:05:04.169Z",
+              "uptime": 22.552284,
+              "memory": {
+                "rss": 180420608,
+                "heapTotal": 128000000,
+                "heapUsed": 100688968,
+                "external": 4471507,
+                "arrayBuffers": 523351
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1044,
+                "rowBytes": 235617,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 35.815423
+            }
+          },
+          "peakDeltaRss": 31944704,
+          "componentPeaks": {
+            "rss": 180420608,
+            "heapTotal": 128000000,
+            "heapUsed": 100688968,
+            "external": 4618461,
+            "arrayBuffers": 606095
+          },
+          "counterDelta": {
+            "queries": 1162,
+            "rows": 1042,
+            "rowBytes": 235103,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 415,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 329,
+            "award_certificate": 1,
+            "hall_of_fame_entry": 1,
+            "event_log": 155
+          }
+        },
+        {
+          "role": "web",
+          "pid": 23396,
+          "startedAt": "2026-10-08T04:05:04.171Z",
+          "sampleCount": 23,
+          "rawFile": "web-23396.jsonl",
+          "rawSha256": "4ef1d02b3e42c51355f004018bc01cc3a427214449515a6a6d620128af96cd2f",
+          "observedSeconds": 19.637,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:05:07.342Z",
+              "phase": "sample",
+              "pid": 23396,
+              "startedAt": "2026-10-08T04:05:04.171Z",
+              "uptime": 3.1711173,
+              "memory": {
+                "rss": 149053440,
+                "heapTotal": 90091520,
+                "heapUsed": 60688552,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 33.013759
+            },
+            "peak": {
+              "at": "2026-10-08T04:05:21.901Z",
+              "phase": "sample",
+              "pid": 23396,
+              "startedAt": "2026-10-08T04:05:04.171Z",
+              "uptime": 17.7292674,
+              "memory": {
+                "rss": 256532480,
+                "heapTotal": 162791424,
+                "heapUsed": 129123728,
+                "external": 28849835,
+                "arrayBuffers": 24873963
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 189.399039
+            },
+            "last": {
+              "at": "2026-10-08T04:05:26.979Z",
+              "phase": "sample",
+              "pid": 23396,
+              "startedAt": "2026-10-08T04:05:04.171Z",
+              "uptime": 22.8080845,
+              "memory": {
+                "rss": 239955968,
+                "heapTotal": 158613504,
+                "heapUsed": 119920128,
+                "external": 16140053,
+                "arrayBuffers": 12164181
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 36.143103
+            }
+          },
+          "peakDeltaRss": 107479040,
+          "componentPeaks": {
+            "rss": 256532480,
+            "heapTotal": 162791424,
+            "heapUsed": 129123728,
+            "external": 28849835,
+            "arrayBuffers": 24873963
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": null
+    },
+    {
+      "label": "repeat-hall-1",
+      "manifest": {
+        "label": "repeat-hall-1",
+        "apiSha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "580e5ad204d97a35c03c66d77dc7aa1faf060d0d76ae7a48eff07394cd1cd10f",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "CRj0ncOE8NRLETVZxQeNF",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          27792,
+          5788
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 0
+      },
+      "complete": true,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:04:42.603Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:04:42.607Z",
+          "completedAt": "2026-10-08T04:04:47.512Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 586.5880999999999,
+          "p95Ms": 1068.4868000000001,
+          "homeP50Ms": 598.9946,
+          "homeP95Ms": 1069.1389999999997,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:04:48.620Z",
+          "completedAt": "2026-10-08T04:04:59.478Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 1469.9354000000003,
+          "p95Ms": 1816.696899999999,
+          "homeP50Ms": 1506.115600000001,
+          "homeP95Ms": 1821.3955999999998,
+          "failed": 0
+        }
+      ],
+      "phaseEvidenceSource": "result.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 598.9946,
+          "homeP95Ms": 1069.1389999999997,
+          "p50Ms": 586.5880999999999,
+          "p95Ms": 1068.4868000000001,
+          "homeBytes": 668263
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 1506.115600000001,
+          "homeP95Ms": 1821.3955999999998,
+          "p50Ms": 1469.9354000000003,
+          "p95Ms": 1816.696899999999,
+          "homeBytes": 668263
+        }
+      ],
+      "events": [
+        {
+          "event_type": "view_competition_list",
+          "count": 48
+        },
+        {
+          "event_type": "view_home",
+          "count": 106
+        }
+      ],
+      "accesses": [
+        {
+          "source": "local",
+          "count": 130
+        }
+      ],
+      "homepageDiagnostic": {
+        "separateRequest": true,
+        "beforeAt": "2026-10-08T04:05:00.062Z",
+        "afterAt": "2026-10-08T04:05:02.113Z",
+        "queries": 4,
+        "rows": 3,
+        "rowBytes": 358,
+        "objects": 0,
+        "objectBytes": 0,
+        "tables": {
+          "access_policy": 1,
+          "ip_whitelist": 0,
+          "competition_notice": 0,
+          "access_log": 0,
+          "competition": 2,
+          "award_certificate": 0,
+          "hall_of_fame_entry": 0,
+          "event_log": 1
+        }
+      },
+      "processes": [
+        {
+          "role": "api",
+          "pid": 27792,
+          "startedAt": "2026-10-08T04:04:39.513Z",
+          "sampleCount": 23,
+          "rawFile": "api-27792.jsonl",
+          "rawSha256": "82dfbfb7c2b81a5e0d97b81a033a6d510cbe80bb8183b0ceadd9747572d8013b",
+          "observedSeconds": 20.199,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:04:41.914Z",
+              "phase": "sample",
+              "pid": 27792,
+              "startedAt": "2026-10-08T04:04:39.513Z",
+              "uptime": 2.4011587,
+              "memory": {
+                "rss": 147976192,
+                "heapTotal": 100737024,
+                "heapUsed": 66253280,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 33.013759
+            },
+            "peak": {
+              "at": "2026-10-08T04:04:59.056Z",
+              "phase": "sample",
+              "pid": 27792,
+              "startedAt": "2026-10-08T04:04:39.513Z",
+              "uptime": 19.5425505,
+              "memory": {
+                "rss": 180310016,
+                "heapTotal": 126689280,
+                "heapUsed": 98233672,
+                "external": 4368263,
+                "arrayBuffers": 420075
+              },
+              "counters": {
+                "queries": 1096,
+                "rows": 963,
+                "rowBytes": 181407,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 402,
+                "ip_whitelist": 1,
+                "competition_notice": 127,
+                "access_log": 127,
+                "competition": 294,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 143
+              },
+              "eventLoopP95Ms": 34.734079
+            },
+            "last": {
+              "at": "2026-10-08T04:05:02.113Z",
+              "phase": "sample",
+              "pid": 27792,
+              "startedAt": "2026-10-08T04:04:39.513Z",
+              "uptime": 22.5995003,
+              "memory": {
+                "rss": 180195328,
+                "heapTotal": 127213568,
+                "heapUsed": 101518288,
+                "external": 4464992,
+                "arrayBuffers": 516836
+              },
+              "counters": {
+                "queries": 1155,
+                "rows": 1010,
+                "rowBytes": 188789,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 317,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 57.245695
+            }
+          },
+          "peakDeltaRss": 32333824,
+          "componentPeaks": {
+            "rss": 180310016,
+            "heapTotal": 127213568,
+            "heapUsed": 101518288,
+            "external": 4638657,
+            "arrayBuffers": 606901
+          },
+          "counterDelta": {
+            "queries": 1150,
+            "rows": 1008,
+            "rowBytes": 188275,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 415,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 317,
+            "award_certificate": 1,
+            "hall_of_fame_entry": 1,
+            "event_log": 155
+          }
+        },
+        {
+          "role": "web",
+          "pid": 5788,
+          "startedAt": "2026-10-08T04:04:39.515Z",
+          "sampleCount": 23,
+          "rawFile": "web-5788.jsonl",
+          "rawSha256": "b97237490f97e9172ad381d7edc9c577c74453c05ff6a430ad44e0983e9aac7d",
+          "observedSeconds": 20.827,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:04:41.733Z",
+              "phase": "sample",
+              "pid": 5788,
+              "startedAt": "2026-10-08T04:04:39.515Z",
+              "uptime": 2.2181145,
+              "memory": {
+                "rss": 149274624,
+                "heapTotal": 90091520,
+                "heapUsed": 60797008,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 36.995071
+            },
+            "peak": {
+              "at": "2026-10-08T04:04:54.220Z",
+              "phase": "sample",
+              "pid": 5788,
+              "startedAt": "2026-10-08T04:04:39.515Z",
+              "uptime": 14.7043051,
+              "memory": {
+                "rss": 356257792,
+                "heapTotal": 223338496,
+                "heapUsed": 188408072,
+                "external": 65059819,
+                "arrayBuffers": 61073511
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 190.054399
+            },
+            "last": {
+              "at": "2026-10-08T04:05:02.560Z",
+              "phase": "sample",
+              "pid": 5788,
+              "startedAt": "2026-10-08T04:04:39.515Z",
+              "uptime": 23.0447201,
+              "memory": {
+                "rss": 319250432,
+                "heapTotal": 223895552,
+                "heapUsed": 182663816,
+                "external": 28241930,
+                "arrayBuffers": 24255622
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 44.204031
+            }
+          },
+          "peakDeltaRss": 206983168,
+          "componentPeaks": {
+            "rss": 356257792,
+            "heapTotal": 223895552,
+            "heapUsed": 188408072,
+            "external": 65059819,
+            "arrayBuffers": 61073511
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": null
+    },
+    {
+      "label": "repeat-combined-1",
+      "manifest": {
+        "label": "repeat-combined-1",
+        "apiSha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "ee9c6c4ae39328cf923aef261b972c5315638ae5991e5d961f4283112e076d90",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mpoMDO1--Eb54nYJBRn0f",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          25852,
+          28332
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 0
+      },
+      "complete": true,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T04:04:24.945Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T04:04:24.946Z",
+          "completedAt": "2026-10-08T04:04:29.424Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 525.799,
+          "p95Ms": 951.4539000000004,
+          "homeP50Ms": 550.6059999999998,
+          "homeP95Ms": 952.6082999999999,
+          "failed": 0
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T04:04:30.529Z",
+          "completedAt": "2026-10-08T04:04:35.015Z",
+          "count": 65,
+          "home": 53,
+          "p50Ms": 530.4755999999998,
+          "p95Ms": 835.424500000001,
+          "homeP50Ms": 574.9943999999996,
+          "homeP95Ms": 856.5336000000007,
+          "failed": 0
+        }
+      ],
+      "phaseEvidenceSource": "result.json",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 550.6059999999998,
+          "homeP95Ms": 952.6082999999999,
+          "p50Ms": 525.799,
+          "p95Ms": 951.4539000000004,
+          "homeBytes": 668125
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 574.9943999999996,
+          "homeP95Ms": 856.5336000000007,
+          "p50Ms": 530.4755999999998,
+          "p95Ms": 835.424500000001,
+          "homeBytes": 668396
+        }
+      ],
+      "events": [
+        {
+          "event_type": "view_competition_list",
+          "count": 48
+        },
+        {
+          "event_type": "view_home",
+          "count": 106
+        }
+      ],
+      "accesses": [
+        {
+          "source": "local",
+          "count": 130
+        }
+      ],
+      "homepageDiagnostic": {
+        "separateRequest": true,
+        "beforeAt": "2026-10-08T04:04:36.006Z",
+        "afterAt": "2026-10-08T04:04:38.019Z",
+        "queries": 4,
+        "rows": 3,
+        "rowBytes": 358,
+        "objects": 0,
+        "objectBytes": 0,
+        "tables": {
+          "access_policy": 1,
+          "ip_whitelist": 0,
+          "competition_notice": 0,
+          "access_log": 0,
+          "competition": 2,
+          "award_certificate": 0,
+          "hall_of_fame_entry": 0,
+          "event_log": 1
+        }
+      },
+      "processes": [
+        {
+          "role": "api",
+          "pid": 25852,
+          "startedAt": "2026-10-08T04:04:21.511Z",
+          "sampleCount": 17,
+          "rawFile": "api-25852.jsonl",
+          "rawSha256": "6e82e350ac471032b26b541c8342871b802afd031d4c4dd989cd5071c6e69d5b",
+          "observedSeconds": 14.074,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:04:23.945Z",
+              "phase": "sample",
+              "pid": 25852,
+              "startedAt": "2026-10-08T04:04:21.511Z",
+              "uptime": 2.4337901,
+              "memory": {
+                "rss": 147546112,
+                "heapTotal": 100999168,
+                "heapUsed": 66703928,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 35.553279
+            },
+            "peak": {
+              "at": "2026-10-08T04:04:38.019Z",
+              "phase": "sample",
+              "pid": 25852,
+              "startedAt": "2026-10-08T04:04:21.511Z",
+              "uptime": 16.5086039,
+              "memory": {
+                "rss": 181047296,
+                "heapTotal": 128262144,
+                "heapUsed": 101536024,
+                "external": 4465153,
+                "arrayBuffers": 516997
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1055,
+                "rowBytes": 196290,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 35.651583
+            },
+            "last": {
+              "at": "2026-10-08T04:04:38.019Z",
+              "phase": "sample",
+              "pid": 25852,
+              "startedAt": "2026-10-08T04:04:21.511Z",
+              "uptime": 16.5086039,
+              "memory": {
+                "rss": 181047296,
+                "heapTotal": 128262144,
+                "heapUsed": 101536024,
+                "external": 4465153,
+                "arrayBuffers": 516997
+              },
+              "counters": {
+                "queries": 1167,
+                "rows": 1055,
+                "rowBytes": 196290,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 418,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 329,
+                "award_certificate": 1,
+                "hall_of_fame_entry": 1,
+                "event_log": 155
+              },
+              "eventLoopP95Ms": 35.651583
+            }
+          },
+          "peakDeltaRss": 33501184,
+          "componentPeaks": {
+            "rss": 181047296,
+            "heapTotal": 128262144,
+            "heapUsed": 101536024,
+            "external": 4521327,
+            "arrayBuffers": 573139
+          },
+          "counterDelta": {
+            "queries": 1162,
+            "rows": 1053,
+            "rowBytes": 195776,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 415,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 329,
+            "award_certificate": 1,
+            "hall_of_fame_entry": 1,
+            "event_log": 155
+          }
+        },
+        {
+          "role": "web",
+          "pid": 28332,
+          "startedAt": "2026-10-08T04:04:21.513Z",
+          "sampleCount": 17,
+          "rawFile": "web-28332.jsonl",
+          "rawSha256": "34911c8502a9d0ef7646517308c9c0283116c61287cffae18d8ae3aa3222a643",
+          "observedSeconds": 13.147,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T04:04:24.775Z",
+              "phase": "sample",
+              "pid": 28332,
+              "startedAt": "2026-10-08T04:04:21.513Z",
+              "uptime": 3.2619451,
+              "memory": {
+                "rss": 149258240,
+                "heapTotal": 90091520,
+                "heapUsed": 60735520,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 45.350911
+            },
+            "peak": {
+              "at": "2026-10-08T04:04:32.825Z",
+              "phase": "sample",
+              "pid": 28332,
+              "startedAt": "2026-10-08T04:04:21.513Z",
+              "uptime": 11.3120138,
+              "memory": {
+                "rss": 353218560,
+                "heapTotal": 221798400,
+                "heapUsed": 195630136,
+                "external": 63908878,
+                "arrayBuffers": 59922570
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 133.758975
+            },
+            "last": {
+              "at": "2026-10-08T04:04:37.922Z",
+              "phase": "sample",
+              "pid": 28332,
+              "startedAt": "2026-10-08T04:04:21.513Z",
+              "uptime": 16.4090824,
+              "memory": {
+                "rss": 318914560,
+                "heapTotal": 227565568,
+                "heapUsed": 169395680,
+                "external": 22995741,
+                "arrayBuffers": 19009433
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 36.634623
+            }
+          },
+          "peakDeltaRss": 203960320,
+          "componentPeaks": {
+            "rss": 353218560,
+            "heapTotal": 227565568,
+            "heapUsed": 195630136,
+            "external": 63908878,
+            "arrayBuffers": 59922570
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": null
+    },
+    {
+      "label": "baseline-long-resume",
+      "manifest": {
+        "label": "baseline-long-resume",
+        "apiSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "584c93b76918dab4e0e691f86fb6cc096d1f11e10a67d9a555d417adbe3fda25",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mhosPrHEIAiE8EC9fkSGP",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          10568,
+          25304
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T05:24:13.605Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T05:24:13.606Z",
+          "completedAt": "2026-10-08T05:24:16.313Z"
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T05:24:17.428Z",
+          "completedAt": "2026-10-08T05:24:19.943Z"
+        }
+      ],
+      "phaseEvidenceSource": "captured tool stdout",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 334.8608000000004,
+          "homeP95Ms": 557.6887999999999,
+          "p50Ms": 331.1715000000004,
+          "p95Ms": 552.9515999999999,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 340.9266000000007,
+          "homeP95Ms": 359.1800000000003,
+          "p50Ms": 337.58950000000004,
+          "p95Ms": 358.2509000000009,
+          "homeBytes": 668396
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 10568,
+          "startedAt": "2026-10-08T05:24:10.658Z",
+          "sampleCount": 129,
+          "rawFile": "api-10568.jsonl",
+          "rawSha256": "b38f4cf78eef4b9f80e9b541dbc3ea70e4e94a128fe5363345efb62a4cb0058e",
+          "observedSeconds": 126.881,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:12.836Z",
+              "phase": "sample",
+              "pid": 10568,
+              "startedAt": "2026-10-08T05:24:10.658Z",
+              "uptime": 2.1777621,
+              "memory": {
+                "rss": 146149376,
+                "heapTotal": 101257216,
+                "heapUsed": 66485096,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 32.882687
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:34.957Z",
+              "phase": "sample",
+              "pid": 10568,
+              "startedAt": "2026-10-08T05:24:10.658Z",
+              "uptime": 24.2991698,
+              "memory": {
+                "rss": 179658752,
+                "heapTotal": 127995904,
+                "heapUsed": 98570688,
+                "external": 4400426,
+                "arrayBuffers": 452302
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 299904,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 31.834111
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.717Z",
+              "phase": "sample",
+              "pid": 10568,
+              "startedAt": "2026-10-08T05:24:10.658Z",
+              "uptime": 129.0583551,
+              "memory": {
+                "rss": 124850176,
+                "heapTotal": 73732096,
+                "heapUsed": 68781848,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 299904,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 32.161791
+            }
+          },
+          "peakDeltaRss": 33509376,
+          "componentPeaks": {
+            "rss": 179658752,
+            "heapTotal": 127995904,
+            "heapUsed": 98570688,
+            "external": 4610467,
+            "arrayBuffers": 542150
+          },
+          "counterDelta": {
+            "queries": 1161,
+            "rows": 1175,
+            "rowBytes": 299390,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 328,
+            "award_certificate": 2,
+            "hall_of_fame_entry": 2,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 25304,
+          "startedAt": "2026-10-08T05:24:10.661Z",
+          "sampleCount": 129,
+          "rawFile": "web-25304.jsonl",
+          "rawSha256": "408e0a5113cd0533220534f2502511efd7e93153ecd04a03ba45caa4545277af",
+          "observedSeconds": 126.922,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:12.701Z",
+              "phase": "sample",
+              "pid": 25304,
+              "startedAt": "2026-10-08T05:24:10.661Z",
+              "uptime": 2.040245,
+              "memory": {
+                "rss": 146800640,
+                "heapTotal": 90091520,
+                "heapUsed": 60694792,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 46.563327
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:18.772Z",
+              "phase": "sample",
+              "pid": 25304,
+              "startedAt": "2026-10-08T05:24:10.661Z",
+              "uptime": 8.1113279,
+              "memory": {
+                "rss": 378929152,
+                "heapTotal": 238567424,
+                "heapUsed": 204423912,
+                "external": 74504532,
+                "arrayBuffers": 70518224
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 89.849855
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.623Z",
+              "phase": "sample",
+              "pid": 25304,
+              "startedAt": "2026-10-08T05:24:10.661Z",
+              "uptime": 128.9615346,
+              "memory": {
+                "rss": 141901824,
+                "heapTotal": 116334592,
+                "heapUsed": 65201272,
+                "external": 4158334,
+                "arrayBuffers": 172026
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 32.538623
+            }
+          },
+          "peakDeltaRss": 232128512,
+          "componentPeaks": {
+            "rss": 378929152,
+            "heapTotal": 238567424,
+            "heapUsed": 204423912,
+            "external": 74504532,
+            "arrayBuffers": 70518224
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "geo-long-resume",
+      "manifest": {
+        "label": "geo-long-resume",
+        "apiSha": "9562523a654d9f544c059b0f7d086c880717d811",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "9562523a654d9f544c059b0f7d086c880717d811",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "539ad76311184284e8a83b922294cb41c858782f3ae0abc4a598bc43c97f6ece",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "GDz0vl6aE9uNL1KnXGCa-",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          3296,
+          13872
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T05:24:24.261Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T05:24:24.262Z",
+          "completedAt": "2026-10-08T05:24:27.151Z"
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T05:24:28.251Z",
+          "completedAt": "2026-10-08T05:24:30.827Z"
+        }
+      ],
+      "phaseEvidenceSource": "captured tool stdout",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 375.7662,
+          "homeP95Ms": 556.7294999999999,
+          "p50Ms": 363.0108,
+          "p95Ms": 554.7548000000002,
+          "homeBytes": 668263
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 347.9324999999999,
+          "homeP95Ms": 387.39890000000014,
+          "p50Ms": 346.5748999999996,
+          "p95Ms": 385.9258000000009,
+          "homeBytes": 668263
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 3296,
+          "startedAt": "2026-10-08T05:24:21.539Z",
+          "sampleCount": 118,
+          "rawFile": "api-3296.jsonl",
+          "rawSha256": "b39a9085a2a219b8d4d454f3a1db12b4d2b086649dd08cd4c2ca602a8140af0e",
+          "observedSeconds": 115.816,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:23.730Z",
+              "phase": "sample",
+              "pid": 3296,
+              "startedAt": "2026-10-08T05:24:21.539Z",
+              "uptime": 2.189479,
+              "memory": {
+                "rss": 148848640,
+                "heapTotal": 101261312,
+                "heapUsed": 66470600,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 32.866303
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:45.849Z",
+              "phase": "sample",
+              "pid": 3296,
+              "startedAt": "2026-10-08T05:24:21.539Z",
+              "uptime": 24.3087939,
+              "memory": {
+                "rss": 181805056,
+                "heapTotal": 128000000,
+                "heapUsed": 98453448,
+                "external": 4386179,
+                "arrayBuffers": 438055
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 299894,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 31.817727
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.546Z",
+              "phase": "sample",
+              "pid": 3296,
+              "startedAt": "2026-10-08T05:24:21.539Z",
+              "uptime": 118.0055362,
+              "memory": {
+                "rss": 125980672,
+                "heapTotal": 73474048,
+                "heapUsed": 68748728,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 299894,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 32.473087
+            }
+          },
+          "peakDeltaRss": 32956416,
+          "componentPeaks": {
+            "rss": 181805056,
+            "heapTotal": 128000000,
+            "heapUsed": 100752472,
+            "external": 4635680,
+            "arrayBuffers": 678727
+          },
+          "counterDelta": {
+            "queries": 1161,
+            "rows": 1175,
+            "rowBytes": 299380,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 328,
+            "award_certificate": 2,
+            "hall_of_fame_entry": 2,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 13872,
+          "startedAt": "2026-10-08T05:24:21.540Z",
+          "sampleCount": 118,
+          "rawFile": "web-13872.jsonl",
+          "rawSha256": "8f5fd1197412c8a1828e2cdf0be68969538025c4e2b5dff94b95b0829fc7f23d",
+          "observedSeconds": 115.832,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:23.588Z",
+              "phase": "sample",
+              "pid": 13872,
+              "startedAt": "2026-10-08T05:24:21.540Z",
+              "uptime": 2.0468184,
+              "memory": {
+                "rss": 149688320,
+                "heapTotal": 90353664,
+                "heapUsed": 60676800,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 50.167807
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:45.708Z",
+              "phase": "sample",
+              "pid": 13872,
+              "startedAt": "2026-10-08T05:24:21.540Z",
+              "uptime": 24.1666365,
+              "memory": {
+                "rss": 315334656,
+                "heapTotal": 202539008,
+                "heapUsed": 175821064,
+                "external": 47140552,
+                "arrayBuffers": 43164680
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 32.522239
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.420Z",
+              "phase": "sample",
+              "pid": 13872,
+              "startedAt": "2026-10-08T05:24:21.540Z",
+              "uptime": 117.8786798,
+              "memory": {
+                "rss": 136499200,
+                "heapTotal": 96960512,
+                "heapUsed": 58798040,
+                "external": 4147892,
+                "arrayBuffers": 172020
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 32.358399
+            }
+          },
+          "peakDeltaRss": 165646336,
+          "componentPeaks": {
+            "rss": 315334656,
+            "heapTotal": 202539008,
+            "heapUsed": 175821064,
+            "external": 47140552,
+            "arrayBuffers": 43164680
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "hall-long-resume",
+      "manifest": {
+        "label": "hall-long-resume",
+        "apiSha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "52414f0d240909213b36f5cd9eabd06e49b513f6",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "580e5ad204d97a35c03c66d77dc7aa1faf060d0d76ae7a48eff07394cd1cd10f",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "CRj0ncOE8NRLETVZxQeNF",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          7516,
+          12340
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T05:24:35.206Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T05:24:35.208Z",
+          "completedAt": "2026-10-08T05:24:38.141Z"
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T05:24:39.252Z",
+          "completedAt": "2026-10-08T05:24:41.856Z"
+        }
+      ],
+      "phaseEvidenceSource": "captured tool stdout",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 375.7602999999999,
+          "homeP95Ms": 566.0725000000002,
+          "p50Ms": 365.6169,
+          "p95Ms": 560.5216,
+          "homeBytes": 668396
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 353.09379999999874,
+          "homeP95Ms": 376.1797999999999,
+          "p50Ms": 350.97900000000027,
+          "p95Ms": 373.52800000000025,
+          "homeBytes": 668263
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 7516,
+          "startedAt": "2026-10-08T05:24:32.440Z",
+          "sampleCount": 107,
+          "rawFile": "api-7516.jsonl",
+          "rawSha256": "5d72d5ef35b994517348ba012791015e08f4fc5b6c5b0c0fecb23075ee7e8aac",
+          "observedSeconds": 104.759,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:34.677Z",
+              "phase": "sample",
+              "pid": 7516,
+              "startedAt": "2026-10-08T05:24:32.440Z",
+              "uptime": 2.2363709,
+              "memory": {
+                "rss": 147607552,
+                "heapTotal": 100737024,
+                "heapUsed": 66480216,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 31.932415
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:56.832Z",
+              "phase": "sample",
+              "pid": 7516,
+              "startedAt": "2026-10-08T05:24:32.440Z",
+              "uptime": 24.3916511,
+              "memory": {
+                "rss": 180748288,
+                "heapTotal": 128000000,
+                "heapUsed": 96504168,
+                "external": 4379151,
+                "arrayBuffers": 431027
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216831,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "hall_of_fame_entry": 2,
+                "award_certificate": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 31.997951
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.436Z",
+              "phase": "sample",
+              "pid": 7516,
+              "startedAt": "2026-10-08T05:24:32.440Z",
+              "uptime": 106.9948148,
+              "memory": {
+                "rss": 125304832,
+                "heapTotal": 73474048,
+                "heapUsed": 68755720,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216831,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "hall_of_fame_entry": 2,
+                "award_certificate": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 32.456703
+            }
+          },
+          "peakDeltaRss": 33140736,
+          "componentPeaks": {
+            "rss": 180748288,
+            "heapTotal": 128000000,
+            "heapUsed": 96504168,
+            "external": 4554813,
+            "arrayBuffers": 606689
+          },
+          "counterDelta": {
+            "queries": 1161,
+            "rows": 1175,
+            "rowBytes": 216317,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 328,
+            "hall_of_fame_entry": 2,
+            "award_certificate": 2,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 12340,
+          "startedAt": "2026-10-08T05:24:32.441Z",
+          "sampleCount": 107,
+          "rawFile": "web-12340.jsonl",
+          "rawSha256": "2f2f3d1dd39384fe41d0ad3c7f671d3f6e9275c842aeeeab775af39bb58baf9f",
+          "observedSeconds": 104.805,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:34.474Z",
+              "phase": "sample",
+              "pid": 12340,
+              "startedAt": "2026-10-08T05:24:32.441Z",
+              "uptime": 2.0324002,
+              "memory": {
+                "rss": 149344256,
+                "heapTotal": 90091520,
+                "heapUsed": 60694232,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 47.874047
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:56.723Z",
+              "phase": "sample",
+              "pid": 12340,
+              "startedAt": "2026-10-08T05:24:32.441Z",
+              "uptime": 24.2811978,
+              "memory": {
+                "rss": 311418880,
+                "heapTotal": 201539584,
+                "heapUsed": 165691928,
+                "external": 42712473,
+                "arrayBuffers": 38735251
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 31.948799
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.279Z",
+              "phase": "sample",
+              "pid": 12340,
+              "startedAt": "2026-10-08T05:24:32.441Z",
+              "uptime": 106.8373952,
+              "memory": {
+                "rss": 137760768,
+                "heapTotal": 93814784,
+                "heapUsed": 59072296,
+                "external": 4164290,
+                "arrayBuffers": 188418
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 32.571391
+            }
+          },
+          "peakDeltaRss": 162074624,
+          "componentPeaks": {
+            "rss": 311418880,
+            "heapTotal": 201539584,
+            "heapUsed": 170636944,
+            "external": 42712473,
+            "arrayBuffers": 38735251
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    },
+    {
+      "label": "combined-long-resume",
+      "manifest": {
+        "label": "combined-long-resume",
+        "apiSha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+        "apiCheckoutSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+        "apiDirty": "",
+        "runtime": {
+          "version": 1,
+          "unit": "api",
+          "repository": "gduf-community/competition-Q-A-website",
+          "sha": "3eadc0febb9ca546b353e039814be8673d3d498f",
+          "companionSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+          "lockSha256": "177faefb243acd5be693a04ed65994c3e30f717d9c3fb6013dd435703120a511",
+          "payloadSha256": "ee9c6c4ae39328cf923aef261b972c5315638ae5991e5d961f4283112e076d90",
+          "server": "build/api/server.js",
+          "node": "v22.23.3",
+          "platform": "win32",
+          "arch": "x64"
+        },
+        "webSha": "af2f9305082bec3f56581363e034254dfe089f0f",
+        "webDirty": "",
+        "apiBuildId": "mpoMDO1--Eb54nYJBRn0f",
+        "webBuildId": "AzGOnkiFzZKiWsg6MlKSF",
+        "node": "v22.23.3",
+        "next": "16.1.1",
+        "fixtureHash": "de8088e74db7bda050ebd151a5a962a7aa4f04bdf769b72a810165ccacfc552b",
+        "fixture": {
+          "competitions": 12,
+          "activePeople": 120,
+          "awards": 10
+        },
+        "units": "bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+        "processes": [
+          25460,
+          25328
+        ],
+        "machine": {
+          "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+          "logicalCpus": 22,
+          "totalMemory": 33779150848
+        },
+        "poolMax": 10,
+        "storage": "local synthetic",
+        "arrival": "8 workers, no imposed pacing",
+        "identity": "anonymous; loopback geo",
+        "originalTraceAvailable": false,
+        "sampling": true,
+        "holdSeconds": 1800
+      },
+      "complete": false,
+      "phases": [
+        {
+          "phase": "before",
+          "at": "2026-10-08T05:24:46.270Z"
+        },
+        {
+          "phase": "cold",
+          "startedAt": "2026-10-08T05:24:46.271Z",
+          "completedAt": "2026-10-08T05:24:49.432Z"
+        },
+        {
+          "phase": "warm",
+          "startedAt": "2026-10-08T05:24:50.533Z",
+          "completedAt": "2026-10-08T05:24:53.453Z"
+        }
+      ],
+      "phaseEvidenceSource": "captured tool stdout",
+      "http": [
+        {
+          "phase": "cold",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 405.58920000000035,
+          "homeP95Ms": 589.5361000000003,
+          "p50Ms": 398.28180000000066,
+          "p95Ms": 588.0825999999997,
+          "homeBytes": 668263
+        },
+        {
+          "phase": "warm",
+          "count": 65,
+          "home": 53,
+          "failures": 0,
+          "homeP50Ms": 397.02520000000004,
+          "homeP95Ms": 488.6977000000006,
+          "p50Ms": 378.88720000000103,
+          "p95Ms": 488.0502999999999,
+          "homeBytes": 668263
+        }
+      ],
+      "events": null,
+      "accesses": null,
+      "homepageDiagnostic": null,
+      "processes": [
+        {
+          "role": "api",
+          "pid": 25460,
+          "startedAt": "2026-10-08T05:24:43.455Z",
+          "sampleCount": 96,
+          "rawFile": "api-25460.jsonl",
+          "rawSha256": "46b2a8ccf53aa8987591e11ba52a16d27d3730a3ceda995d724060edc9726a23",
+          "observedSeconds": 93.696,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:45.739Z",
+              "phase": "sample",
+              "pid": 25460,
+              "startedAt": "2026-10-08T05:24:43.455Z",
+              "uptime": 2.2829216,
+              "memory": {
+                "rss": 148500480,
+                "heapTotal": 101261312,
+                "heapUsed": 66461736,
+                "external": 4291952,
+                "arrayBuffers": 343796
+              },
+              "counters": {
+                "queries": 5,
+                "rows": 2,
+                "rowBytes": 514,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 3,
+                "ip_whitelist": 1,
+                "competition_notice": 1
+              },
+              "eventLoopP95Ms": 32.997375
+            },
+            "peak": {
+              "at": "2026-10-08T05:25:07.921Z",
+              "phase": "sample",
+              "pid": 25460,
+              "startedAt": "2026-10-08T05:24:43.455Z",
+              "uptime": 24.4647968,
+              "memory": {
+                "rss": 181673984,
+                "heapTotal": 129310720,
+                "heapUsed": 93714848,
+                "external": 4301076,
+                "arrayBuffers": 352952
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216842,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 31.604735
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.435Z",
+              "phase": "sample",
+              "pid": 25460,
+              "startedAt": "2026-10-08T05:24:43.455Z",
+              "uptime": 95.9791113,
+              "memory": {
+                "rss": 125898752,
+                "heapTotal": 73736192,
+                "heapUsed": 68955272,
+                "external": 4289455,
+                "arrayBuffers": 341331
+              },
+              "counters": {
+                "queries": 1166,
+                "rows": 1177,
+                "rowBytes": 216842,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {
+                "access_policy": 417,
+                "ip_whitelist": 1,
+                "competition_notice": 131,
+                "access_log": 131,
+                "competition": 328,
+                "award_certificate": 2,
+                "hall_of_fame_entry": 2,
+                "event_log": 154
+              },
+              "eventLoopP95Ms": 32.505855
+            }
+          },
+          "peakDeltaRss": 33173504,
+          "componentPeaks": {
+            "rss": 181673984,
+            "heapTotal": 129310720,
+            "heapUsed": 98565528,
+            "external": 4554887,
+            "arrayBuffers": 606763
+          },
+          "counterDelta": {
+            "queries": 1161,
+            "rows": 1175,
+            "rowBytes": 216328,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {
+            "access_policy": 414,
+            "ip_whitelist": 0,
+            "competition_notice": 130,
+            "access_log": 131,
+            "competition": 328,
+            "award_certificate": 2,
+            "hall_of_fame_entry": 2,
+            "event_log": 154
+          }
+        },
+        {
+          "role": "web",
+          "pid": 25328,
+          "startedAt": "2026-10-08T05:24:43.453Z",
+          "sampleCount": 96,
+          "rawFile": "web-25328.jsonl",
+          "rawSha256": "6653c4187379d2ba850872073851bc10eceed8d6647a556e6394b04eabb80820",
+          "observedSeconds": 93.775,
+          "checkpoints": {
+            "before": {
+              "at": "2026-10-08T05:24:45.488Z",
+              "phase": "sample",
+              "pid": 25328,
+              "startedAt": "2026-10-08T05:24:43.453Z",
+              "uptime": 2.0355923,
+              "memory": {
+                "rss": 150159360,
+                "heapTotal": 90353664,
+                "heapUsed": 60809128,
+                "external": 4383218,
+                "arrayBuffers": 400465
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 37.191679
+            },
+            "peak": {
+              "at": "2026-10-08T05:24:52.613Z",
+              "phase": "sample",
+              "pid": 25328,
+              "startedAt": "2026-10-08T05:24:43.453Z",
+              "uptime": 9.1607043,
+              "memory": {
+                "rss": 276176896,
+                "heapTotal": 175235072,
+                "heapUsed": 139665736,
+                "external": 32842356,
+                "arrayBuffers": 28866484
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 82.640895
+            },
+            "last": {
+              "at": "2026-10-08T05:26:19.263Z",
+              "phase": "sample",
+              "pid": 25328,
+              "startedAt": "2026-10-08T05:24:43.453Z",
+              "uptime": 95.8097129,
+              "memory": {
+                "rss": 148201472,
+                "heapTotal": 87482368,
+                "heapUsed": 69823144,
+                "external": 4459454,
+                "arrayBuffers": 483582
+              },
+              "counters": {
+                "queries": 0,
+                "rows": 0,
+                "rowBytes": 0,
+                "queryFailures": 0,
+                "objects": 0,
+                "objectBytes": 0,
+                "mmdb": {}
+              },
+              "tables": {},
+              "eventLoopP95Ms": 32.358399
+            }
+          },
+          "peakDeltaRss": 126017536,
+          "componentPeaks": {
+            "rss": 276176896,
+            "heapTotal": 181477376,
+            "heapUsed": 139665736,
+            "external": 32842356,
+            "arrayBuffers": 28866484
+          },
+          "counterDelta": {
+            "queries": 0,
+            "rows": 0,
+            "rowBytes": 0,
+            "queryFailures": 0,
+            "objects": 0,
+            "objectBytes": 0
+          },
+          "tableDelta": {}
+        }
+      ],
+      "caveat": "Interrupted observation; missing checkpoints remain missing. No extrapolation to +30."
+    }
+  ]
+}

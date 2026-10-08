@@ -158,7 +158,7 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: bf76d7f767c277f1bcf65360f7a0ed0d0cd80250
+          COMPANION_WEB_SHA: b78c7a8003bd9d769373f3ca8837525c888dc8be
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -221,7 +221,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: bf76d7f767c277f1bcf65360f7a0ed0d0cd80250
+          ref: b78c7a8003bd9d769373f3ca8837525c888dc8be
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
