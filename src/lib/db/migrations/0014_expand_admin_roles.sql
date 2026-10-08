@@ -10,7 +10,5 @@ END $$;
 ALTER TABLE role_assignment
   ADD COLUMN IF NOT EXISTS expires_at timestamptz;
 
-UPDATE role_assignment
-SET role = 'business_admin'
-WHERE role = 'content_editor'
-  AND revoked_at IS NULL;
+-- Do not promote legacy content_editor grants on migration replay.
+-- Explicit business_admin authorization must be assigned by a maintainer.

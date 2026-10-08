@@ -40,6 +40,18 @@ function run(name, fn) {
   }
 }
 
+const { assertCanExportRegistrationPII } = await import("../src/server/permissions/registration-data-permissions.ts");
+run("registration PII never borrows global scope from analytics or legacy roles", () => {
+  const base = { id: "actor", source: "authjs", registrationGrants: [] };
+  const grant = role => ({ id: role, role, scopeType: "global", competitionId: null, clubSlug: null, expiresAt: null, revokedAt: null });
+  for (const role of ["analytics_viewer", "security_admin", "supervisor", "content_editor", "temporary_admin"]) {
+    assert.throws(() => assertCanExportRegistrationPII({ ...base, registrationGrants: [grant(role)] }, "A"));
+  }
+  const mixed = { ...base, registrationGrants: [grant("analytics_viewer"), { ...grant("competition_admin"), scopeType: "competition", competitionId: "A" }] };
+  assert.doesNotThrow(() => assertCanExportRegistrationPII(mixed, "A"));
+  assert.throws(() => assertCanExportRegistrationPII(mixed, "B"));
+});
+
 run("super_admin can review without scope", () => {
   assert.doesNotThrow(() => {
     assertCanReviewApplications({ role: "super_admin" }, undefined);

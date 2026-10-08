@@ -5,6 +5,46 @@ import { assertCanReviewApplications, canReadCompetitionApplications } from "@/s
 import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import { canAccessDashboard, canReadPrivateUserUploads } from "@/lib/auth/authorization";
 import { assertApplicationInputForCompetition, RegistrationInputError } from "@/lib/registration-policy";
+import { assertCanReadRegistrationPII, assertCanExportRegistrationPII, getRegistrationDataScope } from "@/server/permissions/registration-data-permissions";
+import type { RegistrationDataGrant } from "@/lib/auth/session";
+import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
+
+test("registration PII uses raw, current capability/scope pairs and deny-by-default", () => {
+  const grant = (role: string, scopeType = "global", competitionId: string | null = null): RegistrationDataGrant =>
+    ({ id: role, role, scopeType, competitionId, clubSlug: null, expiresAt: null, revokedAt: null });
+  const actor = (grants: RegistrationDataGrant[]) => ({ id: "actor", source: "authjs" as const, registrationGrants: grants });
+  for (const role of ["super_admin", "business_admin"]) {
+    assert.equal(assertCanExportRegistrationPII(actor([grant(role)]), "A").id, role);
+    assert.equal(assertCanReadRegistrationPII(actor([grant(role)]), "B").id, role);
+  }
+  for (const role of ["analytics_viewer", "security_admin", "supervisor", "student_user", "content_editor", "club_admin", "temporary_admin"]) {
+    for (const competitionId of [undefined, "A", "B"]) {
+      assert.throws(() => assertCanReadRegistrationPII(actor([grant(role)]), competitionId));
+      assert.throws(() => assertCanExportRegistrationPII(actor([grant(role)]), competitionId));
+    }
+    assert.equal(getSessionCapabilities(role as Parameters<typeof getSessionCapabilities>[0]).canExportRegistrationPII, false);
+  }
+  for (const global of ["analytics_viewer", "security_admin", "supervisor", "temporary_admin"]) {
+    const scoped = actor([grant(global), grant("competition_admin", "competition", "A")]);
+    assert.deepEqual(getRegistrationDataScope(scoped).allowedCompetitionIds, ["A"]);
+    assert.doesNotThrow(() => assertCanExportRegistrationPII(scoped, "A"));
+    assert.throws(() => assertCanExportRegistrationPII(scoped, "B"));
+    assert.throws(() => assertCanExportRegistrationPII(scoped));
+  }
+  assert.doesNotThrow(() => assertCanExportRegistrationPII(actor([grant("business_admin"), grant("analytics_viewer")]), "B"));
+  const scopedBusiness = actor([grant("business_admin", "competition", "A")]);
+  assert.doesNotThrow(() => assertCanExportRegistrationPII(scopedBusiness, "A"));
+  assert.throws(() => assertCanExportRegistrationPII(scopedBusiness, "B"));
+  const now = new Date();
+  for (const invalid of [
+    { ...grant("super_admin"), revokedAt: now },
+    { ...grant("super_admin"), expiresAt: now },
+    grant("competition_admin"), grant("super_admin", "competition", "A"),
+    { ...grant("super_admin"), clubSlug: "club" },
+  ]) assert.deepEqual(getRegistrationDataScope(actor([invalid]), now).allowedCompetitionIds, []);
+  assert.throws(() => assertCanExportRegistrationPII({ id: "actor", source: "env_fallback", registrationGrants: [grant("super_admin")] }, "A"));
+  assert.deepEqual(getRegistrationDataScope(actor([])).allowedCompetitionIds, []);
+});
 
 const fields = { applicantName: "学生", studentId: "20260001", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", email: "student@example.invalid" };
 const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
