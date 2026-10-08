@@ -186,6 +186,54 @@ function apiRequest(route: string, init: RequestInit = {}) {
   return fetch(apiOrigin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 
+test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
+  assert.equal((await apiRequest("/api/homepage")).status,200);
+  await pool.query(`CREATE FUNCTION perf_delay_home_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='view_home' THEN PERFORM pg_sleep(1.2); END IF; RETURN NEW; END $$`);
+  await pool.query("CREATE TRIGGER perf_delay_home_event BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION perf_delay_home_event()");
+  try {
+    const startedAt=new Date();
+    const adminId=(await pool.query("SELECT user_id FROM role_assignment WHERE role='super_admin' LIMIT 1")).rows[0].user_id;
+    const responses=await Promise.all(["",studentCookie,adminCookie].map(async cookie=>{
+      const started=performance.now();
+      const response=await apiRequest("/api/homepage",{headers:cookie?{cookie}:undefined});
+      assert.equal(response.status,200);
+      const payload=await response.json();
+      const ms=performance.now()-started;
+      assert.ok(ms<1100,`slow insert leaked into response: ${ms} ms`);
+      assert.ok(Array.isArray(payload.featuredCompetitions));
+      return {ms,completedAt:new Date()};
+    }));
+    let rows: {user_id:string|null;source_page:string;metadata_json:{featuredCompetitionCount:number};created_at:Date}[]=[];
+    for(let attempt=0;attempt<80;attempt++) {
+      rows=(await pool.query("SELECT user_id,source_page,metadata_json,created_at FROM event_log WHERE event_type='view_home' AND created_at >= $1 ORDER BY created_at",[startedAt])).rows;
+      if(rows.length===3)break;
+      await delay(100);
+    }
+    assert.equal(rows.length,3);
+    assert.deepEqual(rows.map(row=>row.user_id).sort(),[null,studentId,adminId].sort());
+    assert.ok(rows.every(row=>row.source_page==="/api/homepage" && typeof row.metadata_json.featuredCompetitionCount==="number"));
+    assert.ok(rows.every(row=>row.created_at<=responses.reduce((a,b)=>a.completedAt>b.completedAt?a:b).completedAt));
+  } finally {
+    await pool.query("DROP TRIGGER perf_delay_home_event ON event_log");
+    await pool.query("DROP FUNCTION perf_delay_home_event()");
+  }
+});
+
+test("homepage after write failures are logged and do not fail the response", async () => {
+  await pool.query(`CREATE FUNCTION perf_fail_home_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='view_home' THEN RAISE EXCEPTION 'synthetic homepage event failure'; END IF; RETURN NEW; END $$`);
+  await pool.query("CREATE TRIGGER perf_fail_home_event BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION perf_fail_home_event()");
+  try {
+    const logStart=serverOutput.length;
+    const response=await apiRequest("/api/homepage",{headers:{cookie:studentCookie}});
+    assert.equal(response.status,200);await response.json();
+    for(let attempt=0;attempt<50;attempt++) {if(serverOutput.slice(logStart).includes("[observability] write event log failed:"))break;await delay(100);}
+    assert.ok(serverOutput.slice(logStart).includes("[observability] write event log failed:"));
+  } finally {
+    await pool.query("DROP TRIGGER perf_fail_home_event ON event_log");
+    await pool.query("DROP FUNCTION perf_fail_home_event()");
+  }
+});
+
 test("API service identity precedes business access, and Web overrides browser credentials", async () => {
   const headers = { "x-forwarded-host": new URL(origin).host, "x-forwarded-proto": "http", "x-forwarded-for": "127.0.0.1", cookie: adminCookie };
   for (const authorization of ["", "Bearer attacker", "Bearer " + "d".repeat(64)]) {
