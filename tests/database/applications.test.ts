@@ -852,6 +852,77 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
 });
 
 
+test("active hall set query preserves rows, nulls, order and privacy at fixed query count", async t => {
+  const { listActive } = await import("@/server/repositories/hall-of-fame-repository");
+  const { getHallOfFameEntries } = await import("@/server/repositories/profile-repository");
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  const statements: string[] = [];
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as {text:string}).text);
+    return Reflect.apply(original, this, args);
+  } as typeof appPool.query;
+  const prefix = `hall-perf-${randomUUID()}`;
+  const userIds: string[] = [];
+  const orphan = randomUUID();
+  try {
+    for (const size of [0, 1, 32, 256]) {
+      await query('DELETE FROM "user" WHERE email LIKE $1', [prefix+"%"]);
+      userIds.length = 0;
+      const users = await query(`INSERT INTO "user"(name,email,image,college) SELECT '集合人物'||n,$1||n||'@example.invalid',NULL,NULL FROM generate_series(1,$2) n RETURNING id`, [prefix,size]);
+      userIds.push(...users.rows.map(row => row.id));
+      await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,status,display_order) SELECT id,'称号','简介','active',0 FROM \"user\" WHERE email LIKE $1", [prefix+"%"]);
+      const metrics: Record<string, unknown> = { size };
+      let baselineRows;
+      if (process.env.HALL_BASELINE_MODULE) {
+        const imported = await import(pathToFileURL(process.env.HALL_BASELINE_MODULE).href);
+        const baseline = imported.default ?? imported;
+        statements.length = 0;
+        const started = performance.now();
+        baselineRows = await baseline.listActive();
+        metrics.baseline = {queries:statements.length,bytes:Buffer.byteLength(JSON.stringify(baselineRows)),ms:performance.now()-started};
+      }
+      statements.length = 0;
+      const started = performance.now();
+      const rows = await listActive();
+      metrics.current = {queries:statements.length,bytes:Buffer.byteLength(JSON.stringify(rows)),ms:performance.now()-started};
+      assert.equal(statements.length,1);
+      assert.match(statements[0],/left join/i);
+      assert.ok(!/password_hash|email|phone|student_no/i.test(statements[0]));
+      assert.equal(rows.filter(row=>userIds.includes(row.userId)).length,size);
+      assert.ok(rows.every((row,index)=>index===0 || rows[index-1].displayOrder<=row.displayOrder));
+      assert.ok(rows.filter(row=>userIds.includes(row.userId)).every(row=>row.userImage===null && row.college===null));
+      if (baselineRows) assert.deepEqual([...rows].sort((a,b)=>a.id.localeCompare(b.id)),[...baselineRows].sort((a: {id:string},b: {id:string})=>a.id.localeCompare(b.id)));
+      t.diagnostic(JSON.stringify(metrics));
+    }
+    const id=userIds[0];
+    await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,false,false,false)",[id]);
+    await query('UPDATE "user" SET image=$2,college=$3 WHERE id=$1',[id,"/synthetic.png","隐藏学院"]);
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[id]);
+    statements.length=0;
+    const publicRows=await getHallOfFameEntries();
+    assert.equal(statements.length,1);
+    assert.ok(!/password_hash|email|phone|student_no/i.test(statements[0]));
+    const publicRow=publicRows.find(row=>row.userId===id)!;
+    assert.equal(publicRow.userImage,null);assert.equal(publicRow.college,null);assert.equal(publicRow.tag,"");
+    assert.equal(publicRows.filter(row=>row.userId===id).length,1);
+    // The normal FK prevents orphans. Disable triggers only inside this disposable test transaction.
+    const client=await testPool.connect();
+    try {
+      await client.query("BEGIN");await client.query("SET LOCAL session_replication_role = replica");
+      await client.query("INSERT INTO hall_of_fame_entry(id,user_id,tag,status) VALUES ($1,$2,'缺用户','active')",[orphan,randomUUID()]);
+      await client.query("COMMIT");
+    } catch(error) {await client.query("ROLLBACK");throw error;} finally {client.release();}
+    const missing=(await listActive()).find(row=>row.id===orphan)!;
+    assert.equal(missing.userName,"");assert.equal(missing.userImage,null);assert.equal(missing.college,null);
+  } finally {
+    appPool.query=original;
+    await query("DELETE FROM hall_of_fame_entry WHERE id=$1",[orphan]);
+    await query('DELETE FROM "user" WHERE email LIKE $1',[prefix+"%"]);
+  }
+});
+
 test("public cache generation changes with publication, visibility and contact updates", async () => {
   const {getPublicPortalGeneration}=await import("@/server/services/public-portal-service");
   const user=randomUUID(), competition=randomUUID(), content=randomUUID();
