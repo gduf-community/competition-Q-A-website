@@ -890,6 +890,170 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   finally { await pool.query('ALTER TABLE unavailable_cache_fixture RENAME TO club_content'); }
 });
 
+
+async function registrationPIIFixture() {
+  const owner = randomUUID();
+  const a = randomUUID(), b = randomUUID();
+  const marker = "PII-" + randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email,student_no,phone) VALUES ($1,$2,$3,$4,$5)', [owner, "=" + marker, `${owner}@example.invalid`, "@synthetic-student", "+13800000000"]);
+  for (const competition of [a,b]) {
+    await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1,$2,'合成PII比赛','数学','测试','学院','registration_open')", [competition,competition]);
+    const form = (await pool.query("INSERT INTO registration_form(competition_id) VALUES ($1) RETURNING id", [competition])).rows[0].id;
+    const version = (await pool.query("INSERT INTO registration_form_version(form_id,version_no) VALUES ($1,1) RETURNING id", [form])).rows[0].id;
+    const number = "PII" + competition.replaceAll("-", "").slice(0,20);
+    const key = `uploads/private/registration/${competition}/pii.pdf`;
+    const payload = { teamName: "=" + marker, attachments:[{storageKey:key}] };
+    const registration = (await pool.query("INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status,payload_json,applicant_snapshot_json,submitted_at) VALUES ($1,$2,$3,$4,'team','submitted',$5,$6,now()) RETURNING id", [number,competition,version,owner,payload,{name:"=" + marker,studentNo:"@synthetic-student",phone:"+13800000000",email:`${owner}@example.invalid`}])).rows[0].id;
+    for (const [role,name] of [["member","+Member-"+marker],["advisor","-Advisor-"+marker]]) {
+      await pool.query("INSERT INTO registration_team_member(registration_id,is_leader,member_role,name,student_no,phone,email,sort_order) VALUES ($1,false,$2,$3,'@synthetic-member','+13800000001','synthetic@example.invalid',1)", [registration,role,name]);
+    }
+    await mkdir(path.join(storageRoot!,"private","registration",competition),{recursive:true});
+    await writeFile(path.join(storageRoot!,"private","registration",competition,"pii.pdf"), "%PDF-1.4\n" + marker);
+  }
+  return { a,b,marker,owner, number:(competition:string)=>"PII"+competition.replaceAll("-", "").slice(0,20), key:(competition:string)=>`uploads/private/registration/${competition}/pii.pdf` };
+}
+
+async function piiOperator(grants: Array<{role:string; competitionId?:string; expiresAt?:Date; revokedAt?:Date}>) {
+  const id=randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES ($1,\'合成PII操作者\',$2)',[id,`${id}@example.invalid`]);
+  const grantIds:string[]=[];
+  for(const grant of grants) {
+    const result=await pool.query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id,expires_at,revoked_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",[id,grant.role,grant.competitionId?"competition":"global",grant.competitionId??null,grant.expiresAt??null,grant.revokedAt??null]);
+    grantIds.push(result.rows[0].id);
+  }
+  // Forged stale role claims in a correctly signed cookie still cannot authorize PII.
+  const cookie=`${cookieName}=${await encode({token:{uid:id,role:"super_admin",roles:["super_admin"]},secret,salt:cookieName})}; competition_csrf_token=${csrf}`;
+  return {id,cookie,grantIds};
+}
+
+test("registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments", async () => {
+  const f=await registrationPIIFixture();
+  const cases:Array<[Array<{role:string;competitionId?:string;expiresAt?:Date;revokedAt?:Date}>, boolean,boolean]> = [
+    [[{role:"super_admin"}],true,true], [[{role:"business_admin"}],true,true],
+    [[{role:"competition_admin",competitionId:f.a}],true,false],
+    ...["analytics_viewer","security_admin","supervisor","student_user","content_editor","temporary_admin"].map(role=>[[{role}],false,false] as [Array<{role:string}>,boolean,boolean]),
+    [[{role:"analytics_viewer"},{role:"competition_admin",competitionId:f.a}],true,false],
+    [[{role:"security_admin"},{role:"competition_admin",competitionId:f.a}],true,false],
+    [[{role:"business_admin"},{role:"analytics_viewer"}],true,true],
+    [[{role:"business_admin",competitionId:f.a},{role:"analytics_viewer"}],true,false],
+    [[{role:"super_admin",expiresAt:new Date(Date.now()-1000)}],false,false],
+    [[{role:"super_admin",revokedAt:new Date()}],false,false], [[],false,false],
+  ];
+  for(const [grants,allowA,allowB] of cases) {
+    const actor=await piiOperator(grants);
+    const label=JSON.stringify(grants);
+    if(grants.some(grant=>grant.role==="content_editor")) {
+      await pool.query(await readFile(new URL("../../src/lib/db/migrations/0014_expand_admin_roles.sql",import.meta.url),"utf8"));
+      assert.equal((await pool.query("SELECT role FROM role_assignment WHERE user_id=$1",[actor.id])).rows[0].role,"content_editor");
+    }
+    for(const [competition,allowed] of [[f.a,allowA],[f.b,allowB]] as const) {
+      for(const route of [`/api/admin/applications?competitionId=${competition}`,`/api/admin/applications/${f.number(competition)}`,
+        `/api/admin/applications/export?competitionId=${competition}&format=csv`, `/api/admin/applications/export?competitionId=${competition}&format=xlsx`, `/api/uploads?key=${encodeURIComponent(f.key(competition))}`]) {
+        const response=await apiRequest(route,{headers:{cookie:actor.cookie}});
+        assert.equal(response.status,allowed?200:403,label+" "+route); assertSecurity(response,true);
+        if(!allowed) assert.ok(!(await response.text()).includes(f.marker));
+        else if(route.includes("format=xlsx")) {
+          const XLSX=await import("xlsx"); const book=XLSX.read(Buffer.from(await response.arrayBuffer()),{type:"buffer"});
+          const rows=XLSX.utils.sheet_to_json<Record<string,string>>(book.Sheets[book.SheetNames[0]]);
+          assert.equal(rows.length,1); assert.ok(rows[0]["申请人"].includes(f.marker));
+          for(const key of ["申请人","队员1姓名","指导教师姓名","学号","手机号"]) assert.ok(rows[0][key].startsWith("'"),key);
+          for(const cell of Object.values(book.Sheets[book.SheetNames[0]])) if(cell && typeof cell==="object") assert.equal(cell.f,undefined);
+        } else if(route.includes("format=csv")) {
+          const csv=await response.text(); assert.ok(csv.includes(f.marker)); assert.ok(csv.includes("'@synthetic-student")); assert.ok(csv.includes("'+Member-")); assert.ok(csv.includes("'-Advisor-"));
+          const audit=(await pool.query("SELECT metadata_json FROM event_log WHERE metadata_json->>'requestId'=$1",[response.headers.get("x-request-id")])).rows;
+          assert.equal(audit.length,1); assert.equal(audit[0].metadata_json.rowCount,1); assert.ok(actor.grantIds.includes(audit[0].metadata_json.grantId));
+          assert.ok(!JSON.stringify(audit).includes(f.marker));
+        }
+      }
+      if(!allowed) {
+        const headers={cookie:actor.cookie,origin,"x-csrf-token":csrf,"content-type":"application/json"};
+        for(const [route,body] of [[`/api/admin/applications/${f.number(competition)}/review`,{action:"approve",comment:"合成审核"}],
+          ["/api/admin/applications",{ids:[f.number(competition)],competitionId:competition,action:"approve",comment:"合成批量审核"}]] as const) {
+          const response=await apiRequest(route,{method:"POST",headers,body:JSON.stringify(body)});
+          assert.equal(response.status,403,label+" "+route);assertSecurity(response,true);assert.ok(!(await response.text()).includes(f.marker));
+        }
+      }
+    }
+    const list=await apiRequest("/api/admin/applications",{headers:{cookie:actor.cookie}});
+    assert.equal(list.status,allowA?200:403,label+" unfiltered list"); assertSecurity(list,true);
+    if(allowA && !allowB) assert.ok((await list.json()).applications.every((row:{competitionId:string})=>row.competitionId===f.a));
+    if(grants.some(grant=>grant.role==="analytics_viewer")) {
+      const analytics=await apiRequest("/api/admin/analytics",{headers:{cookie:actor.cookie}}); assert.equal(analytics.status,200);
+      const payload=await analytics.json(); assert.ok(payload.overview); assert.ok(payload.users.byCollege);
+      if(!allowA) {assert.deepEqual(payload.users.highIntentUsers,[]); assert.ok(!JSON.stringify(payload).includes(f.marker));}
+    }
+  }
+  const ownerCookie=`${cookieName}=${await encode({token:{uid:f.owner},secret,salt:cookieName})}`;
+  assert.equal((await apiRequest(`/api/uploads?key=${encodeURIComponent(f.key(f.a))}`,{headers:{cookie:ownerCookie}})).status,200);
+  if(webDirectory) {
+    const denied=await piiOperator([{role:"supervisor"}]);
+    const page=await request("/admin/applications",{headers:{cookie:denied.cookie}});
+    assert.ok(!(await page.text()).includes(f.marker));
+    const gateway=await request(`/api/admin/applications/export?competitionId=${f.a}`,{headers:{cookie:denied.cookie}});
+    assert.equal(gateway.status,403); assertSecurity(gateway,true); assert.ok(!(await gateway.text()).includes(f.marker));
+  }
+});
+
+test("PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request", async () => {
+  const f=await registrationPIIFixture();
+  const actor=await piiOperator([{role:"competition_admin",competitionId:f.a}]);
+  const routes=[`/api/admin/applications?competitionId=${f.a}`,`/api/admin/applications/${f.number(f.a)}`,`/api/admin/applications/export?competitionId=${f.a}`,`/api/uploads?key=${encodeURIComponent(f.key(f.a))}`];
+  const verify=async(status:number)=>{for(const route of routes){const response=await apiRequest(route,{headers:{cookie:actor.cookie}});assert.equal(response.status,status,route);assertSecurity(response,true);if(status!==200)assert.ok(!(await response.text()).includes(f.marker));}};
+  await verify(200);
+  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1",[actor.id]); await verify(403);
+  await pool.query("UPDATE role_assignment SET revoked_at=null,expires_at=now()-interval '1 second' WHERE user_id=$1",[actor.id]); await verify(403);
+  await pool.query("UPDATE role_assignment SET expires_at=null WHERE user_id=$1",[actor.id]);
+  await pool.query('UPDATE "user" SET status=\'disabled\' WHERE id=$1',[actor.id]); await verify(401);
+  await pool.query('UPDATE "user" SET status=\'active\' WHERE id=$1',[actor.id]);
+  await pool.query('ALTER TABLE role_assignment RENAME TO unavailable_pii_grants');
+  try { await verify(503); } finally {await pool.query('ALTER TABLE unavailable_pii_grants RENAME TO role_assignment');}
+  await pool.query("CREATE FUNCTION fail_pii_export_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='admin.applications.exported' THEN RAISE EXCEPTION 'synthetic audit failure'; END IF; RETURN NEW; END $$");
+  await pool.query("CREATE TRIGGER pii_export_audit_failure BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION fail_pii_export_audit()");
+  try {
+    const response=await apiRequest(routes[2],{headers:{cookie:actor.cookie}});assert.equal(response.status,503);assertSecurity(response,true);assert.ok(!(await response.text()).includes(f.marker));
+  } finally {await pool.query("DROP TRIGGER pii_export_audit_failure ON event_log");await pool.query("DROP FUNCTION fail_pii_export_audit()");}
+});
+
+test("export parameters, empty results and rate-limit responses retain no-store and a persisted outcome", async () => {
+  const f=await registrationPIIFixture();const actor=await piiOperator([{role:"super_admin"}]);
+  for(const query of ["",`?competitionId=${f.a}&format=exe`,`?competitionId=invalid`]) {
+    const response=await apiRequest("/api/admin/applications/export"+query,{headers:{cookie:actor.cookie}});assert.equal(response.status,400);assertSecurity(response,true);
+  }
+  const unauthorized=await apiRequest(`/api/admin/applications/export?competitionId=${f.a}`);assert.equal(unauthorized.status,401);assertSecurity(unauthorized,true);
+  const empty=await apiRequest(`/api/admin/applications/export?competitionId=${randomUUID()}`,{headers:{cookie:actor.cookie}});assert.equal(empty.status,200);assertSecurity(empty,true);assert.ok(!(await empty.text()).includes(f.marker));
+  for(let attempt=4;attempt<10;attempt++) assert.equal((await apiRequest(`/api/admin/applications/export?competitionId=${f.a}`,{headers:{cookie:actor.cookie}})).status,200);
+  const limited=await apiRequest(`/api/admin/applications/export?competitionId=${f.a}`,{headers:{cookie:actor.cookie}});assert.equal(limited.status,429);assertSecurity(limited,true);assert.ok(limited.headers.get("retry-after"));
+  const audit=(await pool.query("SELECT metadata_json FROM event_log WHERE metadata_json->>'requestId'=$1",[limited.headers.get("x-request-id")])).rows;
+  assert.equal(audit.length,1);assert.equal(audit[0].metadata_json.actorId,actor.id);assert.equal(audit[0].metadata_json.outcome,"denied");
+});
+
+
+test("CSV permits 500 final rows and rejects 501 with no exported body", async () => {
+  const f=await registrationPIIFixture();const actor=await piiOperator([{role:"super_admin"}]);
+  async function records(count:number,offset:number) {
+    await pool.query(`WITH source AS (SELECT form_version_id FROM registration WHERE competition_id=$1 LIMIT 1),
+      new_users AS (INSERT INTO "user"(id,name,email) SELECT gen_random_uuid(),'Limit-'||(n+$3)::text,gen_random_uuid()::text||'@example.invalid' FROM generate_series(1,$2) n RETURNING id,name)
+      INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status,applicant_snapshot_json)
+      SELECT 'LIM'||substr(md5(u.id::text),1,20),$1,source.form_version_id,u.id,'individual','submitted',jsonb_build_object('name',u.name) FROM new_users u CROSS JOIN source`,[f.a,count,offset]);
+  }
+  const route=`/api/admin/applications/export?competitionId=${f.a}`;
+  await records(499,0);
+  const allowed=await apiRequest(route,{headers:{cookie:actor.cookie}});assert.equal(allowed.status,200);assertSecurity(allowed,true);
+  const rows=(await allowed.text()).trim().split(/\r?\n/);assert.equal(rows.length,501);
+  await records(1,499);
+  const denied=await apiRequest(route,{headers:{cookie:actor.cookie}});assert.equal(denied.status,413);assertSecurity(denied,true);assert.ok(!(await denied.text()).includes(f.marker));
+});
+
+test("authorized single and bulk review responses retain business behavior within the PII grant", async () => {
+  const f=await registrationPIIFixture();const actor=await piiOperator([{role:"analytics_viewer"},{role:"competition_admin",competitionId:f.a}]);
+  const headers={cookie:actor.cookie,origin,"x-csrf-token":csrf,"content-type":"application/json"};
+  const response=await apiRequest(`/api/admin/applications/${f.number(f.a)}/review`,{method:"POST",headers,body:JSON.stringify({action:"approve",comment:"合成允许审核"})});
+  assert.equal(response.status,200);assertSecurity(response,true);assert.equal((await response.json()).application.status,"approved");
+  await pool.query("UPDATE registration SET status='submitted' WHERE competition_id=$1",[f.a]);
+  const bulk=await apiRequest("/api/admin/applications",{method:"POST",headers,body:JSON.stringify({ids:[f.number(f.a)],competitionId:f.a,action:"approve",comment:"合成允许批量审核"})});
+  assert.equal(bulk.status,200);assertSecurity(bulk,true);assert.equal((await bulk.json()).updated,1);
+});
+
 test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory || !!browserDoneFile}, async () => {
   assert.ok(child); const stopped=new Promise<void>(resolve=>child!.once("exit",()=>resolve())); child.kill(); await stopped;
   const page=await request("/me/applications",{headers:{cookie:studentCookie}}); assert.equal(page.status,503); const text=await page.text(); assert.ok(text.includes("服务暂不可用")); assert.ok(!text.includes("HTTP学生"));
