@@ -150,11 +150,24 @@ export async function withdrawHallOfFameApplication(userId: string): Promise<voi
 
 export async function listActive(): Promise<HallOfFameRow[]> {
   const db = assertDb();
-  const rows = await db.query.hallOfFameEntries.findMany({
-    where: eq(hallOfFameEntries.status, "active"),
-    orderBy: asc(hallOfFameEntries.displayOrder),
-  });
-  return Promise.all(rows.map(enrichRow));
+  const rows = await db.select({
+    id: hallOfFameEntries.id,
+    userId: hallOfFameEntries.userId,
+    userName: users.name,
+    userImage: users.image,
+    college: users.college,
+    tag: hallOfFameEntries.tag,
+    bio: hallOfFameEntries.bio,
+    adminBio: hallOfFameEntries.adminBio,
+    status: hallOfFameEntries.status,
+    displayOrder: hallOfFameEntries.displayOrder,
+    createdAt: hallOfFameEntries.createdAt,
+    updatedAt: hallOfFameEntries.updatedAt,
+  }).from(hallOfFameEntries)
+    .leftJoin(users, eq(users.id, hallOfFameEntries.userId))
+    .where(eq(hallOfFameEntries.status, "active"))
+    .orderBy(asc(hallOfFameEntries.displayOrder));
+  return rows.map(row => ({ ...row, userName: row.userName ?? "", userImage: normalizeUploadPublicUrl(row.userImage) }));
 }
 
 export async function getForUser(
