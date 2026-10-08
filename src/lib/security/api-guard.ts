@@ -25,6 +25,7 @@ interface ApiGuardRateLimitOption {
 interface ApiGuardOptions {
   scope: string;
   auth?: boolean;
+  requireCurrentAuthorization?: boolean;
   rateLimit?: ApiGuardRateLimitOption;
   bypassOriginCheck?: (request: Request) => boolean;
   permission?: (sessionUser: SessionUser) => void | Promise<void>;
@@ -85,7 +86,13 @@ async function runApiGuard(
   options: ApiGuardOptions,
   handler: (context: ApiGuardContext) => Promise<Response>,
 ) {
-  const sessionUser = await getSessionUser();
+  let sessionUser: SessionUser;
+  try {
+    sessionUser = await getSessionUser({ requireCurrentAuthorization: options.requireCurrentAuthorization });
+  } catch (error) {
+    await reportApiError(error, { scope: options.scope, request, statusCode: 503 });
+    return NextResponse.json({ message: "授权服务暂不可用，请稍后重试。" }, { status: 503 });
+  }
   const contextMeta = requestContext(request);
 
   if (!options.bypassOriginCheck?.(request)) {

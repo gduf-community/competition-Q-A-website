@@ -1,12 +1,14 @@
 # 数据库迁移目录说明
 
-最后更新：2026-10-02
+最后更新：2026-10-08
 
 ## 当前基线
 
-- 当前最新 SQL：`0028_migrate_club_admin_bindings.sql`
-- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共34份，2026-10-02新增枚举前置SQL尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
+- 当前最新 SQL：`0029_add_existing_supervisor_role.sql`
+- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共35份，2026-10-02枚举前置SQL及2026-10-08新增0029尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
+
+0029 仅补齐代码中已有的 supervisor 枚举，不给任何账号赋权。0014 修改不撤销已持久化的业务授权；来源审查由维护者完成。
 
 ## 迁移清单
 
@@ -29,7 +31,7 @@
 | `0012_add_previous_recording_status.sql` | 比赛状态增加 `previous_recording` |
 | `0013_add_security_admin_role.sql` | 增加 `security_admin` 角色 |
 | `0014_0_commit_admin_role_values.sql` | 冷启动时先提交新增角色枚举，避免原 0014 在同一事务内使用新值失败 |
-| `0014_expand_admin_roles.sql` | 扩展后台角色、作用域与到期时间 |
+| `0014_expand_admin_roles.sql` | 扩展后台角色、作用域与到期时间；API #50 停止重放时自动将 content_editor 提权为 business_admin |
 | `0015_encrypt_sensitive_fields.sql` | 敏感字段哈希和密文列 |
 | `0016_add_award_showcase.sql` | 奖状展示相关表 |
 | `0017_add_admin_search.sql` | 后台搜索能力 |
@@ -46,6 +48,7 @@
 | `0026_add_competition_advisors_required.sql` | 指导老师必填开关 |
 | `0027_generalize_role_assignment_for_club.sql` | 为统一角色分配增加 `club_admin`、`club` 作用域和 `club_slug` |
 | `0028_migrate_club_admin_bindings.sql` | 将旧社团管理员绑定迁入 `role_assignment` 并删除旧表 |
+| `0029_add_existing_supervisor_role.sql` | 补齐现有督导枚举，无赋权或回填 |
 
 ## 命名与顺序约束
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { withSecurityHeaders } from "@/lib/security/response-headers";
+import { withSecurityHeaders, secureResponse } from "@/lib/security/response-headers";
 import { z } from "zod";
 
 import { canReadPrivateUserUploads, isContentManagerRole } from "@/lib/auth/authorization";
@@ -173,7 +173,7 @@ async function logUploadRejected(input: {
 
 const PUBLIC_DOWNLOAD_SCOPES = getPublicDownloadScopes();
 
-export async function GET(request: Request) {
+async function getUpload(request: Request) {
   try {
     const downloadRateLimitKey = resolveRateLimitClientKey(request);
     await enforceRateLimit({
@@ -204,7 +204,7 @@ export async function GET(request: Request) {
       !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope) &&
       Boolean(publicVersion);
     if (!isPublicScope) {
-      const sessionUser = await getSessionUser();
+      const sessionUser = await getSessionUser({ requireCurrentAuthorization: scope === "registration" });
       if (!sessionUser.id) {
         return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
       }
@@ -459,4 +459,11 @@ export async function POST(request: Request) {
       }
     },
   );
+}
+
+export async function GET(request: Request) {
+  const response = await getUpload(request);
+  const key = normalizeUploadStorageKey(new URL(request.url).searchParams.get("key") ?? "");
+  return parseUploadStorageKey(key)?.scope === "registration"
+    ? secureResponse(response, "privateNoStore") : response;
 }

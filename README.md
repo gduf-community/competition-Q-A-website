@@ -41,3 +41,6 @@ node scripts/check-docs.mjs
 API 在会话、地域和数据库前恒时验证 Web 服务身份；缺少、错误或未配置服务凭据返回 403，仅无业务数据的 `/api/health` 例外。BFF 逐路径/方法允许和公开数据 SSR 私网读取在 Web；SQL 查询台已删除，固定分析保留，生产构建门禁拒绝恢复。配对发布和真实网络隔离要求见[公共边界](./docs/公开门户运行边界.md)。
 
 构建产物、测试、浏览器、远程 CI 与生产证据分别记录。停止 GitHub CD 不等于已改 Zeabur 自身触发配置；平台边界见[CI 与 Zeabur](./docs/CI与Zeabur发布.md)，运行和历史部署记录见[物理拆分](./docs/Web与API运行拆分.md)。
+
+
+当前框架固定 Next.js/eslint-config-next **16.3.8**，React/react-dom **19.2.3**。冻结安装后执行 `pnpm run check:framework`（已接入 CI），再运行既有质量、构建和 runtime 校验；[兼容依赖与环境影响](./docs/开发环境与生产环境差异.md)记录官方依据。
