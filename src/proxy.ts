@@ -72,7 +72,7 @@ export async function proxy(request: NextRequest) {
   const detectedIp = resolveClientIpFromHeaders(request.headers);
   const fallbackIp = request.nextUrl.hostname === "localhost" ? "127.0.0.1" : null;
   const ip = detectedIp ?? fallbackIp;
-  const geo = resolveSituationGeo({ ip, headers: request.headers });
+  const geo = resolveSituationGeo({ ip, headers: request.headers, includeIsp: false });
 
   const [policy, token] = await Promise.all([
     getAccessPolicy(),
@@ -101,12 +101,14 @@ export async function proxy(request: NextRequest) {
 
   try {
     if (ip && shouldRecordAccessLog(request, pathname, !decision.allowed)) {
+      // Preserve full persisted geography/ISP/source only for an actual log consumer.
+      const logGeo = resolveSituationGeo({ ip, headers: request.headers });
       await createAccessLog({
         ip,
-        country: geo.country,
-        province: geo.province,
-        city: geo.city,
-        isp: geo.isp,
+        country: logGeo.country,
+        province: logGeo.province,
+        city: logGeo.city,
+        isp: logGeo.isp,
         path: pathname === "/api/web/access" ? new URL(request.url).searchParams.get("path")?.slice(0, 255) ?? pathname : pathname,
         method: request.method,
         userAgent: request.headers.get("user-agent"),
@@ -119,9 +121,9 @@ export async function proxy(request: NextRequest) {
         userId,
         metadata: {
           role,
-          geo_source: geo.source,
-          lng: geo.lng,
-          lat: geo.lat,
+          geo_source: logGeo.source,
+          lng: logGeo.lng,
+          lat: logGeo.lat,
         },
       });
     }
