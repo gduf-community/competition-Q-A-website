@@ -256,7 +256,8 @@ test("actual HTTP success and auth denial retain headers; legacy pages belong on
   if (webDirectory) {
     const redirect = await request("/login");
     assert.equal(redirect.status, 307); assertSecurity(redirect, true);
-    assert.equal(new URL(redirect.headers.get("location")!).pathname, "/sign-in");
+    // Next 16.3 emits relative same-origin Location headers; resolve as a browser does.
+    assert.equal(new URL(redirect.headers.get("location")!, origin).pathname, "/sign-in");
     assert.ok(redirect.headers.get("set-cookie")?.includes("competition_csrf_token="));
   }
 });
@@ -283,7 +284,7 @@ test("actual regional API block returns JSON; page redirects belong only to Web"
   if (webDirectory) {
     const page = await request("/competitions", { headers });
     assert.equal(page.status, 307); assertSecurity(page, true);
-    assert.equal(new URL(page.headers.get("location")!).pathname, "/errors/forbidden");
+    assert.equal(new URL(page.headers.get("location")!, origin).pathname, "/errors/forbidden");
   }
 });
 
@@ -783,7 +784,7 @@ test("split management Web preserves all existing page routes and API-owned capa
   const student = await request("/admin", {headers: {cookie: studentCookie}});
   const forbiddenPage = async (response: Response) => {
     assertSecurity(response, true);
-    if (response.status === 307) assert.equal(new URL(response.headers.get("location")!).pathname, "/errors/forbidden");
+    if (response.status === 307) assert.equal(new URL(response.headers.get("location")!, origin).pathname, "/errors/forbidden");
     else {
       // Next may flush the shared layout before resolving the authorization redirect.
       assert.equal(response.status, 200);
