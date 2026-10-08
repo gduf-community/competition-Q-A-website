@@ -965,6 +965,14 @@ test("registration PII HTTP matrix constrains list, detail, CSV, XLSX and refere
           assert.ok(!JSON.stringify(audit).includes(f.marker));
         }
       }
+      if(!allowed) {
+        const headers={cookie:actor.cookie,origin,"x-csrf-token":csrf,"content-type":"application/json"};
+        for(const [route,body] of [[`/api/admin/applications/${f.number(competition)}/review`,{action:"approve",comment:"合成审核"}],
+          ["/api/admin/applications",{ids:[f.number(competition)],competitionId:competition,action:"approve",comment:"合成批量审核"}]] as const) {
+          const response=await apiRequest(route,{method:"POST",headers,body:JSON.stringify(body)});
+          assert.equal(response.status,403,label+" "+route);assertSecurity(response,true);assert.ok(!(await response.text()).includes(f.marker));
+        }
+      }
     }
     const list=await apiRequest("/api/admin/applications",{headers:{cookie:actor.cookie}});
     assert.equal(list.status,allowA?200:403,label+" unfiltered list"); assertSecurity(list,true);
@@ -1034,6 +1042,16 @@ test("CSV permits 500 final rows and rejects 501 with no exported body", async (
   const rows=(await allowed.text()).trim().split(/\r?\n/);assert.equal(rows.length,501);
   await records(1,499);
   const denied=await apiRequest(route,{headers:{cookie:actor.cookie}});assert.equal(denied.status,413);assertSecurity(denied,true);assert.ok(!(await denied.text()).includes(f.marker));
+});
+
+test("authorized single and bulk review responses retain business behavior within the PII grant", async () => {
+  const f=await registrationPIIFixture();const actor=await piiOperator([{role:"analytics_viewer"},{role:"competition_admin",competitionId:f.a}]);
+  const headers={cookie:actor.cookie,origin,"x-csrf-token":csrf,"content-type":"application/json"};
+  const response=await apiRequest(`/api/admin/applications/${f.number(f.a)}/review`,{method:"POST",headers,body:JSON.stringify({action:"approve",comment:"合成允许审核"})});
+  assert.equal(response.status,200);assertSecurity(response,true);assert.equal((await response.json()).application.status,"approved");
+  await pool.query("UPDATE registration SET status='submitted' WHERE competition_id=$1",[f.a]);
+  const bulk=await apiRequest("/api/admin/applications",{method:"POST",headers,body:JSON.stringify({ids:[f.number(f.a)],competitionId:f.a,action:"approve",comment:"合成允许批量审核"})});
+  assert.equal(bulk.status,200);assertSecurity(bulk,true);assert.equal((await bulk.json()).updated,1);
 });
 
 test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory || !!browserDoneFile}, async () => {
