@@ -1,0 +1,645 @@
+{
+  "baseSha": "a076eff9ad8ca4c00c308c7ecf3d9317e15d8316",
+  "geoSha256": "152b18b514002ba86b402755545dc711969145c9248ca8a47de63e35e7669352",
+  "node": "v22.23.3",
+  "samples": [
+    {
+      "source": "builtin",
+      "before": {
+        "rss": 76890112,
+        "heapTotal": 18190336,
+        "heapUsed": 10430624,
+        "external": 2635796,
+        "arrayBuffers": 49451
+      },
+      "first": {
+        "rss": 76906496,
+        "heapTotal": 18190336,
+        "heapUsed": 10475656,
+        "external": 2635796,
+        "arrayBuffers": 49451
+      },
+      "hot": {
+        "rss": 76906496,
+        "heapTotal": 18190336,
+        "heapUsed": 10490680,
+        "external": 2635796,
+        "arrayBuffers": 49451
+      },
+      "location": {
+        "country": "中国",
+        "province": "广东省",
+        "city": "清远",
+        "isp": "VPN",
+        "lng": 113.056,
+        "lat": 23.682,
+        "source": "builtin_cidr"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "cidr",
+      "before": {
+        "rss": 76746752,
+        "heapTotal": 18190336,
+        "heapUsed": 10468512,
+        "external": 2658100,
+        "arrayBuffers": 58299
+      },
+      "first": {
+        "rss": 76767232,
+        "heapTotal": 18190336,
+        "heapUsed": 10511072,
+        "external": 2658100,
+        "arrayBuffers": 58299
+      },
+      "hot": {
+        "rss": 76767232,
+        "heapTotal": 18190336,
+        "heapUsed": 10524280,
+        "external": 2658100,
+        "arrayBuffers": 58299
+      },
+      "location": {
+        "country": "中国",
+        "province": "广东省",
+        "city": null,
+        "isp": null,
+        "lng": 113.2665,
+        "lat": 23.1322,
+        "source": "cidr_map"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "city-isp",
+      "before": {
+        "rss": 76513280,
+        "heapTotal": 18190336,
+        "heapUsed": 10484824,
+        "external": 2658100,
+        "arrayBuffers": 58299
+      },
+      "first": {
+        "rss": 155328512,
+        "heapTotal": 18452480,
+        "heapUsed": 9512224,
+        "external": 81073228,
+        "arrayBuffers": 78486883
+      },
+      "hot": {
+        "rss": 155336704,
+        "heapTotal": 18452480,
+        "heapUsed": 9588680,
+        "external": 81073228,
+        "arrayBuffers": 78486883
+      },
+      "location": {
+        "country": "澳大利亚",
+        "province": null,
+        "city": null,
+        "isp": null,
+        "lng": 143.2104,
+        "lat": -33.494,
+        "source": "maxmind"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "city-policy",
+      "before": {
+        "rss": 76578816,
+        "heapTotal": 18452480,
+        "heapUsed": 10452616,
+        "external": 2635796,
+        "arrayBuffers": 49451
+      },
+      "first": {
+        "rss": 142884864,
+        "heapTotal": 18452480,
+        "heapUsed": 10651800,
+        "external": 68818398,
+        "arrayBuffers": 66232053
+      },
+      "hot": {
+        "rss": 142893056,
+        "heapTotal": 18452480,
+        "heapUsed": 10727144,
+        "external": 68818398,
+        "arrayBuffers": 66232053
+      },
+      "location": {
+        "country": "澳大利亚",
+        "province": null,
+        "city": null,
+        "isp": null,
+        "lng": 143.2104,
+        "lat": -33.494,
+        "source": "maxmind"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "fallback",
+      "before": {
+        "rss": 76275712,
+        "heapTotal": 17928192,
+        "heapUsed": 10381760,
+        "external": 2635796,
+        "arrayBuffers": 49451
+      },
+      "first": {
+        "rss": 164499456,
+        "heapTotal": 18452480,
+        "heapUsed": 8657608,
+        "external": 90361594,
+        "arrayBuffers": 87775249
+      },
+      "hot": {
+        "rss": 164499456,
+        "heapTotal": 18452480,
+        "heapUsed": 8726048,
+        "external": 90361594,
+        "arrayBuffers": 87775249
+      },
+      "location": {
+        "country": null,
+        "province": null,
+        "city": null,
+        "isp": "Quad9",
+        "lng": null,
+        "lat": null,
+        "source": "maxmind"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "header",
+      "before": {
+        "rss": 79507456,
+        "heapTotal": 18976768,
+        "heapUsed": 12857528,
+        "external": 4017968,
+        "arrayBuffers": 109630
+      },
+      "first": {
+        "rss": 79540224,
+        "heapTotal": 18976768,
+        "heapUsed": 12916648,
+        "external": 4017968,
+        "arrayBuffers": 109630
+      },
+      "hot": {
+        "rss": 79622144,
+        "heapTotal": 18976768,
+        "heapUsed": 12949448,
+        "external": 4017968,
+        "arrayBuffers": 109630
+      },
+      "location": {
+        "country": "中国",
+        "province": "广东省",
+        "city": null,
+        "isp": null,
+        "lng": 113.2665,
+        "lat": 23.1322,
+        "source": "header"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "local",
+      "before": {
+        "rss": 88326144,
+        "heapTotal": 18190336,
+        "heapUsed": 11008512,
+        "external": 2681367,
+        "arrayBuffers": 95030
+      },
+      "first": {
+        "rss": 88342528,
+        "heapTotal": 18190336,
+        "heapUsed": 11038272,
+        "external": 2681367,
+        "arrayBuffers": 95030
+      },
+      "hot": {
+        "rss": 88342528,
+        "heapTotal": 18190336,
+        "heapUsed": 11047576,
+        "external": 2681367,
+        "arrayBuffers": 95030
+      },
+      "location": {
+        "country": "中国",
+        "province": "广东省",
+        "city": "本地调试",
+        "isp": "localhost",
+        "lng": 113.2665,
+        "lat": 23.1322,
+        "source": "local"
+      },
+      "hotSame": true
+    }
+  ],
+  "processSamples": [
+    {
+      "role": "builtin",
+      "start": {
+        "at": "2026-10-08T03:35:10.449Z",
+        "phase": "start",
+        "pid": 25900,
+        "startedAt": "2026-10-08T03:35:10.394Z",
+        "uptime": 0.0540406,
+        "memory": {
+          "rss": 47439872,
+          "heapTotal": 5869568,
+          "heapUsed": 4891192,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:10.824Z",
+        "phase": "exit",
+        "pid": 25900,
+        "startedAt": "2026-10-08T03:35:10.394Z",
+        "uptime": 0.4287468,
+        "memory": {
+          "rss": 76922880,
+          "heapTotal": 18190336,
+          "heapUsed": 10514576,
+          "external": 2635796,
+          "arrayBuffers": 49451
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 59.867135
+      }
+    },
+    {
+      "role": "cidr",
+      "start": {
+        "at": "2026-10-08T03:35:10.035Z",
+        "phase": "start",
+        "pid": 24284,
+        "startedAt": "2026-10-08T03:35:09.990Z",
+        "uptime": 0.0445447,
+        "memory": {
+          "rss": 47333376,
+          "heapTotal": 5869568,
+          "heapUsed": 4891088,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:10.331Z",
+        "phase": "exit",
+        "pid": 24284,
+        "startedAt": "2026-10-08T03:35:09.990Z",
+        "uptime": 0.3402603,
+        "memory": {
+          "rss": 76267520,
+          "heapTotal": 18190336,
+          "heapUsed": 10548408,
+          "external": 2658100,
+          "arrayBuffers": 58299
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 41.811967
+      }
+    },
+    {
+      "role": "city-isp",
+      "start": {
+        "at": "2026-10-08T03:35:12.529Z",
+        "phase": "start",
+        "pid": 22284,
+        "startedAt": "2026-10-08T03:35:12.464Z",
+        "uptime": 0.0633878,
+        "memory": {
+          "rss": 47300608,
+          "heapTotal": 5869568,
+          "heapUsed": 4891232,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:12.939Z",
+        "phase": "exit",
+        "pid": 22284,
+        "startedAt": "2026-10-08T03:35:12.464Z",
+        "uptime": 0.4739855,
+        "memory": {
+          "rss": 155774976,
+          "heapTotal": 18452480,
+          "heapUsed": 8613456,
+          "external": 81073228,
+          "arrayBuffers": 78486847
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {
+            "GeoLite2-City.mmdb": {
+              "reads": 1,
+              "bytes": 66182602
+            },
+            "GeoLite2-ASN.mmdb": {
+              "reads": 1,
+              "bytes": 12279154
+            }
+          }
+        },
+        "tables": {},
+        "eventLoopP95Ms": 106.954751
+      }
+    },
+    {
+      "role": "city-policy",
+      "start": {
+        "at": "2026-10-08T03:35:11.995Z",
+        "phase": "start",
+        "pid": 23664,
+        "startedAt": "2026-10-08T03:35:11.953Z",
+        "uptime": 0.0420022,
+        "memory": {
+          "rss": 47345664,
+          "heapTotal": 5869568,
+          "heapUsed": 4891336,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:12.385Z",
+        "phase": "exit",
+        "pid": 23664,
+        "startedAt": "2026-10-08T03:35:11.953Z",
+        "uptime": 0.4317853,
+        "memory": {
+          "rss": 143511552,
+          "heapTotal": 18714624,
+          "heapUsed": 8608120,
+          "external": 68818398,
+          "arrayBuffers": 66207693
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {
+            "GeoLite2-City.mmdb": {
+              "reads": 1,
+              "bytes": 66182602
+            }
+          }
+        },
+        "tables": {},
+        "eventLoopP95Ms": 108.658687
+      }
+    },
+    {
+      "role": "fallback",
+      "start": {
+        "at": "2026-10-08T03:35:11.452Z",
+        "phase": "start",
+        "pid": 16304,
+        "startedAt": "2026-10-08T03:35:11.400Z",
+        "uptime": 0.0512745,
+        "memory": {
+          "rss": 47304704,
+          "heapTotal": 5869568,
+          "heapUsed": 4891232,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:11.840Z",
+        "phase": "exit",
+        "pid": 16304,
+        "startedAt": "2026-10-08T03:35:11.400Z",
+        "uptime": 0.4397631,
+        "memory": {
+          "rss": 164573184,
+          "heapTotal": 18452480,
+          "heapUsed": 8753992,
+          "external": 90361594,
+          "arrayBuffers": 87775249
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {
+            "GeoLite2-City.mmdb": {
+              "reads": 1,
+              "bytes": 66182602
+            },
+            "GeoLite2-Country.mmdb": {
+              "reads": 1,
+              "bytes": 9288402
+            },
+            "GeoLite2-ASN.mmdb": {
+              "reads": 1,
+              "bytes": 12279154
+            }
+          }
+        },
+        "tables": {},
+        "eventLoopP95Ms": 101.908479
+      }
+    },
+    {
+      "role": "header",
+      "start": {
+        "at": "2026-10-08T03:35:10.954Z",
+        "phase": "start",
+        "pid": 25880,
+        "startedAt": "2026-10-08T03:35:10.895Z",
+        "uptime": 0.057637,
+        "memory": {
+          "rss": 47468544,
+          "heapTotal": 5869568,
+          "heapUsed": 4891160,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:11.328Z",
+        "phase": "exit",
+        "pid": 25880,
+        "startedAt": "2026-10-08T03:35:10.895Z",
+        "uptime": 0.4318076,
+        "memory": {
+          "rss": 79650816,
+          "heapTotal": 18976768,
+          "heapUsed": 12994448,
+          "external": 4149044,
+          "arrayBuffers": 109634
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 80.084991
+      }
+    },
+    {
+      "role": "local",
+      "start": {
+        "at": "2026-10-08T03:35:09.444Z",
+        "phase": "start",
+        "pid": 25820,
+        "startedAt": "2026-10-08T03:35:09.387Z",
+        "uptime": 0.055924,
+        "memory": {
+          "rss": 47435776,
+          "heapTotal": 5869568,
+          "heapUsed": 4891128,
+          "external": 1851154,
+          "arrayBuffers": 10511
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 0.000511
+      },
+      "end": {
+        "at": "2026-10-08T03:35:09.918Z",
+        "phase": "exit",
+        "pid": 25820,
+        "startedAt": "2026-10-08T03:35:09.387Z",
+        "uptime": 0.5303006,
+        "memory": {
+          "rss": 88428544,
+          "heapTotal": 18190336,
+          "heapUsed": 11106800,
+          "external": 2681567,
+          "arrayBuffers": 95230
+        },
+        "counters": {
+          "queries": 0,
+          "rows": 0,
+          "rowBytes": 0,
+          "queryFailures": 0,
+          "objects": 0,
+          "objectBytes": 0,
+          "mmdb": {}
+        },
+        "tables": {},
+        "eventLoopP95Ms": 142.999551
+      }
+    }
+  ]
+}

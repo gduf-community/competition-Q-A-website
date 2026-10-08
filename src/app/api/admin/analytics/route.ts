@@ -5,6 +5,7 @@ import {
   hasGlobalDashboardScope,
 } from "@/lib/auth/authorization";
 import { activeCompetitionStatuses } from "@/lib/competition-status";
+import { getRegistrationDataScope } from "@/server/permissions/registration-data-permissions";
 import { getSessionUser } from "@/lib/auth/session";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
@@ -79,7 +80,7 @@ function monthLabel(monthKey: string) {
 
 export async function GET(request: Request) {
   try {
-    const sessionUser = await getSessionUser();
+    const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
     if (!sessionUser.id) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
@@ -358,11 +359,13 @@ export async function GET(request: Request) {
       }
     >();
 
+    const piiScope = getRegistrationDataScope(sessionUser);
     for (const app of visibleApplications) {
       collegeMap.set(app.college, (collegeMap.get(app.college) ?? 0) + 1);
       majorMap.set(app.major, (majorMap.get(app.major) ?? 0) + 1);
       gradeMap.set(app.grade, (gradeMap.get(app.grade) ?? 0) + 1);
 
+      if (piiScope.allowedCompetitionIds && !piiScope.allowedCompetitionIds.includes(app.competitionId)) continue;
       const parsed = parseDateTime(app.submittedAt)?.getTime();
       const current = userIntentMap.get(app.applicantName) ?? {
         name: app.applicantName,

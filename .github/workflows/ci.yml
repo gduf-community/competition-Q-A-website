@@ -48,6 +48,8 @@ jobs:
       - name: Install locked dependencies
         id: install
         run: pnpm install --frozen-lockfile
+      - name: Verify installed framework versions
+        run: pnpm run check:framework
       - name: Verify installation did not rewrite the manifest or lock
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Resolve affected modules from base and head
@@ -82,6 +84,8 @@ jobs:
       - name: Install locked dependencies
         id: install
         run: pnpm install --frozen-lockfile
+      - name: Verify installed framework versions
+        run: pnpm run check:framework
       - name: Verify installation did not rewrite the manifest or lock
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Lint module and run its owned regression tests
@@ -110,6 +114,8 @@ jobs:
       - name: Install locked dependencies
         id: install
         run: pnpm install --frozen-lockfile
+      - name: Verify installed framework versions
+        run: pnpm run check:framework
       - name: Verify installation did not rewrite the manifest or lock
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Lint
@@ -142,6 +148,8 @@ jobs:
           node-version-file: .node-version
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify installed framework versions
+        run: pnpm run check:framework
       - name: Verify installation did not rewrite the manifest or lock
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Build without production services
@@ -150,7 +158,7 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: af2f9305082bec3f56581363e034254dfe089f0f
+          COMPANION_WEB_SHA: b78c7a8003bd9d769373f3ca8837525c888dc8be
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -198,6 +206,8 @@ jobs:
           node-version-file: .node-version
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify installed framework versions
+        run: pnpm run check:framework
       - name: Verify installation did not rewrite the manifest or lock
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Test migrations, transactions and registration boundaries
@@ -211,7 +221,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: af2f9305082bec3f56581363e034254dfe089f0f
+          ref: b78c7a8003bd9d769373f3ca8837525c888dc8be
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -221,6 +231,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           git diff --exit-code -- package.json pnpm-lock.yaml
+          pnpm run check:framework
           pnpm run build
       - name: Test standalone API and both Web trust modes with disposable local data
         env:

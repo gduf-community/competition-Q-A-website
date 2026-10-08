@@ -32,7 +32,8 @@
     "test:ci": "node --test tests/ci/*.test.mjs",
     "build:api": "pnpm build",
     "start:api": "pnpm start",
-    "db:migrate:drizzle": "drizzle-kit migrate"
+    "db:migrate:drizzle": "drizzle-kit migrate",
+    "check:framework": "node scripts/check-framework.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.908.0",
@@ -40,7 +41,7 @@
     "drizzle-orm": "^0.44.7",
     "file-type": "^22.0.1",
     "maxmind": "^5.0.6",
-    "next": "16.1.1",
+    "next": "16.3.8",
     "next-auth": "^5.0.0-beta.30",
     "pg": "^8.16.3",
     "react": "19.2.3",
@@ -60,9 +61,10 @@
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.7",
     "eslint": "^9.39.2",
-    "eslint-config-next": "16.1.1",
+    "eslint-config-next": "16.3.8",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "tar": "7.5.22"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {

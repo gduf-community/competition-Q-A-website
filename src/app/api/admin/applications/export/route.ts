@@ -1,76 +1,27 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { getSessionUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db/client";
+import { eventLogs } from "@/lib/db/schema";
+import { assertCanExportRegistrationPII, getRegistrationDataScope, REGISTRATION_DATA_POLICY_VERSION, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 import * as XLSX from "xlsx";
 
-import {
-  canAccessDashboard,
-  hasGlobalDashboardScope,
-} from "@/lib/auth/authorization";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { neutralizeSpreadsheetCell } from "@/lib/security/spreadsheet";
 import {
   jsonWithPrivateNoStore,
   withPrivateNoStoreHeaders,
 } from "@/lib/security/response-headers";
-import { reportEvent } from "@/lib/server/observability";
+import { reportApiError } from "@/lib/server/observability";
 import {
   listApplicationsForExport,
   listRegistrationTeamMembersForExport,
 } from "@/server/repositories/application-repository";
 
-const MAX_EXPORT_ROWS = 500;
-const FINAL_EXPORT_STATUSES = new Set(["submitted", "approved"]);
-
 function csvEscape(value: string) {
   const escaped = neutralizeSpreadsheetCell(value).replace(/"/g, "\"\"");
   return `"${escaped}"`;
-}
-
-function normalizeExportKeyPart(value: string | null | undefined) {
-  return value?.trim().toLowerCase() ?? "";
-}
-
-function buildApplicationExportIdentityKey(item: {
-  competitionId: string;
-  mode: string;
-  selectedSubTrack: string | null;
-  studentNo: string | null;
-  applicantName: string;
-}) {
-  return [
-    item.competitionId,
-    item.mode,
-    normalizeExportKeyPart(item.selectedSubTrack),
-    normalizeExportKeyPart(item.studentNo),
-    normalizeExportKeyPart(item.applicantName),
-  ].join("::");
-}
-
-function dedupeApplicationsByFinalResult<
-  T extends {
-    competitionId: string;
-    mode: string;
-    selectedSubTrack: string | null;
-    studentNo: string | null;
-    applicantName: string;
-    status: string;
-  },
->(applications: T[]) {
-  const seen = new Set<string>();
-  const deduped: T[] = [];
-
-  for (const item of applications) {
-    const key = buildApplicationExportIdentityKey(item);
-    if (seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    if (FINAL_EXPORT_STATUSES.has(item.status)) {
-      deduped.push(item);
-    }
-  }
-
-  return deduped;
 }
 
 type ExportTeamMember = {
@@ -95,74 +46,39 @@ function listAdvisorMembers(teamMembers: ExportTeamMember[]) {
   return teamMembers.filter((member) => member.memberRole === "advisor");
 }
 
-export async function GET(request: Request) {
+async function exportResponse(request: Request, audit: { grantId: string | null; rowCount: number }) {
   return withApiGuard(
     request,
     {
       scope: "api:admin:applications:export",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:admin:applications:export",
         limit: 10,
         windowMs: 60_000,
         message: "导出报名数据过于频繁，请稍后再试。",
       },
-      permission(sessionUser) {
-        if (!canAccessDashboard(sessionUser)) {
-          throw new Error("Forbidden.");
-        }
-      },
       onError(error) {
-        if (error instanceof Error && error.message === "Forbidden.") {
-          return jsonWithPrivateNoStore({ message: "无权访问" }, { status: 403 });
-        }
-
         return jsonWithPrivateNoStore(
-          { message: "导出报名数据失败，请稍后重试。" },
-          { status: 500 },
+          { message: error instanceof RegistrationDataError ? error.message : "导出报名数据暂不可用。" },
+          { status: error instanceof RegistrationDataError ? error.status : 503 },
         );
       },
     },
     async ({ sessionUser }) => {
       const url = new URL(request.url);
-      const format = (url.searchParams.get("format") ?? "csv").toLowerCase();
-      const competitionId =
-        url.searchParams.get("competitionId")?.trim() || undefined;
-
-      if (!competitionId) {
-        return jsonWithPrivateNoStore(
-          { message: "请先选择单个比赛，再导出报名数据。" },
-          { status: 400 },
-        );
-      }
-
-      if (
-        !hasGlobalDashboardScope(sessionUser) &&
-        !sessionUser.scopedCompetitionIds.includes(competitionId)
-      ) {
-        return jsonWithPrivateNoStore(
-          { message: "无权导出该比赛数据。" },
-          { status: 403 },
-        );
-      }
-
-      const allApplications = await listApplicationsForExport({
-        competitionId,
-        allowedCompetitionIds: hasGlobalDashboardScope(sessionUser)
-          ? undefined
-          : sessionUser.scopedCompetitionIds,
+      const parsed = z.object({ competitionId: z.uuid(), format: z.enum(["csv", "xlsx"]) }).safeParse({
+        competitionId: url.searchParams.get("competitionId")?.trim(),
+        format: (url.searchParams.get("format") ?? "csv").toLowerCase(),
       });
-
-      const applications = dedupeApplicationsByFinalResult(allApplications);
-
-      if (applications.length > MAX_EXPORT_ROWS) {
-        return jsonWithPrivateNoStore(
-          {
-            message: `当前最多允许导出 ${MAX_EXPORT_ROWS} 条记录，请缩小筛选范围后重试。`,
-          },
-          { status: 413 },
-        );
-      }
+      if (!parsed.success) return jsonWithPrivateNoStore({ message: "请选择单个比赛，格式须为 csv 或 xlsx。" }, { status: 400 });
+      const { competitionId, format } = parsed.data;
+      const grant = assertCanExportRegistrationPII(sessionUser, competitionId);
+      audit.grantId = grant.id;
+      const applications = await listApplicationsForExport({ competitionId,
+        allowedCompetitionIds: getRegistrationDataScope(sessionUser).allowedCompetitionIds });
+      audit.rowCount = applications.length;
 
       const teamRows = await listRegistrationTeamMembersForExport(
         applications.map((item) => item.id),
@@ -188,22 +104,6 @@ export async function GET(request: Request) {
         ).length;
         return Math.max(maxCount, advisorCount);
       }, 0);
-
-      await reportEvent({
-        userId: sessionUser.id ?? null,
-        eventType: "admin.applications.exported",
-        targetType: "competition",
-        targetId: competitionId,
-        sourcePage: "/api/admin/applications/export",
-        referrer: request.headers.get("referer"),
-        metadata: {
-          format,
-          rowCount: applications.length,
-          scope: hasGlobalDashboardScope(sessionUser)
-            ? "global_admin"
-            : "scoped_admin",
-        },
-      });
 
       const summaryRows: Array<Record<string, string>> = applications.map(
         (item) => {
@@ -354,4 +254,32 @@ export async function GET(request: Request) {
       );
     },
   );
+}
+
+/** Persist exactly one outcome before releasing any export bytes. Audit failure fails closed. */
+export async function GET(request: Request) {
+  const requestId = randomUUID();
+  const audit = { grantId: null as string | null, rowCount: 0 };
+  try {
+    const actor = await getSessionUser({ requireCurrentAuthorization: true });
+    const response = await exportResponse(request, audit);
+    const params = new URL(request.url).searchParams;
+    const competition = z.uuid().safeParse(params.get("competitionId")?.trim());
+    const format = z.enum(["csv", "xlsx"]).safeParse((params.get("format") ?? "csv").toLowerCase());
+    await getDb().insert(eventLogs).values({
+      userId: actor.id ?? null,
+      eventType: response.ok ? "admin.applications.exported" : "admin.applications.export_denied",
+      targetType: "competition", targetId: competition.success ? competition.data : null,
+      sourcePage: "/api/admin/applications/export",
+      metadataJson: { requestId, actorId: actor.id ?? null, grantId: audit.grantId,
+        competitionId: competition.success ? competition.data : null, format: format.success ? format.data : null,
+        rowCount: response.ok ? audit.rowCount : 0, policyVersion: REGISTRATION_DATA_POLICY_VERSION,
+        outcome: response.ok ? "allowed" : "denied", status: response.status, reason: response.ok ? "authorized" : `http_${response.status}` },
+    });
+    response.headers.set("X-Request-Id", requestId);
+    return response;
+  } catch (error) {
+    await reportApiError(error, { scope: "api:admin:applications:export", request, statusCode: 503 });
+    return jsonWithPrivateNoStore({ message: "授权或导出审计服务暂不可用，请稍后重试。" }, { status: 503, headers: { "X-Request-Id": requestId } });
+  }
 }

@@ -219,17 +219,27 @@ test("resource download requires a referenced key and owner or competition read 
   const application = await submitApplicationService(input, { id: input.applicantUserId });
   const key = `uploads/private/registration/${input.competitionId}/document.pdf`;
   await query("UPDATE registration SET payload_json=payload_json || $1::jsonb WHERE registration_no=$2", [JSON.stringify({ attachments: [{ storageKey: key }] }), application.id]);
-  const actor = (role: SessionUser["role"], scopes: string[] = []): SessionUser => ({
-    id: randomUUID(), name: "测试访问者", role, roles: [role], scopedCompetitionIds: scopes, scopedClubSlugs: [], source: "authjs",
-  });
-  assert.equal(await canUserDownloadRegistrationAttachment({ ...actor("student_user"), id: input.applicantUserId }, key), true);
-  assert.equal(await canUserDownloadRegistrationAttachment(actor("competition_admin", [input.competitionId]), key), true);
-  assert.equal(await canUserDownloadRegistrationAttachment(actor("competition_admin", [randomUUID()]), key), false);
-  for (const role of ["student_user", "analytics_viewer", "security_admin"] as const) {
-    assert.equal(await canUserDownloadRegistrationAttachment(actor(role), key), false);
+  const actor = async (role: SessionUser["role"], scopes: string[] = []): Promise<SessionUser> => {
+    const id = randomUUID();
+    await query('INSERT INTO "user"(id,name,email) VALUES ($1,$2,$3)', [id, "测试访问者", `${id}@example.invalid`]);
+    if (role === "competition_admin") {
+      for (const competitionId of scopes) await query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id) VALUES ($1,$2,'competition',$3)", [id, role, competitionId]);
+    } else await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,$2,'global')", [id, role]);
+    return { id, name: "测试访问者", role, roles: [role], scopedCompetitionIds: scopes, scopedClubSlugs: [], source: "authjs" };
+  };
+  const owner = await resolveCurrentSessionUser(input.applicantUserId!);
+  assert.equal(await canUserDownloadRegistrationAttachment(owner!, key), true);
+  const manager = await actor("competition_admin", [input.competitionId]);
+  assert.equal(await canUserDownloadRegistrationAttachment(manager, key), true);
+  assert.equal(await canUserDownloadRegistrationAttachment(await actor("competition_admin"), key), false);
+  for (const role of ["student_user", "analytics_viewer", "security_admin", "supervisor", "content_editor", "temporary_admin"] as const) {
+    assert.equal(await canUserDownloadRegistrationAttachment(await actor(role), key), false);
   }
-  assert.equal(await canUserDownloadRegistrationAttachment(actor("supervisor"), key), true);
-  assert.equal(await canUserDownloadRegistrationAttachment(actor("business_admin"), key.replace("document.pdf", "unreferenced.pdf")), false);
+  assert.equal(await canUserDownloadRegistrationAttachment(await actor("business_admin"), key.replace("document.pdf", "unreferenced.pdf")), false);
+  await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [manager.id]);
+  assert.equal(await canUserDownloadRegistrationAttachment(manager, key), false);
+  await query('UPDATE "user" SET status=\'disabled\' WHERE id=$1', [input.applicantUserId]);
+  assert.equal(await canUserDownloadRegistrationAttachment(owner!, key), false);
 });
 
 test("service identity comes from the session argument even when the payload contains another ID", async () => {
@@ -852,6 +862,77 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
 });
 
 
+test("active hall set query preserves rows, nulls, order and privacy at fixed query count", async t => {
+  const { listActive } = await import("@/server/repositories/hall-of-fame-repository");
+  const { getHallOfFameEntries } = await import("@/server/repositories/profile-repository");
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  const statements: string[] = [];
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as {text:string}).text);
+    return Reflect.apply(original, this, args);
+  } as typeof appPool.query;
+  const prefix = `hall-perf-${randomUUID()}`;
+  const userIds: string[] = [];
+  const orphan = randomUUID();
+  try {
+    for (const size of [0, 1, 32, 256]) {
+      await query('DELETE FROM "user" WHERE email LIKE $1', [prefix+"%"]);
+      userIds.length = 0;
+      const users = await query(`INSERT INTO "user"(name,email,image,college) SELECT '集合人物'||n,$1||n||'@example.invalid',NULL,NULL FROM generate_series(1,$2) n RETURNING id`, [prefix,size]);
+      userIds.push(...users.rows.map(row => row.id));
+      await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,status,display_order) SELECT id,'称号','简介','active',0 FROM \"user\" WHERE email LIKE $1", [prefix+"%"]);
+      const metrics: Record<string, unknown> = { size };
+      let baselineRows;
+      if (process.env.HALL_BASELINE_MODULE) {
+        const imported = await import(pathToFileURL(process.env.HALL_BASELINE_MODULE).href);
+        const baseline = imported.default ?? imported;
+        statements.length = 0;
+        const started = performance.now();
+        baselineRows = await baseline.listActive();
+        metrics.baseline = {queries:statements.length,bytes:Buffer.byteLength(JSON.stringify(baselineRows)),ms:performance.now()-started};
+      }
+      statements.length = 0;
+      const started = performance.now();
+      const rows = await listActive();
+      metrics.current = {queries:statements.length,bytes:Buffer.byteLength(JSON.stringify(rows)),ms:performance.now()-started};
+      assert.equal(statements.length,1);
+      assert.match(statements[0],/left join/i);
+      assert.ok(!/password_hash|email|phone|student_no/i.test(statements[0]));
+      assert.equal(rows.filter(row=>userIds.includes(row.userId)).length,size);
+      assert.ok(rows.every((row,index)=>index===0 || rows[index-1].displayOrder<=row.displayOrder));
+      assert.ok(rows.filter(row=>userIds.includes(row.userId)).every(row=>row.userImage===null && row.college===null));
+      if (baselineRows) assert.deepEqual([...rows].sort((a,b)=>a.id.localeCompare(b.id)),[...baselineRows].sort((a: {id:string},b: {id:string})=>a.id.localeCompare(b.id)));
+      t.diagnostic(JSON.stringify(metrics));
+    }
+    const id=userIds[0];
+    await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,false,false,false)",[id]);
+    await query('UPDATE "user" SET image=$2,college=$3 WHERE id=$1',[id,"/synthetic.png","隐藏学院"]);
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[id]);
+    statements.length=0;
+    const publicRows=await getHallOfFameEntries();
+    assert.equal(statements.length,1);
+    assert.ok(!/password_hash|email|phone|student_no/i.test(statements[0]));
+    const publicRow=publicRows.find(row=>row.userId===id)!;
+    assert.equal(publicRow.userImage,null);assert.equal(publicRow.college,null);assert.equal(publicRow.tag,"");
+    assert.equal(publicRows.filter(row=>row.userId===id).length,1);
+    // The normal FK prevents orphans. Disable triggers only inside this disposable test transaction.
+    const client=await testPool.connect();
+    try {
+      await client.query("BEGIN");await client.query("SET LOCAL session_replication_role = replica");
+      await client.query("INSERT INTO hall_of_fame_entry(id,user_id,tag,status) VALUES ($1,$2,'缺用户','active')",[orphan,randomUUID()]);
+      await client.query("COMMIT");
+    } catch(error) {await client.query("ROLLBACK");throw error;} finally {client.release();}
+    const missing=(await listActive()).find(row=>row.id===orphan)!;
+    assert.equal(missing.userName,"");assert.equal(missing.userImage,null);assert.equal(missing.college,null);
+  } finally {
+    appPool.query=original;
+    await query("DELETE FROM hall_of_fame_entry WHERE id=$1",[orphan]);
+    await query('DELETE FROM "user" WHERE email LIKE $1',[prefix+"%"]);
+  }
+});
+
 test("public cache generation changes with publication, visibility and contact updates", async () => {
   const {getPublicPortalGeneration}=await import("@/server/services/public-portal-service");
   const user=randomUUID(), competition=randomUUID(), content=randomUUID();
@@ -1054,3 +1135,39 @@ for (const change of ["expired", "disabled"] as const) {
     }
   });
 }
+
+
+test("export scan preserves latest-result dedupe across page boundaries and enforces final/scanned limits", async () => {
+  const { listApplicationsForExport } = await import("@/server/repositories/application-repository");
+  const input = await fixture();
+  const original = await submitApplicationService(input, { id: input.applicantUserId });
+  await query("DELETE FROM registration WHERE registration_no=$1", [original.id]);
+  const [{ id: versionId }] = (await query("SELECT v.id FROM registration_form_version v JOIN registration_form f ON f.id=v.form_id WHERE f.competition_id=$1", [input.competitionId])).rows;
+  let batch = 0;
+  async function records(count: number, status: string, sameIdentity = false) {
+    batch++;
+    await query(`WITH new_users AS (
+      INSERT INTO "user"(id,name,email) SELECT gen_random_uuid(), CASE WHEN $5 THEN 'same' ELSE n::text END,
+        gen_random_uuid()::text||'@example.invalid' FROM generate_series(1,$4) n RETURNING id,name
+    ) INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status,payload_json,applicant_snapshot_json,updated_at)
+      SELECT 'EXP-'||substr(md5(random()::text),1,20),$1,$2,id,'individual',$3::registration_status,
+        jsonb_build_object('selectedSubTrack',name),jsonb_build_object('name',name),
+        '2026-01-01'::timestamptz + $6*interval '1 hour' + row_number() OVER ()*interval '1 millisecond' FROM new_users`,
+      [input.competitionId,versionId,status,count,sameIdentity,batch]);
+  }
+  const filters = { competitionId: input.competitionId, allowedCompetitionIds: [input.competitionId] };
+  await records(500, "submitted");
+  assert.equal((await listApplicationsForExport(filters)).length,500);
+  await records(1, "rejected");
+  // A newer rejected identity suppresses its older final result, even across pages.
+  assert.equal((await listApplicationsForExport(filters)).length,499);
+  await records(501, "rejected");
+  assert.equal((await listApplicationsForExport(filters)).length,0);
+  await query("DELETE FROM registration WHERE competition_id=$1", [input.competitionId]);
+  await records(501, "submitted");
+  await assert.rejects(listApplicationsForExport(filters), /500/);
+  await query("DELETE FROM registration WHERE competition_id=$1", [input.competitionId]);
+  await records(10_001, "rejected", true);
+  await assert.rejects(listApplicationsForExport(filters), /10000/);
+  assert.deepEqual(await listApplicationsForExport({ ...filters, allowedCompetitionIds: [] }), []);
+});
