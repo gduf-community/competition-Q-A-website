@@ -13,15 +13,18 @@ import {
   eq,
   ilike,
   inArray,
+  lt,
+  sql,
   or,
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import type { SessionUser } from "@/lib/auth/session";
-import { canReadCompetitionApplications, hasGlobalApplicationReadScope } from "@/server/permissions/competition-permissions";
+import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import { getRegistrationDataScope, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 
-import { getDb } from "@/lib/db/client";
+import { getDb, type Database } from "@/lib/db/client";
+import { applicationExportIdentityKey } from "@/lib/application-export";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import type { ApplicationRecord } from "@/lib/types";
 import {
@@ -189,26 +192,6 @@ async function queryApplications(filters: QueryFilters = {}) {
   */
 }
 
-function extractAttachmentStorageKeys(payload: Record<string, unknown>) {
-  const attachments = payload.attachments;
-  if (!Array.isArray(attachments)) {
-    return [] as string[];
-  }
-
-  return attachments
-    .map((item) => {
-      if (!item || typeof item !== "object") {
-        return null;
-      }
-
-      const storageKey = (item as { storageKey?: unknown }).storageKey;
-      return typeof storageKey === "string" ? storageKey : null;
-    })
-    .filter((item): item is string => Boolean(item));
-}
-
-
-
 export async function getApplicationDetailForReview(
   id: string,
 ): Promise<ApplicationDetailForReview | undefined> {
@@ -312,23 +295,25 @@ export async function canUserDownloadRegistrationAttachment(
     return false;
   }
 
+  const currentActor = await resolveCurrentSessionUser(actor.id);
+  if (!currentActor) return false;
+  const scope = getRegistrationDataScope(currentActor);
   const db = getDb();
-  const rows = await db
-    .select({
-      payloadJson: registrations.payloadJson,
-      applicantUserId: registrations.applicantUserId,
-      competitionId: registrations.competitionId,
-    })
-    .from(registrations)
-    .where(hasGlobalApplicationReadScope(actor) ? undefined : or(
-      eq(registrations.applicantUserId, actor.id),
-      inArray(registrations.competitionId, actor.scopedCompetitionIds),
-    ));
+  // Match a real attachment reference in SQL without materializing unrelated PII payloads.
+  const [row] = await db.select({ id: registrations.id }).from(registrations).where(and(
+    scope.allowedCompetitionIds === undefined ? undefined : or(
+      eq(registrations.applicantUserId, currentActor.id!),
+      ...(scope.allowedCompetitionIds.length ? [inArray(registrations.competitionId, scope.allowedCompetitionIds)] : []),
+    ),
+    sql`${registrations.payloadJson}->'attachments' @> ${JSON.stringify([{ storageKey }])}::jsonb`,
+  )).limit(1);
+  return Boolean(row);
+}
 
-  return rows.some((row) =>
-    (row.applicantUserId === actor.id || canReadCompetitionApplications(actor, row.competitionId)) &&
-    extractAttachmentStorageKeys(row.payloadJson).includes(storageKey),
-  );
+export async function getApplicationAccessMetadata(id: string) {
+  const [row] = await getDb().select({ id: registrations.id, competitionId: registrations.competitionId, ownerId: registrations.applicantUserId })
+    .from(registrations).where(eq(registrations.registrationNo, id)).limit(1);
+  return row;
 }
 
 export async function listApplications() {
@@ -491,26 +476,9 @@ export async function getApplicationById(id: string) {
   return rows[0];
 }
 
-export async function listApplicationsForExport(filters: QueryFilters) {
-  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
-    return [] as ApplicationExportRecord[];
-  }
+type ExportCursor = { id: string; updatedAt: Date };
 
-  if (isDemoDataEnabled()) {
-    return queryDemoApplications(filters).map<ApplicationExportRecord>((item) => ({
-      ...item,
-      studentNo: null,
-      phone: null,
-      email: null,
-      lastReviewedAt: "-",
-      revisionNo: 0,
-      selectedSubTrack: null,
-      statement: null,
-      teamMembers: null,
-    }));
-  }
-
-  const db = getDb();
+async function queryApplicationExportPage(db: Pick<Database, "select">, filters: QueryFilters, cursor: ExportCursor | undefined, limit: number) {
   const conditions: SQL[] = [];
 
   if (filters.keyword) {
@@ -548,8 +516,12 @@ export async function listApplicationsForExport(filters: QueryFilters) {
     conditions.push(eq(applicantUser.name, filters.applicantName));
   }
 
+  if (cursor) conditions.push(or(lt(registrations.updatedAt, cursor.updatedAt), and(eq(registrations.updatedAt, cursor.updatedAt), lt(registrations.id, cursor.id)))!);
+
   const rows = await db
     .select({
+      cursorId: registrations.id,
+      cursorUpdatedAt: registrations.updatedAt,
       registrationNo: registrations.registrationNo,
       competitionId: registrations.competitionId,
       competitionTitle: competitions.title,
@@ -578,9 +550,10 @@ export async function listApplicationsForExport(filters: QueryFilters) {
     .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id))
     .leftJoin(reviewerUser, eq(registrations.lastReviewedBy, reviewerUser.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(registrations.updatedAt));
+    .orderBy(desc(registrations.updatedAt), desc(registrations.id))
+    .limit(limit);
 
-  return rows.map<ApplicationExportRecord>((row) => {
+  const items = rows.map<ApplicationExportRecord>((row) => {
     const payload = row.payloadJson as Record<string, unknown>;
     const applicantSnapshot = row.applicantSnapshotJson;
     const applicantName =
@@ -650,6 +623,35 @@ export async function listApplicationsForExport(filters: QueryFilters) {
       teamMembers: extractTeamMemberNames(payload),
     };
   });
+  const last = rows[rows.length - 1];
+  return { items, cursor: last ? { id: last.cursorId, updatedAt: last.cursorUpdatedAt } : undefined };
+}
+
+/** Snapshot-consistent bounded scan: dedupe every status before selecting final results. */
+export async function listApplicationsForExport(filters: QueryFilters) {
+  if (!filters.competitionId) throw new RegistrationDataError("导出必须指定单个比赛。", 403);
+  if (filters.allowedCompetitionIds && !filters.allowedCompetitionIds.includes(filters.competitionId)) return [];
+  return getDb().transaction(async tx => {
+    const seen = new Set<string>();
+    const applications: ApplicationExportRecord[] = [];
+    let cursor: ExportCursor | undefined;
+    let scanned = 0;
+    for (;;) {
+      const limit = Math.min(500, 10_001 - scanned);
+      const page = await queryApplicationExportPage(tx, filters, cursor, limit);
+      scanned += page.items.length;
+      if (scanned > 10_000) throw new RegistrationDataError("报名原始记录超过 10000 条，请联系维护者处理。", 413);
+      for (const item of page.items) {
+        const key = applicationExportIdentityKey(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (item.status === "submitted" || item.status === "approved") applications.push(item);
+        if (applications.length > 500) throw new RegistrationDataError("当前最多允许导出 500 条记录，请缩小范围后重试。", 413);
+      }
+      if (page.items.length < limit) return applications;
+      cursor = page.cursor;
+    }
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function listRegistrationTeamMembersForExport(
