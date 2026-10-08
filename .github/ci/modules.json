@@ -156,13 +156,15 @@
         "src/server/repositories/application-",
         "src/app/api/applications/",
         "src/app/api/me/applications/",
-        "src/app/api/admin/applications/"
+        "src/app/api/admin/applications/",
+        "src/server/permissions/registration-"
       ],
       "publicPaths": [
         "src/lib/contracts/applications.ts",
         "src/lib/registration-policy.ts",
         "src/server/services/application-service.ts",
-        "src/server/repositories/application-repository.ts"
+        "src/server/repositories/application-repository.ts",
+        "src/server/permissions/registration-data-permissions.ts"
       ],
       "dependsOn": [
         "core",

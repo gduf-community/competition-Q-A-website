@@ -32,6 +32,10 @@ export function normalizeExportValue(value: string | null | undefined) {
   return trimmed ? trimmed : null;
 }
 
+export function applicationExportIdentityKey(item: Pick<ApplicationExportRecord, "competitionId" | "mode" | "selectedSubTrack" | "studentNo" | "applicantName">) {
+  return [item.competitionId, item.mode, ...[item.selectedSubTrack, item.studentNo, item.applicantName].map(value => value?.trim().toLowerCase() ?? "")].join("::");
+}
+
 export function extractPlainTextField(source: unknown, key: string) {
   if (!source || typeof source !== "object" || Array.isArray(source)) {
     return null;
