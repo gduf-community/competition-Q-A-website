@@ -5,6 +5,15 @@ import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { pickPrimaryRole } from "@/lib/auth/role-utils";
 import { resolveStoredEmail } from "@/lib/security/personal-data";
+export interface RegistrationDataGrant {
+  id: string;
+  role: string;
+  scopeType: string;
+  competitionId: string | null;
+  clubSlug: string | null;
+  expiresAt: Date | null;
+  revokedAt: Date | null;
+}
 
 export interface SessionUser {
   id?: string;
@@ -15,6 +24,8 @@ export interface SessionUser {
   scopedCompetitionIds: string[];
   scopedClubSlugs: string[];
   source: "authjs" | "env_fallback" | "anonymous";
+  // Server-only raw assignments; never copied to the JWT or public session DTO.
+  registrationGrants?: RegistrationDataGrant[];
 }
 
 const validRoles: UserRole[] = [
@@ -52,6 +63,7 @@ export async function resolveCurrentSessionUser(userId: string): Promise<Session
     scopedCompetitionIds: [...new Set(validAssignments.filter((item) => item.scopeType === "competition").map((item) => item.competitionId!))],
     scopedClubSlugs: [...new Set(validAssignments.filter((item) => item.scopeType === "club").map((item) => item.clubSlug!))],
     source: "authjs",
+    registrationGrants: records,
   };
 }
 
@@ -92,7 +104,20 @@ function getAnonymousSessionUser(): SessionUser {
   };
 }
 
-export async function getSessionUser(): Promise<SessionUser> {
+export async function getSessionUser(options: { requireCurrentAuthorization?: boolean } = {}): Promise<SessionUser> {
+  if (options.requireCurrentAuthorization) {
+    // Auth.js callbacks mask authorization-store errors as anonymous sessions.
+    // For sensitive reads, verify the same Auth.js cookie and read current grants directly.
+    const [{ getToken }, { headers }] = await Promise.all([import("next-auth/jwt"), import("next/headers")]);
+    const secret = process.env.AUTH_SECRET?.trim();
+    if (!secret) throw new Error("Authentication configuration unavailable.");
+    const cookieName = process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token";
+    const token = await getToken({ req: { headers: await headers() }, secret, cookieName, salt: cookieName });
+    const userId = token?.uid ?? token?.sub;
+    if (typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return getAnonymousSessionUser();
+    if (!isDatabaseConfigured() || isDemoDataEnabled()) throw new Error("Authorization store unavailable.");
+    return await resolveCurrentSessionUser(userId) ?? getAnonymousSessionUser();
+  }
   if (isDemoDataEnabled()) return getAnonymousSessionUser();
   try {
     const { auth } = await import("@/lib/auth/auth");

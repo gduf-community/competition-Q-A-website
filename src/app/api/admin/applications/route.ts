@@ -3,44 +3,36 @@ import { z } from "zod";
 import { bulkApplicationReviewSchema } from "@/lib/contracts/applications";
 
 import {
-  canAccessDashboard,
   hasGlobalDashboardScope,
   isAdminRole,
 } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
-import { getSessionUser } from "@/lib/auth/session";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { listApplicationsWithFilters } from "@/server/repositories/application-repository";
 import { bulkReviewApplicationsService } from "@/server/services/application-service";
+import { getRegistrationDataScope, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 
 const querySchema = z.object({
   keyword: z.string().optional(),
   status: z
     .enum(["draft", "submitted", "approved", "rejected", "withdrawn", "cancelled"])
     .optional(),
-  competitionId: z.string().optional(),
+  competitionId: z.uuid().optional(),
 });
 
 const bulkSchema = bulkApplicationReviewSchema;
 
 export async function GET(request: Request) {
-  const sessionUser = await getSessionUser();
-  if (!canAccessDashboard(sessionUser)) {
-    await safeEmitSecurityEventFromRequest(request, {
-      source: "admin",
-      eventType: "security.permission_denied",
-      severity: "medium",
-      userId: sessionUser.id ?? null,
-      metadata: {
-        reason: "admin_applications_get_forbidden",
-      },
-    });
-    return NextResponse.json({ message: "无权访问" }, { status: 403 });
-  }
-
+  return withApiGuard(request, {
+    scope: "api:admin:applications:read", auth: true, requireCurrentAuthorization: true,
+    onError(error) {
+      return jsonWithPrivateNoStore({ message: error instanceof RegistrationDataError ? error.message : "报名数据暂不可用。" },
+        { status: error instanceof RegistrationDataError ? error.status : 503 });
+    },
+  }, async ({ sessionUser }) => {
   const url = new URL(request.url);
   const parsed = querySchema.safeParse({
     keyword: url.searchParams.get("keyword")?.trim() || undefined,
@@ -49,35 +41,20 @@ export async function GET(request: Request) {
   });
 
   if (!parsed.success) {
-    return NextResponse.json({ message: "筛选参数不合法" }, { status: 400 });
+    return jsonWithPrivateNoStore({ message: "筛选参数不合法" }, { status: 400 });
   }
 
-  if (
-    !hasGlobalDashboardScope(sessionUser) &&
-    parsed.data.competitionId &&
-    !sessionUser.scopedCompetitionIds.includes(parsed.data.competitionId)
-  ) {
-    await safeEmitSecurityEventFromRequest(request, {
-      source: "admin",
-      eventType: "security.permission_denied",
-      severity: "medium",
-      userId: sessionUser.id ?? null,
-      metadata: {
-        reason: "admin_applications_get_scope_forbidden",
-        competitionId: parsed.data.competitionId,
-      },
-    });
-    return NextResponse.json({ message: "无权访问该比赛数据" }, { status: 403 });
+  const scope = getRegistrationDataScope(sessionUser);
+  if (!scope.grants.length || (parsed.data.competitionId && scope.allowedCompetitionIds && !scope.allowedCompetitionIds.includes(parsed.data.competitionId))) {
+    throw new RegistrationDataError("无权读取该比赛报名个人信息。", 403);
   }
 
   const applications = await listApplicationsWithFilters({
     ...parsed.data,
-    allowedCompetitionIds:
-      hasGlobalDashboardScope(sessionUser)
-        ? undefined
-        : sessionUser.scopedCompetitionIds,
+    allowedCompetitionIds: scope.allowedCompetitionIds,
   });
   return jsonWithPrivateNoStore({ applications });
+  });
 }
 
 export async function POST(request: Request) {
