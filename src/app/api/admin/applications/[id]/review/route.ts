@@ -7,7 +7,8 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { getApplicationById } from "@/server/repositories/application-repository";
+import { getApplicationById, getApplicationAccessMetadata } from "@/server/repositories/application-repository";
+import { assertCanReadRegistrationPII, getRegistrationDataScope, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 import { reviewApplicationService } from "@/server/services/application-service";
 
 const reviewSchema = applicationReviewSchema;
@@ -21,6 +22,7 @@ export async function POST(
     {
       scope: "api:admin:applications:review",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "applications:review",
         limit: 30,
@@ -28,11 +30,12 @@ export async function POST(
         message: "审核操作过于频繁，请稍后再试。",
       },
       permission(sessionUser) {
-        if (!isAdminRole(sessionUser)) {
+        if (!isAdminRole(sessionUser) || !getRegistrationDataScope(sessionUser).grants.length) {
           throw new Error("Forbidden.");
         }
       },
       onError(error) {
+        if (error instanceof RegistrationDataError) return NextResponse.json({ message: error.message }, { status: error.status });
         const message = error instanceof Error ? error.message : "";
         const safe = /^(报名记录不存在|报名 .* 不属于当前筛选比赛|报名不属于当前筛选比赛|非法状态流转|当前状态不允许|比赛已归档|当前角色无权|没有权限)/.test(message);
         const invalidInput = error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError");
@@ -43,6 +46,8 @@ export async function POST(
       const { id } = await params;
       const body = reviewSchema.parse(await guardedRequest.json());
 
+      const metadata = await getApplicationAccessMetadata(id);
+      if (metadata) assertCanReadRegistrationPII(sessionUser, metadata.competitionId);
       const application = await getApplicationById(id);
       if (!application) {
         return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
