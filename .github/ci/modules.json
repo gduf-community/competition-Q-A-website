@@ -49,6 +49,7 @@
       ],
       "unitTests": [
         "tests/unit/data-mode.test.ts",
+        "tests/unit/search.test.ts",
         "tests/unit/schema.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/ci/module-ci.test.mjs",
