@@ -42,6 +42,7 @@ let databaseCreated = false;
 let storageRoot: string | undefined;
 let serverOutput = "";
 let adminCookie = "";
+let adminId = "";
 let studentCookie = "";
 let avatarKey = "";
 let studentId = "";
@@ -67,7 +68,7 @@ before(async () => {
       catch (error) { await client.query("ROLLBACK"); throw error; }
     }
   } finally { client.release(); }
-  const adminId = randomUUID();
+  adminId = randomUUID();
   studentId = randomUUID();
   if (browserDoneFile) {
     const { hash } = await import("bcryptjs");
@@ -193,7 +194,6 @@ test("homepage after writes retain concurrent identity and occurrence time witho
   await pool.query("CREATE TRIGGER perf_delay_home_event BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION perf_delay_home_event()");
   try {
     const startedAt=new Date();
-    const adminId=(await pool.query("SELECT user_id FROM role_assignment WHERE role='super_admin' LIMIT 1")).rows[0].user_id;
     const responses=await Promise.all(["",studentCookie,adminCookie].map(async cookie=>{
       const started=performance.now();
       const response=await apiRequest("/api/homepage",{headers:cookie?{cookie}:undefined});
@@ -539,6 +539,26 @@ test("actual club and experience adapters retain ownership, conflict status and 
   assert.equal(freshClubData.data.content, "<p>社团修改</p>");
   assert.equal(freshClubData.canEdit, true);
   assert.equal((await request(clubPath + "/" + club.id, { headers: studentHeaders })).status, 403);
+  const adminPath = '/api/admin/clubs/' + clubsData[0].id + '/contents/' + club.id;
+  assert.equal((await request(adminPath + '/publish', { method: "POST", headers: studentHeaders, body: JSON.stringify({ expectedRevision: 2 }) })).status, 403);
+  for (const action of ['submit', 'withdraw']) {
+    const retired = await request(clubPath + '/' + club.id + '/' + action, { method: "POST", headers: adminHeaders });
+    assert.equal(retired.status, 410); assert.equal((await retired.json()).code, "WORKFLOW_RETIRED");
+  }
+  const retiredReview = await request('/api/admin/clubs/contents/' + club.id + '/review', { method: "POST", headers: adminHeaders, body: JSON.stringify({ action: "approve" }) });
+  assert.equal(retiredReview.status, 410);
+  const publish = () => request(adminPath + '/publish', { method: "POST", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 2 }) });
+  assert.equal((await publish()).status, 200); assert.equal((await publish()).status, 200);
+  const publicPath = '/api/clubs/' + clubsData[0].id + '/contents/' + club.id;
+  const publicRead = await apiRequest(publicPath); assert.equal(publicRead.status, 200);
+  assert.equal((await publicRead.json()).data.content, "<p>社团修改</p>");
+  const publishedEdit = await request(adminPath, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 3, content: "<p>公开新版本</p>" }) });
+  assert.equal(publishedEdit.status, 200); assert.equal((await publishedEdit.json()).data.status, "published");
+  assert.equal((await (await apiRequest(publicPath)).json()).data.content, "<p>公开新版本</p>");
+  const stale = await request(adminPath, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 3, title: "不能覆盖" }) });
+  assert.equal(stale.status, 409); assert.equal((await stale.json()).code, "VERSION_CONFLICT");
+  assert.equal((await request(adminPath + '/offline', { method: "POST", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 4 }) })).status, 200);
+  assert.equal((await apiRequest(publicPath)).status, 404);
   await pool.query("UPDATE club_content SET status='pending_review' WHERE id=$1", [club.id]);
   const clubConflict = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ title: "不能覆盖" }) });
   assert.equal(clubConflict.status, 409); assertSecurity(clubConflict, true);
