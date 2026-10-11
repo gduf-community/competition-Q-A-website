@@ -1021,6 +1021,42 @@ async function piiOperator(grants: Array<{role:string; competitionId?:string; ex
   return {id,cookie,grantIds};
 }
 
+test("admin search HTTP: strict aliases, scoped exact filters, current roles, masks and parallel routes", async () => {
+  const f = await registrationPIIFixture();
+  const a = randomUUID(), b = randomUUID();
+  for (const [id,competitionId] of [[a,f.a],[b,f.b]]) await pool.query("INSERT INTO question(id,competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,'http%_!literal','合成正文',$4)", [id,competitionId,f.owner,makeSearchProjection({title:"http%_!literal",body:"合成正文"})]);
+  const scoped = await piiOperator([{role:"competition_admin",competitionId:f.a},{role:"analytics_viewer"}]);
+  const call = (suffix: string, cookie=scoped.cookie) => apiRequest("/api/admin/search?target=questions"+suffix,{headers:{cookie}});
+  assert.equal((await (await call("&q="+a)).json()).pagination.total,1);
+  assert.equal((await (await call("&q="+b)).json()).pagination.total,0);
+  assert.equal((await (await call("&q="+a+"&status=closed")).json()).pagination.total,0);
+  assert.equal((await (await call("&competition_id="+f.b)).json()).pagination.total,0);
+  assert.deepEqual((await (await call("&keyword=http%25_%21literal")).json()).data,(await (await call("&q=http%25_%21literal")).json()).data);
+  for (const suffix of ["&q=x&keyword=y","&page=-1","&page=1.1","&page=Infinity","&pageSize=201","&pageSize=0","&page=1&page=2","&mode=regex","&fields=email","&status=bad"]) {
+    const response = await call(suffix); assert.equal(response.status,400,suffix); assertSecurity(response,true);
+  }
+  assert.equal((await call("&pageSize=200")).status,200);
+  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE id=$1",[scoped.grantIds[0]]);
+  assert.equal((await call("&q="+a)).status,403);
+  assert.equal((await call("",studentCookie)).status,403);
+  const security = await piiOperator([{role:"security_admin"}]);
+  const email=`${f.owner}@example.invalid`;
+  const users=await apiRequest("/api/admin/search?target=users&q="+encodeURIComponent(email),{headers:{cookie:security.cookie}});
+  assert.equal(users.status,200); const payload=await users.json(); assert.equal(payload.keywordType,"email_exact"); assert.equal(payload.pagination.total,1);
+  assert.ok(String(payload.data[0].email).includes("*")); assert.ok(!JSON.stringify(payload).includes("password_hash"));
+  const specialized=await request("/api/admin/users?q="+encodeURIComponent(email),{headers:{cookie:security.cookie}});
+  assert.equal(specialized.status,200); assert.equal((await specialized.json()).users.length,1);
+  for (const route of ["/api/admin/users?q=x&keyword=y","/api/admin/users?mode=regex","/api/admin/users?page=2"]) assert.equal((await request(route,{headers:{cookie:security.cookie}})).status,400);
+  const exporter=await piiOperator([{role:"super_admin"}]);
+  await pool.query('UPDATE "user" SET name=\'HTTP%_!PII\' WHERE id=$1',[f.owner]);
+  const headers={cookie:exporter.cookie};
+  const filter="competitionId="+f.a+"&q="+encodeURIComponent("%_!");
+  const listing=await request("/api/admin/applications?"+filter,{headers}); assert.equal(listing.status,200); assert.equal((await listing.json()).applications.length,1);
+  const csv=await request("/api/admin/applications/export?"+filter,{headers}); assert.equal(csv.status,200); assert.ok((await csv.text()).includes(f.marker));
+  const noMatch=await request("/api/admin/applications?competitionId="+f.a+"&q="+encodeURIComponent("%_!none"),{headers}); assert.deepEqual((await noMatch.json()).applications,[]);
+  for (const route of ["/api/admin/applications?keyword=x&q=y","/api/admin/applications/export?"+filter+"&competitionId="+f.b,"/api/admin/security/events?path=%25_!&page=1.5","/api/admin/security/situation/events?page_size=200&page_size=1"]) assert.equal((await request(route,{headers})).status,400,route);
+});
+
 test("registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments", async () => {
   const f=await registrationPIIFixture();
   const cases:Array<[Array<{role:string;competitionId?:string;expiresAt?:Date;revokedAt?:Date}>, boolean,boolean]> = [
