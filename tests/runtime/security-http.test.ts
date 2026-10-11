@@ -15,6 +15,7 @@ import { clubsData } from "@/lib/data/clubs";
 import sharp from "sharp";
 
 const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
+const testRegexEnabled = process.env.TEST_SEARCH_REGEX_ENABLED === "true";
 const runtimeDirectory = path.join(process.cwd(), "build/api");
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
@@ -26,12 +27,13 @@ const databaseName = `http_${randomUUID().replaceAll("-", "")}_test`;
 const setupPool = new Pool({ connectionString: rawUrl });
 dbUrl.pathname = `/${databaseName}`;
 const pool = new Pool({ connectionString: dbUrl.toString() });
-const port = 55440;
+const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
+if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
 if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DIRECTORY must be an absolute built Web checkout");
-const origin = webDirectory ? "http://127.0.0.1:55441" : apiOrigin;
-const previewOrigin = "http://127.0.0.1:55442";
+const origin = webDirectory ? `http://127.0.0.1:${port+1}` : apiOrigin;
+const previewOrigin = `http://127.0.0.1:${port+2}`;
 const webChildren: ChildProcess[] = [];
 const webIngresses: ReturnType<typeof createServer>[] = [];
 const secret = "http-regression-synthetic-secret-32-characters";
@@ -43,10 +45,10 @@ let databaseCreated = false;
 let storageRoot: string | undefined;
 let serverOutput = "";
 let adminCookie = "";
-let adminId = "";
 let studentCookie = "";
 let avatarKey = "";
 let studentId = "";
+let adminId = "";
 let redisRequests = 0;
 const syntheticRedis = createServer((_request, response) => {
   redisRequests++;
@@ -71,6 +73,20 @@ before(async () => {
   } finally { client.release(); }
   adminId = randomUUID();
   studentId = randomUUID();
+  if (browserDoneFile) {
+    const competitionId = "00000000-0000-4000-8000-000000009998";
+    const author = randomUUID();
+    await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'浏览器合成作者\',$2)',[author,`${author}@example.invalid`]);
+    for(let i=0;i<21;i++) {
+      const id=i ? randomUUID() : competitionId;
+      const row={title:`浏览器数学测试${i}`,category:"C++ a.b",department:"合成学院"};
+      await pool.query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year,search_text) VALUES($1,$2,$3,$4,$5,'synthetic','registration_open',9998,$6)",[id,id,row.title,row.category,row.department,makeSearchProjection(row)]);
+    }
+    for(let i=0;i<21;i++) {
+      const row={title:`浏览器问答数学${i}`,body:"合成正文 C++ a.b"};
+      await pool.query("INSERT INTO question(competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,$4,$5)",[competitionId,author,row.title,row.body,makeSearchProjection(row)]);
+    }
+  }
   if (browserDoneFile) {
     const { hash } = await import("bcryptjs");
     await pool.query('INSERT INTO "user"(id,name,email,password_hash) VALUES ($1,$2,$3,$4)', [randomUUID(), "合成浏览器管理员", "browser-admin@example.invalid", await hash("synthetic-browser-password-99", 10)]);
@@ -97,16 +113,16 @@ before(async () => {
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
-      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
+      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled) },
   });
   if (webDirectory) {
     await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
     // Web starts without any database, authentication or storage management credentials.
     const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
-    for (const [release, ingressPort, webPort] of [["trusted", 55441, 55443], ["public", 55442, 55444]] as const) {
+    for (const [release, ingressPort, webPort] of [["trusted", port+1, port+3], ["public", port+2, port+4]] as const) {
       const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1"},
+        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
       });
       webChildren.push(processHandle);
       for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
@@ -123,7 +139,7 @@ before(async () => {
         response.on("close",()=>{if(!response.writableEnded)upstream.destroy();});
         incoming.pipe(upstream);
       });
-      await new Promise<void>(resolve=>ingress.listen(ingressPort,"127.0.0.1",resolve)); webIngresses.push(ingress);
+      await new Promise<void>((resolve,reject)=>{ingress.once("error",reject);ingress.listen(ingressPort,"127.0.0.1",resolve);}); webIngresses.push(ingress);
     }
   }
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -296,7 +312,7 @@ test("actual search HTTP strictly validates parameters and retains literal/hidde
   query.set("page", "2");
   const empty = await (await apiRequest("/api/competitions?" + query)).json();
   assert.equal(empty.total, 1); assert.deepEqual(empty.items, []);
-  for (const invalid of ["mode=regex", "mode=bad", "page=1&page=2", "page=1.5", "pageSize=51", "q=a&keyword=b", "status=draft", "field=password_hash"]) {
+  for (const invalid of [...(testRegexEnabled ? [] : ["mode=regex"]), "mode=bad", "page=1&page=2", "page=1.5", "pageSize=51", "q=a&keyword=b", "status=draft", "field=password_hash"]) {
     const denied = await apiRequest("/api/competitions?search=1&" + invalid);
     assert.equal(denied.status, 400, invalid); assertSecurity(denied, true);
   }
@@ -1047,6 +1063,34 @@ async function piiOperator(grants: Array<{role:string; competitionId?:string; ex
   const cookie=`${cookieName}=${await encode({token:{uid:id,role:"super_admin",roles:["super_admin"]},secret,salt:cookieName})}; competition_csrf_token=${csrf}`;
   return {id,cookie,grantIds};
 }
+
+test("public regex HTTP: disabled gate or bounded grammar, source semantics, budgets, safe errors and rate recovery", async () => {
+  const regexRequest=(route: string)=>apiRequest(route,{headers:{"x-forwarded-for":"127.0.0.2"}});
+  const base = "/api/competitions?search=1&year=9997&mode=regex&q=";
+  if (!testRegexEnabled) {
+    const response=await regexRequest(base+"a"); assert.equal(response.status,400); assert.equal((await response.json()).code,"UNSUPPORTED_SEARCH_MODE"); return;
+  }
+  const id=randomUUID();
+  const row={title:"数学 😀",category:"a.b",department:"C++"};
+  await pool.query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year,search_text) VALUES($1,$2,$3,$4,$5,'synthetic','registration_open',9997,$6)",[id,id,row.title,row.category,row.department,makeSearchProjection(row)]);
+  const result=await regexRequest(base+encodeURIComponent("^数学 .{1}$"));
+  assert.equal(result.status,200,await result.clone().text()); const payload=await result.json(); assert.equal(payload.total,1); assert.equal(payload.items[0].score,1000); assert.deepEqual(payload.items[0].matchedFields,["title"]);
+  const spaces=await regexRequest(base+encodeURIComponent(" ")); assert.equal((await spaces.json()).total,1);
+  assert.equal((await (await regexRequest(base+"c")).json()).total,0); // Case sensitive raw C++.
+  for (const pattern of ["[","a{99}","(a+)+$","a".repeat(129)]) {
+    const response=await regexRequest(base+encodeURIComponent(pattern)); assert.equal(response.status,400); const error=await response.text(); assert.ok(!error.includes("SELECT") && !error.includes(pattern));
+  }
+  const over=randomUUID();
+  const question={title:"budget",body:"x".repeat(16385)};
+  await pool.query("INSERT INTO question(id,competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,$4,$5,$6)",[over,id,studentId,question.title,question.body,makeSearchProjection(question)]);
+  const capacity=await regexRequest(`/api/questions?search=1&competitionId=${id}&mode=regex&q=x`); assert.equal(capacity.status,503); assert.equal((await capacity.json()).code,"REGEX_CAPACITY_EXCEEDED");
+  await pool.query("DELETE FROM question WHERE id=$1",[over]);
+  const denied=await regexRequest(base+"a&flags=i"); assert.equal(denied.status,400);
+  let throttled=false;
+  for (let i=0;i<22;i++) { const response=await regexRequest(base+"a"); if (response.status===429) {throttled=true;assert.ok(response.headers.get("retry-after"));break;} }
+  assert.ok(throttled);
+  const ordinary=await regexRequest("/api/competitions?search=1&year=9997&q="+encodeURIComponent("数学")); assert.equal(ordinary.status,200); assert.equal((await ordinary.json()).total,1);
+});
 
 test("admin search HTTP: strict aliases, scoped exact filters, current roles, masks and parallel routes", async () => {
   const f = await registrationPIIFixture();

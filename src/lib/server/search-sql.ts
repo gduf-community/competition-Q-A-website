@@ -1,8 +1,52 @@
 import { sql, type SQL } from "drizzle-orm";
 import { normalizeSearchText, type SearchQuery } from "@/lib/search";
+import { SearchQueryError } from "@/lib/search";
+import { parseBoundedRegex, REGEX_LIMITS } from "@/lib/search-regex";
+import { getDb, type Database } from "@/lib/db/client";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { resolveClientIp } from "@/lib/security/security-event";
 
 export class SearchServiceError extends Error {
-  constructor(public code: "SEARCH_NOT_READY" | "SEARCH_TIMEOUT", message: string) { super(message); }
+  constructor(public code: "SEARCH_NOT_READY" | "SEARCH_TIMEOUT" | "REGEX_TIMEOUT" | "REGEX_CAPACITY_EXCEEDED", message: string) { super(message); }
+}
+
+export const isPublicRegexEnabled = () => process.env.SEARCH_REGEX_ENABLED === "true";
+export async function enforcePublicRegexRate(request: Request, query: SearchQuery) {
+  if (query.mode === "regex") await enforceRateLimit({ namespace: "search:regex", key: resolveClientIp(request) ?? "unknown", limit: 20, windowMs: 60_000, message: "正则搜索过于频繁，请稍后重试。" });
+}
+let activeRegex = 0;
+/** No waiting queue; at most two regex requests in this runtime, ordinary work keeps pool capacity. */
+export async function withPublicSearch<T>(query: SearchQuery, work: () => Promise<T>): Promise<T> {
+  if (query.mode !== "regex") return work();
+  if (!isPublicRegexEnabled()) throw new SearchQueryError("UNSUPPORTED_SEARCH_MODE", "当前入口未启用正则搜索。");
+  getDb();
+  const pool = (globalThis as typeof globalThis & { __competitionPool?: { waitingCount: number; totalCount: number; idleCount: number; options: { max: number } } }).__competitionPool!;
+  if (activeRegex >= 2 || pool.waitingCount || pool.totalCount - pool.idleCount > pool.options.max - 3) throw new SearchServiceError("REGEX_CAPACITY_EXCEEDED", "正则搜索繁忙，请稍后重试。");
+  activeRegex++;
+  try { return await work(); } catch (error) {
+    if (isSearchTimeout(error)) throw new SearchServiceError("REGEX_TIMEOUT", "正则搜索超时，请缩小条件后重试。");
+    throw error;
+  } finally { activeRegex--; }
+}
+
+/** Deadline covers the transaction statements; pool connection establishment has its separate configured bound. */
+export function searchDeadline(tx: Pick<Database, "execute">, query: SearchQuery) {
+  const expires = Date.now() + 1500;
+  return async () => {
+    const remaining = query.mode === "regex" ? Math.min(500, expires - Date.now()) : 1500;
+    if (remaining <= 0) throw new SearchServiceError("REGEX_TIMEOUT", "正则搜索超时，请缩小条件后重试。");
+    await tx.execute(sql`SELECT set_config('statement_timeout', ${String(remaining) + "ms"}, true)`);
+  };
+}
+
+/** Checks the complete authorized set, before matching. Rejects over-budget data, never truncates totals. */
+export async function assertRegexDataBudget(tx: Pick<Database, "execute">, query: SearchQuery, table: SQL, where: SQL, columns: readonly SQL[]) {
+  if (query.mode !== "regex") return;
+  const bytes = sql.join(columns.map(column => sql`octet_length(${column})`), sql` + `);
+  const lengths = sql.join(columns.map(column => sql`char_length(${column})`), sql`, `);
+  const result = await tx.execute<{ rows: string; bytes: string; points: number }>(sql`SELECT count(*) AS rows, COALESCE(sum(${bytes}),0) AS bytes, COALESCE(max(GREATEST(${lengths})),0) AS points FROM ${table} WHERE ${where}`);
+  const row = result.rows[0];
+  if (Number(row.rows) > REGEX_LIMITS.rows || Number(row.bytes) > REGEX_LIMITS.textBytes || row.points > REGEX_LIMITS.fieldPoints) throw new SearchServiceError("REGEX_CAPACITY_EXCEEDED", "当前范围超过正则数据上限，请缩小条件。");
 }
 
 export function isSearchTimeout(error: unknown) {
@@ -25,7 +69,8 @@ export function makeSearchProjection(fields: Record<string, string>) {
 export function searchScoreSQL(column: SQL, query: SearchQuery, fields: readonly { key: string; weight: number }[]) {
   if (!query.q) return sql<number>`CAST(0 AS integer)`;
   const scores = fields.map(field => {
-    const text = sql`(COALESCE(${column} #>> ARRAY['fields', ${field.key}, ${query.mode}], '') COLLATE "C")`;
+    const text = sql`(COALESCE(${column} #>> ARRAY['fields', ${field.key}, ${query.mode === "regex" ? "source" : query.mode}], '') COLLATE "C")`;
+    if (query.mode === "regex") return sql`(CASE WHEN regexp_like(${text}, ${parseBoundedRegex(query.q).postgres}, 's') THEN 100 ELSE 0 END) * ${field.weight}`;
     const equality = sql`${text} = ${query.q}`;
     if (query.mode === "exact") return sql`(CASE WHEN ${equality} THEN 100 ELSE 0 END) * ${field.weight}`;
     const tokens = [...new Set(query.q.split(" ").filter(Boolean))].map(token => sql`position(${token} in ${text}) > 0`);
