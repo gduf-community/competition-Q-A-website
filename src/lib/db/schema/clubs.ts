@@ -22,6 +22,8 @@ export const clubContents = pgTable(
       .default(sql`'[]'::jsonb`)
       .notNull(),
     status: clubContentStatusEnum("status").notNull().default("draft"),
+    revision: integer("revision").notNull().default(1),
+    creationHash: varchar("creation_hash", { length: 64 }),
     // 招新推文专属字段
     recruitmentStartAt: timestamp("recruitment_start_at", {
       withTimezone: true,
@@ -115,6 +117,8 @@ export const clubContentLogs = pgTable(
     action: varchar("action", { length: 64 }).notNull(),
     oldStatus: varchar("old_status", { length: 64 }),
     newStatus: varchar("new_status", { length: 64 }),
+    oldRevision: integer("old_revision"),
+    newRevision: integer("new_revision"),
     description: text("description"),
     ipAddress: varchar("ip_address", { length: 45 }),
     userAgent: text("user_agent"),
