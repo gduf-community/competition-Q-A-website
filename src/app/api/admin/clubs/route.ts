@@ -34,6 +34,7 @@ export async function GET(request: Request) {
           slogan: club.slogan,
           themeColor: club.themeColor,
           focusAreas: club.focusAreas,
+          canManageContent: isClubManager(actor, club.id),
         })),
       });
     },
