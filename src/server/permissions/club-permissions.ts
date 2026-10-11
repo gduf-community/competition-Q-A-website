@@ -15,10 +15,10 @@ export interface ClubRoleCarrier {
   roles?: UserRole[];
 }
 
-/** 仅 draft / rejected / offline 状态可编辑 */
+/** 保存保持原可见性；旧审核状态由受控迁移转换为草稿。 */
 export const EDITABLE_CLUB_CONTENT_STATUSES = [
   "draft",
-  "rejected",
+  "published",
   "offline",
 ] as const;
 

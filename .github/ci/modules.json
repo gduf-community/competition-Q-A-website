@@ -195,7 +195,8 @@
         "src/app/api/clubs/",
         "src/app/api/me/clubs/",
         "src/app/api/admin/clubs/",
-        "src/app/api/club-error-response.ts"
+        "src/app/api/club-error-response.ts",
+        "src/app/api/club-content-command.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/clubs.ts",
