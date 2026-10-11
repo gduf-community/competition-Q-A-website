@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { makeSearchProjection } from "@/lib/server/search-sql";
 import { hash } from "bcryptjs";
 
 import {
@@ -153,6 +154,7 @@ async function seedCompetitionData() {
       status: competition.status,
       summary: competition.summary,
       department: competition.department,
+      searchText: makeSearchProjection({ title: competition.title, category: competition.category, department: competition.department }),
       registrationMode:
         competition.registrationMode === "team" ? "team" : "individual",
       maxTeamSize: competition.registrationMode === "team" ? 5 : 1,

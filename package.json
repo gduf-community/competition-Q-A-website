@@ -17,8 +17,8 @@
     "award-images:backfill": "tsx scripts/backfill-award-images.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "node scripts/seed-db.mjs",
-    "seed:debug": "node scripts/seed-db.mjs",
+    "db:seed": "node scripts/seed-db.mjs && pnpm search:backfill",
+    "seed:debug": "node scripts/seed-db.mjs && pnpm search:backfill",
     "seed:clubs": "node scripts/seed-clubs.mjs",
     "competition:merge-tracks": "node scripts/merge-competitions-into-tracks.mjs",
     "typecheck": "next typegen && tsc --noEmit --incremental false && tsc -p tsconfig.test.json",
@@ -34,7 +34,8 @@
     "start:api": "pnpm start",
     "db:migrate:drizzle": "drizzle-kit migrate",
     "check:framework": "node scripts/check-framework.mjs",
-    "test:search": "node --import tsx --test tests/unit/search.test.ts"
+    "test:search": "node --import tsx --test tests/unit/search.test.ts",
+    "search:backfill": "tsx scripts/backfill-search.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.908.0",

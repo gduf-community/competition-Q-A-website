@@ -24,6 +24,11 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { searchPublicCompetitions, updateCompetitionInTransaction } from "@/server/repositories/competition-repository";
+import { makeSearchProjection } from "@/lib/server/search-sql";
+import { searchScoreSQL } from "@/lib/server/search-sql";
+import { sql } from "drizzle-orm";
+import { parseSearchQuery, searchInMemory } from "@/lib/search";
 import { Readable } from "node:stream";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import sharp from "sharp";
@@ -50,6 +55,54 @@ url.pathname = `/${databaseName}`;
 const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 let databaseCreated = false;
 let storageRoot: string | undefined;
+
+test("public search: full SQL ranking, Unicode parity, hidden facets, pagination and stale projection guard", async () => {
+  const rows = Array.from({ length: 150 }, (_, index) => ({
+    id: randomUUID(), title: index === 101 ? "数学 建模" : "数学建模竞赛", category: "C++ [2026] 100%_!", department: "合成学院", status: "registration_open",
+  }));
+  rows.push({ id: randomUUID(), title: "hidden-only-search-token", category: "secret", department: "secret", status: "draft" });
+  for (const row of rows) await testPool.query(`INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,search_text)
+    VALUES($1::uuid,$1::text,$2,$3,'synthetic',$4,$5,9991,$6)`, [row.id, row.title, row.category, row.department, row.status, makeSearchProjection(row)]);
+  const complete = [...await listPublicCompetitionSummaries({ year: 9991, limit: 100 }), ...await listPublicCompetitionSummaries({ year: 9991, limit: 100, offset: 100 })];
+  const fields = [
+    { key: "title", weight: 10, text: (item: typeof complete[number]) => item.title },
+    { key: "category", weight: 5, text: (item: typeof complete[number]) => item.category },
+    { key: "department", weight: 3, text: (item: typeof complete[number]) => item.department },
+  ];
+  const queryTimings: number[] = [];
+  for (const q of ["数学 建模", "C++", "100%_!", "[2026]", "数学", "no-match", ""]) {
+    const query = parseSearchQuery(new URLSearchParams({ q, pageSize: "50" }));
+    const start = performance.now();
+    const actual = await searchPublicCompetitions(query, { year: 9991 });
+    queryTimings.push(performance.now() - start);
+    const expected = searchInMemory({ kind: "complete", items: complete }, query, { fields, id: item => item.id, compare: () => 0 });
+    assert.deepEqual(actual.items, expected.items);
+    assert.equal(actual.total, expected.total);
+  }
+  const score = searchScoreSQL(sql`search_text`, parseSearchQuery(new URLSearchParams({ q: "数学 建模" })), fields);
+  const plan = await getDb().execute(sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id FROM competition
+    WHERE status NOT IN ('draft','archived') AND competition_year=9991 AND ${score} > 0
+    ORDER BY ${score} DESC, registration_start_at ASC NULLS LAST, id LIMIT 50`);
+  console.log(JSON.stringify({ evidence: "search-fixture", rows: 150, repositoryMs: queryTimings, explain: plan.rows }));
+  const first = await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "数学 建模", pageSize: "50" })), { year: 9991 });
+  assert.equal(first.items[0].item.id, rows[101].id); // Highest score beyond legacy page 1.
+  const pages = await Promise.all([1, 2, 3, 4].map(page => searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "数学", page: String(page), pageSize: "50" })), { year: 9991 })));
+  assert.equal(new Set(pages.flatMap(page => page.items.map(hit => hit.item.id))).size, 150);
+  assert.deepEqual(pages.map(page => page.total), [150, 150, 150, 150]);
+  assert.equal(pages[3].items.length, 0);
+  const hidden = await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "hidden-only-search-token" })), { year: 9991 });
+  assert.equal(hidden.total, 0);
+  assert.equal(hidden.years.find(year => year.year === 9991)?.total, 150);
+  for (const [title, q] of [["ＣＵＭＣＭ", "cumcm"], ["İ ΣΟΣ", "İ ΣΟΣ"], ["e\u0301\u00a0数学", "é 数学"], ["a.b", "a.b"]]) {
+    await getDb().transaction(tx => updateCompetitionInTransaction(tx, rows[0].id, { title }));
+    const result = await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q, mode: "exact" })), { year: 9991 });
+    assert.equal(result.items[0]?.item.id, rows[0].id);
+  }
+  await testPool.query("UPDATE competition SET title='direct-edit' WHERE id=$1", [rows[0].id]);
+  await assert.rejects(searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "direct-edit" })), { year: 9991 }), /回填/);
+  await getDb().transaction(tx => updateCompetitionInTransaction(tx, rows[0].id, { title: "fixed-edit" }));
+  assert.equal((await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "fixed-edit" })), { year: 9991 })).total, 1);
+});
 
 before(async () => {
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
