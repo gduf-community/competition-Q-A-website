@@ -12,6 +12,7 @@ import { Pool } from "pg";
 import { makeSearchProjection } from "@/lib/server/search-sql";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
+import sharp from "sharp";
 
 const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
 const testRegexEnabled = process.env.TEST_SEARCH_REGEX_ENABLED === "true";
@@ -564,18 +565,44 @@ test("actual club and experience adapters retain ownership, conflict status and 
   const denied = await request(clubPath, { method: "POST", headers: studentHeaders,
     body: JSON.stringify({ contentType: "announcement", title: "无权限", content: "<p>正文</p>" }) });
   assert.equal(denied.status, 403); assertSecurity(denied, true);
+  const missingCover = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify({ contentType: "announcement", title: "缺封面" }) });
+  assert.equal(missingCover.status, 422); assert.equal((await missingCover.json()).field, "coverImage");
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+  const uploadForm = new FormData(); uploadForm.set("scope", "club"); uploadForm.set("clubSlug", clubsData[0].id); uploadForm.set("files", new File([new Uint8Array(image)], "http-cover.png", { type: "image/png" }));
+  const upload = await request("/api/uploads", { method: "POST", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf }, body: uploadForm });
+  assert.equal(upload.status, 201); const coverImage = (await upload.json()).files[0].publicUrl;
   const createClub = await request(clubPath, { method: "POST", headers: adminHeaders,
-    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: "<p>社团正文</p>" }) });
+    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage }) });
   assert.equal(createClub.status, 201); assertSecurity(createClub, true);
   const club = (await createClub.json()).data;
   const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
-    body: JSON.stringify({ content: "<p>社团修改</p>" }) });
+    body: JSON.stringify({ expectedRevision: 1, content: "<p>社团修改</p>" }) });
   assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
   const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
   const freshClubData = await freshClub.json();
   assert.equal(freshClubData.data.content, "<p>社团修改</p>");
   assert.equal(freshClubData.canEdit, true);
   assert.equal((await request(clubPath + "/" + club.id, { headers: studentHeaders })).status, 403);
+  const adminPath = '/api/admin/clubs/' + clubsData[0].id + '/contents/' + club.id;
+  assert.equal((await request(adminPath + '/publish', { method: "POST", headers: studentHeaders, body: JSON.stringify({ expectedRevision: 2 }) })).status, 403);
+  for (const action of ['submit', 'withdraw']) {
+    const retired = await request(clubPath + '/' + club.id + '/' + action, { method: "POST", headers: adminHeaders });
+    assert.equal(retired.status, 410); assert.equal((await retired.json()).code, "WORKFLOW_RETIRED");
+  }
+  const retiredReview = await request('/api/admin/clubs/contents/' + club.id + '/review', { method: "POST", headers: adminHeaders, body: JSON.stringify({ action: "approve" }) });
+  assert.equal(retiredReview.status, 410);
+  const publish = () => request(adminPath + '/publish', { method: "POST", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 2 }) });
+  assert.equal((await publish()).status, 200); assert.equal((await publish()).status, 200);
+  const publicPath = '/api/clubs/' + clubsData[0].id + '/contents/' + club.id;
+  const publicRead = await apiRequest(publicPath); assert.equal(publicRead.status, 200);
+  assert.equal((await publicRead.json()).data.content, "<p>社团修改</p>");
+  const publishedEdit = await request(adminPath, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 3, content: "<p>公开新版本</p>" }) });
+  assert.equal(publishedEdit.status, 200); assert.equal((await publishedEdit.json()).data.status, "published");
+  assert.equal((await (await apiRequest(publicPath)).json()).data.content, "<p>公开新版本</p>");
+  const stale = await request(adminPath, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 3, title: "不能覆盖" }) });
+  assert.equal(stale.status, 409); assert.equal((await stale.json()).code, "VERSION_CONFLICT");
+  assert.equal((await request(adminPath + '/offline', { method: "POST", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 4 }) })).status, 200);
+  assert.equal((await apiRequest(publicPath)).status, 404);
   await pool.query("UPDATE club_content SET status='pending_review' WHERE id=$1", [club.id]);
   const clubConflict = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ title: "不能覆盖" }) });
   assert.equal(clubConflict.status, 409); assertSecurity(clubConflict, true);
