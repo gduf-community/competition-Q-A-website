@@ -25,6 +25,7 @@ import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promis
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import sharp from "sharp";
+import { migrateClubWorkflow } from "../../scripts/migrate-club-workflow";
 import { saveUploadedFile } from "@/lib/storage/storage-driver";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
@@ -662,6 +663,40 @@ test("club creation command retries return the original record and reject change
   assert.equal((await createClubContent(actor, command)).id, created.id);
   await assert.rejects(createClubContent(actor, { ...command, title: "另一命令" }), ClubStatusConflictError);
   assert.equal((await query("SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1", [created.id])).rows[0].n, 1);
+});
+
+test("club workflow inventory, apply replay and rollback preserve bodies, grants and history", async () => {
+  const a = await editableContentFixture(), b = await editableContentFixture();
+  await query("UPDATE club_content SET status='pending_review',review_comment='历史审核',reviewed_at=now() WHERE id=$1", [a.club.id]);
+  await query("UPDATE club_content SET status='rejected',review_comment='保留驳回原因',reviewed_at=now() WHERE id=$1", [b.club.id]);
+  const before = (await query("SELECT id,author_id,club_slug,content,content_storage_key,cover_image,review_comment,reviewed_at FROM club_content WHERE id=ANY($1::uuid[]) ORDER BY id", [[a.club.id, b.club.id]])).rows;
+  const client = await testPool.connect();
+  try {
+    const dry = await migrateClubWorkflow(client, { mode: "dry-run" });
+    assert.equal(dry.changed.length, 0); assert.equal(dry.issues.length, 0);
+    const applied = await migrateClubWorkflow(client, { mode: "apply", batchSize: 1 });
+    assert.ok(applied.changed.includes(a.club.id) && applied.changed.includes(b.club.id));
+    assert.equal((await getClubContentById(a.club.id))?.status, "draft");
+    const again = await migrateClubWorkflow(client, { mode: "apply", batchSize: 1, runId: applied.runId });
+    assert.equal(again.changed.length, 0); assert.equal(again.immutableHash, applied.immutableHash); assert.equal(again.grantHash, applied.grantHash);
+    assert.deepEqual((await query("SELECT id,author_id,club_slug,content,content_storage_key,cover_image,review_comment,reviewed_at FROM club_content WHERE id=ANY($1::uuid[]) ORDER BY id", [[a.club.id, b.club.id]])).rows, before);
+    // A subsequent edit blocks rollback of that row; the untouched row can be restored.
+    await updateClubContent(a.club.id, a.actor, a.club.clubSlug, { expectedRevision: 2, title: "迁移后的新编辑" });
+    const rollback = await migrateClubWorkflow(client, { mode: "rollback", runId: applied.runId, batchSize: 1 });
+    assert.ok(rollback.conflicts.includes(a.club.id)); assert.ok(rollback.changed.includes(b.club.id));
+    assert.equal((await getClubContentById(a.club.id))?.status, "draft");
+    assert.equal((await getClubContentById(b.club.id))?.status, "rejected");
+    assert.equal((await getClubContentById(b.club.id))?.reviewComment, "保留驳回原因");
+    const rolledAgain = await migrateClubWorkflow(client, { mode: "rollback", runId: applied.runId });
+    assert.equal(rolledAgain.changed.length, 0);
+    // Published records with missing covers block apply and stay public for manual remediation.
+    await query("UPDATE club_content SET status='published',cover_image=null WHERE id=$1", [b.club.id]);
+    const blocked = await migrateClubWorkflow(client, { mode: "dry-run" });
+    assert.ok(blocked.issues.some(i => i.id === b.club.id && i.reason === "COVER_REQUIRED"));
+    await assert.rejects(migrateClubWorkflow(client, { mode: "apply" }), /blocked/);
+    assert.equal((await getClubContentById(b.club.id))?.status, "published");
+    await query("UPDATE club_content SET status='offline',cover_image=$2 WHERE id=$1", [b.club.id, b.club.coverImage]);
+  } finally { client.release(); }
 });
 
 test("club and experience storage failures leave no partial rows and preserve old references", async () => {
