@@ -7,7 +7,7 @@ import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
-import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage } from "@/server/services/club-content-service";
+import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage, executeClubContentAction } from "@/server/services/club-content-service";
 import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
@@ -599,6 +599,7 @@ test("a queued notice service rejects a concurrent scope move after its initial 
 
 async function editableContentFixture() {
   const input = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId!, clubsData[0].id]);
   const actor = { userId: input.applicantUserId!, role: "club_admin" as const, roles: ["club_admin" as const], scopedClubSlugs: [clubsData[0].id] };
   const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
   const stored = await saveUploadedFile({ scope: "club", competitionId: clubsData[0].id, file: new File([new Uint8Array(image)], "cover.png", { type: "image/png" }) });
@@ -616,13 +617,51 @@ test("club cover validation rejects missing, empty, foreign and unavailable asse
     await assert.rejects(createClubContent(actor, { ...clubInput, coverImage }));
   }
   for (const coverImage of [null, "", "https://example.invalid/image.png"]) {
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { coverImage }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, coverImage }));
   }
   assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
-  const updated = await updateClubContent(club.id, actor, club.clubSlug, { title: "保留封面" });
+  const updated = await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, title: "保留封面" });
   assert.equal(updated.coverImage, club.coverImage);
   const corrupt = await saveUploadedFile({ scope: "club", competitionId: club.clubSlug, file: new File(["broken"], "broken.png", { type: "image/png" }) });
   await assert.rejects(validateClubImage(corrupt.publicUrl, club.clubSlug), /图片格式或内容无效/);
+});
+
+test("club direct publish, edit, offline and retry share a revision without changing visibility", async () => {
+  const { actor, club } = await editableContentFixture();
+  const publish = () => executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  await publish(); await publish();
+  assert.equal((await query("SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1 AND action='publish'", [club.id])).rows[0].n, 1);
+  const published = (await getClubContentById(club.id))!;
+  assert.equal(published.status, "published"); assert.equal(published.revision, 2);
+  await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 1, title: "过时" }), ClubStatusConflictError);
+  const edited = await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title: "公开新文", content: "<p>新版</p>" });
+  assert.equal(edited.status, "published"); assert.equal(edited.revision, 3); assert.deepEqual(edited.publishedAt, published.publishedAt);
+  await assert.rejects(publish(), ClubStatusConflictError);
+  await executeClubContentAction(club.id, actor, club.clubSlug, "offline", { expectedRevision: 3 });
+  const offline = await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 4, title: "离线修改" });
+  assert.equal(offline.status, "offline"); assert.equal(offline.revision, 5);
+  await assert.rejects(executeClubContentAction(club.id, actor, clubsData[1].id, "publish", { expectedRevision: 5 }), ClubForbiddenError);
+  await executeClubContentAction(club.id, actor, club.clubSlug, "delete", { expectedRevision: 5 });
+  assert.equal(await getClubContentById(club.id), null);
+});
+
+test("club concurrent saves cannot overwrite the same published revision", async () => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const results = await Promise.allSettled(["版本甲", "版本乙"].map(title => updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title })));
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const failure = results.find(r => r.status === "rejected");
+  assert.ok(failure?.status === "rejected" && failure.reason instanceof ClubStatusConflictError);
+  assert.equal((await getClubContentById(club.id))?.revision, 3);
+});
+
+test("club creation command retries return the original record and reject changed input", async () => {
+  const { actor, clubInput } = await editableContentFixture();
+  const command = { ...clubInput, commandId: randomUUID() };
+  const created = await createClubContent(actor, command);
+  assert.equal((await createClubContent(actor, command)).id, created.id);
+  await assert.rejects(createClubContent(actor, { ...command, title: "另一命令" }), ClubStatusConflictError);
+  assert.equal((await query("SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1", [created.id])).rows[0].n, 1);
 });
 
 test("club and experience storage failures leave no partial rows and preserve old references", async () => {
@@ -635,7 +674,7 @@ test("club and experience storage failures leave no partial rows and preserve ol
   try {
     await assert.rejects(createClubContent(actor, { ...clubInput, title: "失败社团创建" }));
     await assert.rejects(createExperiencePost(actor.userId, { title: "失败经验创建", content: "<p>不能写</p>" }, contentAdmin));
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { content: "<p>不能写</p>" }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, content: "<p>不能写</p>" }));
     await assert.rejects(updateExperiencePost(actor.userId, post.id, { content: "<p>不能写</p>" }));
     assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='失败社团创建'")).rows[0].n, 0);
     assert.equal((await query("SELECT count(*)::int AS n FROM experience_post WHERE title='失败经验创建'")).rows[0].n, 0);
@@ -654,7 +693,7 @@ test("club audit failure rolls back creation and update while recording unrefere
   await query("CREATE TRIGGER content_failure BEFORE INSERT ON club_content_logs FOR EACH ROW EXECUTE FUNCTION fail_club_log()");
   try {
     await assert.rejects(createClubContent(actor, { ...clubInput, title: "回滚社团" }));
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { title: "不能覆盖", content: "<p>不能覆盖</p>" }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, title: "不能覆盖", content: "<p>不能覆盖</p>" }));
     assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='回滚社团'")).rows[0].n, 0);
     assert.deepEqual((await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0], before);
     assert.equal((await query('SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1', [club.id])).rows[0].n, 1);
@@ -684,8 +723,8 @@ test("club scope and experience ownership are denied before object writes", asyn
   const before = await readdir(storageRoot!, { recursive: true });
   const deniedActor = { ...actor, scopedClubSlugs: [] };
   await assert.rejects(createClubContent(deniedActor, clubInput), ClubForbiddenError);
-  await assert.rejects(updateClubContent(club.id, deniedActor, club.clubSlug, { content: "<p>越界</p>" }), ClubForbiddenError);
-  await assert.rejects(updateClubContent(club.id, actor, "other-club", { content: "<p>越界</p>" }), ClubForbiddenError);
+  await assert.rejects(updateClubContent(club.id, deniedActor, club.clubSlug, { expectedRevision: club.revision, content: "<p>越界</p>" }), ClubForbiddenError);
+  await assert.rejects(updateClubContent(club.id, actor, "other-club", { expectedRevision: club.revision, content: "<p>越界</p>" }), ClubForbiddenError);
   await assert.rejects(createExperiencePost(actor.userId, { title: "越权", content: "<p>越界</p>" }, actor), /Forbidden/);
   await assert.rejects(updateExperiencePost(randomUUID(), post.id, { content: "<p>越界</p>" }), /文章不存在/);
   assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
@@ -704,10 +743,10 @@ for (const domain of ["club", "experience"] as const) {
       await blocker.query("BEGIN");
       await blocker.query('UPDATE ' + table + " SET status='pending_review' WHERE id=$1", [id]);
       operation = (domain === "club"
-        ? updateClubContent(id, actor, club.clubSlug, { content: "<p>过时内容</p>" })
+        ? updateClubContent(id, actor, club.clubSlug, { expectedRevision: club.revision, content: "<p>过时内容</p>" })
         : updateExperiencePost(actor.userId, id, { content: "<p>过时内容</p>" }))
         .then(() => null, error => error);
-      await waitForDatabaseLock('%update "' + table + '"%', 'transactionid');
+      await waitForDatabaseLock('%' + table + '%', 'transactionid');
       await blocker.query("COMMIT");
       const error = await operation;
       assert.ok(domain === "club" ? error instanceof ClubStatusConflictError : error instanceof ExperienceConflictError);
@@ -720,18 +759,21 @@ for (const domain of ["club", "experience"] as const) {
 
 test("club and experience refreshed bodies are sanitized and existing submission remains available", async () => {
   const { actor, club, post } = await editableContentFixture();
-  await updateClubContent(club.id, actor, club.clubSlug, { content: "<p>社团新文<script>bad()</script></p>" });
+  await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, content: "<p>社团新文<script>bad()</script></p>" });
   await updateExperiencePost(actor.userId, post.id, { content: "<p>经验新文<script>bad()</script></p>" });
   assert.equal((await getClubContentById(club.id))?.content, "<p>社团新文</p>");
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.content, "<p>经验新文</p>");
-  await submitClubContentForReview(club.id, actor.userId);
+  await assert.rejects(submitClubContentForReview(club.id, actor.userId), /已退役/);
+  const fresh = await getClubContentById(club.id);
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: fresh!.revision });
   await submitExperiencePost(actor.userId, post.id);
-  assert.equal((await getClubContentById(club.id))?.status, "pending_review");
+  assert.equal((await getClubContentById(club.id))?.status, "published");
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });
 
 test("shared question command rejects forged scope, closed answers and cross-tree links", async () => {
   const input = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId!, clubsData[0].id]);
   const actor = { userId: input.applicantUserId!, role: "student_user" as const };
   const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "契约等价问题", body: "这是用于验证共同契约的合成正文。", roles: ["super_admin"] }, actor);
   assert.ok(question?.id);
@@ -752,6 +794,7 @@ test("shared question command rejects forged scope, closed answers and cross-tre
 
 test("answer counter failure rolls back the answer and previous acceptance survives an invalid target", async () => {
   const input = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId!, clubsData[0].id]);
   const actor = { userId: input.applicantUserId!, role: "student_user" as const };
   const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "回滚验证问题", body: "这是用于验证原子写入的合成正文。" }, actor);
   assert.ok(question?.id);

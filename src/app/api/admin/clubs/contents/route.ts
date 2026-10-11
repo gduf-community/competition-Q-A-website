@@ -12,8 +12,7 @@ const queryStatusSchema = z
   .optional();
 
 /**
- * 平台管理员：内容审核列表。
- * GET /api/admin/clubs/contents?status=pending_review&clubSlug=quant-investment
+ * 平台治理只读列表；旧审核动作已退役，默认只列已发布内容供强制下线。
  */
 export async function GET(request: Request) {
   return withApiGuard(
@@ -46,7 +45,7 @@ export async function GET(request: Request) {
         );
       }
       // 默认只看待审核队列，除非显式指定其他状态
-      const statusFilter = parsedStatus.data ?? "pending_review";
+      const statusFilter = parsedStatus.data ?? "published";
 
       const contents = await listContentsForReview(clubSlug, statusFilter);
       return jsonWithPrivateNoStore({ data: contents });

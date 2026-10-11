@@ -361,7 +361,7 @@ run("assertCanEditContent: non-editable status is a 409 conflict, not a 403", ()
     () =>
       assertCanEditContent(
         editableContentActor,
-        { clubSlug: "club-a", status: "published" },
+        { clubSlug: "club-a", status: "archived" },
         "club-a",
       ),
     ClubStatusConflictError,

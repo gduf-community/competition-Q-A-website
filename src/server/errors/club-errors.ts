@@ -23,6 +23,7 @@ export class ClubNotFoundError extends Error {
 }
 
 export class ClubStatusConflictError extends Error {
+  readonly code = "VERSION_CONFLICT";
   constructor(message = "内容状态已变更，请刷新后重试。") {
     super(message);
     this.name = "ClubStatusConflictError";

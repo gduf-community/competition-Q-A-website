@@ -26,6 +26,7 @@ import {
   ClubNotFoundError,
   ClubStatusConflictError,
   ClubValidationError,
+  ClubForbiddenError,
 } from "@/server/errors/club-errors";
 
 // ---------------------------------------------------------------------------
@@ -44,6 +45,7 @@ export interface AuditLogMeta extends OperationMeta {
 }
 
 export interface UpdateClubContentInput {
+  expectedRevision?: number;
   title?: string;
   content?: string;
   coverImage?: string | null;
@@ -57,6 +59,8 @@ export interface UpdateClubContentInput {
 }
 
 export interface CreateClubContentInput extends UpdateClubContentInput {
+  commandId?: string;
+  creationHash?: string;
   clubSlug: string;
   contentType: ClubContentType;
   title: string;
@@ -124,6 +128,7 @@ async function toClubContentRow(
     coverImage: row.coverImage,
     coverImages: row.coverImagesJson ?? [],
     status: row.status,
+    revision: row.revision,
     recruitmentStartAt: row.recruitmentStartAt,
     recruitmentEndAt: row.recruitmentEndAt,
     registrationUrl: row.registrationUrl,
@@ -151,6 +156,7 @@ function toClubContentSummaryRow(
     coverImage: row.coverImage,
     coverImages: row.coverImagesJson ?? [],
     status: row.status,
+    revision: row.revision,
     recruitmentStartAt: row.recruitmentStartAt,
     recruitmentEndAt: row.recruitmentEndAt,
     registrationUrl: row.registrationUrl,
@@ -479,6 +485,7 @@ export async function createClubContentRecord(
   const eventEndAt = toDateOrNull(input.eventEndAt) ?? null;
 
   await db.transaction(async (tx) => {
+    await assertCurrentClubWriteAuthorization(tx, authorId, input.clubSlug, "save");
     const [row] = await tx
       .insert(clubContents)
       .values({
@@ -492,6 +499,7 @@ export async function createClubContentRecord(
         coverImage: input.coverImage ?? null,
         coverImagesJson: input.coverImages ?? [],
         status: "draft",
+        creationHash: input.creationHash,
         recruitmentStartAt,
         recruitmentEndAt,
         registrationUrl: input.registrationUrl ?? null,
@@ -509,6 +517,7 @@ export async function createClubContentRecord(
       action: "create",
       oldStatus: null,
       newStatus: "draft",
+      newRevision: 1,
       description: `创建内容：《${input.title}》`,
       ipAddress: meta.ipAddress ?? null,
       userAgent: meta.userAgent ?? null,
@@ -549,14 +558,69 @@ function buildUpdateDescription(
   return parts.length > 0 ? parts.join("；") : "更新内容字段";
 }
 
+type ClubTransaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+/** Check persisted grants at commit time; share-lock grants against concurrent revocation. */
+async function assertCurrentClubWriteAuthorization(tx: ClubTransaction, userId: string, clubSlug: string, action: string) {
+  const [user] = await tx.select({ status: users.status }).from(users).where(eq(users.id, userId)).for("update");
+  if (!user || user.status !== "active") throw new ClubForbiddenError();
+  const grants = await tx.select().from(roleAssignments).where(and(eq(roleAssignments.userId, userId), isNull(roleAssignments.revokedAt))).for("share");
+  const now = Date.now();
+  const active = grants.filter(g => !g.expiresAt || g.expiresAt.getTime() > now);
+  const platform = active.some(g => g.scopeType === "global" && ["super_admin", "temporary_admin"].includes(g.role));
+  const governance = active.some(g => g.scopeType === "global" && g.role === "business_admin");
+  const scoped = active.some(g => g.scopeType === "club" && g.role === "club_admin" && g.clubSlug === clubSlug);
+  if (!(platform || (action === "offline" && governance) || (action !== "archive" && scoped))) throw new ClubForbiddenError("社团授权已撤销或到期。");
+}
+
+export async function changeClubContentStatusRecord(
+  contentId: string, clubSlug: string, expectedRevision: number,
+  action: "publish" | "offline" | "delete" | "archive", operatorId: string, meta: OperationMeta = {},
+) {
+  const db = assertDb();
+  return db.transaction(async tx => {
+    const [row] = await tx.select().from(clubContents).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug))).for("update");
+    if (!row) throw new ClubNotFoundError("内容不存在。");
+    await assertCurrentClubWriteAuthorization(tx, operatorId, clubSlug, action);
+    // Only an exact immediately preceding publish can be retried after a lost response.
+    if (action === "publish" && row.status === "published" && row.revision === expectedRevision + 1) {
+      const prior = await tx.query.clubContentLogs.findFirst({ where: and(eq(clubContentLogs.contentId, contentId), eq(clubContentLogs.operatorId, operatorId), eq(clubContentLogs.action, "publish"), eq(clubContentLogs.oldRevision, expectedRevision), eq(clubContentLogs.newRevision, row.revision)) });
+      if (prior) return row;
+    }
+    if (row.revision !== expectedRevision) throw new ClubStatusConflictError();
+    const allowed = action === "publish" ? ["draft", "offline"] : action === "offline" ? ["published"] : action === "delete" ? ["draft", "offline"] : ["offline"];
+    if (!allowed.includes(row.status)) throw new ClubStatusConflictError("当前状态不允许此操作。");
+    const next = action === "publish" ? "published" : action === "archive" ? "archived" : "offline";
+    if (action === "delete") {
+      await tx.delete(clubContents).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
+    } else {
+      await tx.update(clubContents).set({ status: next, revision: expectedRevision + 1, updatedAt: new Date(), ...(action === "publish" ? { publishedAt: row.publishedAt ?? new Date() } : {}), ...(action === "archive" ? { archivedAt: new Date() } : {}) }).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
+    }
+    await tx.insert(clubContentLogs).values({ contentId: action === "delete" ? null : contentId, operatorId, operatorName: meta.operatorName, action, oldStatus: row.status, newStatus: action === "delete" ? null : next, oldRevision: expectedRevision, newRevision: expectedRevision + 1, description: `${action}: club=${clubSlug} content=${contentId}`, ipAddress: meta.ipAddress, userAgent: meta.userAgent });
+    return { ...row, status: next, revision: expectedRevision + 1 };
+  });
+}
+
+// Compatibility exports cannot write old review states, even outside HTTP.
+async function retiredClubCommand(...args: unknown[]): Promise<void> {
+  void args;
+  throw new ClubValidationError("社团审核流程已退役，请使用带版本的后台命令。", "WORKFLOW_RETIRED", 410);
+}
+export const submitClubContentForReview = retiredClubCommand;
+export const withdrawClubContent = retiredClubCommand;
+export const reviewClubContent = retiredClubCommand;
+export const offlineClubContent = retiredClubCommand;
+export const adminOfflineClubContent = retiredClubCommand;
+export const archiveClubContent = retiredClubCommand;
+export const deleteClubContent = retiredClubCommand;
+
 /**
- * 编辑内容。仅 draft / rejected / offline 状态可编辑。
- * rejected 和 offline 编辑后自动回退为 draft。
+ * 编辑 draft / published / offline 内容，保留状态与首次发布时间。
  * 权限及存储编排由 club-content-service 负责，本函数检查状态与行版本并原子记录日志。
  */
 export async function updateClubContentRecord(
   contentId: string,
-  version: string,
+  baseline: { clubSlug: string; status: ClubContentStatus; revision: number; version: string },
   operatorId: string,
   input: Omit<UpdateClubContentInput, "content"> & { content?: StoredRichTextContent },
   meta: OperationMeta = {},
@@ -564,11 +628,11 @@ export async function updateClubContentRecord(
   const db = assertDb();
   const existing = await getClubContentWriteState(contentId);
   if (!existing) throw new ClubNotFoundError("内容不存在。");
-  if (!["draft", "rejected", "offline"].includes(existing.status)) {
+  if (!["draft", "published", "offline"].includes(existing.status)) {
     throw new ClubStatusConflictError("当前状态不可编辑。");
   }
 
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
+  const updates: Record<string, unknown> = { updatedAt: new Date(), revision: sql`${clubContents.revision} + 1` };
   if (input.title !== undefined) updates.title = input.title;
   if (input.coverImage !== undefined) updates.coverImage = input.coverImage;
   if (input.coverImages !== undefined) updates.coverImagesJson = input.coverImages;
@@ -585,14 +649,6 @@ export async function updateClubContentRecord(
   if (input.eventLocation !== undefined)
     updates.eventLocation = input.eventLocation;
 
-  // rejected 或 offline 编辑后一律回 draft；只有 draft 可提交审核
-  const wasEditable =
-    existing.status === "rejected" || existing.status === "offline";
-  if (wasEditable) {
-    updates.status = "draft";
-    updates.reviewComment = null;
-  }
-
   if (input.content !== undefined) {
     updates.content = input.content.plainText;
     updates.contentStorageKey = input.content.storageKey;
@@ -601,14 +657,19 @@ export async function updateClubContentRecord(
   const description = buildUpdateDescription(existing, { ...input, content: input.content?.html });
 
   await db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(clubContents).where(eq(clubContents.id, contentId)).for("update");
+    if (!locked || locked.clubSlug !== baseline.clubSlug || locked.revision !== baseline.revision || locked.status !== baseline.status) throw new ClubStatusConflictError();
+    await assertCurrentClubWriteAuthorization(tx, operatorId, baseline.clubSlug, "save");
     const rows = await tx
       .update(clubContents)
       .set(updates)
       .where(
         and(
           eq(clubContents.id, contentId),
-          eq(clubContents.status, existing.status),
-          sql`xmin::text = ${version}`,
+          eq(clubContents.clubSlug, baseline.clubSlug),
+          eq(clubContents.revision, baseline.revision),
+          eq(clubContents.status, baseline.status),
+          sql`xmin::text = ${baseline.version}`,
         ),
       )
       .returning({ id: clubContents.id });
@@ -622,7 +683,9 @@ export async function updateClubContentRecord(
       operatorName: meta.operatorName ?? null,
       action: "update",
       oldStatus: existing.status,
-      newStatus: wasEditable ? "draft" : existing.status,
+      newStatus: existing.status,
+      oldRevision: baseline.revision,
+      newRevision: baseline.revision + 1,
       description,
       ipAddress: meta.ipAddress ?? null,
       userAgent: meta.userAgent ?? null,
@@ -630,152 +693,6 @@ export async function updateClubContentRecord(
   });
 
 }
-
-export async function submitClubContentForReview(
-  contentId: string,
-  operatorId: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const rows = await tx
-      .update(clubContents)
-      .set({ status: "pending_review", updatedAt: new Date() })
-      .where(
-        and(eq(clubContents.id, contentId), eq(clubContents.status, "draft")),
-      )
-      .returning({ id: clubContents.id });
-    if (rows.length === 0) {
-      throw new ClubStatusConflictError("仅草稿状态可提交审核。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId,
-      operatorId,
-      operatorName: meta.operatorName ?? null,
-      action: "submit",
-      oldStatus: "draft",
-      newStatus: "pending_review",
-      description: "状态：draft → pending_review",
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
-}
-
-export async function withdrawClubContent(
-  contentId: string,
-  operatorId: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const rows = await tx
-      .update(clubContents)
-      .set({ status: "draft", updatedAt: new Date() })
-      .where(
-        and(
-          eq(clubContents.id, contentId),
-          eq(clubContents.status, "pending_review"),
-        ),
-      )
-      .returning({ id: clubContents.id });
-    if (rows.length === 0) {
-      throw new ClubStatusConflictError("仅待审核状态可撤回。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId,
-      operatorId,
-      operatorName: meta.operatorName ?? null,
-      action: "withdraw",
-      oldStatus: "pending_review",
-      newStatus: "draft",
-      description: "状态：pending_review → draft",
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
-}
-
-export async function offlineClubContent(
-  contentId: string,
-  operatorId: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const rows = await tx
-      .update(clubContents)
-      .set({ status: "offline", updatedAt: new Date() })
-      .where(
-        and(
-          eq(clubContents.id, contentId),
-          eq(clubContents.status, "published"),
-        ),
-      )
-      .returning({ id: clubContents.id });
-    if (rows.length === 0) {
-      throw new ClubStatusConflictError("仅已发布状态可下线。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId,
-      operatorId,
-      operatorName: meta.operatorName ?? null,
-      action: "offline",
-      oldStatus: "published",
-      newStatus: "offline",
-      description: "状态：published → offline",
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
-}
-
-export async function deleteClubContent(
-  contentId: string,
-  operatorId: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  const existing = await getClubContentById(contentId);
-  if (!existing) throw new ClubNotFoundError("内容不存在。");
-  if (!["draft", "offline"].includes(existing.status)) {
-    throw new ClubStatusConflictError("仅草稿或已下线的内容可删除。");
-  }
-
-  await db.transaction(async (tx) => {
-    const rows = await tx
-      .delete(clubContents)
-      .where(
-        and(
-          eq(clubContents.id, contentId),
-          eq(clubContents.status, existing.status),
-        ),
-      )
-      .returning({ id: clubContents.id });
-    if (rows.length === 0) {
-      throw new ClubStatusConflictError("内容状态已变更，请刷新后重试。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId: null,
-      operatorId,
-      operatorName: meta.operatorName ?? null,
-      action: "delete",
-      oldStatus: existing.status,
-      newStatus: null,
-      description: `删除内容：《${existing.title}》`,
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
-}
-
-// ---------------------------------------------------------------------------
-// 审核（平台管理员）
-// ---------------------------------------------------------------------------
 
 export async function listContentsForReview(
   clubSlugFilter?: string,
@@ -809,144 +726,6 @@ export async function listContentsForReview(
     clubId: content.clubSlug,
     clubName: clubNameBySlug.get(content.clubSlug) ?? content.clubSlug,
   }));
-}
-
-export async function reviewClubContent(
-  contentId: string,
-  action: "approve" | "reject",
-  reviewerId: string,
-  comment?: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const row = await tx.query.clubContents.findFirst({
-      where: eq(clubContents.id, contentId),
-    });
-    if (!row) throw new ClubNotFoundError("内容不存在。");
-    if (row.status !== "pending_review") {
-      throw new ClubStatusConflictError("仅待审核的内容可审核。");
-    }
-
-    const now = new Date();
-    const newStatus = action === "approve" ? "published" : "rejected";
-
-    const updated = await tx
-      .update(clubContents)
-      .set({
-        status: newStatus,
-        reviewerId,
-        reviewComment: action === "approve" ? null : (comment ?? null),
-        reviewedAt: now,
-        publishedAt: action === "approve" ? now : row.publishedAt,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(clubContents.id, contentId),
-          eq(clubContents.status, "pending_review"),
-        ),
-      )
-      .returning({ id: clubContents.id });
-    if (updated.length === 0) {
-      throw new ClubStatusConflictError("内容状态已变更，请刷新后重试。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId,
-      operatorId: reviewerId,
-      operatorName: meta.operatorName ?? null,
-      action: action === "approve" ? "review_approve" : "review_reject",
-      oldStatus: "pending_review",
-      newStatus,
-      description:
-        action === "approve" ? "审核通过" : `审核驳回：${comment ?? ""}`,
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
-}
-
-export async function adminOfflineClubContent(
-  contentId: string,
-  reviewerId: string,
-  comment?: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const rows = await tx
-      .update(clubContents)
-      .set({
-        status: "offline",
-        reviewerId,
-        reviewComment: comment ?? "管理员强制下线",
-        reviewedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(clubContents.id, contentId),
-          eq(clubContents.status, "published"),
-        ),
-      )
-      .returning({ id: clubContents.id });
-    if (rows.length === 0) {
-      throw new ClubStatusConflictError("仅已发布的内容可强制下线。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId,
-      operatorId: reviewerId,
-      operatorName: meta.operatorName ?? null,
-      action: "offline",
-      oldStatus: "published",
-      newStatus: "offline",
-      description: `管理员强制下线：${comment ?? ""}`,
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
-}
-
-export async function archiveClubContent(
-  contentId: string,
-  operatorId: string,
-  meta: OperationMeta = {},
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const row = await tx.query.clubContents.findFirst({
-      where: eq(clubContents.id, contentId),
-    });
-    if (!row) throw new ClubNotFoundError("内容不存在。");
-    if (row.status !== "offline" && row.status !== "rejected") {
-      throw new ClubStatusConflictError("仅已下线或已驳回的内容可归档。");
-    }
-
-    const rows = await tx
-      .update(clubContents)
-      .set({ status: "archived", archivedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(eq(clubContents.id, contentId), eq(clubContents.status, row.status)),
-      )
-      .returning({ id: clubContents.id });
-    if (rows.length === 0) {
-      throw new ClubStatusConflictError("内容状态已变更，请刷新后重试。");
-    }
-
-    await tx.insert(clubContentLogs).values({
-      contentId,
-      operatorId,
-      operatorName: meta.operatorName ?? null,
-      action: "archive",
-      oldStatus: row.status,
-      newStatus: "archived",
-      description: `状态：${row.status} → archived`,
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-    });
-  });
 }
 
 // ---------------------------------------------------------------------------
