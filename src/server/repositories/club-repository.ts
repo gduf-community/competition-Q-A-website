@@ -267,12 +267,15 @@ export async function bindClubAdmin(
   audit?: AuditLogMeta,
   command?: { action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null },
 ): Promise<void> {
+  if (!command) throw new ClubValidationError("请在统一用户管理提交带赋权 ID 的社团命令。", "ASSIGNMENT_ENTRY_RETIRED", 410);
   if (!clubsData.some(club => club.id === clubSlug)) throw new ClubNotFoundError("社团不存在。");
   if (command?.expiresAt && new Date(command.expiresAt).getTime() <= Date.now()) throw new ClubValidationError("授权到期时间必须在未来。");
   const db = assertDb();
   await db.transaction(async (tx) => {
     // Serialize changes for this user's assignment set, including the no-grant case.
-    const [targetUser] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    const lockedUsers = await tx.select().from(users).where(or(eq(users.id, userId), eq(users.id, grantedBy))).orderBy(asc(users.id)).for("update");
+    await assertCurrentClubWriteAuthorization(tx, grantedBy, clubSlug, "grant");
+    const targetUser = lockedUsers.find(user => user.id === userId);
     if (!targetUser) {
       throw new ClubNotFoundError("用户不存在。");
     }
@@ -287,7 +290,6 @@ export async function bindClubAdmin(
       ),
     });
     if (command && (existing?.id ?? null) !== command.expectedAssignmentId) throw new ClubStatusConflictError("授权已变更，请刷新后重试。");
-    if (!command && existing) return;
     if (command?.action === "revoke" && !existing) return;
 
     if (existing) {
@@ -320,50 +322,13 @@ export async function bindClubAdmin(
         userAgent: audit.userAgent ?? null,
       });
     }
+    await assertCurrentClubWriteAuthorization(tx, grantedBy, clubSlug, "grant");
   });
 }
 
-export async function unbindClubAdmin(
-  clubSlug: string,
-  userId: string,
-  audit?: AuditLogMeta,
-): Promise<void> {
-  const db = assertDb();
-  await db.transaction(async (tx) => {
-    const updatedRows = await tx
-      .update(roleAssignments)
-      .set({ revokedAt: new Date() })
-      .where(
-        and(
-          eq(roleAssignments.scopeType, "club"),
-          eq(roleAssignments.role, "club_admin"),
-          eq(roleAssignments.clubSlug, clubSlug),
-          eq(roleAssignments.userId, userId),
-          isNull(roleAssignments.revokedAt),
-        ),
-      )
-      .returning({ id: roleAssignments.id });
-
-    if (updatedRows.length === 0) {
-      throw new ClubNotFoundError("该用户不是当前社团的有效管理员或已解绑。");
-    }
-
-    if (audit) {
-      await tx.insert(clubContentLogs).values({
-        contentId: null,
-        operatorId: audit.operatorId,
-        operatorName: audit.operatorName ?? null,
-        action: "admin_unbind",
-        oldStatus: null,
-        newStatus: null,
-        description:
-          audit.description ??
-          `解绑社团管理员：club=${clubSlug} user=${userId}`,
-        ipAddress: audit.ipAddress ?? null,
-        userAgent: audit.userAgent ?? null,
-      });
-    }
-  });
+export async function unbindClubAdmin(...args: unknown[]): Promise<void> {
+  void args;
+  throw new ClubValidationError("请在统一用户管理提交带赋权 ID 的撤销命令。", "ASSIGNMENT_ENTRY_RETIRED", 410);
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +378,7 @@ export async function listPublishedClubContents(
       coverImage: true,
       coverImagesJson: true,
       status: true,
+      revision: true,
       recruitmentStartAt: true,
       recruitmentEndAt: true,
       registrationUrl: true,
@@ -523,6 +489,7 @@ export async function createClubContentRecord(
       userAgent: meta.userAgent ?? null,
     });
 
+    await assertCurrentClubWriteAuthorization(tx, authorId, input.clubSlug, "save");
     return row.id;
   });
 
@@ -570,7 +537,7 @@ async function assertCurrentClubWriteAuthorization(tx: ClubTransaction, userId: 
   const platform = active.some(g => g.scopeType === "global" && ["super_admin", "temporary_admin"].includes(g.role));
   const governance = active.some(g => g.scopeType === "global" && g.role === "business_admin");
   const scoped = active.some(g => g.scopeType === "club" && g.role === "club_admin" && g.clubSlug === clubSlug);
-  if (!(platform || (action === "offline" && governance) || (action !== "archive" && scoped))) throw new ClubForbiddenError("社团授权已撤销或到期。");
+  if (!(platform || (action === "offline" && governance) || (!["archive", "grant"].includes(action) && scoped))) throw new ClubForbiddenError("社团授权已撤销或到期。");
 }
 
 export async function changeClubContentStatusRecord(
@@ -597,6 +564,7 @@ export async function changeClubContentStatusRecord(
       await tx.update(clubContents).set({ status: next, revision: expectedRevision + 1, updatedAt: new Date(), ...(action === "publish" ? { publishedAt: row.publishedAt ?? new Date() } : {}), ...(action === "archive" ? { archivedAt: new Date() } : {}) }).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
     }
     await tx.insert(clubContentLogs).values({ contentId: action === "delete" ? null : contentId, operatorId, operatorName: meta.operatorName, action, oldStatus: row.status, newStatus: action === "delete" ? null : next, oldRevision: expectedRevision, newRevision: expectedRevision + 1, description: `${action}: club=${clubSlug} content=${contentId}`, ipAddress: meta.ipAddress, userAgent: meta.userAgent });
+    await assertCurrentClubWriteAuthorization(tx, operatorId, clubSlug, action);
     return { ...row, status: next, revision: expectedRevision + 1 };
   });
 }
@@ -690,6 +658,7 @@ export async function updateClubContentRecord(
       ipAddress: meta.ipAddress ?? null,
       userAgent: meta.userAgent ?? null,
     });
+    await assertCurrentClubWriteAuthorization(tx, operatorId, baseline.clubSlug, "save");
   });
 
 }

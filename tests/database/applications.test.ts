@@ -24,6 +24,8 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { Readable } from "node:stream";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import sharp from "sharp";
 import { migrateClubWorkflow } from "../../scripts/migrate-club-workflow";
 import { saveUploadedFile } from "@/lib/storage/storage-driver";
@@ -656,6 +658,90 @@ test("club concurrent saves cannot overwrite the same published revision", async
   assert.equal((await getClubContentById(club.id))?.revision, 3);
 });
 
+test("club commit rejects revoked grants after object preparation and preserves published bytes", async t => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const before = (await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0];
+  const blocker = await testPool.connect();
+  const log = t.mock.method(console, "error", () => undefined);
+  let pending: Promise<unknown> | undefined;
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1 AND scope_type='club'", [actor.userId]);
+    pending = updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, content: "<p>不能发布的撤权正文</p>" }).then(() => null, error => error);
+    await waitForDatabaseLock('%role_assignment%', 'transactionid');
+    await blocker.query("COMMIT");
+    assert.ok(await pending instanceof ClubForbiddenError);
+    assert.deepEqual((await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0], before);
+    assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+    assert.ok(log.mock.calls.some(call => call.arguments[0] === "[rich-text] uncommitted object"));
+    await assert.rejects(updateClubContent(club.id, { ...actor, roles: ["super_admin"], role: "super_admin" }, club.clubSlug, { expectedRevision: 2, title: "伪造权限" }), ClubForbiddenError);
+  } finally { await blocker.query("ROLLBACK"); await pending; blocker.release(); }
+});
+
+test("club save versus offline has exactly one winner and one revision conflict", async () => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const results = await Promise.allSettled([
+    updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, content: "<p>新公开正文</p>" }),
+    executeClubContentAction(club.id, actor, club.clubSlug, "offline", { expectedRevision: 2 }),
+  ]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  assert.ok(results.some(r => r.status === "rejected" && r.reason instanceof ClubStatusConflictError));
+  assert.equal((await getClubContentById(club.id))?.revision, 3);
+});
+
+test("club authorization expiring while a save waits cannot change published content", async () => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const before = (await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0];
+  const blocker = await testPool.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await query("UPDATE role_assignment SET expires_at=clock_timestamp()+interval '2 seconds' WHERE user_id=$1 AND scope_type='club'", [actor.userId]);
+    await blocker.query("BEGIN");
+    await blocker.query("SELECT id FROM club_content WHERE id=$1 FOR UPDATE", [club.id]);
+    pending = updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title: "到期后不能覆盖" }).then(() => null, error => error);
+    await waitForDatabaseLock('%club_content%', 'transactionid');
+    await blocker.query("SELECT pg_sleep(2.1)");
+    await blocker.query("COMMIT");
+    assert.ok(await pending instanceof ClubForbiddenError);
+    assert.deepEqual((await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0], before);
+    assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+  } finally { await blocker.query("ROLLBACK"); await pending; blocker.release(); }
+});
+
+test("club body readback failure leaves the published database and old object intact", async t => {
+  const config = { UPLOAD_STORAGE_DRIVER: "s3", S3_BUCKET: "synthetic-club-bucket", S3_REGION: "synthetic", S3_ACCESS_KEY_ID: "synthetic", S3_SECRET_ACCESS_KEY: "synthetic", S3_OBJECT_PREFIX: "club-fixtures" };
+  const previous = Object.keys(config).map(key => process.env[key]);
+  t.after(() => Object.keys(config).forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; }));
+  Object.assign(process.env, config);
+  const objects = new Map<string, Buffer>(); let corruptKey: string | undefined;
+  let corruptNextBody = false;
+  t.mock.method(S3Client.prototype, "send", async (command: unknown) => {
+    if (command instanceof PutObjectCommand) {
+      objects.set(command.input.Key!, Buffer.from(command.input.Body as Uint8Array));
+      if (corruptNextBody && command.input.Key!.includes("/rich_text/club_content-")) corruptKey = command.input.Key!;
+      return { $metadata: {} };
+    }
+    assert.ok(command instanceof GetObjectCommand);
+    const bytes = objects.get(command.input.Key!); assert.ok(bytes);
+    return { $metadata: {}, Body: Readable.from([command.input.Key === corruptKey ? Buffer.from("corrupt body") : bytes]) };
+  });
+  const log = t.mock.method(console, "error", () => undefined);
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const before = (await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0];
+  const oldBytes = objects.get(before.content_storage_key);
+  corruptNextBody = true;
+  await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, content: "<p>不能切换的对象</p>" }), error => (error as { code: string }).code === "STORAGE_UNAVAILABLE");
+  assert.deepEqual((await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0], before);
+  assert.deepEqual(objects.get(before.content_storage_key), oldBytes);
+  assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+  assert.ok(log.mock.calls.some(call => call.arguments[0] === "[rich-text] uncommitted object"));
+  await query("DELETE FROM club_content WHERE id=$1", [club.id]);
+});
+
 test("club creation command retries return the original record and reject changed input", async () => {
   const { actor, clubInput } = await editableContentFixture();
   const command = { ...clubInput, commandId: randomUUID() };
@@ -722,16 +808,17 @@ test("club and experience storage failures leave no partial rows and preserve ol
 
 test("club audit failure rolls back creation and update while recording unreferenced objects", async t => {
   const { actor, clubInput, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
   const before = (await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0];
   const log = t.mock.method(console, "error", () => undefined);
   await query("CREATE FUNCTION fail_club_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected club log failure'; END $$");
   await query("CREATE TRIGGER content_failure BEFORE INSERT ON club_content_logs FOR EACH ROW EXECUTE FUNCTION fail_club_log()");
   try {
     await assert.rejects(createClubContent(actor, { ...clubInput, title: "回滚社团" }));
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, title: "不能覆盖", content: "<p>不能覆盖</p>" }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title: "不能覆盖", content: "<p>不能覆盖</p>" }));
     assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='回滚社团'")).rows[0].n, 0);
     assert.deepEqual((await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0], before);
-    assert.equal((await query('SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1', [club.id])).rows[0].n, 1);
+    assert.equal((await query('SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1', [club.id])).rows[0].n, 2);
     const failures = log.mock.calls.filter(call => call.arguments[0] === "[rich-text] uncommitted object");
     assert.equal(failures.length, 2);
     for (const call of failures) assert.notEqual((call.arguments[1] as { storageKey: string }).storageKey, before.content_storage_key);
@@ -756,7 +843,8 @@ test("experience SQL failure rolls back creation and update while preserving old
 test("club scope and experience ownership are denied before object writes", async () => {
   const { actor, clubInput, club, post } = await editableContentFixture();
   const before = await readdir(storageRoot!, { recursive: true });
-  const deniedActor = { ...actor, scopedClubSlugs: [] };
+  const outsider = await fixture();
+  const deniedActor = { ...actor, userId: outsider.applicantUserId!, scopedClubSlugs: [] };
   await assert.rejects(createClubContent(deniedActor, clubInput), ClubForbiddenError);
   await assert.rejects(updateClubContent(club.id, deniedActor, club.clubSlug, { expectedRevision: club.revision, content: "<p>越界</p>" }), ClubForbiddenError);
   await assert.rejects(updateClubContent(club.id, actor, "other-club", { expectedRevision: club.revision, content: "<p>越界</p>" }), ClubForbiddenError);
@@ -1276,6 +1364,7 @@ test("club assignment commands preserve other grants, compare IDs and refresh cu
   const adminFixture = await fixture(), target = await fixture();
   const admin = { userId: adminFixture.applicantUserId!, role: "super_admin" as const, roles: ["super_admin" as const], scopedClubSlugs: [] };
   const clubSlug = clubsData[0].id;
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [admin.userId]);
   await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null });
   const grant = (await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!;
   assert.equal(grant.clubSlug, clubSlug);
@@ -1294,5 +1383,6 @@ test("club assignment commands preserve other grants, compare IDs and refresh cu
   assert.ok((await query("SELECT revoked_at FROM role_assignment WHERE id=$1", [grant.id])).rows[0].revoked_at);
   await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "revoke", expectedAssignmentId: renewed.id });
   assert.deepEqual((await resolveCurrentSessionUser(target.applicantUserId!))!.scopedClubSlugs, []);
-  await assert.rejects(updateClubAdminAssignment({ ...admin, role: "business_admin", roles: ["business_admin"] }, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null }), ClubForbiddenError);
+  await query("UPDATE role_assignment SET role='business_admin' WHERE user_id=$1 AND scope_type='global'", [admin.userId]);
+  await assert.rejects(updateClubAdminAssignment({ ...admin, role: "super_admin", roles: ["super_admin"] }, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null }), ClubForbiddenError);
 });
