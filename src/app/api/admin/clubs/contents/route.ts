@@ -4,7 +4,7 @@ import { z } from "zod";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
+import { assertCanReviewClubContent, buildClubPermissionActor, getAllowedClubContentActions } from "@/server/permissions/club-permissions";
 import { listContentsForReview } from "@/server/repositories/club-repository";
 
 const queryStatusSchema = z
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
         );
       },
     },
-    async ({ request: guardedRequest }) => {
+    async ({ request: guardedRequest, sessionUser }) => {
       const { searchParams } = new URL(guardedRequest.url);
       const clubSlug = searchParams.get("clubSlug") ?? undefined;
       const parsedStatus = queryStatusSchema.safeParse(
@@ -48,7 +48,8 @@ export async function GET(request: Request) {
       const statusFilter = parsedStatus.data ?? "published";
 
       const contents = await listContentsForReview(clubSlug, statusFilter);
-      return jsonWithPrivateNoStore({ data: contents });
+      const actor = buildClubPermissionActor(sessionUser);
+      return jsonWithPrivateNoStore({ data: contents.map(content => ({ ...content, allowedActions: getAllowedClubContentActions(actor, content) })) });
     },
   );
 }
