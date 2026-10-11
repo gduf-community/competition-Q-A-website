@@ -333,6 +333,9 @@ export async function POST(request: Request) {
             : undefined;
         // Resolve effective club key — prefer slug, fall back to legacy id field
         const effectiveClubKey = clubSlug ?? clubId;
+        if (clubSlug && clubId && clubSlug !== clubId) {
+          return NextResponse.json({ message: "clubSlug 与 clubId 不一致。" }, { status: 400 });
+        }
 
         const files = formData
           .getAll("files")
