@@ -27,6 +27,7 @@ import { makeSearchProjection } from "@/lib/server/search-sql";
 import { searchScoreSQL } from "@/lib/server/search-sql";
 import { sql } from "drizzle-orm";
 import { parseSearchQuery, searchInMemory } from "@/lib/search";
+import { createQuestion, updateQuestion, searchPublicQuestions, listQuestionsByCompetition } from "@/server/repositories/question-repository";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
@@ -95,6 +96,50 @@ test("public search: full SQL ranking, Unicode parity, hidden facets, pagination
   await assert.rejects(searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "direct-edit" })), { year: 9991 }), /回填/);
   await getDb().transaction(tx => updateCompetitionInTransaction(tx, rows[0].id, { title: "fixed-edit" }));
   assert.equal((await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "fixed-edit" })), { year: 9991 })).total, 1);
+});
+
+test("question search: full scoped ranking, hidden counts, body metadata, partial writes and Unicode parity", async () => {
+  const authorId = randomUUID();
+  const competitions = [randomUUID(), randomUUID(), randomUUID()];
+  await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'合成作者\',$2)', [authorId, `${authorId}@example.invalid`]);
+  for (const [index, id] of competitions.entries()) await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1,$2,'搜索测试','测试','测试','测试',$3)", [id,id,index === 2 ? "draft" : "registration_open"]);
+  const records = [];
+  for (let index = 0; index < 51; index++) {
+    const record = await createQuestion({ competitionId: competitions[0], authorId, title: index === 50 ? "数学 建模" : "数学建模竞赛", body: "Ｃ＋＋ a.b 100%_! 😀".repeat(30) });
+    assert.ok(record);
+    await updateQuestion(record.id, { isPinned: index === 0, status: index === 1 ? "closed" : "open" });
+    records.push(record);
+  }
+  await query("UPDATE question SET created_at='2026-01-01' WHERE competition_id=$1", [competitions[0]]);
+  const hidden = await createQuestion({ competitionId: competitions[0], authorId, title: "hidden-question-only", body: "hidden-question-body" });
+  await updateQuestion(hidden!.id, { status: "hidden" });
+  await createQuestion({ competitionId: competitions[1], authorId, title: "other-competition-only", body: "数学 建模" });
+  const complete = await listQuestionsByCompetition(competitions[0]);
+  const fields = [{ key: "title", weight: 10, text: (item: typeof complete[number]) => item.title }, { key: "body", weight: 3, text: (item: typeof complete[number]) => item.body }];
+  const compare = (a: typeof complete[number], b: typeof complete[number]) => Number(b.isPinned) - Number(a.isPinned) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  const times = [];
+  for (const q of ["数学 建模", "C++", "a.b", "100%_!", "hidden-question-only", "other-competition-only", ""]) {
+    const query = parseSearchQuery(new URLSearchParams({ q, pageSize: "50" }));
+    const started = performance.now();
+    const actual = await searchPublicQuestions(competitions[0], query);
+    times.push(performance.now() - started);
+    const expected = searchInMemory({ kind: "complete", items: complete }, query, { fields, id: item => item.id, compare });
+    assert.deepEqual(actual, { ...expected, items: expected.items.map(hit => ({ ...hit, item: { ...hit.item, body: Array.from(hit.item.body).slice(0,180).join("") } })) });
+  }
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "数学 建模" }))))!.items[0].item.id, records[50]!.id);
+  const pages = await Promise.all([1,2,3,4].map(page => searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ page: String(page) })))));
+  assert.equal(new Set(pages.flatMap(page => page!.items.map(hit => hit.item.id))).size, 51);
+  assert.deepEqual(pages.map(page => page!.total), [51,51,51,51]);
+  assert.equal(pages[3]!.items.length, 0);
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams()), "closed"))!.total, 1);
+  for (const id of [competitions[2], randomUUID()]) assert.equal(await searchPublicQuestions(id, parseSearchQuery(new URLSearchParams())), null);
+  await updateQuestion(records[0]!.id, { title: "İ ΣΟΣ" });
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "İ ΣΟΣ", mode: "exact" }))))!.total, 1);
+  await query("UPDATE question SET body='direct-question-edit' WHERE id=$1", [records[0]!.id]);
+  await assert.rejects(searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "direct-question-edit" }))), /回填/);
+  await updateQuestion(records[0]!.id, { isPinned: false });
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "direct-question-edit" }))))!.total, 1);
+  console.log(JSON.stringify({ evidence: "question-search-fixture", publicRows: 51, repositoryMs: times }));
 });
 
 before(async () => {

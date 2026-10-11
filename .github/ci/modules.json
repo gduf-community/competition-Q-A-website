@@ -298,7 +298,8 @@
           "listCommentsByQuestion"
         ],
         "src/server/repositories/question-repository.ts": [
-          "listQuestionsByCompetition"
+          "listQuestionsByCompetition",
+          "searchPublicQuestions"
         ]
       }
     },
