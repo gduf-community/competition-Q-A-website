@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
-import { makeSearchProjection, searchScoreSQL, SearchServiceError } from "@/lib/server/search-sql";
+import { makeSearchProjection, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
 import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
 
@@ -229,19 +229,24 @@ export async function searchPublicCompetitions(query: SearchQuery, filters: { ye
       compare: (a, b) => resolveSortTimestamp(a.registrationStartAt) - resolveSortTimestamp(b.registrationStartAt) }),
       years: await listPublicCompetitionYears(), filters };
   }
-  return getDb().transaction(async tx => {
-    await tx.execute(sql`SET LOCAL statement_timeout = '1500ms'`);
-    const base = publicCompetitionWhere(filters);
+  return withPublicSearch(query, () => getDb().transaction(async tx => {
+    const deadline = searchDeadline(tx, query);
+    await deadline();
+    const base = publicCompetitionWhere(filters)!;
+    await assertRegexDataBudget(tx, query, sql`${competitionsTable}`, base, [sql`${competitionsTable.title}`, sql`${competitionsTable.category}`, sql`${competitionsTable.department}`]);
     if (query.q) {
       const [missing] = await tx.select({ total: count() }).from(competitionsTable).where(and(base, sql`${competitionsTable.searchText} IS NULL`));
       if (missing.total) throw new SearchServiceError("SEARCH_NOT_READY", "搜索数据尚未完成回填，请稍后重试。");
     }
     const score = searchScoreSQL(sql`${competitionsTable.searchText}`, query, competitionSearchFields);
     const where = and(base, query.q ? sql`${score} > 0` : undefined);
+    await deadline();
     const [totalRow] = await tx.select({ total: count() }).from(competitionsTable).where(where);
+    await deadline();
     const rows = await tx.select(publicCompetitionColumns).from(competitionsTable).where(where)
       .orderBy(sql`${score} DESC`, sql`${competitionsTable.registrationStartAt} ASC NULLS LAST`, asc(competitionsTable.id))
       .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
+    await deadline();
     const years = await tx.select({ year: competitionsTable.competitionYear, total: count() }).from(competitionsTable)
       .where(publicCompetitionWhere({})).groupBy(competitionsTable.competitionYear).orderBy(desc(competitionsTable.competitionYear));
     const items = rows.map(row => {
@@ -252,7 +257,7 @@ export async function searchPublicCompetitions(query: SearchQuery, filters: { ye
       return scoreSearchItem(item, query, competitionSearchFields);
     });
     return { items, total: totalRow.total, query, years, filters };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  }, { isolationLevel: "repeatable read", accessMode: "read only" }));
 }
 
 function publicCompetitionWhere(query: PublicCompetitionQuery) {

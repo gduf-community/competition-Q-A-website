@@ -1,6 +1,6 @@
 import type { QuestionStatus } from "@/lib/types";
 import { and, asc, count, desc, eq, ne, notInArray, sql } from "drizzle-orm";
-import { makeSearchProjection, searchScoreSQL, SearchServiceError } from "@/lib/server/search-sql";
+import { makeSearchProjection, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
 import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 
 import { getDb } from "@/lib/db/client";
@@ -27,19 +27,24 @@ export async function searchPublicQuestions(competitionId: string, query: Search
     });
     return { ...result, items: result.items.map(hit => ({ ...hit, item: { ...hit.item, body: Array.from(hit.item.body).slice(0, 180).join("") } })) };
   }
-  return getDb().transaction(async tx => {
-    await tx.execute(sql`SET LOCAL statement_timeout = '1500ms'`);
+  return withPublicSearch(query, () => getDb().transaction(async tx => {
+    const deadline = searchDeadline(tx, query);
+    await deadline();
     const [competition] = await tx.select({ id: competitions.id }).from(competitions)
       .where(and(eq(competitions.id, competitionId), notInArray(competitions.status, ["draft", "archived"]))).limit(1);
     if (!competition) return null;
-    const base = and(eq(questions.competitionId, competitionId), ne(questions.status, "hidden"), status ? eq(questions.status, status) : undefined);
+    const base = and(eq(questions.competitionId, competitionId), ne(questions.status, "hidden"), status ? eq(questions.status, status) : undefined)!;
+    await deadline();
+    await assertRegexDataBudget(tx, query, sql`${questions}`, base, [sql`${questions.title}`, sql`${questions.body}`]);
     if (query.q) {
       const [missing] = await tx.select({ total: count() }).from(questions).where(and(base, sql`${questions.searchText} IS NULL`));
       if (missing.total) throw new SearchServiceError("SEARCH_NOT_READY", "搜索数据尚未完成回填，请稍后重试。");
     }
     const score = searchScoreSQL(sql`${questions.searchText}`, query, questionSearchFields);
     const where = and(base, query.q ? sql`${score} > 0` : undefined);
+    await deadline();
     const [total] = await tx.select({ total: count() }).from(questions).where(where);
+    await deadline();
     const rows = await tx.select({ question: questions, authorName: users.name, authorImage: users.image }).from(questions)
       .innerJoin(users, eq(questions.authorId, users.id)).where(where)
       .orderBy(sql`${score} DESC`, desc(questions.isPinned), desc(questions.createdAt), asc(questions.id))
@@ -49,7 +54,7 @@ export async function searchPublicQuestions(competitionId: string, query: Search
       const hit = scoreSearchItem(item, query, questionSearchFields);
       return { ...hit, item: { ...item, body: Array.from(item.body).slice(0, 180).join("") } };
     }), total: total.total, query };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  }, { isolationLevel: "repeatable read", accessMode: "read only" }));
 }
 
 export interface CreateQuestionInput {
