@@ -23,6 +23,7 @@ export async function POST(
     {
       scope: "api:me:clubs:contents:withdraw",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:clubs:contents:withdraw",
         limit: 20,

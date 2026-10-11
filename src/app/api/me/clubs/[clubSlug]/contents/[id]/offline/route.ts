@@ -20,6 +20,7 @@ export async function POST(
     {
       scope: "api:me:clubs:contents:offline",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:clubs:contents:offline",
         limit: 20,

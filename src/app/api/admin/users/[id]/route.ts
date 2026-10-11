@@ -8,6 +8,9 @@ import {
   isSuperAdminRole,
 } from "@/lib/auth/authorization";
 import { reportEvent } from "@/lib/server/observability";
+import { updateClubAdminAssignment } from "@/server/services/club-content-service";
+import { buildClubPermissionActor } from "@/server/permissions/club-permissions";
+import { mapClubErrorToStatus } from "@/server/errors/club-errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
   deleteUserWithRelatedData,
@@ -19,6 +22,12 @@ import {
 const updateUserSchema = z
   .object({
     status: z.enum(["active", "pending_verification", "disabled"]).optional(),
+    clubAssignment: z.object({
+      clubSlug: z.string().trim().min(1),
+      action: z.enum(["grant", "revoke"]),
+      expectedAssignmentId: z.uuid().nullable(),
+      expiresAt: z.iso.datetime().nullable().optional(),
+    }).strict().optional(),
     roleAssignments: z
       .array(
         z.object({
@@ -29,7 +38,7 @@ const updateUserSchema = z
       .optional(),
   })
   .superRefine((value, ctx) => {
-    if (!value.status && !value.roleAssignments) {
+    if (!value.status && !value.roleAssignments && !value.clubAssignment) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "至少提供一项更新字段",
@@ -62,6 +71,7 @@ export async function PATCH(
     {
       scope: "api:admin:users:update",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:admin:users:update",
         limit: 20,
@@ -75,7 +85,7 @@ export async function PATCH(
       },
       onError(error) {
         const message = error instanceof Error ? error.message : "更新用户失败";
-        return NextResponse.json({ message }, { status: 400 });
+        return NextResponse.json({ message }, { status: mapClubErrorToStatus(error) ?? 400 });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
@@ -88,6 +98,11 @@ export async function PATCH(
       }
 
       let updated = existing;
+      if (body.clubAssignment) {
+        if (body.status || body.roleAssignments) return NextResponse.json({ message: "社团授权须单独提交，避免部分更新。" }, { status: 422 });
+        await updateClubAdminAssignment(buildClubPermissionActor(sessionUser), id, body.clubAssignment, { operatorName: sessionUser.name });
+        updated = (await getAdminUserById(id)) ?? updated;
+      }
       if (body.status) {
         updated = (await updateUserStatus(id, body.status)) ?? updated;
       }

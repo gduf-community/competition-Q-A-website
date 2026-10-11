@@ -19,6 +19,7 @@ export async function POST(
     {
       scope: "api:admin:clubs:contents:review",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanReviewClubContent(sessionUser),
       rateLimit: {
         namespace: "api:admin:clubs:contents:review",
