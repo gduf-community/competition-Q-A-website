@@ -4,10 +4,10 @@ import { NextResponse } from "next/server";
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
-import { sanitizePlainText, sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   assertCanManageClubContent,
+  getAllowedClubContentActions,
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
@@ -36,6 +36,7 @@ export async function GET(
     {
       scope: "api:me:clubs:contents:list",
       auth: true,
+      requireCurrentAuthorization: true,
       onError: createClubErrorHandler("获取社团内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
@@ -49,7 +50,7 @@ export async function GET(
       });
 
       const contents = await listClubContents(clubSlug, query.type, query.status);
-      return jsonWithPrivateNoStore({ data: contents });
+      return jsonWithPrivateNoStore({ data: contents.map(content => ({ ...content, allowedActions: getAllowedClubContentActions(actor, content) })) });
     },
   );
 }
@@ -65,6 +66,7 @@ export async function POST(
     {
       scope: "api:me:clubs:contents:create",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:clubs:contents:create",
         limit: 10,
@@ -88,26 +90,7 @@ export async function POST(
 
       const content = await createClubContent(
         actor,
-        {
-          clubSlug,
-          contentType: body.contentType,
-          title: sanitizePlainText(body.title, { allowNewline: false }),
-          content: body.content ?? "",
-          coverImage: body.coverImage ?? null,
-          coverImages: body.coverImages,
-          recruitmentStartAt:
-            "recruitmentStartAt" in body ? body.recruitmentStartAt : undefined,
-          recruitmentEndAt:
-            "recruitmentEndAt" in body ? body.recruitmentEndAt : undefined,
-          registrationUrl:
-            "registrationUrl" in body ? body.registrationUrl : undefined,
-          eventStartAt: "eventStartAt" in body ? body.eventStartAt : undefined,
-          eventEndAt: "eventEndAt" in body ? body.eventEndAt : undefined,
-          eventLocation:
-            "eventLocation" in body
-              ? sanitizeOptionalText(body.eventLocation, { allowNewline: false })
-              : undefined,
-        },
+        { ...body, clubSlug },
         {
           ipAddress: resolveClientIp(guardedRequest),
           userAgent: guardedRequest.headers.get("user-agent"),

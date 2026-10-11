@@ -13,9 +13,15 @@ const {
   canReadUserManagement,
 } = await import("../src/lib/auth/authorization.ts");
 const { hasPermission } = await import("../src/lib/admin-search/config.ts");
+const { getSessionCapabilities } = await import("../src/lib/auth/session-capabilities.ts");
 const { toNextStatus } = await import(
   "../src/server/services/application-status-service.ts"
 );
+const scopedClubCapabilities = getSessionCapabilities({ role: "student_user", roles: ["club_admin"], scopedClubSlugs: ["synthetic-club"] });
+assert.equal(scopedClubCapabilities.canAccessDashboard, true);
+assert.equal(scopedClubCapabilities.canAccessClubManagement, true);
+for (const name of ["canReadAnalytics", "canReadUserManagement", "canManageUserRoles", "canManageSecurityCenter", "canManageCompetitions", "canReadRegistrationPII"]) assert.equal(scopedClubCapabilities[name], false);
+assert.equal(getSessionCapabilities({ role: "student_user", roles: ["club_admin"], scopedClubSlugs: [] }).canAccessDashboard, false);
 const {
   isCompatibleSecurityActionTarget,
   isValidSecurityTargetValue,
@@ -355,7 +361,7 @@ run("assertCanEditContent: non-editable status is a 409 conflict, not a 403", ()
     () =>
       assertCanEditContent(
         editableContentActor,
-        { clubSlug: "club-a", status: "published" },
+        { clubSlug: "club-a", status: "archived" },
         "club-a",
       ),
     ClubStatusConflictError,
