@@ -30,6 +30,8 @@ import { parseSearchQuery, searchInMemory } from "@/lib/search";
 import { createQuestion, updateQuestion, searchPublicQuestions, listQuestionsByCompetition } from "@/server/repositories/question-repository";
 import { search as adminSearch } from "@/lib/admin-search/search-service";
 import { listAdminUsers } from "@/server/repositories/user-repository";
+import { parseBoundedRegex, matchBoundedRegex, REGEX_LIMITS } from "@/lib/search-regex";
+import { withPublicSearch, searchDeadline, SearchServiceError } from "@/lib/server/search-sql";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
@@ -216,6 +218,78 @@ test("application list and export share literal keyword filters without widening
   assert.equal((await listApplicationsForExport(filters)).length,1);
   assert.deepEqual(await listApplicationsWithFilters({...filters,keyword:"%_!none"}),[]);
   assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
+});
+
+test("bounded regex: shared Unicode fixtures, whole-set SQL ranking, budgets, concurrency and actual cancellation recovery", async () => {
+  const previous = process.env.SEARCH_REGEX_ENABLED;
+  const queryFor = (q: string, page=1) => parseSearchQuery(new URLSearchParams({ q,mode:"regex",page:String(page),pageSize:"20" }),{allowRegex:true});
+  try {
+    delete process.env.SEARCH_REGEX_ENABLED;
+    await assert.rejects(searchPublicCompetitions(queryFor("a"),{year:9990}), /未启用/);
+    process.env.SEARCH_REGEX_ENABLED="true";
+    const patterns=["", " ", "^$", "^数学[模数]{0,2}$", "a.b", "a\\.b", "a{0,2}", "^😀{1,2}$", "Σ", "İ", "Ｃ", "[😀数]{1,2}", "^a$", "\\[2026\\]", "100%_!", "\\\\", "\\$"];
+    const texts=["", " ", "数学", "数学模数", "a.b", "a\nb", "\na", "a\n", "😀😀", "İ", "i", "Σ", "σ", "Ｃ", "C", "100%_!", "[2026]", "\\", "$"];
+    for (const pattern of patterns) for (const text of texts) {
+      const program=parseBoundedRegex(pattern);
+      const result=await getDb().execute<{match:boolean}>(sql`SELECT regexp_like(${text} COLLATE "C",${program.postgres},'s') AS match`);
+      assert.equal(result.rows[0].match,matchBoundedRegex(program,text),JSON.stringify({pattern,text}));
+    }
+    const rows=Array.from({length:51},(_,i)=>({id:randomUUID(),title:i===50?"math":"math-suffix",category:"x",department:"x"}));
+    for (const row of rows) await query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year,search_text) VALUES($1,$2,$3,$4,$5,'synthetic','registration_open',9990,$6)",[row.id,row.id,row.title,row.category,row.department,makeSearchProjection(row)]);
+    const hidden=randomUUID();
+    await query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year) VALUES($1,$2,'hidden-regex-only','x','x','synthetic','draft',9990)",[hidden,hidden]);
+    const complete=await listPublicCompetitionSummaries({year:9990,limit:100});
+    const fields=[{key:"title",weight:10,text:(item:typeof complete[number])=>item.title},{key:"category",weight:5,text:(item:typeof complete[number])=>item.category},{key:"department",weight:3,text:(item:typeof complete[number])=>item.department}];
+    for (const pattern of ["", "^math$", "math", "hidden-regex-only", "^$", " ", "nomatch"]) for (const page of [1,2,3,4]) {
+      const q=queryFor(pattern,page), actual=await searchPublicCompetitions(q,{year:9990});
+      const expected=searchInMemory({kind:"complete",items:complete},q,{fields,id:item=>item.id,compare:()=>0});
+      assert.deepEqual(actual.items,expected.items); assert.equal(actual.total,expected.total);
+    }
+    const input=await fixture();
+    const question=await createQuestion({competitionId:input.competitionId,authorId:input.applicantUserId!,title:"regex-visible",body:" "});
+    const secret=await createQuestion({competitionId:input.competitionId,authorId:input.applicantUserId!,title:"hidden-regex-only",body:"x".repeat(16385)});
+    await updateQuestion(secret!.id,{status:"hidden"});
+    assert.equal((await searchPublicQuestions(input.competitionId,queryFor("hidden-regex-only")))!.total,0);
+    assert.equal((await searchPublicQuestions(input.competitionId,queryFor(" ")))!.items[0].item.id,question!.id);
+    await updateQuestion(question!.id,{body:"x".repeat(16385)});
+    await assert.rejects(searchPublicQuestions(input.competitionId,queryFor("x")),e=>e instanceof SearchServiceError && e.code==="REGEX_CAPACITY_EXCEEDED");
+    await query("DELETE FROM question WHERE competition_id=$1",[input.competitionId]);
+    const worst={title:"a",body:"a".repeat(1000)};
+    await query("INSERT INTO question(competition_id,author_id,title,body,search_text) SELECT $1,$2,$3,$4,$5 FROM generate_series(1,1000)",[input.competitionId,input.applicantUserId,worst.title,worst.body,makeSearchProjection(worst)]);
+    const worstStart=performance.now();
+    let worstOutcome="completed";
+    try { assert.equal((await searchPublicQuestions(input.competitionId,queryFor(".{16}".repeat(3)+".{15}Z")))!.total,0); }
+    catch(error) { if (!(error instanceof SearchServiceError) || error.code!=="REGEX_TIMEOUT") throw error; worstOutcome="cancelled"; }
+    const worstMs=performance.now()-worstStart;
+    const plan=await getDb().execute(sql`EXPLAIN (FORMAT JSON) SELECT id FROM question WHERE competition_id=${input.competitionId} AND status!='hidden' AND ${searchScoreSQL(sql`search_text`,queryFor(".{16}".repeat(3)+".{15}Z"),[{key:"title",weight:10},{key:"body",weight:3}])}>0 ORDER BY created_at DESC,id LIMIT 20`);
+    const matcherStart=performance.now();
+    assert.equal(matchBoundedRegex(parseBoundedRegex(".{16}".repeat(3)+".{15}Z"),"a".repeat(16384)),false);
+    console.log(JSON.stringify({evidence:"regex-worst-admitted-fixture",rows:1000,rawBytes:1001000,states:64,repositoryMs:worstMs,outcome:worstOutcome,finiteMatcherMs:performance.now()-matcherStart,explain:plan.rows}));
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const first=withPublicSearch(queryFor("a"),()=>gate), second=withPublicSearch(queryFor("a"),()=>gate);
+    await assert.rejects(withPublicSearch(queryFor("a"),async()=>true), e=>e instanceof SearchServiceError && e.code==="REGEX_CAPACITY_EXCEEDED");
+    release(); await Promise.all([first,second]);
+    const timings:number[]=[];
+    const memory:number[]=[];
+    const started=performance.now();
+    for (let attempt=0;attempt<100;attempt++) {
+      const before=performance.now();
+      await assert.rejects(withPublicSearch(queryFor("a"),()=>getDb().transaction(async tx=>{
+        await searchDeadline(tx,queryFor("a"))();
+        // Exercise PostgreSQL's real cancellation cheaply; one attempt uses the configured 500ms budget.
+        if (attempt) await tx.execute(sql`SET LOCAL statement_timeout = '5ms'`);
+        await tx.execute(sql`SELECT pg_sleep(2)`);
+      })),e=>e instanceof SearchServiceError && e.code==="REGEX_TIMEOUT");
+      timings.push(performance.now()-before);
+      if (attempt%10===0) memory.push(process.memoryUsage().rss);
+    }
+    assert.equal((await query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND query='SELECT pg_sleep(2)' AND state='active'")).rows[0].n,0);
+    const ordinary=performance.now(); await searchPublicCompetitions(parseSearchQuery(new URLSearchParams()),{year:9990});
+    console.log(JSON.stringify({evidence:"bounded-regex-v1", parityCases:patterns.length*texts.length,limits:REGEX_LIMITS,cancellationMs:timings,nodeRSS:memory,resourceUsage:process.resourceUsage(),ordinaryRecoveryMs:performance.now()-ordinary,totalMs:performance.now()-started}));
+  } finally {
+    if (previous===undefined) delete process.env.SEARCH_REGEX_ENABLED; else process.env.SEARCH_REGEX_ENABLED=previous;
+  }
 });
 
 before(async () => {
