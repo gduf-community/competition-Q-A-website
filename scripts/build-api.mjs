@@ -95,6 +95,8 @@ export default {
   turbopack: { root: path.resolve(process.cwd(), "../..") },
   experimental: { cpus: 2 },
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
+  // Sharp's Windows addon also needs its sibling libvips DLLs at runtime.
+  outputFileTracingIncludes: { "/*": ["../../node_modules/.pnpm/@img+sharp-win32-*/node_modules/@img/sharp-win32-*/lib/*"] },
   async headers() {
     return [
       { source: "/(.*)", headers: toConfigHeaders(getSecurityHeaders(process.env.NODE_ENV === "production")) },

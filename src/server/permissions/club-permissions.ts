@@ -141,3 +141,15 @@ export function assertCanEditContent(
     throw new ClubStatusConflictError("当前状态不可编辑。");
   }
 }
+
+/** UI hints only. Mutation services always authorize again and compare revision. */
+export function getAllowedClubContentActions(actor: ClubPermissionActor, content: { clubSlug: string; status: string }) {
+  const actions: string[] = [];
+  if (isClubManager(actor, content.clubSlug)) {
+    if (["draft", "published", "offline"].includes(content.status)) actions.push("edit");
+    if (["draft", "offline"].includes(content.status)) actions.push("publish", "delete");
+  }
+  if (content.status === "published" && (isClubManager(actor, content.clubSlug) || isClubContentReviewerRole(actor))) actions.push("offline");
+  if (content.status === "offline" && isPlatformAdminRole(actor)) actions.push("archive");
+  return actions;
+}

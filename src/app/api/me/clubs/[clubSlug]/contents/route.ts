@@ -7,6 +7,7 @@ import { resolveClientIp } from "@/lib/security/security-event";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   assertCanManageClubContent,
+  getAllowedClubContentActions,
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
@@ -49,7 +50,7 @@ export async function GET(
       });
 
       const contents = await listClubContents(clubSlug, query.type, query.status);
-      return jsonWithPrivateNoStore({ data: contents });
+      return jsonWithPrivateNoStore({ data: contents.map(content => ({ ...content, allowedActions: getAllowedClubContentActions(actor, content) })) });
     },
   );
 }
