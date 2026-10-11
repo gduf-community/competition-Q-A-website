@@ -18,7 +18,7 @@ import { getCompetitionById } from "@/server/repositories/competition-repository
 import { listQuestionsByCompetition } from "@/server/repositories/question-repository";
 import { searchPublicQuestions } from "@/server/repositories/question-repository";
 import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
-import { SearchServiceError, isSearchTimeout } from "@/lib/server/search-sql";
+import { SearchServiceError, isSearchTimeout, isPublicRegexEnabled, enforcePublicRegexRate } from "@/lib/server/search-sql";
 
 const querySchema = z.object({ competitionId: z.string().min(1),
   page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20) });
@@ -34,12 +34,13 @@ export async function GET(request: Request) {
   }, async () => {
     const url = new URL(request.url);
     if (searchParameter(url.searchParams, "search") === "1") {
-      const query = parseSearchQuery(url.searchParams);
+      const query = parseSearchQuery(url.searchParams, { allowRegex: isPublicRegexEnabled() });
       const competitionId = z.uuid().parse(searchParameter(url.searchParams, "competitionId"));
       const status = searchParameter(url.searchParams, "status");
       if ((status !== null && status !== "open" && status !== "closed") || [...url.searchParams.keys()].some(key => !["search", "q", "keyword", "mode", "page", "pageSize", "competitionId", "status"].includes(key))) {
         throw new SearchQueryError("INVALID_QUERY", "无效的问答筛选参数。");
       }
+      await enforcePublicRegexRate(request, query);
       const result = await searchPublicQuestions(competitionId, query, status ?? undefined);
       if (!result) return Response.json({ message: "比赛不存在。" }, { status: 404 });
       return Response.json({ ...result, competitionId, filters: { ...(status ? { status } : {}) }, questions: result.items.map(hit => hit.item),
