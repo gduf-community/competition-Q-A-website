@@ -7,7 +7,8 @@ import {
   assertFileContentMatchesExtension,
   resolveMimeTypeFromBytes,
 } from "@/lib/storage/file-security";
-import { saveUploadedFile } from "@/lib/storage/storage-driver";
+import { readUploadedFile, saveUploadedFile } from "@/lib/storage/storage-driver";
+import sharp from "sharp";
 import type { UploadScope, UploadedFileMeta } from "@/lib/storage/types";
 
 interface UploadFilesInput {
@@ -43,6 +44,10 @@ export async function uploadFilesService(
     const bytes = new Uint8Array(await file.arrayBuffer());
     assertFileContentMatchesExtension(file.name, bytes);
     const trustedMimeType = resolveMimeTypeFromBytes(file.name, bytes);
+    if (input.scope === "club") {
+      // A signature alone does not prove the image can actually be decoded.
+      await sharp(bytes, { limitInputPixels: 40_000_000 }).stats();
+    }
 
     const saved = await saveUploadedFile({
       file,
@@ -50,6 +55,15 @@ export async function uploadFilesService(
       competitionId: input.competitionId,
       mimeType: trustedMimeType,
     });
+    if (input.scope === "club") {
+      try {
+        const persisted = await readUploadedFile(saved.storageKey);
+        if (!persisted.equals(Buffer.from(bytes))) throw new Error("Uploaded image read-back mismatch.");
+      } catch (error) {
+        console.error("[club-upload] unverified object", { storageKey: saved.storageKey });
+        throw error;
+      }
+    }
     results.push(saved);
   }
   return results;

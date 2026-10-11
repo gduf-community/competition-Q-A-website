@@ -35,7 +35,7 @@ export async function GET(
       const data: PublicClubContent = {
         id: content.id, clubSlug: content.clubSlug, contentType: content.contentType,
         title: content.title, content: content.content, coverImage: content.coverImage,
-        coverImages: content.coverImages, status: content.status,
+        coverImages: content.coverImages, status: content.status, revision: content.revision,
         recruitmentStartAt: content.recruitmentStartAt, recruitmentEndAt: content.recruitmentEndAt,
         registrationUrl: content.registrationUrl, eventStartAt: content.eventStartAt, eventEndAt: content.eventEndAt,
         eventLocation: content.eventLocation, publishedAt: content.publishedAt,
