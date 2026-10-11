@@ -21,6 +21,7 @@ export async function GET(request: Request) {
     {
       scope: "api:admin:clubs:contents:list",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanReviewClubContent(sessionUser),
       onError(error) {
         if (isMissingRelationError(error)) {

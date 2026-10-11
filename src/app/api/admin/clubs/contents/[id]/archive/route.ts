@@ -19,6 +19,7 @@ export async function POST(
     {
       scope: "api:admin:clubs:contents:archive",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanArchiveClubContent(sessionUser),
       rateLimit: {
         namespace: "api:admin:clubs:contents:archive",

@@ -4,10 +4,15 @@ import { getDb } from "@/lib/db/client";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { storeRichTextContent, reportUnreferencedRichText } from "@/lib/storage/rich-text";
 import { createClubContentSchema, getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
-import { assertCanEditContent, assertCanManageClubContent, type ClubPermissionActor } from "@/server/permissions/club-permissions";
+import { assertCanEditContent, assertCanManageClubContent, assertCanManageClubAdmins, type ClubPermissionActor } from "@/server/permissions/club-permissions";
 import { ClubNotFoundError } from "@/server/errors/club-errors";
-import { createClubContentRecord, updateClubContentRecord, getClubContentWriteState, getClubContentById,
+import { bindClubAdmin, createClubContentRecord, updateClubContentRecord, getClubContentWriteState, getClubContentById,
   type CreateClubContentInput, type UpdateClubContentInput, type OperationMeta } from "@/server/repositories/club-repository";
+
+export async function updateClubAdminAssignment(actor: ClubPermissionActor, userId: string, command: { clubSlug: string; action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null }, meta: OperationMeta = {}) {
+  assertCanManageClubAdmins(actor);
+  await bindClubAdmin(command.clubSlug, userId, actor.userId, { ...meta, operatorId: actor.userId }, command);
+}
 
 export async function createClubContent(actor: ClubPermissionActor, input: CreateClubContentInput, meta: OperationMeta = {}) {
   assertCanManageClubContent(actor, input.clubSlug);
