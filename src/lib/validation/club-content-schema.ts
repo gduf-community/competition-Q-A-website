@@ -53,10 +53,6 @@ const isoDatetimeSchema = z
 /** 空字符串按 NULL 处理（数据库规范：可选字段无值时统一存 NULL）。 */
 const emptyStringToNull = (value: unknown) => (value === "" ? null : value);
 
-const nullableImageUrl = z
-  .preprocess(emptyStringToNull, imageUrlSchema.nullable())
-  .optional();
-
 const nullableHttpsUrl = z
   .preprocess(emptyStringToNull, httpsUrlSchema.nullable())
   .optional();
@@ -85,7 +81,7 @@ const coverImagesSchema = z.array(imageUrlSchema).max(20).optional();
 const baseContentFields = {
   title: titleSchema,
   content: contentSchema,
-  coverImage: nullableImageUrl,
+  coverImage: imageUrlSchema.min(1, "必须上传封面。"),
   coverImages: coverImagesSchema,
 };
 
@@ -224,7 +220,7 @@ export type CreateClubContentBody = z.infer<typeof createClubContentSchema>;
 const baseUpdateFields = {
   title: titleSchema.optional(),
   content: contentSchema,
-  coverImage: nullableImageUrl,
+  coverImage: imageUrlSchema.min(1, "封面不可清空。").optional(),
   coverImages: coverImagesSchema,
 };
 

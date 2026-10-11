@@ -30,7 +30,7 @@ export class ClubStatusConflictError extends Error {
 }
 
 export class ClubValidationError extends Error {
-  constructor(message: string) {
+  constructor(message: string, public code = "INVALID_INPUT", public status = 422, public field?: string) {
     super(message);
     this.name = "ClubValidationError";
   }
@@ -40,7 +40,7 @@ export function mapClubErrorToStatus(error: unknown): number | null {
   if (error instanceof ClubForbiddenError) return 403;
   if (error instanceof ClubNotFoundError) return 404;
   if (error instanceof ClubStatusConflictError) return 409;
-  if (error instanceof ClubValidationError) return 422;
+  if (error instanceof ClubValidationError) return error.status;
   if (error instanceof z.ZodError) return 422;
   if (error instanceof SyntaxError) return 400;
   return null;
