@@ -8,6 +8,10 @@ import { resolveClientIp } from "@/lib/security/security-event";
 import { reportEvent } from "@/lib/server/observability";
 import { search } from "@/lib/admin-search/search-service";
 import type { SearchRequest } from "@/lib/admin-search/search-service";
+import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
+import { assertAllowedTarget } from "@/lib/admin-search/config";
+import { isSearchTimeout } from "@/lib/server/search-sql";
+import { z } from "zod";
 
 function mapSearchError(error: unknown) {
   if (!(error instanceof Error)) {
@@ -39,6 +43,7 @@ export async function GET(request: Request) {
     {
       scope: "api:admin:search",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:admin:search",
         limit: 30,
@@ -51,8 +56,10 @@ export async function GET(request: Request) {
         }
       },
       onError(error) {
+        if (error instanceof SearchQueryError) return jsonWithPrivateNoStore({ code: error.code, message: error.message }, { status: 400 });
+        if (isSearchTimeout(error)) return jsonWithPrivateNoStore({ code: "SEARCH_TIMEOUT", message: "搜索超时，请稍后重试。" }, { status: 503 });
         const mapped = mapSearchError(error);
-        return NextResponse.json({ message: mapped.message }, { status: mapped.status });
+        return jsonWithPrivateNoStore({ message: mapped.message }, { status: mapped.status });
       },
     },
     async ({ sessionUser }) => {
@@ -64,22 +71,34 @@ export async function GET(request: Request) {
       }
 
       const url = new URL(request.url);
-      const target = url.searchParams.get("target")?.trim();
-      const keyword = url.searchParams.get("keyword")?.trim() || undefined;
-      const status = url.searchParams.get("status")?.trim() || undefined;
-      const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-      const pageSize = Math.min(200, Math.max(1, Number(url.searchParams.get("pageSize")) || 20));
+      const target = searchParameter(url.searchParams, "target")?.trim();
+      const query = parseSearchQuery(url.searchParams, { maxPageSize: 200, preserveText: true });
+      const { page, pageSize } = query;
+      const keyword = query.q || undefined;
 
       if (!target) {
-        return NextResponse.json({ message: "缺少搜索目标 target。" }, { status: 400 });
+        return jsonWithPrivateNoStore({ message: "缺少搜索目标 target。" }, { status: 400 });
+      }
+      const config = assertAllowedTarget(target);
+      const filters: Record<string, string> = {};
+      for (const key of url.searchParams.keys()) {
+        if (["target", "q", "keyword", "mode", "page", "pageSize"].includes(key)) continue;
+        if (!config.filterableFields.includes(key)) throw new SearchQueryError("INVALID_QUERY", "无效的后台搜索字段。");
+        const value = searchParameter(url.searchParams, key)!;
+        const valid = key.endsWith("_id") ? z.uuid().safeParse(value).success
+          : key === "status" ? ({ users: ["active", "pending_verification", "disabled"], questions: ["open", "closed", "hidden"], notices: ["draft", "published", "withdrawn"] }[target]?.includes(value) ?? false)
+          : key === "priority" ? ["normal", "important", "critical"].includes(value) : value.length > 0 && value.length <= 256;
+        if (!valid) throw new SearchQueryError("INVALID_QUERY", "无效的后台搜索筛选。");
+        filters[key] = value;
       }
 
       const searchRequest: SearchRequest = {
         target,
         keyword,
+        mode: query.mode,
         page,
         pageSize,
-        filters: status ? { status } : undefined,
+        filters,
       };
 
       const result = await search(searchRequest, sessionUser, {

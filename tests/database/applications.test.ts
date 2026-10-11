@@ -28,6 +28,8 @@ import { searchScoreSQL } from "@/lib/server/search-sql";
 import { sql } from "drizzle-orm";
 import { parseSearchQuery, searchInMemory } from "@/lib/search";
 import { createQuestion, updateQuestion, searchPublicQuestions, listQuestionsByCompetition } from "@/server/repositories/question-repository";
+import { search as adminSearch } from "@/lib/admin-search/search-service";
+import { listAdminUsers } from "@/server/repositories/user-repository";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
@@ -140,6 +142,80 @@ test("question search: full scoped ranking, hidden counts, body metadata, partia
   await updateQuestion(records[0]!.id, { isPinned: false });
   assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "direct-question-edit" }))))!.total, 1);
   console.log(JSON.stringify({ evidence: "question-search-fixture", publicRows: 51, repositoryMs: times }));
+});
+
+test("admin search: target scopes, exact filters, caps, literal LIKE, masks and current multirole assignments", async () => {
+  const a = await fixture(), b = await fixture();
+  const questionA = await createQuestion({ competitionId: a.competitionId, authorId: a.applicantUserId!, title: "literal%_!search", body: "scoped-test" });
+  const questionB = await createQuestion({ competitionId: b.competitionId, authorId: b.applicantUserId!, title: "literal%_!search", body: "scoped-test" });
+  await updateQuestion(questionB!.id, { status: "closed" });
+  const globalNotice = randomUUID();
+  await query("INSERT INTO competition_notice(id,competition_id,title,content,created_by) VALUES ($1,NULL,'global scoped test','scoped-test',$2)", [globalNotice,a.applicantUserId]);
+  const actor = async (role: SessionUser["role"], scope?: string) => {
+    const id = randomUUID();
+    await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'搜索角色\',$2)', [id,`${id}@example.invalid`]);
+    if (role !== "student_user") await query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id,club_slug) VALUES ($1,$2,$3,$4,$5)", [id,role,scope ? "competition" : role === "club_admin" ? "club" : "global",scope ?? null,role === "club_admin" ? clubsData[0].id : null]);
+    return (await resolveCurrentSessionUser(id))!;
+  };
+  const scoped = await actor("competition_admin",a.competitionId);
+  const get = (user: SessionUser, keyword?: string, filters?: Record<string,string>, page=1, pageSize=20, target="questions") => adminSearch({target,keyword,filters,page,pageSize},user);
+  for (const role of ["student_user","club_admin"] as const) await assert.rejects(get(await actor(role)), /Forbidden/);
+  for (const role of ["super_admin","temporary_admin","business_admin","security_admin"] as const) {
+    const current = await actor(role);
+    assert.equal((await get(current,questionB!.id)).pagination.total,1);
+    assert.equal((await get(current,questionB!.id,{status:"open"})).pagination.total,0);
+    assert.equal((await get(current,questionB!.id,{competition_id:a.competitionId})).pagination.total,0);
+  }
+  assert.equal((await get(scoped,questionA!.id)).pagination.total,1);
+  assert.equal((await get(scoped,questionB!.id)).pagination.total,0);
+  assert.equal((await get(scoped,undefined,{competition_id:b.competitionId})).pagination.total,0);
+  assert.equal((await get({...scoped,scopedCompetitionIds:[]})).pagination.total,0);
+  assert.equal((await get(scoped,globalNotice,undefined,1,20,"notices")).pagination.total,0);
+  const superUser = await actor("super_admin");
+  assert.equal((await get(superUser,globalNotice,undefined,1,20,"notices")).pagination.total,1);
+  assert.equal((await get(scoped,"%_!",{competition_id:a.competitionId})).pagination.total,1);
+  assert.equal((await get(scoped,"%_!nomatch",{competition_id:a.competitionId})).pagination.total,0);
+  const exact = await adminSearch({target:"questions",keyword:"literal%_!search",mode:"exact",page:1,pageSize:200,filters:{competition_id:a.competitionId}},scoped);
+  assert.equal(exact.pagination.total,1);
+  await assert.rejects(get(superUser,"literal%_!search",{rawSQL:"true"}), /筛选/);
+  await assert.rejects(adminSearch({target:"constructor",page:1,pageSize:20},superUser), /Invalid search target/);
+  await assert.rejects(get(superUser,undefined,undefined,1.5), /分页/);
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'analytics_viewer','global')", [scoped.id]);
+  assert.equal((await get((await resolveCurrentSessionUser(scoped.id!))!,questionB!.id)).pagination.total,0);
+  await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1 AND role='competition_admin'", [scoped.id]);
+  await assert.rejects(get((await resolveCurrentSessionUser(scoped.id!))!,questionA!.id), /Forbidden/);
+  const security = await actor("security_admin");
+  await query('UPDATE "user" SET name=\'普通ＣＵＭＣＭ\',status=\'pending_verification\' WHERE id=$1', [a.applicantUserId]);
+  assert.ok((await listAdminUsers({keyword:"cumcm"})).some(user => user.id===a.applicantUserId));
+  assert.ok((await listAdminUsers({keyword:"待驗證"})).some(user => user.id===a.applicantUserId));
+  const email=(await query('SELECT email FROM "user" WHERE id=$1',[a.applicantUserId])).rows[0].email;
+  const masked = await get(security,email,undefined,1,20,"users");
+  assert.equal(masked.pagination.total,1); assert.ok(String(masked.data[0].email).includes("*"));
+  assert.ok(!("password_hash" in masked.data[0]) && !("email_hash" in masked.data[0]));
+  await assert.rejects(get(await actor("business_admin"),email,undefined,1,20,"users"), /Forbidden/);
+  assert.equal((await get(security,email,undefined,2,20,"users")).pagination.total,1);
+  assert.deepEqual((await get(security,email,undefined,2,20,"users")).data,[]);
+  assert.equal((await get(security,email,{status:"disabled"},1,20,"users")).pagination.total,0);
+  await query('INSERT INTO "user"(name,email,phone) SELECT \'同电话测试\',gen_random_uuid()::text||\'@example.invalid\',\'13800001111\' FROM generate_series(1,21)');
+  const phones = await get(security,"13800001111",undefined,1,10,"users");
+  const phones2 = await get(security,"13800001111",undefined,2,10,"users");
+  assert.equal(phones.pagination.total,20); assert.equal(phones2.pagination.total,20);
+  assert.equal(new Set([...phones.data,...phones2.data].map(row => row.id)).size,20);
+  assert.deepEqual((await get(security,"13800001111",undefined,3,10,"users")).data,[]);
+  const audits = (await query("SELECT keyword_masked,keyword_hash FROM admin_search_log WHERE admin_user_id=$1 AND keyword_type='email_exact'",[security.id])).rows;
+  assert.ok(audits.length); assert.ok(audits.every(row => row.keyword_masked!==email && row.keyword_hash.length===64));
+});
+
+test("application list and export share literal keyword filters without widening PII scope", async () => {
+  const { listApplicationsWithFilters, listApplicationsForExport } = await import("@/server/repositories/application-repository");
+  const a = await fixture(), b = await fixture();
+  await submitApplicationService(a,{id:a.applicantUserId}); await submitApplicationService(b,{id:b.applicantUserId});
+  await query('UPDATE "user" SET name=\'literal%_!app\' WHERE id IN ($1,$2)',[a.applicantUserId,b.applicantUserId]);
+  const filters={keyword:"%_!",competitionId:a.competitionId,allowedCompetitionIds:[a.competitionId]};
+  assert.equal((await listApplicationsWithFilters(filters)).length,1);
+  assert.equal((await listApplicationsForExport(filters)).length,1);
+  assert.deepEqual(await listApplicationsWithFilters({...filters,keyword:"%_!none"}),[]);
+  assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
 });
 
 before(async () => {

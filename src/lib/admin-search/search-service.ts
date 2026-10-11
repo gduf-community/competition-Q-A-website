@@ -3,6 +3,8 @@ import { sql, type SQL } from "drizzle-orm";
 import type { SessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { hashEmailLookup } from "@/lib/security/personal-data";
+import { escapeLikePattern, normalizeSearchText, parseSearchQuery, SearchQueryError, type SearchMode as TextSearchMode } from "@/lib/search";
+import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 
 import {
   assertAllowedTarget,
@@ -28,6 +30,7 @@ import type { SearchMode } from "./utils";
 export interface SearchRequest {
   target: string;
   keyword?: string;
+  mode?: TextSearchMode;
   page: number;
   pageSize: number;
   filters?: Record<string, string>;
@@ -52,8 +55,9 @@ function buildFilterClauses(
     return [];
   }
 
+  if (Object.keys(rawFilters).some(key => !config.filterableFields.includes(key))) throw new SearchQueryError("INVALID_QUERY", "无效的后台搜索筛选。");
   return Object.entries(rawFilters)
-    .filter(([key, value]) => Boolean(value) && config.filterableFields.includes(key))
+    .filter(([, value]) => Boolean(value))
     .map(([key, value]) => sql`${sql.identifier(key)} = ${value}`);
 }
 
@@ -67,9 +71,11 @@ function buildSelectClause(config: SearchTargetConfig) {
 function buildFuzzyConditions(
   allowedFields: Array<{ field: string; dbColumn: string }>,
   keyword: string,
+  mode: TextSearchMode,
 ) {
   return allowedFields.map((field) =>
-    sql`${sql.identifier(field.dbColumn)} ILIKE ${`%${keyword}%`}`,
+    mode === "exact" ? sql`lower(CAST(${sql.identifier(field.dbColumn)} AS text)) = ${keyword.toLowerCase()}`
+      : sql`${sql.identifier(field.dbColumn)} ILIKE ${`%${escapeLikePattern(keyword)}%`} ESCAPE '!'`,
   );
 }
 
@@ -201,132 +207,57 @@ export async function search(
   const config = assertAllowedTarget(req.target);
   assertTargetAccess(config, user);
 
-  const db = getDb();
-  const normalizedKeyword = req.keyword?.trim() ?? "";
-  const searchMode: SearchMode | "none" =
-    normalizedKeyword.length > 0 ? detectSearchMode(normalizedKeyword) : "none";
-  const offset = (req.page - 1) * req.pageSize;
-  const selectClause = buildSelectClause(config);
-
-  async function countWithWhere(whereClause: SQL) {
-    const result = await db.execute<{ count: number }>(
-      sql`
-        SELECT count(*)::int AS count
-        FROM ${sql.identifier(config.table)}
-        WHERE ${whereClause}
-      `,
-    );
-    return Number(result.rows?.[0]?.count ?? 0);
-  }
-
-  async function selectWithWhere(whereClause: SQL, orderBy?: SQL, limit = req.pageSize) {
-    const orderClause = orderBy ?? sql`${sql.raw(config.defaultOrderBy)}`;
-    const result = await db.execute(
-      sql`
-        SELECT ${selectClause}
-        FROM ${sql.identifier(config.table)}
-        WHERE ${whereClause}
-        ORDER BY ${orderClause}
-        LIMIT ${limit} OFFSET ${offset}
-      `,
-    );
-    return result.rows as Record<string, unknown>[];
-  }
-
-  let rows: Record<string, unknown>[] = [];
-  let total = 0;
-
-  if (searchMode === "none") {
-    const filterClauses = buildFilterClauses(config, req.filters);
-
-    if (filterClauses.length > 0) {
-      const whereClause = sql.join(filterClauses, sql` AND `);
-      total = await countWithWhere(whereClause);
-      rows = await selectWithWhere(whereClause);
-    } else {
-      const countResult = await db.execute<{ count: number }>(
-        sql`SELECT count(*)::int AS count FROM ${sql.identifier(config.table)}`,
-      );
-      total = Number(countResult.rows?.[0]?.count ?? 0);
-
-      const dataResult = await db.execute(
-        sql`
-          SELECT ${selectClause}
-          FROM ${sql.identifier(config.table)}
-          ORDER BY ${sql.raw(config.defaultOrderBy)}
-          LIMIT ${req.pageSize} OFFSET ${offset}
-        `,
-      );
-      rows = dataResult.rows as Record<string, unknown>[];
+  const query = parseSearchQuery(new URLSearchParams({ q: req.keyword ?? "", mode: req.mode ?? "fuzzy", page: String(req.page), pageSize: String(req.pageSize) }), { maxPageSize: 200, preserveText: true });
+  const normalizedKeyword = query.q;
+  const searchMode: SearchMode | "none" = normalizedKeyword ? detectSearchMode(normalizedKeyword) : "none";
+  const base = buildFilterClauses(config, req.filters);
+  // Scope follows only roles approved for this search target. Other global dashboard
+  // roles cannot widen a secondary competition_admin assignment.
+  if ((req.target === "notices" && !isSuperAdminRole(user)) || !["super_admin", "temporary_admin", "business_admin", "security_admin"].some(role => hasRole(user, role as SessionUser["role"]))) {
+    const scopes = user.scopedCompetitionIds;
+    if (!scopes.length) base.push(sql`FALSE`);
+    else if (req.target === "questions" || req.target === "notices") {
+      base.push(sql`${sql.identifier("competition_id")} IN (${sql.join(scopes.map(id => sql`${id}::uuid`), sql`, `)})`);
+    } else if (req.target === "users") {
+      base.push(sql`EXISTS (SELECT 1 FROM registration r WHERE r.applicant_user_id = "user".id AND r.competition_id IN (${sql.join(scopes.map(id => sql`${id}::uuid`), sql`, `)}))`);
     }
-  } else if (
-    searchMode === "id_exact" ||
-    searchMode === "email_exact" ||
-    searchMode === "phone_exact" ||
-    searchMode === "ip_exact"
-  ) {
+  }
+  let limit = query.pageSize;
+  let totalCap: number | undefined;
+  let orderBy = sql`${sql.raw(config.defaultOrderBy)}, id ASC`;
+  if (searchMode !== "none" && searchMode !== "general_fuzzy") {
     const exactField = checkExactFieldPermission(config, user, searchMode);
     if (!exactField) {
-      const supportsMode = config.exactFields.some((field) => field.mode === searchMode);
-      throw new Error(supportsMode ? "Forbidden." : "Unsupported exact search mode for target.");
+      const supports = config.exactFields.some(field => field.mode === searchMode);
+      throw new Error(supports ? "Forbidden." : "Unsupported exact search mode for target.");
     }
-
-    const whereClause = buildExactMatchWhereClause(
-      searchMode,
-      exactField.dbColumn,
-      normalizedKeyword,
-    );
-
-    rows = await selectWithWhere(
-      whereClause,
-      sql`${sql.raw(config.defaultOrderBy)}`,
-      exactMatchLimit(searchMode),
-    );
-    total = rows.length;
-  } else {
-    const allowedFields = checkFuzzyFieldPermission(config, user);
-    if (allowedFields.length === 0) {
-      throw new Error("Forbidden.");
-    }
-
-    const hasSensitiveFuzzy = config.fuzzyFields.some(
-      (field) => field.sensitive && hasPermission(user, field.permission),
-    );
-
-    if (hasSensitiveFuzzy) {
+    base.push(buildExactMatchWhereClause(searchMode, exactField.dbColumn, normalizedKeyword));
+    // Preserve the sensitive enumeration cap across all pages, not per page.
+    totalCap = exactMatchLimit(searchMode);
+    limit = Math.max(0, Math.min(query.pageSize, totalCap - (query.page - 1) * query.pageSize));
+  } else if (searchMode === "general_fuzzy") {
+    const fields = checkFuzzyFieldPermission(config, user);
+    if (!fields.length) throw new Error("Forbidden.");
+    if (config.fuzzyFields.some(field => field.sensitive && hasPermission(user, field.permission))) {
       assertSensitiveLength(config, user, normalizedKeyword);
-      if (
-        (isEmailDomainProbe(normalizedKeyword) || isDomainOnlySearch(normalizedKeyword)) &&
-        !["super_admin", "temporary_admin"].includes(user.role)
-      ) {
-        throw new Error("Forbidden.");
-      }
+      if ((isEmailDomainProbe(normalizedKeyword) || isDomainOnlySearch(normalizedKeyword)) && !hasPermission(user, "user.search.email_fuzzy")) throw new Error("Forbidden.");
     }
-
-    const fuzzyClauses = buildFuzzyConditions(allowedFields, normalizedKeyword);
-    const filterClauses = buildFilterClauses(config, req.filters);
-
-    let whereClause: SQL;
-    if (fuzzyClauses.length > 0 && filterClauses.length > 0) {
-      whereClause = sql`
-        (${sql.join(fuzzyClauses, sql` OR `)})
-        AND ${sql.join(filterClauses, sql` AND `)}
-      `;
-    } else if (fuzzyClauses.length > 0) {
-      whereClause = sql.join(fuzzyClauses, sql` OR `);
-    } else if (filterClauses.length > 0) {
-      whereClause = sql.join(filterClauses, sql` AND `);
-    } else {
-      whereClause = sql`1 = 1`;
-    }
-
-    total = await countWithWhere(whereClause);
-    const orderBy = sql`
-      ${buildSimilarityOrderExpr(allowedFields, normalizedKeyword)},
-      ${sql.raw(config.defaultOrderBy)}
-    `;
-    rows = await selectWithWhere(whereClause, orderBy);
+    // Identity columns retain their own normalizer; ordinary text shares the core copy.
+    const ordinary = normalizeSearchText(normalizedKeyword, query.mode);
+    const clauses = fields.map(field => buildFuzzyConditions([field], config.fuzzyFields.find(item => item.field === field.field)?.sensitive ? normalizedKeyword : ordinary, query.mode)[0]);
+    base.push(sql`(${sql.join(clauses, sql` OR `)})`);
+    orderBy = sql`${buildSimilarityOrderExpr(fields, normalizedKeyword)}, ${orderBy}`;
   }
+  const where = base.length ? sql.join(base.map(clause => sql`(${clause})`), sql` AND `) : sql`TRUE`;
+  const selectClause = buildSelectClause(config);
+  const { rows, total } = await getDb().transaction(async tx => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '1500ms'`);
+    const counted = await tx.execute<{ count: number }>(sql`SELECT count(*)::int AS count FROM ${sql.identifier(config.table)} WHERE ${where}`);
+    const count = Number(counted.rows[0]?.count ?? 0);
+    const result = await tx.execute(sql`SELECT ${selectClause} FROM ${sql.identifier(config.table)} WHERE ${where}
+      ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${(query.page - 1) * query.pageSize}`);
+    return { rows: result.rows as Record<string, unknown>[], total: totalCap === undefined ? count : Math.min(count, totalCap) };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
   const riskLevel = buildRiskLevel(searchMode, total);
   const data = rows.map((row) => serializeRow(row, req.target, user));
