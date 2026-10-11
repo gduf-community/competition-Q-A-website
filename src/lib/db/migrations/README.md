@@ -12,6 +12,8 @@
 
 ## 当前基线
 
+本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
+
 - 当前最新 SQL：`0029_add_existing_supervisor_role.sql`
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共35份，2026-10-02枚举前置SQL及2026-10-08新增0029尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
@@ -22,6 +24,7 @@
 
 | 文件 | 作用 |
 |:---|:---|
+| `0030_add_competition_search_projection.sql` | JS Unicode 比较投影、原文变更失效守卫；需分批回填 |
 | `0030_club_content_revision.sql` | [兼容 revision/创建命令哈希/审计版本](./0030_club_content_revision.sql)，不改变旧审核状态 |
 | `0000_init.sql` | 初始化核心表与枚举 |
 | `0001_add_qa.sql` | 问答模块基础表 |

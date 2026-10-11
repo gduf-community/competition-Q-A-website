@@ -9,6 +9,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { makeSearchProjection } from "@/lib/server/search-sql";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
 import sharp from "sharp";
@@ -261,8 +262,11 @@ test("browser BFF denies JSON exports, SQL and unknown methods while competition
   assert.equal((await request("/api/admin/security/situation/live",{method:"OPTIONS"})).status,404);
   const prefix="ssr-bounded-"+randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,registration_start_at) SELECT gen_random_uuid(),$1||'-'||n,$1||'-'||lpad(n::text,3,'0'),'合成','摘要','学院','upcoming',2026,'2026-01-01'::timestamptz+n*interval '1 day' FROM generate_series(0,64) n",[prefix]);
+  for (const row of (await pool.query("SELECT id,title,category,department FROM competition WHERE search_text IS NULL")).rows) {
+    await pool.query("UPDATE competition SET search_text=$1 WHERE id=$2", [makeSearchProjection({ title: row.title, category: row.category, department: row.department }), row.id]);
+  }
   try {
-    const url="/competitions?keyword="+prefix+"&year=2026&status=upcoming&page=2";
+    const url="/competitions?keyword="+prefix+"&year=2026&status=upcoming&page=2&pageSize=30";
     const response=await request(url); assert.equal(response.status,200);
     const html=await response.text();
     const data=await (await apiRequest("/api/competitions?keyword="+prefix+"&year=2026&status=upcoming&limit=30&offset=30&sort=registration")).json();
@@ -276,6 +280,30 @@ test("browser BFF denies JSON exports, SQL and unknown methods while competition
     assert.equal(options.status,200); assert.equal(choices.length,20);
     assert.ok(choices.every((row:object)=>Object.keys(row).sort().join(",")==="id,title"));
   } finally { await pool.query("DELETE FROM competition WHERE slug LIKE $1",[prefix+"%"]); }
+});
+
+test("actual search HTTP strictly validates parameters and retains literal/hidden/empty-page semantics", async () => {
+  const title = "ＣＵＭＣＭ C++ 100%_!";
+  const id = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,search_text) VALUES($1,$2,$3,'synthetic','synthetic','学院','upcoming',9992,$4)",
+    [id, id, title, makeSearchProjection({ title, category: "synthetic", department: "学院" })]);
+  const query = new URLSearchParams({ search: "1", q: "C++ 100%_!", year: "9992" });
+  const response = await apiRequest("/api/competitions?" + query);
+  assert.equal(response.status, 200); assertSecurity(response, true);
+  const result = await response.json();
+  assert.equal(result.total, 1); assert.equal(result.items[0].item.id, id);
+  assert.ok(!JSON.stringify(result).includes("search_text"));
+  query.set("page", "2");
+  const empty = await (await apiRequest("/api/competitions?" + query)).json();
+  assert.equal(empty.total, 1); assert.deepEqual(empty.items, []);
+  for (const invalid of ["mode=regex", "mode=bad", "page=1&page=2", "page=1.5", "pageSize=51", "q=a&keyword=b", "status=draft", "field=password_hash"]) {
+    const denied = await apiRequest("/api/competitions?search=1&" + invalid);
+    assert.equal(denied.status, 400, invalid); assertSecurity(denied, true);
+  }
+  await pool.query("UPDATE competition SET status='draft' WHERE id=$1", [id]);
+  query.delete("page");
+  const hidden = await (await apiRequest("/api/competitions?" + query)).json();
+  assert.equal(hidden.total, 0); assert.ok(!hidden.years.some((year: {year: number}) => year.year === 9992));
 });
 function assertSecurity(response: Response, privateResponse = false) {
   assert.equal(response.headers.get("x-frame-options"), "DENY");
