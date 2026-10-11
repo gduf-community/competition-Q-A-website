@@ -1,5 +1,8 @@
 # AGENTS.md
 
+社团改版新增0030 revision与0031运维ledger，共37份SQL；迁移工具默认只读，生产未执行，显式连接及回退规则见[迁移手册](./docs/生产数据库迁移与回滚手册.md)。审核写入口已退役；回退不得恢复审核时代应用。
+
+
 默认中文。先遵守用户要求，再遵守本文件与 docs。修改前读当前源码和文档，最小可验证修改，保留用户工作。
 
 本仓是学院竞赛管理与问答平台 API：src/app/api、src/server、src/lib、scripts、tests、data 和 docs。完整页面、组件、SSR、BFF 与前端测试归 gduf-community/ai-data-competitions-ui，禁止 UI 或 Server Actions 回流。
