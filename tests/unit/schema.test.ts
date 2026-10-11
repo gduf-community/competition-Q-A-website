@@ -13,8 +13,15 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  // Captured from the pre-split #35 tree with locked drizzle-kit; intentional DDL needs a deliberate baseline update.
-  assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "1d173544de0fe5cbdc8f3b2c548bc4bd4442d7b0b88a10213849473a39fef417");
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean }> }>;
+  assert.equal(tables["public.competition"].columns.search_text.type, "jsonb");
+  assert.equal(tables["public.competition"].columns.search_text.notNull, false);
+  delete tables["public.competition"].columns.search_text;
+  assert.equal(tables["public.question"].columns.search_text.type, "jsonb");
+  assert.equal(tables["public.question"].columns.search_text.notNull, false);
+  delete tables["public.question"].columns.search_text;
+  // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.
+  assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "ea9c947e4316c51e2e65547098afc7f65a9e1a570f2bac64c74cd8e6c04b8bf8");
   assert.equal(Object.keys(snapshot.tables as object).length, 37);
   assert.equal(Object.keys(snapshot.enums as object).length, 27);
   assert.equal(schema.users, usersDomain.users);

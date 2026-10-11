@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     {
       scope: "api:me:clubs:list",
       auth: true,
+      requireCurrentAuthorization: true,
       onError(error) {
         if (isMissingRelationError(error)) {
           return NextResponse.json({ data: [] });

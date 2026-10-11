@@ -9,10 +9,13 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { makeSearchProjection } from "@/lib/server/search-sql";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
+import sharp from "sharp";
 
 const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
+const testRegexEnabled = process.env.TEST_SEARCH_REGEX_ENABLED === "true";
 const runtimeDirectory = path.join(process.cwd(), "build/api");
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; production connections are never accepted.");
@@ -24,12 +27,13 @@ const databaseName = `http_${randomUUID().replaceAll("-", "")}_test`;
 const setupPool = new Pool({ connectionString: rawUrl });
 dbUrl.pathname = `/${databaseName}`;
 const pool = new Pool({ connectionString: dbUrl.toString() });
-const port = 55440;
+const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
+if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
 if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DIRECTORY must be an absolute built Web checkout");
-const origin = webDirectory ? "http://127.0.0.1:55441" : apiOrigin;
-const previewOrigin = "http://127.0.0.1:55442";
+const origin = webDirectory ? `http://127.0.0.1:${port+1}` : apiOrigin;
+const previewOrigin = `http://127.0.0.1:${port+2}`;
 const webChildren: ChildProcess[] = [];
 const webIngresses: ReturnType<typeof createServer>[] = [];
 const secret = "http-regression-synthetic-secret-32-characters";
@@ -44,6 +48,7 @@ let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
 let studentId = "";
+let adminId = "";
 let redisRequests = 0;
 const syntheticRedis = createServer((_request, response) => {
   redisRequests++;
@@ -66,8 +71,22 @@ before(async () => {
       catch (error) { await client.query("ROLLBACK"); throw error; }
     }
   } finally { client.release(); }
-  const adminId = randomUUID();
+  adminId = randomUUID();
   studentId = randomUUID();
+  if (browserDoneFile) {
+    const competitionId = "00000000-0000-4000-8000-000000009998";
+    const author = randomUUID();
+    await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'浏览器合成作者\',$2)',[author,`${author}@example.invalid`]);
+    for(let i=0;i<21;i++) {
+      const id=i ? randomUUID() : competitionId;
+      const row={title:`浏览器数学测试${i}`,category:"C++ a.b",department:"合成学院"};
+      await pool.query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year,search_text) VALUES($1,$2,$3,$4,$5,'synthetic','registration_open',9998,$6)",[id,id,row.title,row.category,row.department,makeSearchProjection(row)]);
+    }
+    for(let i=0;i<21;i++) {
+      const row={title:`浏览器问答数学${i}`,body:"合成正文 C++ a.b"};
+      await pool.query("INSERT INTO question(competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,$4,$5)",[competitionId,author,row.title,row.body,makeSearchProjection(row)]);
+    }
+  }
   if (browserDoneFile) {
     const { hash } = await import("bcryptjs");
     await pool.query('INSERT INTO "user"(id,name,email,password_hash) VALUES ($1,$2,$3,$4)', [randomUUID(), "合成浏览器管理员", "browser-admin@example.invalid", await hash("synthetic-browser-password-99", 10)]);
@@ -94,16 +113,16 @@ before(async () => {
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
-      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1" },
+      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled) },
   });
   if (webDirectory) {
     await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
     // Web starts without any database, authentication or storage management credentials.
     const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
-    for (const [release, ingressPort, webPort] of [["trusted", 55441, 55443], ["public", 55442, 55444]] as const) {
+    for (const [release, ingressPort, webPort] of [["trusted", port+1, port+3], ["public", port+2, port+4]] as const) {
       const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1"},
+        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
       });
       webChildren.push(processHandle);
       for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
@@ -120,7 +139,7 @@ before(async () => {
         response.on("close",()=>{if(!response.writableEnded)upstream.destroy();});
         incoming.pipe(upstream);
       });
-      await new Promise<void>(resolve=>ingress.listen(ingressPort,"127.0.0.1",resolve)); webIngresses.push(ingress);
+      await new Promise<void>((resolve,reject)=>{ingress.once("error",reject);ingress.listen(ingressPort,"127.0.0.1",resolve);}); webIngresses.push(ingress);
     }
   }
   for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
@@ -192,7 +211,6 @@ test("homepage after writes retain concurrent identity and occurrence time witho
   await pool.query("CREATE TRIGGER perf_delay_home_event BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION perf_delay_home_event()");
   try {
     const startedAt=new Date();
-    const adminId=(await pool.query("SELECT user_id FROM role_assignment WHERE role='super_admin' LIMIT 1")).rows[0].user_id;
     const responses=await Promise.all(["",studentCookie,adminCookie].map(async cookie=>{
       const started=performance.now();
       const response=await apiRequest("/api/homepage",{headers:cookie?{cookie}:undefined});
@@ -260,8 +278,11 @@ test("browser BFF denies JSON exports, SQL and unknown methods while competition
   assert.equal((await request("/api/admin/security/situation/live",{method:"OPTIONS"})).status,404);
   const prefix="ssr-bounded-"+randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,registration_start_at) SELECT gen_random_uuid(),$1||'-'||n,$1||'-'||lpad(n::text,3,'0'),'合成','摘要','学院','upcoming',2026,'2026-01-01'::timestamptz+n*interval '1 day' FROM generate_series(0,64) n",[prefix]);
+  for (const row of (await pool.query("SELECT id,title,category,department FROM competition WHERE search_text IS NULL")).rows) {
+    await pool.query("UPDATE competition SET search_text=$1 WHERE id=$2", [makeSearchProjection({ title: row.title, category: row.category, department: row.department }), row.id]);
+  }
   try {
-    const url="/competitions?keyword="+prefix+"&year=2026&status=upcoming&page=2";
+    const url="/competitions?keyword="+prefix+"&year=2026&status=upcoming&page=2&pageSize=30";
     const response=await request(url); assert.equal(response.status,200);
     const html=await response.text();
     const data=await (await apiRequest("/api/competitions?keyword="+prefix+"&year=2026&status=upcoming&limit=30&offset=30&sort=registration")).json();
@@ -275,6 +296,30 @@ test("browser BFF denies JSON exports, SQL and unknown methods while competition
     assert.equal(options.status,200); assert.equal(choices.length,20);
     assert.ok(choices.every((row:object)=>Object.keys(row).sort().join(",")==="id,title"));
   } finally { await pool.query("DELETE FROM competition WHERE slug LIKE $1",[prefix+"%"]); }
+});
+
+test("actual search HTTP strictly validates parameters and retains literal/hidden/empty-page semantics", async () => {
+  const title = "ＣＵＭＣＭ C++ 100%_!";
+  const id = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,search_text) VALUES($1,$2,$3,'synthetic','synthetic','学院','upcoming',9992,$4)",
+    [id, id, title, makeSearchProjection({ title, category: "synthetic", department: "学院" })]);
+  const query = new URLSearchParams({ search: "1", q: "C++ 100%_!", year: "9992" });
+  const response = await apiRequest("/api/competitions?" + query);
+  assert.equal(response.status, 200); assertSecurity(response, true);
+  const result = await response.json();
+  assert.equal(result.total, 1); assert.equal(result.items[0].item.id, id);
+  assert.ok(!JSON.stringify(result).includes("search_text"));
+  query.set("page", "2");
+  const empty = await (await apiRequest("/api/competitions?" + query)).json();
+  assert.equal(empty.total, 1); assert.deepEqual(empty.items, []);
+  for (const invalid of [...(testRegexEnabled ? [] : ["mode=regex"]), "mode=bad", "page=1&page=2", "page=1.5", "pageSize=51", "q=a&keyword=b", "status=draft", "field=password_hash"]) {
+    const denied = await apiRequest("/api/competitions?search=1&" + invalid);
+    assert.equal(denied.status, 400, invalid); assertSecurity(denied, true);
+  }
+  await pool.query("UPDATE competition SET status='draft' WHERE id=$1", [id]);
+  query.delete("page");
+  const hidden = await (await apiRequest("/api/competitions?" + query)).json();
+  assert.equal(hidden.total, 0); assert.ok(!hidden.years.some((year: {year: number}) => year.year === 9992));
 });
 function assertSecurity(response: Response, privateResponse = false) {
   assert.equal(response.headers.get("x-frame-options"), "DENY");
@@ -520,18 +565,44 @@ test("actual club and experience adapters retain ownership, conflict status and 
   const denied = await request(clubPath, { method: "POST", headers: studentHeaders,
     body: JSON.stringify({ contentType: "announcement", title: "无权限", content: "<p>正文</p>" }) });
   assert.equal(denied.status, 403); assertSecurity(denied, true);
+  const missingCover = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify({ contentType: "announcement", title: "缺封面" }) });
+  assert.equal(missingCover.status, 422); assert.equal((await missingCover.json()).field, "coverImage");
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+  const uploadForm = new FormData(); uploadForm.set("scope", "club"); uploadForm.set("clubSlug", clubsData[0].id); uploadForm.set("files", new File([new Uint8Array(image)], "http-cover.png", { type: "image/png" }));
+  const upload = await request("/api/uploads", { method: "POST", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf }, body: uploadForm });
+  assert.equal(upload.status, 201); const coverImage = (await upload.json()).files[0].publicUrl;
   const createClub = await request(clubPath, { method: "POST", headers: adminHeaders,
-    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: "<p>社团正文</p>" }) });
+    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage }) });
   assert.equal(createClub.status, 201); assertSecurity(createClub, true);
   const club = (await createClub.json()).data;
   const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
-    body: JSON.stringify({ content: "<p>社团修改</p>" }) });
+    body: JSON.stringify({ expectedRevision: 1, content: "<p>社团修改</p>" }) });
   assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
   const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
   const freshClubData = await freshClub.json();
   assert.equal(freshClubData.data.content, "<p>社团修改</p>");
   assert.equal(freshClubData.canEdit, true);
   assert.equal((await request(clubPath + "/" + club.id, { headers: studentHeaders })).status, 403);
+  const adminPath = '/api/admin/clubs/' + clubsData[0].id + '/contents/' + club.id;
+  assert.equal((await request(adminPath + '/publish', { method: "POST", headers: studentHeaders, body: JSON.stringify({ expectedRevision: 2 }) })).status, 403);
+  for (const action of ['submit', 'withdraw']) {
+    const retired = await request(clubPath + '/' + club.id + '/' + action, { method: "POST", headers: adminHeaders });
+    assert.equal(retired.status, 410); assert.equal((await retired.json()).code, "WORKFLOW_RETIRED");
+  }
+  const retiredReview = await request('/api/admin/clubs/contents/' + club.id + '/review', { method: "POST", headers: adminHeaders, body: JSON.stringify({ action: "approve" }) });
+  assert.equal(retiredReview.status, 410);
+  const publish = () => request(adminPath + '/publish', { method: "POST", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 2 }) });
+  assert.equal((await publish()).status, 200); assert.equal((await publish()).status, 200);
+  const publicPath = '/api/clubs/' + clubsData[0].id + '/contents/' + club.id;
+  const publicRead = await apiRequest(publicPath); assert.equal(publicRead.status, 200);
+  assert.equal((await publicRead.json()).data.content, "<p>社团修改</p>");
+  const publishedEdit = await request(adminPath, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 3, content: "<p>公开新版本</p>" }) });
+  assert.equal(publishedEdit.status, 200); assert.equal((await publishedEdit.json()).data.status, "published");
+  assert.equal((await (await apiRequest(publicPath)).json()).data.content, "<p>公开新版本</p>");
+  const stale = await request(adminPath, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 3, title: "不能覆盖" }) });
+  assert.equal(stale.status, 409); assert.equal((await stale.json()).code, "VERSION_CONFLICT");
+  assert.equal((await request(adminPath + '/offline', { method: "POST", headers: adminHeaders, body: JSON.stringify({ expectedRevision: 4 }) })).status, 200);
+  assert.equal((await apiRequest(publicPath)).status, 404);
   await pool.query("UPDATE club_content SET status='pending_review' WHERE id=$1", [club.id]);
   const clubConflict = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ title: "不能覆盖" }) });
   assert.equal(clubConflict.status, 409); assertSecurity(clubConflict, true);
@@ -771,7 +842,10 @@ test("split gateway preserves Auth.js login/logout multi-cookie and multipart up
 test("split Web question pages show current commands, scoped capabilities and paged comment trees", {skip: !webDirectory}, async () => {
   const competitionId = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'迁移问答赛事','数学','registration_open','合成摘要','合成学院','individual',1)", [competitionId]);
-  for (let i=0;i<21;i++) await pool.query("INSERT INTO question(competition_id,author_id,title,body) VALUES($1,$2,$3,'用于分页验证的合成正文。')", [competitionId,studentId,`分页问题${i}`]);
+  for (let i=0;i<21;i++) {
+    const title = `分页问题${i}`, body = "用于分页验证的合成正文。";
+    await pool.query("INSERT INTO question(competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,$4,$5)", [competitionId,studentId,title,body,makeSearchProjection({title,body})]);
+  }
   const first=await request(`/competitions/${competitionId}/questions`, {headers:{cookie:studentCookie}});
   assert.equal(first.status,200); assert.match(await first.text(), /下一页/);
   const second=await request(`/competitions/${competitionId}/questions?page=2`, {headers:{cookie:studentCookie}});
@@ -779,6 +853,18 @@ test("split Web question pages show current commands, scoped capabilities and pa
   const command = (payload: object, cookie=studentCookie) => request("/api/questions/commands", {method:"POST",headers:{origin,cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({competitionId,...payload})});
   const asked=await command({operation:"ask",title:"迁移问答合成问题",body:"用于验证真实Web读取更新的合成正文。 [危险链接](javascript:alert(1)) <img src=x onerror=alert(1)>"});
   assert.equal(asked.status,201); const questionId=(await asked.json()).result.id;
+  const searchPath = `/api/questions?search=1&competitionId=${competitionId}&q=` + encodeURIComponent("迁移问答合成问题") + "&mode=exact";
+  const searched = await apiRequest(searchPath);
+  assert.equal(searched.status,200);
+  const searchResult = await searched.json();
+  assert.equal(searchResult.total,1); assert.equal(searchResult.items[0].item.id,questionId);
+  assert.equal(searchResult.items[0].score,1000);
+  assert.match(await (await request(`/competitions/${competitionId}/questions?q=${encodeURIComponent("迁移问答合成问题")}&mode=exact`)).text(), /共 <!-- -->1<!-- --> 个问题|共 1 个问题/);
+  for (const suffix of ["&page=0", "&page=1.2", "&q=duplicate", "&status=hidden", "&mode=regex", "&fields=email"]) assert.equal((await apiRequest(searchPath+suffix)).status,400,suffix);
+  assert.equal((await (await apiRequest(searchPath+"&page=2")).json()).total,1);
+  assert.deepEqual((await (await apiRequest(searchPath+"&page=2")).json()).items,[]);
+  const wrongScope = await request(`/competitions/${competitionId}/questions?competitionId=${randomUUID()}`);
+  assert.match(await wrongScope.text(), /比赛范围与当前页面不一致/);
   const unavailablePage = async (response: Response) => {
     assert.ok([200,404].includes(response.status));
     const html = await response.text(); assert.match(html,/未找到对应页面/);
@@ -813,6 +899,8 @@ test("split Web question pages show current commands, scoped capabilities and pa
   assert.equal((await command({operation:"deleteAnswer",questionId,answerId},adminCookie)).status,200);
   assert.ok(!(await (await request(page,{headers:{cookie:studentCookie}})).text()).includes("可见的迁移回答"));
   assert.equal((await command({operation:"moderate",questionId,action:"hide"},adminCookie)).status,200);
+  const hiddenSearch = await (await apiRequest(searchPath)).json();
+  assert.equal(hiddenSearch.total,0); assert.deepEqual(hiddenSearch.items,[]);
   await unavailablePage(await request(page,{headers:{cookie:studentCookie}}));
   await unavailablePage(await fetch(previewOrigin+page));
   const hidden=await request(page,{headers:{cookie:adminCookie}}); assert.equal(hidden.status,200); assert.match(await hidden.text(),/已隐藏/);
@@ -820,6 +908,7 @@ test("split Web question pages show current commands, scoped capabilities and pa
   await unavailablePage(await request(page,{headers:{cookie:adminCookie}}));
   await pool.query("UPDATE competition SET status='archived' WHERE id=$1",[competitionId]);
   assert.equal((await apiRequest(`/api/questions?competitionId=${competitionId}`)).status,404);
+  assert.equal((await apiRequest(searchPath)).status,404);
   await unavailablePage(await request(`/competitions/${competitionId}/questions`));
 });
 
@@ -974,6 +1063,70 @@ async function piiOperator(grants: Array<{role:string; competitionId?:string; ex
   const cookie=`${cookieName}=${await encode({token:{uid:id,role:"super_admin",roles:["super_admin"]},secret,salt:cookieName})}; competition_csrf_token=${csrf}`;
   return {id,cookie,grantIds};
 }
+
+test("public regex HTTP: disabled gate or bounded grammar, source semantics, budgets, safe errors and rate recovery", async () => {
+  const regexRequest=(route: string)=>apiRequest(route,{headers:{"x-forwarded-for":"127.0.0.2"}});
+  const base = "/api/competitions?search=1&year=9997&mode=regex&q=";
+  if (!testRegexEnabled) {
+    const response=await regexRequest(base+"a"); assert.equal(response.status,400); assert.equal((await response.json()).code,"UNSUPPORTED_SEARCH_MODE"); return;
+  }
+  const id=randomUUID();
+  const row={title:"数学 😀",category:"a.b",department:"C++"};
+  await pool.query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year,search_text) VALUES($1,$2,$3,$4,$5,'synthetic','registration_open',9997,$6)",[id,id,row.title,row.category,row.department,makeSearchProjection(row)]);
+  const result=await regexRequest(base+encodeURIComponent("^数学 .{1}$"));
+  assert.equal(result.status,200,await result.clone().text()); const payload=await result.json(); assert.equal(payload.total,1); assert.equal(payload.items[0].score,1000); assert.deepEqual(payload.items[0].matchedFields,["title"]);
+  const spaces=await regexRequest(base+encodeURIComponent(" ")); assert.equal((await spaces.json()).total,1);
+  assert.equal((await (await regexRequest(base+"c")).json()).total,0); // Case sensitive raw C++.
+  for (const pattern of ["[","a{99}","(a+)+$","a".repeat(129)]) {
+    const response=await regexRequest(base+encodeURIComponent(pattern)); assert.equal(response.status,400); const error=await response.text(); assert.ok(!error.includes("SELECT") && !error.includes(pattern));
+  }
+  const over=randomUUID();
+  const question={title:"budget",body:"x".repeat(16385)};
+  await pool.query("INSERT INTO question(id,competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,$4,$5,$6)",[over,id,studentId,question.title,question.body,makeSearchProjection(question)]);
+  const capacity=await regexRequest(`/api/questions?search=1&competitionId=${id}&mode=regex&q=x`); assert.equal(capacity.status,503); assert.equal((await capacity.json()).code,"REGEX_CAPACITY_EXCEEDED");
+  await pool.query("DELETE FROM question WHERE id=$1",[over]);
+  const denied=await regexRequest(base+"a&flags=i"); assert.equal(denied.status,400);
+  let throttled=false;
+  for (let i=0;i<22;i++) { const response=await regexRequest(base+"a"); if (response.status===429) {throttled=true;assert.ok(response.headers.get("retry-after"));break;} }
+  assert.ok(throttled);
+  const ordinary=await regexRequest("/api/competitions?search=1&year=9997&q="+encodeURIComponent("数学")); assert.equal(ordinary.status,200); assert.equal((await ordinary.json()).total,1);
+});
+
+test("admin search HTTP: strict aliases, scoped exact filters, current roles, masks and parallel routes", async () => {
+  const f = await registrationPIIFixture();
+  const a = randomUUID(), b = randomUUID();
+  for (const [id,competitionId] of [[a,f.a],[b,f.b]]) await pool.query("INSERT INTO question(id,competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,'http%_!literal','合成正文',$4)", [id,competitionId,f.owner,makeSearchProjection({title:"http%_!literal",body:"合成正文"})]);
+  const scoped = await piiOperator([{role:"competition_admin",competitionId:f.a},{role:"analytics_viewer"}]);
+  const call = (suffix: string, cookie=scoped.cookie) => apiRequest("/api/admin/search?target=questions"+suffix,{headers:{cookie}});
+  assert.equal((await (await call("&q="+a)).json()).pagination.total,1);
+  assert.equal((await (await call("&q="+b)).json()).pagination.total,0);
+  assert.equal((await (await call("&q="+a+"&status=closed")).json()).pagination.total,0);
+  assert.equal((await (await call("&competition_id="+f.b)).json()).pagination.total,0);
+  assert.deepEqual((await (await call("&keyword=http%25_%21literal")).json()).data,(await (await call("&q=http%25_%21literal")).json()).data);
+  for (const suffix of ["&q=x&keyword=y","&page=-1","&page=1.1","&page=Infinity","&pageSize=201","&pageSize=0","&page=1&page=2","&mode=regex","&fields=email","&status=bad"]) {
+    const response = await call(suffix); assert.equal(response.status,400,suffix); assertSecurity(response,true);
+  }
+  assert.equal((await call("&pageSize=200")).status,200);
+  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE id=$1",[scoped.grantIds[0]]);
+  assert.equal((await call("&q="+a)).status,403);
+  assert.equal((await call("",studentCookie)).status,403);
+  const security = await piiOperator([{role:"security_admin"}]);
+  const email=`${f.owner}@example.invalid`;
+  const users=await apiRequest("/api/admin/search?target=users&q="+encodeURIComponent(email),{headers:{cookie:security.cookie}});
+  assert.equal(users.status,200); const payload=await users.json(); assert.equal(payload.keywordType,"email_exact"); assert.equal(payload.pagination.total,1);
+  assert.ok(String(payload.data[0].email).includes("*")); assert.ok(!JSON.stringify(payload).includes("password_hash"));
+  const specialized=await request("/api/admin/users?q="+encodeURIComponent(email),{headers:{cookie:security.cookie}});
+  assert.equal(specialized.status,200); assert.equal((await specialized.json()).users.length,1);
+  for (const route of ["/api/admin/users?q=x&keyword=y","/api/admin/users?mode=regex","/api/admin/users?page=2"]) assert.equal((await request(route,{headers:{cookie:security.cookie}})).status,400);
+  const exporter=await piiOperator([{role:"super_admin"}]);
+  await pool.query('UPDATE "user" SET name=\'HTTP%_!PII\' WHERE id=$1',[f.owner]);
+  const headers={cookie:exporter.cookie};
+  const filter="competitionId="+f.a+"&q="+encodeURIComponent("%_!");
+  const listing=await request("/api/admin/applications?"+filter,{headers}); assert.equal(listing.status,200); assert.equal((await listing.json()).applications.length,1);
+  const csv=await request("/api/admin/applications/export?"+filter,{headers}); assert.equal(csv.status,200); assert.ok((await csv.text()).includes(f.marker));
+  const noMatch=await request("/api/admin/applications?competitionId="+f.a+"&q="+encodeURIComponent("%_!none"),{headers}); assert.deepEqual((await noMatch.json()).applications,[]);
+  for (const route of ["/api/admin/applications?keyword=x&q=y","/api/admin/applications/export?"+filter+"&competitionId="+f.b,"/api/admin/security/events?path=%25_!&page=1.5","/api/admin/security/situation/events?page_size=200&page_size=1"]) assert.equal((await request(route,{headers})).status,400,route);
+});
 
 test("registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments", async () => {
   const f=await registrationPIIFixture();

@@ -7,7 +7,9 @@ import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
-import { createClubContent, updateClubContent } from "@/server/services/club-content-service";
+import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage, executeClubContentAction } from "@/server/services/club-content-service";
+import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
+import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
 import { createExperiencePost, updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
 import { getMyExperiencePost, submitExperiencePost } from "@/server/repositories/experience-post-repository";
@@ -22,6 +24,21 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { searchPublicCompetitions, updateCompetitionInTransaction } from "@/server/repositories/competition-repository";
+import { makeSearchProjection } from "@/lib/server/search-sql";
+import { searchScoreSQL } from "@/lib/server/search-sql";
+import { sql } from "drizzle-orm";
+import { parseSearchQuery, searchInMemory } from "@/lib/search";
+import { createQuestion, updateQuestion, searchPublicQuestions, listQuestionsByCompetition } from "@/server/repositories/question-repository";
+import { search as adminSearch } from "@/lib/admin-search/search-service";
+import { listAdminUsers } from "@/server/repositories/user-repository";
+import { parseBoundedRegex, matchBoundedRegex, REGEX_LIMITS } from "@/lib/search-regex";
+import { withPublicSearch, searchDeadline, SearchServiceError } from "@/lib/server/search-sql";
+import { Readable } from "node:stream";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import sharp from "sharp";
+import { migrateClubWorkflow } from "../../scripts/migrate-club-workflow";
+import { saveUploadedFile } from "@/lib/storage/storage-driver";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
@@ -43,6 +60,244 @@ url.pathname = `/${databaseName}`;
 const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 let databaseCreated = false;
 let storageRoot: string | undefined;
+
+test("public search: full SQL ranking, Unicode parity, hidden facets, pagination and stale projection guard", async () => {
+  const rows = Array.from({ length: 150 }, (_, index) => ({
+    id: randomUUID(), title: index === 101 ? "数学 建模" : "数学建模竞赛", category: "C++ [2026] 100%_!", department: "合成学院", status: "registration_open",
+  }));
+  rows.push({ id: randomUUID(), title: "hidden-only-search-token", category: "secret", department: "secret", status: "draft" });
+  for (const row of rows) await testPool.query(`INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year,search_text)
+    VALUES($1::uuid,$1::text,$2,$3,'synthetic',$4,$5,9991,$6)`, [row.id, row.title, row.category, row.department, row.status, makeSearchProjection(row)]);
+  const complete = [...await listPublicCompetitionSummaries({ year: 9991, limit: 100 }), ...await listPublicCompetitionSummaries({ year: 9991, limit: 100, offset: 100 })];
+  const fields = [
+    { key: "title", weight: 10, text: (item: typeof complete[number]) => item.title },
+    { key: "category", weight: 5, text: (item: typeof complete[number]) => item.category },
+    { key: "department", weight: 3, text: (item: typeof complete[number]) => item.department },
+  ];
+  const queryTimings: number[] = [];
+  for (const q of ["数学 建模", "C++", "100%_!", "[2026]", "数学", "no-match", ""]) {
+    const query = parseSearchQuery(new URLSearchParams({ q, pageSize: "50" }));
+    const start = performance.now();
+    const actual = await searchPublicCompetitions(query, { year: 9991 });
+    queryTimings.push(performance.now() - start);
+    const expected = searchInMemory({ kind: "complete", items: complete }, query, { fields, id: item => item.id, compare: () => 0 });
+    assert.deepEqual(actual.items, expected.items);
+    assert.equal(actual.total, expected.total);
+  }
+  const score = searchScoreSQL(sql`search_text`, parseSearchQuery(new URLSearchParams({ q: "数学 建模" })), fields);
+  const plan = await getDb().execute(sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id FROM competition
+    WHERE status NOT IN ('draft','archived') AND competition_year=9991 AND ${score} > 0
+    ORDER BY ${score} DESC, registration_start_at ASC NULLS LAST, id LIMIT 50`);
+  console.log(JSON.stringify({ evidence: "search-fixture", rows: 150, repositoryMs: queryTimings, explain: plan.rows }));
+  const first = await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "数学 建模", pageSize: "50" })), { year: 9991 });
+  assert.equal(first.items[0].item.id, rows[101].id); // Highest score beyond legacy page 1.
+  const pages = await Promise.all([1, 2, 3, 4].map(page => searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "数学", page: String(page), pageSize: "50" })), { year: 9991 })));
+  assert.equal(new Set(pages.flatMap(page => page.items.map(hit => hit.item.id))).size, 150);
+  assert.deepEqual(pages.map(page => page.total), [150, 150, 150, 150]);
+  assert.equal(pages[3].items.length, 0);
+  const hidden = await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "hidden-only-search-token" })), { year: 9991 });
+  assert.equal(hidden.total, 0);
+  assert.equal(hidden.years.find(year => year.year === 9991)?.total, 150);
+  for (const [title, q] of [["ＣＵＭＣＭ", "cumcm"], ["İ ΣΟΣ", "İ ΣΟΣ"], ["e\u0301\u00a0数学", "é 数学"], ["a.b", "a.b"]]) {
+    await getDb().transaction(tx => updateCompetitionInTransaction(tx, rows[0].id, { title }));
+    const result = await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q, mode: "exact" })), { year: 9991 });
+    assert.equal(result.items[0]?.item.id, rows[0].id);
+  }
+  await testPool.query("UPDATE competition SET title='direct-edit' WHERE id=$1", [rows[0].id]);
+  await assert.rejects(searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "direct-edit" })), { year: 9991 }), /回填/);
+  await getDb().transaction(tx => updateCompetitionInTransaction(tx, rows[0].id, { title: "fixed-edit" }));
+  assert.equal((await searchPublicCompetitions(parseSearchQuery(new URLSearchParams({ q: "fixed-edit" })), { year: 9991 })).total, 1);
+});
+
+test("question search: full scoped ranking, hidden counts, body metadata, partial writes and Unicode parity", async () => {
+  const authorId = randomUUID();
+  const competitions = [randomUUID(), randomUUID(), randomUUID()];
+  await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'合成作者\',$2)', [authorId, `${authorId}@example.invalid`]);
+  for (const [index, id] of competitions.entries()) await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES ($1,$2,'搜索测试','测试','测试','测试',$3)", [id,id,index === 2 ? "draft" : "registration_open"]);
+  const records = [];
+  for (let index = 0; index < 51; index++) {
+    const record = await createQuestion({ competitionId: competitions[0], authorId, title: index === 50 ? "数学 建模" : "数学建模竞赛", body: "Ｃ＋＋ a.b 100%_! 😀".repeat(30) });
+    assert.ok(record);
+    await updateQuestion(record.id, { isPinned: index === 0, status: index === 1 ? "closed" : "open" });
+    records.push(record);
+  }
+  await query("UPDATE question SET created_at='2026-01-01' WHERE competition_id=$1", [competitions[0]]);
+  const hidden = await createQuestion({ competitionId: competitions[0], authorId, title: "hidden-question-only", body: "hidden-question-body" });
+  await updateQuestion(hidden!.id, { status: "hidden" });
+  await createQuestion({ competitionId: competitions[1], authorId, title: "other-competition-only", body: "数学 建模" });
+  const complete = await listQuestionsByCompetition(competitions[0]);
+  const fields = [{ key: "title", weight: 10, text: (item: typeof complete[number]) => item.title }, { key: "body", weight: 3, text: (item: typeof complete[number]) => item.body }];
+  const compare = (a: typeof complete[number], b: typeof complete[number]) => Number(b.isPinned) - Number(a.isPinned) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  const times = [];
+  for (const q of ["数学 建模", "C++", "a.b", "100%_!", "hidden-question-only", "other-competition-only", ""]) {
+    const query = parseSearchQuery(new URLSearchParams({ q, pageSize: "50" }));
+    const started = performance.now();
+    const actual = await searchPublicQuestions(competitions[0], query);
+    times.push(performance.now() - started);
+    const expected = searchInMemory({ kind: "complete", items: complete }, query, { fields, id: item => item.id, compare });
+    assert.deepEqual(actual, { ...expected, items: expected.items.map(hit => ({ ...hit, item: { ...hit.item, body: Array.from(hit.item.body).slice(0,180).join("") } })) });
+  }
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "数学 建模" }))))!.items[0].item.id, records[50]!.id);
+  const pages = await Promise.all([1,2,3,4].map(page => searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ page: String(page) })))));
+  assert.equal(new Set(pages.flatMap(page => page!.items.map(hit => hit.item.id))).size, 51);
+  assert.deepEqual(pages.map(page => page!.total), [51,51,51,51]);
+  assert.equal(pages[3]!.items.length, 0);
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams()), "closed"))!.total, 1);
+  for (const id of [competitions[2], randomUUID()]) assert.equal(await searchPublicQuestions(id, parseSearchQuery(new URLSearchParams())), null);
+  await updateQuestion(records[0]!.id, { title: "İ ΣΟΣ" });
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "İ ΣΟΣ", mode: "exact" }))))!.total, 1);
+  await query("UPDATE question SET body='direct-question-edit' WHERE id=$1", [records[0]!.id]);
+  await assert.rejects(searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "direct-question-edit" }))), /回填/);
+  await updateQuestion(records[0]!.id, { isPinned: false });
+  assert.equal((await searchPublicQuestions(competitions[0], parseSearchQuery(new URLSearchParams({ q: "direct-question-edit" }))))!.total, 1);
+  console.log(JSON.stringify({ evidence: "question-search-fixture", publicRows: 51, repositoryMs: times }));
+});
+
+test("admin search: target scopes, exact filters, caps, literal LIKE, masks and current multirole assignments", async () => {
+  const a = await fixture(), b = await fixture();
+  const questionA = await createQuestion({ competitionId: a.competitionId, authorId: a.applicantUserId!, title: "literal%_!search", body: "scoped-test" });
+  const questionB = await createQuestion({ competitionId: b.competitionId, authorId: b.applicantUserId!, title: "literal%_!search", body: "scoped-test" });
+  await updateQuestion(questionB!.id, { status: "closed" });
+  const globalNotice = randomUUID();
+  await query("INSERT INTO competition_notice(id,competition_id,title,content,created_by) VALUES ($1,NULL,'global scoped test','scoped-test',$2)", [globalNotice,a.applicantUserId]);
+  const actor = async (role: SessionUser["role"], scope?: string) => {
+    const id = randomUUID();
+    await query('INSERT INTO "user"(id,name,email) VALUES ($1,\'搜索角色\',$2)', [id,`${id}@example.invalid`]);
+    if (role !== "student_user") await query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id,club_slug) VALUES ($1,$2,$3,$4,$5)", [id,role,scope ? "competition" : role === "club_admin" ? "club" : "global",scope ?? null,role === "club_admin" ? clubsData[0].id : null]);
+    return (await resolveCurrentSessionUser(id))!;
+  };
+  const scoped = await actor("competition_admin",a.competitionId);
+  const get = (user: SessionUser, keyword?: string, filters?: Record<string,string>, page=1, pageSize=20, target="questions") => adminSearch({target,keyword,filters,page,pageSize},user);
+  for (const role of ["student_user","club_admin"] as const) await assert.rejects(get(await actor(role)), /Forbidden/);
+  for (const role of ["super_admin","temporary_admin","business_admin","security_admin"] as const) {
+    const current = await actor(role);
+    assert.equal((await get(current,questionB!.id)).pagination.total,1);
+    assert.equal((await get(current,questionB!.id,{status:"open"})).pagination.total,0);
+    assert.equal((await get(current,questionB!.id,{competition_id:a.competitionId})).pagination.total,0);
+  }
+  assert.equal((await get(scoped,questionA!.id)).pagination.total,1);
+  assert.equal((await get(scoped,questionB!.id)).pagination.total,0);
+  assert.equal((await get(scoped,undefined,{competition_id:b.competitionId})).pagination.total,0);
+  assert.equal((await get({...scoped,scopedCompetitionIds:[]})).pagination.total,0);
+  assert.equal((await get(scoped,globalNotice,undefined,1,20,"notices")).pagination.total,0);
+  const superUser = await actor("super_admin");
+  assert.equal((await get(superUser,globalNotice,undefined,1,20,"notices")).pagination.total,1);
+  assert.equal((await get(scoped,"%_!",{competition_id:a.competitionId})).pagination.total,1);
+  assert.equal((await get(scoped,"%_!nomatch",{competition_id:a.competitionId})).pagination.total,0);
+  const exact = await adminSearch({target:"questions",keyword:"literal%_!search",mode:"exact",page:1,pageSize:200,filters:{competition_id:a.competitionId}},scoped);
+  assert.equal(exact.pagination.total,1);
+  await assert.rejects(get(superUser,"literal%_!search",{rawSQL:"true"}), /筛选/);
+  await assert.rejects(adminSearch({target:"constructor",page:1,pageSize:20},superUser), /Invalid search target/);
+  await assert.rejects(get(superUser,undefined,undefined,1.5), /分页/);
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'analytics_viewer','global')", [scoped.id]);
+  assert.equal((await get((await resolveCurrentSessionUser(scoped.id!))!,questionB!.id)).pagination.total,0);
+  await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1 AND role='competition_admin'", [scoped.id]);
+  await assert.rejects(get((await resolveCurrentSessionUser(scoped.id!))!,questionA!.id), /Forbidden/);
+  const security = await actor("security_admin");
+  await query('UPDATE "user" SET name=\'普通ＣＵＭＣＭ\',status=\'pending_verification\' WHERE id=$1', [a.applicantUserId]);
+  assert.ok((await listAdminUsers({keyword:"cumcm"})).some(user => user.id===a.applicantUserId));
+  assert.ok((await listAdminUsers({keyword:"待驗證"})).some(user => user.id===a.applicantUserId));
+  const email=(await query('SELECT email FROM "user" WHERE id=$1',[a.applicantUserId])).rows[0].email;
+  const masked = await get(security,email,undefined,1,20,"users");
+  assert.equal(masked.pagination.total,1); assert.ok(String(masked.data[0].email).includes("*"));
+  assert.ok(!("password_hash" in masked.data[0]) && !("email_hash" in masked.data[0]));
+  await assert.rejects(get(await actor("business_admin"),email,undefined,1,20,"users"), /Forbidden/);
+  assert.equal((await get(security,email,undefined,2,20,"users")).pagination.total,1);
+  assert.deepEqual((await get(security,email,undefined,2,20,"users")).data,[]);
+  assert.equal((await get(security,email,{status:"disabled"},1,20,"users")).pagination.total,0);
+  await query('INSERT INTO "user"(name,email,phone) SELECT \'同电话测试\',gen_random_uuid()::text||\'@example.invalid\',\'13800001111\' FROM generate_series(1,21)');
+  const phones = await get(security,"13800001111",undefined,1,10,"users");
+  const phones2 = await get(security,"13800001111",undefined,2,10,"users");
+  assert.equal(phones.pagination.total,20); assert.equal(phones2.pagination.total,20);
+  assert.equal(new Set([...phones.data,...phones2.data].map(row => row.id)).size,20);
+  assert.deepEqual((await get(security,"13800001111",undefined,3,10,"users")).data,[]);
+  const audits = (await query("SELECT keyword_masked,keyword_hash FROM admin_search_log WHERE admin_user_id=$1 AND keyword_type='email_exact'",[security.id])).rows;
+  assert.ok(audits.length); assert.ok(audits.every(row => row.keyword_masked!==email && row.keyword_hash.length===64));
+});
+
+test("application list and export share literal keyword filters without widening PII scope", async () => {
+  const { listApplicationsWithFilters, listApplicationsForExport } = await import("@/server/repositories/application-repository");
+  const a = await fixture(), b = await fixture();
+  await submitApplicationService(a,{id:a.applicantUserId}); await submitApplicationService(b,{id:b.applicantUserId});
+  await query('UPDATE "user" SET name=\'literal%_!app\' WHERE id IN ($1,$2)',[a.applicantUserId,b.applicantUserId]);
+  const filters={keyword:"%_!",competitionId:a.competitionId,allowedCompetitionIds:[a.competitionId]};
+  assert.equal((await listApplicationsWithFilters(filters)).length,1);
+  assert.equal((await listApplicationsForExport(filters)).length,1);
+  assert.deepEqual(await listApplicationsWithFilters({...filters,keyword:"%_!none"}),[]);
+  assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
+});
+
+test("bounded regex: shared Unicode fixtures, whole-set SQL ranking, budgets, concurrency and actual cancellation recovery", async () => {
+  const previous = process.env.SEARCH_REGEX_ENABLED;
+  const queryFor = (q: string, page=1) => parseSearchQuery(new URLSearchParams({ q,mode:"regex",page:String(page),pageSize:"20" }),{allowRegex:true});
+  try {
+    delete process.env.SEARCH_REGEX_ENABLED;
+    await assert.rejects(searchPublicCompetitions(queryFor("a"),{year:9990}), /未启用/);
+    process.env.SEARCH_REGEX_ENABLED="true";
+    const patterns=["", " ", "^$", "^数学[模数]{0,2}$", "a.b", "a\\.b", "a{0,2}", "^😀{1,2}$", "Σ", "İ", "Ｃ", "[😀数]{1,2}", "^a$", "\\[2026\\]", "100%_!", "\\\\", "\\$"];
+    const texts=["", " ", "数学", "数学模数", "a.b", "a\nb", "\na", "a\n", "😀😀", "İ", "i", "Σ", "σ", "Ｃ", "C", "100%_!", "[2026]", "\\", "$"];
+    for (const pattern of patterns) for (const text of texts) {
+      const program=parseBoundedRegex(pattern);
+      const result=await getDb().execute<{match:boolean}>(sql`SELECT regexp_like(${text} COLLATE "C",${program.postgres},'s') AS match`);
+      assert.equal(result.rows[0].match,matchBoundedRegex(program,text),JSON.stringify({pattern,text}));
+    }
+    const rows=Array.from({length:51},(_,i)=>({id:randomUUID(),title:i===50?"math":"math-suffix",category:"x",department:"x"}));
+    for (const row of rows) await query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year,search_text) VALUES($1,$2,$3,$4,$5,'synthetic','registration_open',9990,$6)",[row.id,row.id,row.title,row.category,row.department,makeSearchProjection(row)]);
+    const hidden=randomUUID();
+    await query("INSERT INTO competition(id,slug,title,category,department,summary,status,competition_year) VALUES($1,$2,'hidden-regex-only','x','x','synthetic','draft',9990)",[hidden,hidden]);
+    const complete=await listPublicCompetitionSummaries({year:9990,limit:100});
+    const fields=[{key:"title",weight:10,text:(item:typeof complete[number])=>item.title},{key:"category",weight:5,text:(item:typeof complete[number])=>item.category},{key:"department",weight:3,text:(item:typeof complete[number])=>item.department}];
+    for (const pattern of ["", "^math$", "math", "hidden-regex-only", "^$", " ", "nomatch"]) for (const page of [1,2,3,4]) {
+      const q=queryFor(pattern,page), actual=await searchPublicCompetitions(q,{year:9990});
+      const expected=searchInMemory({kind:"complete",items:complete},q,{fields,id:item=>item.id,compare:()=>0});
+      assert.deepEqual(actual.items,expected.items); assert.equal(actual.total,expected.total);
+    }
+    const input=await fixture();
+    const question=await createQuestion({competitionId:input.competitionId,authorId:input.applicantUserId!,title:"regex-visible",body:" "});
+    const secret=await createQuestion({competitionId:input.competitionId,authorId:input.applicantUserId!,title:"hidden-regex-only",body:"x".repeat(16385)});
+    await updateQuestion(secret!.id,{status:"hidden"});
+    assert.equal((await searchPublicQuestions(input.competitionId,queryFor("hidden-regex-only")))!.total,0);
+    assert.equal((await searchPublicQuestions(input.competitionId,queryFor(" ")))!.items[0].item.id,question!.id);
+    await updateQuestion(question!.id,{body:"x".repeat(16385)});
+    await assert.rejects(searchPublicQuestions(input.competitionId,queryFor("x")),e=>e instanceof SearchServiceError && e.code==="REGEX_CAPACITY_EXCEEDED");
+    await query("DELETE FROM question WHERE competition_id=$1",[input.competitionId]);
+    const worst={title:"a",body:"a".repeat(1000)};
+    await query("INSERT INTO question(competition_id,author_id,title,body,search_text) SELECT $1,$2,$3,$4,$5 FROM generate_series(1,1000)",[input.competitionId,input.applicantUserId,worst.title,worst.body,makeSearchProjection(worst)]);
+    const worstStart=performance.now();
+    let worstOutcome="completed";
+    try { assert.equal((await searchPublicQuestions(input.competitionId,queryFor(".{16}".repeat(3)+".{15}Z")))!.total,0); }
+    catch(error) { if (!(error instanceof SearchServiceError) || error.code!=="REGEX_TIMEOUT") throw error; worstOutcome="cancelled"; }
+    const worstMs=performance.now()-worstStart;
+    const plan=await getDb().execute(sql`EXPLAIN (FORMAT JSON) SELECT id FROM question WHERE competition_id=${input.competitionId} AND status!='hidden' AND ${searchScoreSQL(sql`search_text`,queryFor(".{16}".repeat(3)+".{15}Z"),[{key:"title",weight:10},{key:"body",weight:3}])}>0 ORDER BY created_at DESC,id LIMIT 20`);
+    const matcherStart=performance.now();
+    assert.equal(matchBoundedRegex(parseBoundedRegex(".{16}".repeat(3)+".{15}Z"),"a".repeat(16384)),false);
+    console.log(JSON.stringify({evidence:"regex-worst-admitted-fixture",rows:1000,rawBytes:1001000,states:64,repositoryMs:worstMs,outcome:worstOutcome,finiteMatcherMs:performance.now()-matcherStart,explain:plan.rows}));
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const first=withPublicSearch(queryFor("a"),()=>gate), second=withPublicSearch(queryFor("a"),()=>gate);
+    await assert.rejects(withPublicSearch(queryFor("a"),async()=>true), e=>e instanceof SearchServiceError && e.code==="REGEX_CAPACITY_EXCEEDED");
+    release(); await Promise.all([first,second]);
+    const timings:number[]=[];
+    const memory:number[]=[];
+    const started=performance.now();
+    for (let attempt=0;attempt<100;attempt++) {
+      const before=performance.now();
+      await assert.rejects(withPublicSearch(queryFor("a"),()=>getDb().transaction(async tx=>{
+        await searchDeadline(tx,queryFor("a"))();
+        // Exercise PostgreSQL's real cancellation cheaply; one attempt uses the configured 500ms budget.
+        if (attempt) await tx.execute(sql`SET LOCAL statement_timeout = '5ms'`);
+        await tx.execute(sql`SELECT pg_sleep(2)`);
+      })),e=>e instanceof SearchServiceError && e.code==="REGEX_TIMEOUT");
+      timings.push(performance.now()-before);
+      if (attempt%10===0) memory.push(process.memoryUsage().rss);
+    }
+    assert.equal((await query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND query='SELECT pg_sleep(2)' AND state='active'")).rows[0].n,0);
+    const ordinary=performance.now(); await searchPublicCompetitions(parseSearchQuery(new URLSearchParams()),{year:9990});
+    console.log(JSON.stringify({evidence:"bounded-regex-v1", parityCases:patterns.length*texts.length,limits:REGEX_LIMITS,cancellationMs:timings,nodeRSS:memory,resourceUsage:process.resourceUsage(),ordinaryRecoveryMs:performance.now()-ordinary,totalMs:performance.now()-started}));
+  } finally {
+    if (previous===undefined) delete process.env.SEARCH_REGEX_ENABLED; else process.env.SEARCH_REGEX_ENABLED=previous;
+  }
+});
 
 before(async () => {
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
@@ -173,14 +428,14 @@ test("persisted assignments resolve only active matching role scopes", async () 
   const input = await fixture();
   await query(`INSERT INTO role_assignment (user_id,role,scope_type,competition_id,club_slug,expires_at,revoked_at) VALUES
     ($1,'competition_admin','competition',$2,null,null,null),
-    ($1,'club_admin','club',null,'math',null,null),
+    ($1,'club_admin','club',null,$3,null,null),
     ($1,'temporary_admin','global',null,null,now()-interval '1 minute',null),
     ($1,'business_admin','global',null,null,null,now()),
-    ($1,'super_admin','club',null,'wrong-scope',null,null)`, [input.applicantUserId, input.competitionId]);
+    ($1,'super_admin','club',null,'wrong-scope',null,null)`, [input.applicantUserId, input.competitionId, clubsData[0].id]);
   const current = await resolveCurrentSessionUser(input.applicantUserId!);
   assert.equal(current?.role, "competition_admin");
   assert.deepEqual(current?.scopedCompetitionIds, [input.competitionId]);
-  assert.deepEqual(current?.scopedClubSlugs, ["math"]);
+  assert.deepEqual(current?.scopedClubSlugs, [clubsData[0].id]);
   assert.equal(current?.roles.includes("super_admin"), false);
   assert.equal(current?.roles.includes("temporary_admin"), false);
   assert.equal(current?.roles.includes("business_admin"), false);
@@ -194,7 +449,7 @@ test("persisted assignments resolve only active matching role scopes", async () 
 
 test("old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler", async () => {
   const input = await fixture();
-  await query("INSERT INTO role_assignment (user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club','math')", [input.applicantUserId]);
+  await query("INSERT INTO role_assignment (user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId, clubsData[0].id]);
   const { encode } = await import("next-auth/jwt");
   const { NextRequest } = await import("next/server");
   const { handlers } = await import("@/lib/auth/auth");
@@ -207,7 +462,7 @@ test("old signed JWT loses revoked roles and disabled identity through the actua
   }
   const active = await readOldSession();
   assert.equal(active.user.role, "student_user");
-  assert.deepEqual(active.user.scopedClubSlugs, ["math"]);
+  assert.deepEqual(active.user.scopedClubSlugs, [clubsData[0].id]);
   await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [input.applicantUserId]);
   assert.deepEqual((await readOldSession()).user.scopedClubSlugs, []);
   await query('UPDATE "user" SET status=\'disabled\' WHERE id=$1', [input.applicantUserId]);
@@ -595,13 +850,188 @@ test("a queued notice service rejects a concurrent scope move after its initial 
 
 async function editableContentFixture() {
   const input = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId!, clubsData[0].id]);
   const actor = { userId: input.applicantUserId!, role: "club_admin" as const, roles: ["club_admin" as const], scopedClubSlugs: [clubsData[0].id] };
-  const clubInput = { clubSlug: clubsData[0].id, contentType: "announcement" as const, title: "社团原文", content: "<p>原文</p>" };
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
+  const stored = await saveUploadedFile({ scope: "club", competitionId: clubsData[0].id, file: new File([new Uint8Array(image)], "cover.png", { type: "image/png" }) });
+  const clubInput = { clubSlug: clubsData[0].id, contentType: "announcement" as const, title: "社团原文", content: "<p>原文</p>", coverImage: stored.publicUrl };
   const club = await createClubContent(actor, clubInput);
   const post = await createExperiencePost(actor.userId, { title: "经验原文", content: "<p>原文</p>" }, contentAdmin);
   assert.ok(club); assert.ok(post);
   return { actor, clubInput, club, post };
 }
+
+test("club cover validation rejects missing, empty, foreign and unavailable assets before writes", async () => {
+  const { actor, clubInput, club } = await editableContentFixture();
+  const before = await readdir(storageRoot!, { recursive: true });
+  for (const coverImage of [undefined, null, "", "https://example.invalid/image.png", "/api/uploads?key=uploads/club/foreign/public/no.png", "/api/uploads?key=uploads/club/" + club.clubSlug + "/public/missing.png"]) {
+    await assert.rejects(createClubContent(actor, { ...clubInput, coverImage }));
+  }
+  for (const coverImage of [null, "", "https://example.invalid/image.png"]) {
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, coverImage }));
+  }
+  assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
+  const updated = await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, title: "保留封面" });
+  assert.equal(updated.coverImage, club.coverImage);
+  const corrupt = await saveUploadedFile({ scope: "club", competitionId: club.clubSlug, file: new File(["broken"], "broken.png", { type: "image/png" }) });
+  await assert.rejects(validateClubImage(corrupt.publicUrl, club.clubSlug), /图片格式或内容无效/);
+});
+
+test("club direct publish, edit, offline and retry share a revision without changing visibility", async () => {
+  const { actor, club } = await editableContentFixture();
+  const publish = () => executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  await publish(); await publish();
+  assert.equal((await query("SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1 AND action='publish'", [club.id])).rows[0].n, 1);
+  const published = (await getClubContentById(club.id))!;
+  assert.equal(published.status, "published"); assert.equal(published.revision, 2);
+  await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 1, title: "过时" }), ClubStatusConflictError);
+  const edited = await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title: "公开新文", content: "<p>新版</p>" });
+  assert.equal(edited.status, "published"); assert.equal(edited.revision, 3); assert.deepEqual(edited.publishedAt, published.publishedAt);
+  await assert.rejects(publish(), ClubStatusConflictError);
+  await executeClubContentAction(club.id, actor, club.clubSlug, "offline", { expectedRevision: 3 });
+  const offline = await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 4, title: "离线修改" });
+  assert.equal(offline.status, "offline"); assert.equal(offline.revision, 5);
+  await assert.rejects(executeClubContentAction(club.id, actor, clubsData[1].id, "publish", { expectedRevision: 5 }), ClubForbiddenError);
+  await executeClubContentAction(club.id, actor, club.clubSlug, "delete", { expectedRevision: 5 });
+  assert.equal(await getClubContentById(club.id), null);
+});
+
+test("club concurrent saves cannot overwrite the same published revision", async () => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const results = await Promise.allSettled(["版本甲", "版本乙"].map(title => updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title })));
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const failure = results.find(r => r.status === "rejected");
+  assert.ok(failure?.status === "rejected" && failure.reason instanceof ClubStatusConflictError);
+  assert.equal((await getClubContentById(club.id))?.revision, 3);
+});
+
+test("club commit rejects revoked grants after object preparation and preserves published bytes", async t => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const before = (await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0];
+  const blocker = await testPool.connect();
+  const log = t.mock.method(console, "error", () => undefined);
+  let pending: Promise<unknown> | undefined;
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1 AND scope_type='club'", [actor.userId]);
+    pending = updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, content: "<p>不能发布的撤权正文</p>" }).then(() => null, error => error);
+    await waitForDatabaseLock('%role_assignment%', 'transactionid');
+    await blocker.query("COMMIT");
+    assert.ok(await pending instanceof ClubForbiddenError);
+    assert.deepEqual((await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0], before);
+    assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+    assert.ok(log.mock.calls.some(call => call.arguments[0] === "[rich-text] uncommitted object"));
+    await assert.rejects(updateClubContent(club.id, { ...actor, roles: ["super_admin"], role: "super_admin" }, club.clubSlug, { expectedRevision: 2, title: "伪造权限" }), ClubForbiddenError);
+  } finally { await blocker.query("ROLLBACK"); await pending; blocker.release(); }
+});
+
+test("club save versus offline has exactly one winner and one revision conflict", async () => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const results = await Promise.allSettled([
+    updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, content: "<p>新公开正文</p>" }),
+    executeClubContentAction(club.id, actor, club.clubSlug, "offline", { expectedRevision: 2 }),
+  ]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  assert.ok(results.some(r => r.status === "rejected" && r.reason instanceof ClubStatusConflictError));
+  assert.equal((await getClubContentById(club.id))?.revision, 3);
+});
+
+test("club authorization expiring while a save waits cannot change published content", async () => {
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const before = (await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0];
+  const blocker = await testPool.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await query("UPDATE role_assignment SET expires_at=clock_timestamp()+interval '2 seconds' WHERE user_id=$1 AND scope_type='club'", [actor.userId]);
+    await blocker.query("BEGIN");
+    await blocker.query("SELECT id FROM club_content WHERE id=$1 FOR UPDATE", [club.id]);
+    pending = updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title: "到期后不能覆盖" }).then(() => null, error => error);
+    await waitForDatabaseLock('%club_content%', 'transactionid');
+    await blocker.query("SELECT pg_sleep(2.1)");
+    await blocker.query("COMMIT");
+    assert.ok(await pending instanceof ClubForbiddenError);
+    assert.deepEqual((await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0], before);
+    assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+  } finally { await blocker.query("ROLLBACK"); await pending; blocker.release(); }
+});
+
+test("club body readback failure leaves the published database and old object intact", async t => {
+  const config = { UPLOAD_STORAGE_DRIVER: "s3", S3_BUCKET: "synthetic-club-bucket", S3_REGION: "synthetic", S3_ACCESS_KEY_ID: "synthetic", S3_SECRET_ACCESS_KEY: "synthetic", S3_OBJECT_PREFIX: "club-fixtures" };
+  const previous = Object.keys(config).map(key => process.env[key]);
+  t.after(() => Object.keys(config).forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; }));
+  Object.assign(process.env, config);
+  const objects = new Map<string, Buffer>(); let corruptKey: string | undefined;
+  let corruptNextBody = false;
+  t.mock.method(S3Client.prototype, "send", async (command: unknown) => {
+    if (command instanceof PutObjectCommand) {
+      objects.set(command.input.Key!, Buffer.from(command.input.Body as Uint8Array));
+      if (corruptNextBody && command.input.Key!.includes("/rich_text/club_content-")) corruptKey = command.input.Key!;
+      return { $metadata: {} };
+    }
+    assert.ok(command instanceof GetObjectCommand);
+    const bytes = objects.get(command.input.Key!); assert.ok(bytes);
+    return { $metadata: {}, Body: Readable.from([command.input.Key === corruptKey ? Buffer.from("corrupt body") : bytes]) };
+  });
+  const log = t.mock.method(console, "error", () => undefined);
+  const { actor, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+  const before = (await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0];
+  const oldBytes = objects.get(before.content_storage_key);
+  corruptNextBody = true;
+  await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, content: "<p>不能切换的对象</p>" }), error => (error as { code: string }).code === "STORAGE_UNAVAILABLE");
+  assert.deepEqual((await query("SELECT * FROM club_content WHERE id=$1", [club.id])).rows[0], before);
+  assert.deepEqual(objects.get(before.content_storage_key), oldBytes);
+  assert.equal((await getClubContentById(club.id))?.content, "<p>原文</p>");
+  assert.ok(log.mock.calls.some(call => call.arguments[0] === "[rich-text] uncommitted object"));
+  await query("DELETE FROM club_content WHERE id=$1", [club.id]);
+});
+
+test("club creation command retries return the original record and reject changed input", async () => {
+  const { actor, clubInput } = await editableContentFixture();
+  const command = { ...clubInput, commandId: randomUUID() };
+  const created = await createClubContent(actor, command);
+  assert.equal((await createClubContent(actor, command)).id, created.id);
+  await assert.rejects(createClubContent(actor, { ...command, title: "另一命令" }), ClubStatusConflictError);
+  assert.equal((await query("SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1", [created.id])).rows[0].n, 1);
+});
+
+test("club workflow inventory, apply replay and rollback preserve bodies, grants and history", async () => {
+  const a = await editableContentFixture(), b = await editableContentFixture();
+  await query("UPDATE club_content SET status='pending_review',review_comment='历史审核',reviewed_at=now() WHERE id=$1", [a.club.id]);
+  await query("UPDATE club_content SET status='rejected',review_comment='保留驳回原因',reviewed_at=now() WHERE id=$1", [b.club.id]);
+  const before = (await query("SELECT id,author_id,club_slug,content,content_storage_key,cover_image,review_comment,reviewed_at FROM club_content WHERE id=ANY($1::uuid[]) ORDER BY id", [[a.club.id, b.club.id]])).rows;
+  const client = await testPool.connect();
+  try {
+    const dry = await migrateClubWorkflow(client, { mode: "dry-run" });
+    assert.equal(dry.changed.length, 0); assert.equal(dry.issues.length, 0);
+    const applied = await migrateClubWorkflow(client, { mode: "apply", batchSize: 1 });
+    assert.ok(applied.changed.includes(a.club.id) && applied.changed.includes(b.club.id));
+    assert.equal((await getClubContentById(a.club.id))?.status, "draft");
+    const again = await migrateClubWorkflow(client, { mode: "apply", batchSize: 1, runId: applied.runId });
+    assert.equal(again.changed.length, 0); assert.equal(again.immutableHash, applied.immutableHash); assert.equal(again.grantHash, applied.grantHash);
+    assert.deepEqual((await query("SELECT id,author_id,club_slug,content,content_storage_key,cover_image,review_comment,reviewed_at FROM club_content WHERE id=ANY($1::uuid[]) ORDER BY id", [[a.club.id, b.club.id]])).rows, before);
+    // A subsequent edit blocks rollback of that row; the untouched row can be restored.
+    await updateClubContent(a.club.id, a.actor, a.club.clubSlug, { expectedRevision: 2, title: "迁移后的新编辑" });
+    const rollback = await migrateClubWorkflow(client, { mode: "rollback", runId: applied.runId, batchSize: 1 });
+    assert.ok(rollback.conflicts.includes(a.club.id)); assert.ok(rollback.changed.includes(b.club.id));
+    assert.equal((await getClubContentById(a.club.id))?.status, "draft");
+    assert.equal((await getClubContentById(b.club.id))?.status, "rejected");
+    assert.equal((await getClubContentById(b.club.id))?.reviewComment, "保留驳回原因");
+    const rolledAgain = await migrateClubWorkflow(client, { mode: "rollback", runId: applied.runId });
+    assert.equal(rolledAgain.changed.length, 0);
+    // Published records with missing covers block apply and stay public for manual remediation.
+    await query("UPDATE club_content SET status='published',cover_image=null WHERE id=$1", [b.club.id]);
+    const blocked = await migrateClubWorkflow(client, { mode: "dry-run" });
+    assert.ok(blocked.issues.some(i => i.id === b.club.id && i.reason === "COVER_REQUIRED"));
+    await assert.rejects(migrateClubWorkflow(client, { mode: "apply" }), /blocked/);
+    assert.equal((await getClubContentById(b.club.id))?.status, "published");
+    await query("UPDATE club_content SET status='offline',cover_image=$2 WHERE id=$1", [b.club.id, b.club.coverImage]);
+  } finally { client.release(); }
+});
 
 test("club and experience storage failures leave no partial rows and preserve old references", async () => {
   const { actor, clubInput, club, post } = await editableContentFixture();
@@ -613,7 +1043,7 @@ test("club and experience storage failures leave no partial rows and preserve ol
   try {
     await assert.rejects(createClubContent(actor, { ...clubInput, title: "失败社团创建" }));
     await assert.rejects(createExperiencePost(actor.userId, { title: "失败经验创建", content: "<p>不能写</p>" }, contentAdmin));
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { content: "<p>不能写</p>" }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, content: "<p>不能写</p>" }));
     await assert.rejects(updateExperiencePost(actor.userId, post.id, { content: "<p>不能写</p>" }));
     assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='失败社团创建'")).rows[0].n, 0);
     assert.equal((await query("SELECT count(*)::int AS n FROM experience_post WHERE title='失败经验创建'")).rows[0].n, 0);
@@ -626,16 +1056,17 @@ test("club and experience storage failures leave no partial rows and preserve ol
 
 test("club audit failure rolls back creation and update while recording unreferenced objects", async t => {
   const { actor, clubInput, club } = await editableContentFixture();
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
   const before = (await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0];
   const log = t.mock.method(console, "error", () => undefined);
   await query("CREATE FUNCTION fail_club_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected club log failure'; END $$");
   await query("CREATE TRIGGER content_failure BEFORE INSERT ON club_content_logs FOR EACH ROW EXECUTE FUNCTION fail_club_log()");
   try {
     await assert.rejects(createClubContent(actor, { ...clubInput, title: "回滚社团" }));
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { title: "不能覆盖", content: "<p>不能覆盖</p>" }));
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 2, title: "不能覆盖", content: "<p>不能覆盖</p>" }));
     assert.equal((await query("SELECT count(*)::int AS n FROM club_content WHERE title='回滚社团'")).rows[0].n, 0);
     assert.deepEqual((await query('SELECT * FROM club_content WHERE id=$1', [club.id])).rows[0], before);
-    assert.equal((await query('SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1', [club.id])).rows[0].n, 1);
+    assert.equal((await query('SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1', [club.id])).rows[0].n, 2);
     const failures = log.mock.calls.filter(call => call.arguments[0] === "[rich-text] uncommitted object");
     assert.equal(failures.length, 2);
     for (const call of failures) assert.notEqual((call.arguments[1] as { storageKey: string }).storageKey, before.content_storage_key);
@@ -660,10 +1091,11 @@ test("experience SQL failure rolls back creation and update while preserving old
 test("club scope and experience ownership are denied before object writes", async () => {
   const { actor, clubInput, club, post } = await editableContentFixture();
   const before = await readdir(storageRoot!, { recursive: true });
-  const deniedActor = { ...actor, scopedClubSlugs: [] };
+  const outsider = await fixture();
+  const deniedActor = { ...actor, userId: outsider.applicantUserId!, scopedClubSlugs: [] };
   await assert.rejects(createClubContent(deniedActor, clubInput), ClubForbiddenError);
-  await assert.rejects(updateClubContent(club.id, deniedActor, club.clubSlug, { content: "<p>越界</p>" }), ClubForbiddenError);
-  await assert.rejects(updateClubContent(club.id, actor, "other-club", { content: "<p>越界</p>" }), ClubForbiddenError);
+  await assert.rejects(updateClubContent(club.id, deniedActor, club.clubSlug, { expectedRevision: club.revision, content: "<p>越界</p>" }), ClubForbiddenError);
+  await assert.rejects(updateClubContent(club.id, actor, "other-club", { expectedRevision: club.revision, content: "<p>越界</p>" }), ClubForbiddenError);
   await assert.rejects(createExperiencePost(actor.userId, { title: "越权", content: "<p>越界</p>" }, actor), /Forbidden/);
   await assert.rejects(updateExperiencePost(randomUUID(), post.id, { content: "<p>越界</p>" }), /文章不存在/);
   assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
@@ -682,10 +1114,10 @@ for (const domain of ["club", "experience"] as const) {
       await blocker.query("BEGIN");
       await blocker.query('UPDATE ' + table + " SET status='pending_review' WHERE id=$1", [id]);
       operation = (domain === "club"
-        ? updateClubContent(id, actor, club.clubSlug, { content: "<p>过时内容</p>" })
+        ? updateClubContent(id, actor, club.clubSlug, { expectedRevision: club.revision, content: "<p>过时内容</p>" })
         : updateExperiencePost(actor.userId, id, { content: "<p>过时内容</p>" }))
         .then(() => null, error => error);
-      await waitForDatabaseLock('%update "' + table + '"%', 'transactionid');
+      await waitForDatabaseLock('%' + table + '%', 'transactionid');
       await blocker.query("COMMIT");
       const error = await operation;
       assert.ok(domain === "club" ? error instanceof ClubStatusConflictError : error instanceof ExperienceConflictError);
@@ -698,18 +1130,21 @@ for (const domain of ["club", "experience"] as const) {
 
 test("club and experience refreshed bodies are sanitized and existing submission remains available", async () => {
   const { actor, club, post } = await editableContentFixture();
-  await updateClubContent(club.id, actor, club.clubSlug, { content: "<p>社团新文<script>bad()</script></p>" });
+  await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: club.revision, content: "<p>社团新文<script>bad()</script></p>" });
   await updateExperiencePost(actor.userId, post.id, { content: "<p>经验新文<script>bad()</script></p>" });
   assert.equal((await getClubContentById(club.id))?.content, "<p>社团新文</p>");
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.content, "<p>经验新文</p>");
-  await submitClubContentForReview(club.id, actor.userId);
+  await assert.rejects(submitClubContentForReview(club.id, actor.userId), /已退役/);
+  const fresh = await getClubContentById(club.id);
+  await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: fresh!.revision });
   await submitExperiencePost(actor.userId, post.id);
-  assert.equal((await getClubContentById(club.id))?.status, "pending_review");
+  assert.equal((await getClubContentById(club.id))?.status, "published");
   assert.equal((await getMyExperiencePost(actor.userId, post.id))?.status, "pending_review");
 });
 
 test("shared question command rejects forged scope, closed answers and cross-tree links", async () => {
   const input = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId!, clubsData[0].id]);
   const actor = { userId: input.applicantUserId!, role: "student_user" as const };
   const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "契约等价问题", body: "这是用于验证共同契约的合成正文。", roles: ["super_admin"] }, actor);
   assert.ok(question?.id);
@@ -730,6 +1165,7 @@ test("shared question command rejects forged scope, closed answers and cross-tre
 
 test("answer counter failure rolls back the answer and previous acceptance survives an invalid target", async () => {
   const input = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId!, clubsData[0].id]);
   const actor = { userId: input.applicantUserId!, role: "student_user" as const };
   const question = await executeQuestionCommand({ operation: "ask", competitionId: input.competitionId, title: "回滚验证问题", body: "这是用于验证原子写入的合成正文。" }, actor);
   assert.ok(question?.id);
@@ -1170,4 +1606,31 @@ test("export scan preserves latest-result dedupe across page boundaries and enfo
   await records(10_001, "rejected", true);
   await assert.rejects(listApplicationsForExport(filters), /10000/);
   assert.deepEqual(await listApplicationsForExport({ ...filters, allowedCompetitionIds: [] }), []);
+});
+
+test("club assignment commands preserve other grants, compare IDs and refresh current capabilities", async () => {
+  const adminFixture = await fixture(), target = await fixture();
+  const admin = { userId: adminFixture.applicantUserId!, role: "super_admin" as const, roles: ["super_admin" as const], scopedClubSlugs: [] };
+  const clubSlug = clubsData[0].id;
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [admin.userId]);
+  await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null });
+  const grant = (await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!;
+  assert.equal(grant.clubSlug, clubSlug);
+  const session = (await resolveCurrentSessionUser(target.applicantUserId!))!;
+  assert.deepEqual(session.scopedClubSlugs, [clubSlug]);
+  assert.equal(getSessionCapabilities(session).canAccessClubManagement, true);
+  assert.equal(getSessionCapabilities(session).canReadUserManagement, false);
+  await replaceUserRoleAssignments({ userId: target.applicantUserId!, assignments: [{ role: "student_user" }], grantedBy: admin.userId });
+  assert.equal((await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!.id, grant.id);
+  await assert.rejects(updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "revoke", expectedAssignmentId: randomUUID() }), ClubStatusConflictError);
+  await query("UPDATE role_assignment SET expires_at=now()-interval '1 second' WHERE id=$1", [grant.id]);
+  assert.deepEqual((await resolveCurrentSessionUser(target.applicantUserId!))!.scopedClubSlugs, []);
+  await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null });
+  const renewed = (await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!;
+  assert.notEqual(renewed.id, grant.id);
+  assert.ok((await query("SELECT revoked_at FROM role_assignment WHERE id=$1", [grant.id])).rows[0].revoked_at);
+  await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "revoke", expectedAssignmentId: renewed.id });
+  assert.deepEqual((await resolveCurrentSessionUser(target.applicantUserId!))!.scopedClubSlugs, []);
+  await query("UPDATE role_assignment SET role='business_admin' WHERE user_id=$1 AND scope_type='global'", [admin.userId]);
+  await assert.rejects(updateClubAdminAssignment({ ...admin, role: "super_admin", roles: ["super_admin"] }, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null }), ClubForbiddenError);
 });

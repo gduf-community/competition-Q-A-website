@@ -1,4 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+import { makeSearchProjection, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
+import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
 
 import { getDb, type Database } from "@/lib/db/client";
@@ -212,6 +214,52 @@ const publicCompetitionColumns = {
   ctaType: competitionsTable.ctaType, ctaLabelOverride: competitionsTable.ctaLabelOverride,
 };
 
+const competitionSearchFields: readonly SearchField<PublicCompetitionSummary>[] = [
+  { key: "title", weight: 10, text: item => item.title },
+  { key: "category", weight: 5, text: item => item.category },
+  { key: "department", weight: 3, text: item => item.department },
+];
+
+export async function searchPublicCompetitions(query: SearchQuery, filters: { year?: number; status?: Competition["status"] } = {}) {
+  if (isDemoDataEnabled()) {
+    const items = mockCompetitions.filter(item => item.status !== "draft" && item.status !== "archived" &&
+      (filters.year === undefined || filters.year === item.competitionYear) && (!filters.status || filters.status === item.status))
+      .map(toPublicCompetitionSummary);
+    return { ...searchInMemory({ kind: "complete", items }, query, { fields: competitionSearchFields, id: item => item.id,
+      compare: (a, b) => resolveSortTimestamp(a.registrationStartAt) - resolveSortTimestamp(b.registrationStartAt) }),
+      years: await listPublicCompetitionYears(), filters };
+  }
+  return withPublicSearch(query, () => getDb().transaction(async tx => {
+    const deadline = searchDeadline(tx, query);
+    await deadline();
+    const base = publicCompetitionWhere(filters)!;
+    await assertRegexDataBudget(tx, query, sql`${competitionsTable}`, base, [sql`${competitionsTable.title}`, sql`${competitionsTable.category}`, sql`${competitionsTable.department}`]);
+    if (query.q) {
+      const [missing] = await tx.select({ total: count() }).from(competitionsTable).where(and(base, sql`${competitionsTable.searchText} IS NULL`));
+      if (missing.total) throw new SearchServiceError("SEARCH_NOT_READY", "搜索数据尚未完成回填，请稍后重试。");
+    }
+    const score = searchScoreSQL(sql`${competitionsTable.searchText}`, query, competitionSearchFields);
+    const where = and(base, query.q ? sql`${score} > 0` : undefined);
+    await deadline();
+    const [totalRow] = await tx.select({ total: count() }).from(competitionsTable).where(where);
+    await deadline();
+    const rows = await tx.select(publicCompetitionColumns).from(competitionsTable).where(where)
+      .orderBy(sql`${score} DESC`, sql`${competitionsTable.registrationStartAt} ASC NULLS LAST`, asc(competitionsTable.id))
+      .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
+    await deadline();
+    const years = await tx.select({ year: competitionsTable.competitionYear, total: count() }).from(competitionsTable)
+      .where(publicCompetitionWhere({})).groupBy(competitionsTable.competitionYear).orderBy(desc(competitionsTable.competitionYear));
+    const items = rows.map(row => {
+      const item: PublicCompetitionSummary = { ...row, registrationMode: row.registrationMode === "both" ? "team" : row.registrationMode,
+        maxAdvisors: row.maxAdvisors ?? 2, registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
+        registrationEndAt: row.registrationEndAt?.toISOString() ?? null, eventStartAt: row.eventStartAt?.toISOString() ?? null,
+        eventEndAt: row.eventEndAt?.toISOString() ?? null };
+      return scoreSearchItem(item, query, competitionSearchFields);
+    });
+    return { items, total: totalRow.total, query, years, filters };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" }));
+}
+
 function publicCompetitionWhere(query: PublicCompetitionQuery) {
   const keyword = query.keyword;
   return and(
@@ -422,6 +470,7 @@ export async function createCompetitionRecord(id: string, input: StoredCompetiti
         status: "draft",
         summary: input.summary,
         department: input.department,
+        searchText: makeSearchProjection({ title: input.title, category: input.category, department: input.department }),
         registrationMode:
           input.registrationMode === "team" ? "team" : "individual",
         maxTeamSize: normalizedMaxTeamSize,
@@ -555,6 +604,7 @@ export async function updateCompetitionInTransaction(
   }
 
   const candidate = { ...current, ...values };
+  values.searchText = makeSearchProjection({ title: candidate.title, category: candidate.category, department: candidate.department });
   if (candidate.registrationMode === "team" && candidate.maxTeamSize < 2) throw new Error("团队报名比赛的每队人数不能小于 2");
   if (candidate.registrationStartAt && candidate.registrationEndAt && candidate.registrationStartAt >= candidate.registrationEndAt) throw new Error("报名开始时间必须早于报名截止时间");
   if (candidate.eventStartAt && candidate.eventEndAt && candidate.eventStartAt >= candidate.eventEndAt) throw new Error("比赛开始时间必须早于比赛结束时间");

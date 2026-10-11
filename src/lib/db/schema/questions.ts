@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { competitions } from "./competitions";
 import { users } from "./users";
 import { questionStatusEnum } from "./enums";
@@ -15,6 +15,7 @@ export const questions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     title: varchar("title", { length: 255 }).notNull(),
     body: text("body").notNull(),
+    searchText: jsonb("search_text").$type<Record<string, unknown>>(),
     status: questionStatusEnum("status").default("open").notNull(),
     isPinned: boolean("is_pinned").default(false).notNull(),
     answerCount: integer("answer_count").default(0).notNull(),

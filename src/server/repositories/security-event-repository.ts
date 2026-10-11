@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "@/lib/search";
 import { securityEvents } from "@/lib/db/schema";
 import type {
   SecurityEventRecord,
@@ -158,7 +159,7 @@ export async function listSecurityEvents(filter: SecurityEventFilter = {}) {
   if (filter.ip) conditions.push(eq(securityEvents.ip, filter.ip));
   if (filter.userId) conditions.push(eq(securityEvents.userId, filter.userId));
   if (filter.path)
-    conditions.push(sql`${securityEvents.path} ILIKE ${`%${filter.path}%`}`);
+    conditions.push(sql`${securityEvents.path} ILIKE ${`%${escapeLikePattern(filter.path)}%`} ESCAPE '!'`);
   if (filter.status !== undefined)
     conditions.push(eq(securityEvents.status, filter.status));
   if (filter.from) conditions.push(gte(securityEvents.createdAt, filter.from));
