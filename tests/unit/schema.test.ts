@@ -17,6 +17,9 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.competition"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.competition"].columns.search_text.notNull, false);
   delete tables["public.competition"].columns.search_text;
+  assert.equal(tables["public.question"].columns.search_text.type, "jsonb");
+  assert.equal(tables["public.question"].columns.search_text.notNull, false);
+  delete tables["public.question"].columns.search_text;
   // Only the explicitly verified additive search column differs from the pre-split baseline.
   assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "1d173544de0fe5cbdc8f3b2c548bc4bd4442d7b0b88a10213849473a39fef417");
   assert.equal(Object.keys(snapshot.tables as object).length, 37);
