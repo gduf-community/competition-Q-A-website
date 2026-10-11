@@ -19,6 +19,7 @@ export async function DELETE(
     {
       scope: "api:admin:clubs:admins:unbind",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanManageClubAdmins(sessionUser),
       rateLimit: {
         namespace: "api:admin:clubs:admins:unbind",

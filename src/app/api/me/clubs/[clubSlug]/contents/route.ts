@@ -36,6 +36,7 @@ export async function GET(
     {
       scope: "api:me:clubs:contents:list",
       auth: true,
+      requireCurrentAuthorization: true,
       onError: createClubErrorHandler("获取社团内容失败。"),
     },
     async ({ request: guardedRequest, sessionUser }) => {
@@ -65,6 +66,7 @@ export async function POST(
     {
       scope: "api:me:clubs:contents:create",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:clubs:contents:create",
         limit: 10,

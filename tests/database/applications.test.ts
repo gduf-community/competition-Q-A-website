@@ -7,7 +7,9 @@ import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
-import { createClubContent, updateClubContent } from "@/server/services/club-content-service";
+import { createClubContent, updateClubContent, updateClubAdminAssignment } from "@/server/services/club-content-service";
+import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
+import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
 import { createExperiencePost, updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
 import { getMyExperiencePost, submitExperiencePost } from "@/server/repositories/experience-post-repository";
@@ -173,14 +175,14 @@ test("persisted assignments resolve only active matching role scopes", async () 
   const input = await fixture();
   await query(`INSERT INTO role_assignment (user_id,role,scope_type,competition_id,club_slug,expires_at,revoked_at) VALUES
     ($1,'competition_admin','competition',$2,null,null,null),
-    ($1,'club_admin','club',null,'math',null,null),
+    ($1,'club_admin','club',null,$3,null,null),
     ($1,'temporary_admin','global',null,null,now()-interval '1 minute',null),
     ($1,'business_admin','global',null,null,null,now()),
-    ($1,'super_admin','club',null,'wrong-scope',null,null)`, [input.applicantUserId, input.competitionId]);
+    ($1,'super_admin','club',null,'wrong-scope',null,null)`, [input.applicantUserId, input.competitionId, clubsData[0].id]);
   const current = await resolveCurrentSessionUser(input.applicantUserId!);
   assert.equal(current?.role, "competition_admin");
   assert.deepEqual(current?.scopedCompetitionIds, [input.competitionId]);
-  assert.deepEqual(current?.scopedClubSlugs, ["math"]);
+  assert.deepEqual(current?.scopedClubSlugs, [clubsData[0].id]);
   assert.equal(current?.roles.includes("super_admin"), false);
   assert.equal(current?.roles.includes("temporary_admin"), false);
   assert.equal(current?.roles.includes("business_admin"), false);
@@ -194,7 +196,7 @@ test("persisted assignments resolve only active matching role scopes", async () 
 
 test("old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler", async () => {
   const input = await fixture();
-  await query("INSERT INTO role_assignment (user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club','math')", [input.applicantUserId]);
+  await query("INSERT INTO role_assignment (user_id,role,scope_type,club_slug) VALUES ($1,'club_admin','club',$2)", [input.applicantUserId, clubsData[0].id]);
   const { encode } = await import("next-auth/jwt");
   const { NextRequest } = await import("next/server");
   const { handlers } = await import("@/lib/auth/auth");
@@ -207,7 +209,7 @@ test("old signed JWT loses revoked roles and disabled identity through the actua
   }
   const active = await readOldSession();
   assert.equal(active.user.role, "student_user");
-  assert.deepEqual(active.user.scopedClubSlugs, ["math"]);
+  assert.deepEqual(active.user.scopedClubSlugs, [clubsData[0].id]);
   await query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [input.applicantUserId]);
   assert.deepEqual((await readOldSession()).user.scopedClubSlugs, []);
   await query('UPDATE "user" SET status=\'disabled\' WHERE id=$1', [input.applicantUserId]);
@@ -1170,4 +1172,29 @@ test("export scan preserves latest-result dedupe across page boundaries and enfo
   await records(10_001, "rejected", true);
   await assert.rejects(listApplicationsForExport(filters), /10000/);
   assert.deepEqual(await listApplicationsForExport({ ...filters, allowedCompetitionIds: [] }), []);
+});
+
+test("club assignment commands preserve other grants, compare IDs and refresh current capabilities", async () => {
+  const adminFixture = await fixture(), target = await fixture();
+  const admin = { userId: adminFixture.applicantUserId!, role: "super_admin" as const, roles: ["super_admin" as const], scopedClubSlugs: [] };
+  const clubSlug = clubsData[0].id;
+  await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null });
+  const grant = (await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!;
+  assert.equal(grant.clubSlug, clubSlug);
+  const session = (await resolveCurrentSessionUser(target.applicantUserId!))!;
+  assert.deepEqual(session.scopedClubSlugs, [clubSlug]);
+  assert.equal(getSessionCapabilities(session).canAccessClubManagement, true);
+  assert.equal(getSessionCapabilities(session).canReadUserManagement, false);
+  await replaceUserRoleAssignments({ userId: target.applicantUserId!, assignments: [{ role: "student_user" }], grantedBy: admin.userId });
+  assert.equal((await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!.id, grant.id);
+  await assert.rejects(updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "revoke", expectedAssignmentId: randomUUID() }), ClubStatusConflictError);
+  await query("UPDATE role_assignment SET expires_at=now()-interval '1 second' WHERE id=$1", [grant.id]);
+  assert.deepEqual((await resolveCurrentSessionUser(target.applicantUserId!))!.scopedClubSlugs, []);
+  await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null });
+  const renewed = (await getAdminUserById(target.applicantUserId!))!.roleAssignments.find(item => item.scopeType === "club")!;
+  assert.notEqual(renewed.id, grant.id);
+  assert.ok((await query("SELECT revoked_at FROM role_assignment WHERE id=$1", [grant.id])).rows[0].revoked_at);
+  await updateClubAdminAssignment(admin, target.applicantUserId!, { clubSlug, action: "revoke", expectedAssignmentId: renewed.id });
+  assert.deepEqual((await resolveCurrentSessionUser(target.applicantUserId!))!.scopedClubSlugs, []);
+  await assert.rejects(updateClubAdminAssignment({ ...admin, role: "business_admin", roles: ["business_admin"] }, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null }), ClubForbiddenError);
 });

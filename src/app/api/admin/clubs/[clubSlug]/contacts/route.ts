@@ -23,6 +23,7 @@ export async function GET(
     {
       scope: "api:admin:clubs:contacts:list",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanManageClubAdmins(sessionUser),
       onError: createClubErrorHandler("获取联系方式失败。"),
     },
@@ -48,6 +49,7 @@ export async function PUT(
     {
       scope: "api:admin:clubs:contacts:update",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanManageClubAdmins(sessionUser),
       rateLimit: {
         namespace: "api:admin:clubs:contacts:update",
