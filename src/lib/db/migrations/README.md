@@ -1,5 +1,13 @@
 # 数据库迁移目录说明
 
+| 文件 | 本次新增 |
+| --- | --- |
+| `0031_club_workflow_migration_ledger.sql` | [受控社团状态迁移 ledger](./0031_club_workflow_migration_ledger.sql)，不自动改变业务数据 |
+
+
+2026-10-11 社团兼容迁移：新增 `0030_club_content_revision.sql`，共 37 份 SQL。revision 从 1 回填、保存/状态动作递增，创建命令哈希及审计前后版本留存。仅更改 Schema，不自动迁移旧审核状态或补封面。由单一 release runner 显式执行；本地合成库已重放两遍，生产尚未执行。回退保留新列与新对象，回到支持直接发布及 revision 的兼容版本；禁止回到旧审核写入口。旧 pending/rejected 的受控转换由 #74 工具执行。
+
+
 最后更新：2026-10-08
 
 ## 当前基线
@@ -17,6 +25,7 @@
 | 文件 | 作用 |
 |:---|:---|
 | `0030_add_competition_search_projection.sql` | JS Unicode 比较投影、原文变更失效守卫；需分批回填 |
+| `0030_club_content_revision.sql` | [兼容 revision/创建命令哈希/审计版本](./0030_club_content_revision.sql)，不改变旧审核状态 |
 | `0000_init.sql` | 初始化核心表与枚举 |
 | `0001_add_qa.sql` | 问答模块基础表 |
 | `0002_add_user_profile.sql` | 个人中心扩展资料表 |
