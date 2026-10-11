@@ -209,7 +209,7 @@ export const adminSearchConfig: Record<string, SearchTargetConfig> = {
 };
 
 export function assertAllowedTarget(target: string): SearchTargetConfig {
-  const config = adminSearchConfig[target];
+  const config = Object.prototype.hasOwnProperty.call(adminSearchConfig, target) ? adminSearchConfig[target] : undefined;
   if (!config) {
     throw new Error("Invalid search target.");
   }

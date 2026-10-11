@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
+
 import { z } from "zod";
 
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
@@ -23,11 +24,15 @@ const querySchema = z.object({
 export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
   if (!canManageSecurityCenter(sessionUser)) {
-    return NextResponse.json({ message: "无权访问" }, { status: 403 });
+    return jsonWithPrivateNoStore({ message: "无权访问" }, { status: 403 });
   }
 
   try {
     const url = new URL(request.url);
+    const pagination = new URLSearchParams();
+    for (const [key, value] of url.searchParams) { searchParameter(url.searchParams, key); if (key === "page" || key === "page_size") pagination.set(key === "page_size" ? "pageSize" : key, value); }
+    if (url.searchParams.has("mode") || url.searchParams.has("q") || url.searchParams.has("keyword")) throw new SearchQueryError("INVALID_QUERY", "此入口仅支持批准的安全事件筛选。");
+    const pageQuery = parseSearchQuery(pagination, { maxPageSize: 200 });
     const parsed = querySchema.parse({
       eventType: url.searchParams.get("event_type")?.trim() || undefined,
       severity: url.searchParams.get("severity")?.trim() || undefined,
@@ -38,8 +43,8 @@ export async function GET(request: Request) {
       status: url.searchParams.get("status")?.trim() || undefined,
       from: url.searchParams.get("from")?.trim() || undefined,
       to: url.searchParams.get("to")?.trim() || undefined,
-      page: url.searchParams.get("page")?.trim() || undefined,
-      pageSize: url.searchParams.get("page_size")?.trim() || undefined,
+      page: pageQuery.page,
+      pageSize: pageQuery.pageSize,
     });
 
     const payload = await listSecurityEvents({
@@ -58,10 +63,10 @@ export async function GET(request: Request) {
 
     return jsonWithPrivateNoStore(payload);
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ message: "查询参数不合法" }, { status: 400 });
+    if (error instanceof z.ZodError || error instanceof SearchQueryError) {
+      return jsonWithPrivateNoStore({ message: "查询参数不合法" }, { status: 400 });
     }
     console.error("[admin/security/events] failed:", error);
-    return NextResponse.json({ message: "读取安全事件失败" }, { status: 500 });
+    return jsonWithPrivateNoStore({ message: "读取安全事件失败" }, { status: 500 });
   }
 }

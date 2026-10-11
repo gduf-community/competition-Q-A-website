@@ -1,6 +1,8 @@
 import type { ApplicationDetailForReview, ApplicationForEdit } from "@/lib/contracts/applications";
 export type { ApplicationDetailForReview, ApplicationForEdit } from "@/lib/contracts/applications";
-import type { ApplicationQueryFilters as QueryFilters } from "@/lib/contracts/applications";
+import type { ApplicationQueryFilters } from "@/lib/contracts/applications";
+import { escapeLikePattern, type SearchMode } from "@/lib/search";
+type QueryFilters = ApplicationQueryFilters & { mode?: SearchMode };
 import { queryDemoApplications } from "./application-demo";
 import { normalizeExportValue, extractPlainTextField, extractTeamName, extractStatement, extractSelectedSubTrack, extractTeamMemberNames, type ApplicationExportRecord, type ApplicationTeamMemberExportRecord } from "@/lib/application-export";
 export type { ApplicationExportRecord, ApplicationTeamMemberExportRecord } from "@/lib/application-export";
@@ -11,7 +13,6 @@ import {
   asc,
   desc,
   eq,
-  ilike,
   inArray,
   lt,
   sql,
@@ -59,6 +60,14 @@ export type { SubmitApplicationInput } from "@/server/repositories/application-c
 
 const applicantUser = alias(users, "applicant_user");
 const reviewerUser = alias(users, "reviewer_user");
+
+/** The same literal keyword predicate is used by list and export. */
+function applicationKeywordCondition(filters: QueryFilters) {
+  if (!filters.keyword) return undefined;
+  return or(...[competitions.title, applicantUser.name, applicantUser.college].map(column => filters.mode === "exact"
+    ? sql`lower(CAST(${column} AS text)) = ${filters.keyword!.toLowerCase()}`
+    : sql`${column} ILIKE ${`%${escapeLikePattern(filters.keyword!)}%`} ESCAPE '!'`));
+}
 
 type QueryApplicationRow = {
   registrationId: string;
@@ -118,16 +127,8 @@ async function queryApplications(filters: QueryFilters = {}) {
   const db = getDb();
   const conditions: SQL[] = [];
 
-  if (filters.keyword) {
-    const keyword = `%${filters.keyword}%`;
-    conditions.push(
-      or(
-        ilike(competitions.title, keyword),
-        ilike(applicantUser.name, keyword),
-        ilike(applicantUser.college, keyword),
-      )!,
-    );
-  }
+  const keywordCondition = applicationKeywordCondition(filters);
+  if (keywordCondition) conditions.push(keywordCondition);
 
   if (filters.status) {
     conditions.push(eq(registrations.status, filters.status));
@@ -481,16 +482,8 @@ type ExportCursor = { id: string; updatedAt: Date };
 async function queryApplicationExportPage(db: Pick<Database, "select">, filters: QueryFilters, cursor: ExportCursor | undefined, limit: number) {
   const conditions: SQL[] = [];
 
-  if (filters.keyword) {
-    const keyword = `%${filters.keyword}%`;
-    conditions.push(
-      or(
-        ilike(competitions.title, keyword),
-        ilike(applicantUser.name, keyword),
-        ilike(applicantUser.college, keyword),
-      )!,
-    );
-  }
+  const keywordCondition = applicationKeywordCondition(filters);
+  if (keywordCondition) conditions.push(keywordCondition);
 
   if (filters.status) {
     conditions.push(eq(registrations.status, filters.status));
