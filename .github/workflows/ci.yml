@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ""
+      companion_web_sha:
+        description: "跨仓联调的 Web 完整 SHA；默认使用合并后的 Web main"
+        required: true
+        type: string
+        default: "0b0d594952897ea1d90c39b7afb5b7430571f078"
 
 permissions:
   contents: read
@@ -158,7 +163,7 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: b78c7a8003bd9d769373f3ca8837525c888dc8be
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -221,7 +226,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: b78c7a8003bd9d769373f3ca8837525c888dc8be
+          ref: ${{ inputs.companion_web_sha }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -236,6 +241,11 @@ jobs:
       - name: Test standalone API and both Web trust modes with disposable local data
         env:
           TEST_WEB_DIRECTORY: ${{ github.workspace }}/build/web-ci
+        run: node --import tsx --test tests/runtime/security-http.test.ts
+      - name: Test explicitly enabled bounded regex with disposable local data
+        env:
+          TEST_WEB_DIRECTORY: ${{ github.workspace }}/build/web-ci
+          TEST_SEARCH_REGEX_ENABLED: "true"
         run: node --import tsx --test tests/runtime/security-http.test.ts
 
   required:

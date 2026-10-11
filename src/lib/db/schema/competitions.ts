@@ -17,6 +17,7 @@ export const competitions = pgTable(
     status: competitionStatusEnum("status").default("draft").notNull(),
     summary: text("summary").notNull(),
     department: varchar("department", { length: 120 }).notNull(),
+    searchText: jsonb("search_text").$type<Record<string, unknown>>(),
     registrationMode: registrationModeEnum("registration_mode")
       .default("individual")
       .notNull(),

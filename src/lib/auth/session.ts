@@ -5,6 +5,7 @@ import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { pickPrimaryRole } from "@/lib/auth/role-utils";
 import { resolveStoredEmail } from "@/lib/security/personal-data";
+import { clubsData } from "@/lib/data/clubs";
 export interface RegistrationDataGrant {
   id: string;
   role: string;
@@ -54,7 +55,7 @@ export async function resolveCurrentSessionUser(userId: string): Promise<Session
   const validAssignments = records.filter((item) =>
     (item.scopeType === "global" && item.role !== "club_admin" && item.role !== "competition_admin") ||
     (item.scopeType === "competition" && item.role === "competition_admin" && item.competitionId) ||
-    (item.scopeType === "club" && item.role === "club_admin" && item.clubSlug),
+    (item.scopeType === "club" && item.role === "club_admin" && clubsData.some(club => club.id === item.clubSlug)),
   );
   const roles: UserRole[] = [...new Set(validAssignments.map((item) => item.role))];
   return {

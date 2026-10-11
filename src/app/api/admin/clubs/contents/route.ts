@@ -4,7 +4,7 @@ import { z } from "zod";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { assertCanReviewClubContent } from "@/server/permissions/club-permissions";
+import { assertCanReviewClubContent, buildClubPermissionActor, getAllowedClubContentActions } from "@/server/permissions/club-permissions";
 import { listContentsForReview } from "@/server/repositories/club-repository";
 
 const queryStatusSchema = z
@@ -12,8 +12,7 @@ const queryStatusSchema = z
   .optional();
 
 /**
- * 平台管理员：内容审核列表。
- * GET /api/admin/clubs/contents?status=pending_review&clubSlug=quant-investment
+ * 平台治理只读列表；旧审核动作已退役，默认只列已发布内容供强制下线。
  */
 export async function GET(request: Request) {
   return withApiGuard(
@@ -21,6 +20,7 @@ export async function GET(request: Request) {
     {
       scope: "api:admin:clubs:contents:list",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanReviewClubContent(sessionUser),
       onError(error) {
         if (isMissingRelationError(error)) {
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
         );
       },
     },
-    async ({ request: guardedRequest }) => {
+    async ({ request: guardedRequest, sessionUser }) => {
       const { searchParams } = new URL(guardedRequest.url);
       const clubSlug = searchParams.get("clubSlug") ?? undefined;
       const parsedStatus = queryStatusSchema.safeParse(
@@ -45,10 +45,11 @@ export async function GET(request: Request) {
         );
       }
       // 默认只看待审核队列，除非显式指定其他状态
-      const statusFilter = parsedStatus.data ?? "pending_review";
+      const statusFilter = parsedStatus.data ?? "published";
 
       const contents = await listContentsForReview(clubSlug, statusFilter);
-      return jsonWithPrivateNoStore({ data: contents });
+      const actor = buildClubPermissionActor(sessionUser);
+      return jsonWithPrivateNoStore({ data: contents.map(content => ({ ...content, allowedActions: getAllowedClubContentActions(actor, content) })) });
     },
   );
 }

@@ -1,11 +1,21 @@
 # 数据库迁移目录说明
 
-最后更新：2026-10-08
+| 文件 | 本次新增 |
+| --- | --- |
+| `0031_club_workflow_migration_ledger.sql` | [受控社团状态迁移 ledger](./0031_club_workflow_migration_ledger.sql)，不自动改变业务数据 |
+
+
+2026-10-11 社团兼容迁移：新增 `0030_club_content_revision.sql`，合并比赛/问答搜索投影后共 39 份 SQL。revision 从 1 回填、保存/状态动作递增，创建命令哈希及审计前后版本留存。仅更改 Schema，不自动迁移旧审核状态或补封面。由单一 release runner 显式执行；本地合成库已重放两遍，生产尚未执行。回退保留新列与新对象，回到支持直接发布及 revision 的兼容版本；禁止回到旧审核写入口。旧 pending/rejected 的受控转换由 #74 工具执行。
+
+
+最后更新：2026-10-11
 
 ## 当前基线
 
-- 当前最新 SQL：`0029_add_existing_supervisor_role.sql`
-- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共35份，2026-10-02枚举前置SQL及2026-10-08新增0029尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
+本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
+
+- 当前最新 SQL：`0031_add_question_search_projection.sql` 与 `0031_club_workflow_migration_ledger.sql`
+- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共39份，2026-10-02枚举前置SQL及2026-10-08新增0029尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
 0029 仅补齐代码中已有的 supervisor 枚举，不给任何账号赋权。0014 修改不撤销已持久化的业务授权；来源审查由维护者完成。
@@ -14,6 +24,8 @@
 
 | 文件 | 作用 |
 |:---|:---|
+| `0030_add_competition_search_projection.sql` | JS Unicode 比较投影、原文变更失效守卫；需分批回填 |
+| `0030_club_content_revision.sql` | [兼容 revision/创建命令哈希/审计版本](./0030_club_content_revision.sql)，不改变旧审核状态 |
 | `0000_init.sql` | 初始化核心表与枚举 |
 | `0001_add_qa.sql` | 问答模块基础表 |
 | `0002_add_user_profile.sql` | 个人中心扩展资料表 |
@@ -59,7 +71,7 @@
 
 ## 执行方式
 
-- 生产启动命令 `pnpm start` 会先运行 `scripts/apply-migration.mjs`，再启动 Next.js。
+- 生产启动命令 `pnpm start` 仅启动 API，不执行迁移；release runner 必须显式执行 `pnpm db:migrate`。
 - 可单独运行 `pnpm run db:migrate:sql` 执行同一脚本。
 - 脚本按文件名排序逐份运行，每份 SQL 使用独立事务，目前没有独立迁移账本；SQL 必须可安全重放。
 - `pnpm run db:generate` 用于生成或校对 Drizzle 产物，不等于生产迁移已执行。
@@ -69,3 +81,10 @@
 - 目录读取、连接和 SQL 执行错误都会导致非零退出。
 - 历史库已人工确认存在对应对象时，可在单次基线处理中临时设置 `MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true`。
 - 该开关只放行 PostgreSQL 的重复表或关系、重复对象、重复列冲突，并会跳过冲突所在的整份 SQL；必须先核对该文件其余语句均已生效，且不得作为生产常驻配置。
+
+| 新增迁移 | 说明 |
+| --- | --- |
+| `0030_add_competition_search_projection.sql` | 比赛比较投影与source守卫，需search:backfill |
+| `0031_add_question_search_projection.sql` | 问答比较投影与source守卫，需search:backfill |
+
+当前start不迁移；单一release runner显式执行db:migrate。两表旧数据与SQL seed/import后须运行search:backfill，本轮未执行生产。

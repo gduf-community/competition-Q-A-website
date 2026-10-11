@@ -45,10 +45,12 @@
         "security",
         "competitions",
         "profiles",
+        "clubs",
         "portal"
       ],
       "unitTests": [
         "tests/unit/data-mode.test.ts",
+        "tests/unit/search.test.ts",
         "tests/unit/schema.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/ci/module-ci.test.mjs",
@@ -144,7 +146,8 @@
           "getCompetitionById",
           "listPublicCompetitionSummaries",
           "countPublicCompetitions",
-          "listPublicCompetitionYears"
+          "listPublicCompetitionYears",
+          "searchPublicCompetitions"
         ]
       }
     },
@@ -194,12 +197,15 @@
         "src/app/api/clubs/",
         "src/app/api/me/clubs/",
         "src/app/api/admin/clubs/",
-        "src/app/api/club-error-response.ts"
+        "src/app/api/club-error-response.ts",
+        "src/app/api/club-content-command.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/clubs.ts",
         "src/lib/data/club",
-        "src/server/permissions/club-permissions.ts"
+          "src/server/permissions/club-permissions.ts",
+          "src/server/errors/club-errors.ts",
+          "src/server/services/club-content-service.ts"
       ],
       "dependsOn": [
         "core",
@@ -296,7 +302,8 @@
           "listCommentsByQuestion"
         ],
         "src/server/repositories/question-repository.ts": [
-          "listQuestionsByCompetition"
+          "listQuestionsByCompetition",
+          "searchPublicQuestions"
         ]
       }
     },

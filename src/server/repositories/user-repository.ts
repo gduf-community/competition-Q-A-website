@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { normalizeSearchText, type SearchMode } from "@/lib/search";
 
 import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
 import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
@@ -32,7 +33,8 @@ const WRITE_DISABLED_MESSAGE =
 export interface AdminRoleAssignmentRecord {
   id: string;
   role: UserRole;
-  scopeType: "global" | "competition";
+  scopeType: "global" | "competition" | "club";
+  clubSlug?: string | null;
   competitionId: string | null;
   competitionTitle: string | null;
   expiresAt: string | null;
@@ -50,6 +52,7 @@ export interface AdminUserRecord {
 
 interface ListAdminUsersOptions {
   keyword?: string;
+  mode?: SearchMode;
   canSearchExactEmail?: boolean;
 }
 
@@ -67,9 +70,6 @@ function buildActiveAssignmentFilter(userId?: string) {
   const baseConditions = [
     isNull(roleAssignments.revokedAt),
     or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, now)),
-    // 社团管理员绑定（scope_type = 'club'）由 club_admin 接口单独管理，
-    // 不进入后台用户管理的角色列表。
-    ne(roleAssignments.scopeType, "club"),
   ];
 
   if (userId) {
@@ -87,6 +87,7 @@ const adminUserStatusSearchMap: Record<PlatformUser["status"], string[]> = {
 
 function matchesAdminUserKeyword(input: {
   keyword?: string;
+  mode?: SearchMode;
   name: string;
   email: string;
   emailHashMatches?: boolean;
@@ -118,7 +119,8 @@ function matchesAdminUserKeyword(input: {
     ...roleKeywords,
   ];
 
-  return haystacks.some((value) => value.toLowerCase().includes(keyword));
+  const ordinary = normalizeSearchText(keyword, input.mode);
+  return haystacks.some(value => input.mode === "exact" ? normalizeSearchText(value, "exact") === ordinary : normalizeSearchText(value).includes(ordinary));
 }
 
 export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
@@ -141,6 +143,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
       .filter((item) =>
         matchesAdminUserKeyword({
           keyword: options.keyword,
+          mode: options.mode,
           name: item.row.name,
           email: item.row.email,
           maskedEmail: item.maskedEmail,
@@ -196,6 +199,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
         role: roleAssignments.role,
         scopeType: roleAssignments.scopeType,
         competitionId: roleAssignments.competitionId,
+        clubSlug: roleAssignments.clubSlug,
         expiresAt: roleAssignments.expiresAt,
       })
       .from(roleAssignments)
@@ -223,13 +227,13 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
 
   const assignmentMap = new Map<string, AdminRoleAssignmentRecord[]>();
   for (const row of roleRows) {
-    if (row.scopeType === "club") continue;
     const list = assignmentMap.get(row.userId) ?? [];
-    const normalizedRole = normalizeUserRole(row.role);
+    const normalizedRole = row.scopeType === "club" ? row.role : normalizeUserRole(row.role);
     list.push({
       id: row.id,
       role: normalizedRole,
       scopeType: row.scopeType,
+      clubSlug: row.clubSlug,
       competitionId: row.competitionId,
       competitionTitle: row.competitionId
         ? competitionMap.get(row.competitionId) ?? null
@@ -270,6 +274,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
     .filter((item) =>
       matchesAdminUserKeyword({
         keyword: options.keyword,
+        mode: options.mode,
         name: item.raw.name,
         email: item.email,
         emailHashMatches: item.emailHashMatches,

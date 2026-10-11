@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
 import { getSessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { eventLogs } from "@/lib/db/schema";
@@ -60,6 +61,7 @@ async function exportResponse(request: Request, audit: { grantId: string | null;
         message: "导出报名数据过于频繁，请稍后再试。",
       },
       onError(error) {
+        if (error instanceof SearchQueryError) return jsonWithPrivateNoStore({ code: error.code, message: error.message }, { status: 400 });
         return jsonWithPrivateNoStore(
           { message: error instanceof RegistrationDataError ? error.message : "导出报名数据暂不可用。" },
           { status: error instanceof RegistrationDataError ? error.status : 503 },
@@ -68,15 +70,18 @@ async function exportResponse(request: Request, audit: { grantId: string | null;
     },
     async ({ sessionUser }) => {
       const url = new URL(request.url);
-      const parsed = z.object({ competitionId: z.uuid(), format: z.enum(["csv", "xlsx"]) }).safeParse({
-        competitionId: url.searchParams.get("competitionId")?.trim(),
-        format: (url.searchParams.get("format") ?? "csv").toLowerCase(),
+      if ([...url.searchParams.keys()].some(key => !["competitionId", "format", "q", "keyword", "mode", "status"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "导出搜索参数不合法。");
+      const query = parseSearchQuery(url.searchParams);
+      const parsed = z.object({ competitionId: z.uuid(), format: z.enum(["csv", "xlsx"]), status: z.enum(["draft", "submitted", "approved", "rejected", "withdrawn", "cancelled"]).optional() }).safeParse({
+        competitionId: searchParameter(url.searchParams, "competitionId"),
+        format: (searchParameter(url.searchParams, "format") ?? "csv").toLowerCase(),
+        status: searchParameter(url.searchParams, "status") ?? undefined,
       });
       if (!parsed.success) return jsonWithPrivateNoStore({ message: "请选择单个比赛，格式须为 csv 或 xlsx。" }, { status: 400 });
       const { competitionId, format } = parsed.data;
       const grant = assertCanExportRegistrationPII(sessionUser, competitionId);
       audit.grantId = grant.id;
-      const applications = await listApplicationsForExport({ competitionId,
+      const applications = await listApplicationsForExport({ competitionId, keyword: query.q || undefined, mode: query.mode, status: parsed.data.status,
         allowedCompetitionIds: getRegistrationDataScope(sessionUser).allowedCompetitionIds });
       audit.rowCount = applications.length;
 
