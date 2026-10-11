@@ -16,7 +16,8 @@ export function clubContentCommand(action: "publish" | "offline" | "delete" | "a
       onError: createClubErrorHandler("社团内容操作失败。"),
     }, async ({ request: guardedRequest, sessionUser }) => {
       const actor = buildClubPermissionActor(sessionUser);
-      if (pathSlug) assertCanManageClubContent(actor, pathSlug);
+      if (pathSlug && action === "offline" && actor.roles.includes("business_admin")) assertCanReviewClubContent(actor);
+      else if (pathSlug) assertCanManageClubContent(actor, pathSlug);
       else assertCanReviewClubContent(actor);
       const current = await getClubContentWriteState(id);
       if (!current || (pathSlug && current.clubSlug !== pathSlug)) throw new ClubNotFoundError("内容不存在。");
