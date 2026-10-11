@@ -8,6 +8,8 @@ import { resolveLocalFilePath } from "@/lib/storage/local-storage";
 import { readS3File } from "@/lib/storage/s3-storage";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { sanitizeRichTextImageSrc } from "@/lib/security/html-sanitize";
+import { uploadFilesService } from "@/server/services/upload-service";
+import sharp from "sharp";
 import { resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
 import { hasValidServiceToken } from "@/lib/security/service-auth";
 
@@ -39,6 +41,7 @@ test("configured S3 prefix roundtrips rich text and preserves legacy fallback an
   t.after(() => Object.keys(configuration).forEach((name, index) => { if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index]; }));
   Object.assign(process.env, configuration);
   const objects = new Map<string, Buffer>();
+  let corruptRead = false;
   const send = t.mock.method(S3Client.prototype, "send", async (command: unknown) => {
     if (command instanceof PutObjectCommand) {
       assert.equal(command.input.Bucket, "synthetic-bucket");
@@ -49,9 +52,20 @@ test("configured S3 prefix roundtrips rich text and preserves legacy fallback an
     assert.equal(command.input.Bucket, "synthetic-bucket");
     const body = objects.get(command.input.Key!);
     if (!body) throw new Error("Synthetic object unavailable");
-    return { $metadata: {}, Body: Readable.from([body]) };
+    return { $metadata: {}, Body: Readable.from([corruptRead ? Buffer.from("broken") : body]) };
   });
   t.mock.method(console, "error", () => undefined);
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).png().toBuffer();
+  const upload = { scope: "club" as const, competitionId: "synthetic-club", files: [new File([new Uint8Array(image)], "cover.png", { type: "image/png" })] };
+  const [cover] = await uploadFilesService(upload);
+  assert.equal(sanitizeRichTextImageSrc(cover.publicUrl), cover.publicUrl);
+  assert.deepEqual(await readS3File(cover.storageKey), image);
+  corruptRead = true;
+  await assert.rejects(uploadFilesService(upload), /read-back mismatch/);
+  corruptRead = false;
+  const beforeInvalid = send.mock.callCount();
+  await assert.rejects(uploadFilesService({ ...upload, files: [new File([new Uint8Array(image.subarray(0, 8))], "cover.png")] }));
+  assert.equal(send.mock.callCount(), beforeInvalid, "Undecodable images must fail before object writes");
   for (const entityType of ["notice", "competition", "experience_post", "club", "club_content"] as const) {
     const input = { entityType, entityId: "resource-1" };
     const saved = await storeRichTextContent({ ...input, fieldName: "content", html: "<p>Saved content</p>" });
