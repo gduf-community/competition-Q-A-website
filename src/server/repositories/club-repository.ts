@@ -1,6 +1,6 @@
 import type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubContentForReviewRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
 export type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubContentForReviewRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
-import { and, asc, desc, eq, isNull, sql, getTableColumns } from "drizzle-orm";
+import { and, asc, desc, eq, gt, or, isNull, sql, getTableColumns } from "drizzle-orm";
 
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
@@ -254,17 +254,19 @@ export async function bindClubAdminByEmail(
   return targetUser;
 }
 
-async function bindClubAdmin(
+export async function bindClubAdmin(
   clubSlug: string,
   userId: string,
   grantedBy: string,
   audit?: AuditLogMeta,
+  command?: { action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null },
 ): Promise<void> {
+  if (!clubsData.some(club => club.id === clubSlug)) throw new ClubNotFoundError("社团不存在。");
+  if (command?.expiresAt && new Date(command.expiresAt).getTime() <= Date.now()) throw new ClubValidationError("授权到期时间必须在未来。");
   const db = assertDb();
   await db.transaction(async (tx) => {
-    const targetUser = await tx.query.users.findFirst({
-      where: eq(users.id, userId),
-    });
+    // Serialize changes for this user's assignment set, including the no-grant case.
+    const [targetUser] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!targetUser) {
       throw new ClubNotFoundError("用户不存在。");
     }
@@ -275,29 +277,39 @@ async function bindClubAdmin(
         eq(roleAssignments.clubSlug, clubSlug),
         eq(roleAssignments.userId, userId),
         isNull(roleAssignments.revokedAt),
+        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
       ),
     });
-    if (existing) return;
+    if (command && (existing?.id ?? null) !== command.expectedAssignmentId) throw new ClubStatusConflictError("授权已变更，请刷新后重试。");
+    if (!command && existing) return;
+    if (command?.action === "revoke" && !existing) return;
 
-    await tx.insert(roleAssignments).values({
+    if (existing) {
+      await tx.update(roleAssignments).set(command?.action === "revoke" ? { revokedAt: new Date() } : { expiresAt: command?.expiresAt ? new Date(command.expiresAt) : null }).where(eq(roleAssignments.id, existing.id));
+    } else {
+      // An explicit grant replaces expired assignments without reviving their history.
+      await tx.update(roleAssignments).set({ revokedAt: new Date() }).where(and(eq(roleAssignments.userId, userId), eq(roleAssignments.scopeType, "club"), eq(roleAssignments.clubSlug, clubSlug), isNull(roleAssignments.revokedAt)));
+      await tx.insert(roleAssignments).values({
       userId,
       role: "club_admin",
       scopeType: "club",
       clubSlug,
       grantedBy,
+      expiresAt: command?.expiresAt ? new Date(command.expiresAt) : null,
     });
+    }
 
     if (audit) {
       await tx.insert(clubContentLogs).values({
         contentId: null,
         operatorId: grantedBy,
         operatorName: audit.operatorName ?? null,
-        action: "admin_bind",
+        action: command?.action === "revoke" ? "admin_unbind" : "admin_bind",
         oldStatus: null,
         newStatus: null,
         description:
           audit.description ??
-          `绑定社团管理员：club=${clubSlug} user=${userId}`,
+          `社团授权 ${command?.action ?? "grant"}：club=${clubSlug} user=${userId} previous=${existing?.id ?? "none"}`,
         ipAddress: audit.ipAddress ?? null,
         userAgent: audit.userAgent ?? null,
       });

@@ -27,6 +27,7 @@ export async function GET(
     {
       scope: "api:admin:clubs:admins:list",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanManageClubAdmins(sessionUser),
       onError: createClubErrorHandler("获取社团管理员失败。"),
     },
@@ -51,6 +52,7 @@ export async function POST(
     {
       scope: "api:admin:clubs:admins:bind",
       auth: true,
+      requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanManageClubAdmins(sessionUser),
       rateLimit: {
         namespace: "api:admin:clubs:admins:bind",

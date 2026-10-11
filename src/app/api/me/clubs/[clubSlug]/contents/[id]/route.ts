@@ -26,6 +26,7 @@ export async function GET(
     {
       scope: "api:me:clubs:contents:get",
       auth: true,
+      requireCurrentAuthorization: true,
       onError: createClubErrorHandler("获取内容失败。"),
     },
     async ({ sessionUser }) => {
@@ -52,6 +53,7 @@ export async function PATCH(
     {
       scope: "api:me:clubs:contents:update",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:clubs:contents:update",
         limit: 20,
@@ -91,6 +93,7 @@ export async function DELETE(
     {
       scope: "api:me:clubs:contents:delete",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:clubs:contents:delete",
         limit: 10,
