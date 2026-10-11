@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { bulkApplicationReviewSchema } from "@/lib/contracts/applications";
+import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
 
 import {
   hasGlobalDashboardScope,
@@ -29,15 +30,18 @@ export async function GET(request: Request) {
   return withApiGuard(request, {
     scope: "api:admin:applications:read", auth: true, requireCurrentAuthorization: true,
     onError(error) {
+      if (error instanceof SearchQueryError) return jsonWithPrivateNoStore({ code: error.code, message: error.message }, { status: 400 });
       return jsonWithPrivateNoStore({ message: error instanceof RegistrationDataError ? error.message : "报名数据暂不可用。" },
         { status: error instanceof RegistrationDataError ? error.status : 503 });
     },
   }, async ({ sessionUser }) => {
   const url = new URL(request.url);
+  if ([...url.searchParams.keys()].some(key => !["q", "keyword", "mode", "status", "competitionId"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "报名完整列表不接受分页或任意字段。");
+  const query = parseSearchQuery(url.searchParams);
   const parsed = querySchema.safeParse({
-    keyword: url.searchParams.get("keyword")?.trim() || undefined,
-    status: url.searchParams.get("status")?.trim() || undefined,
-    competitionId: url.searchParams.get("competitionId")?.trim() || undefined,
+    keyword: query.q || undefined,
+    status: searchParameter(url.searchParams, "status") ?? undefined,
+    competitionId: searchParameter(url.searchParams, "competitionId") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -51,6 +55,7 @@ export async function GET(request: Request) {
 
   const applications = await listApplicationsWithFilters({
     ...parsed.data,
+    mode: query.mode,
     allowedCompetitionIds: scope.allowedCompetitionIds,
   });
   return jsonWithPrivateNoStore({ applications });

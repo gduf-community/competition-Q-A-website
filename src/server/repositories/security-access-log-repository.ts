@@ -1,3 +1,4 @@
+import { escapeLikePattern } from "@/lib/search";
 import { createHash } from "node:crypto";
 import { accessLog } from "@/lib/db/schema";
 import type {
@@ -164,7 +165,7 @@ export async function listSituationAccessLogs(filter: AccessLogFilter = {}) {
   if (filter.isBlocked !== undefined)
     conditions.push(eq(accessLog.isBlocked, filter.isBlocked));
   if (filter.path)
-    conditions.push(sql`${accessLog.path} ILIKE ${`%${filter.path}%`}`);
+    conditions.push(sql`${accessLog.path} ILIKE ${`%${escapeLikePattern(filter.path)}%`} ESCAPE '!'`);
   if (filter.from) conditions.push(gte(accessLog.createdAt, filter.from));
   if (filter.to) conditions.push(lte(accessLog.createdAt, filter.to));
   const where = conditions.length > 0 ? and(...conditions) : undefined;

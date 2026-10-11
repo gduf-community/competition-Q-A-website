@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { normalizeSearchText, type SearchMode } from "@/lib/search";
 
 import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
 import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
@@ -51,6 +52,7 @@ export interface AdminUserRecord {
 
 interface ListAdminUsersOptions {
   keyword?: string;
+  mode?: SearchMode;
   canSearchExactEmail?: boolean;
 }
 
@@ -85,6 +87,7 @@ const adminUserStatusSearchMap: Record<PlatformUser["status"], string[]> = {
 
 function matchesAdminUserKeyword(input: {
   keyword?: string;
+  mode?: SearchMode;
   name: string;
   email: string;
   emailHashMatches?: boolean;
@@ -116,7 +119,8 @@ function matchesAdminUserKeyword(input: {
     ...roleKeywords,
   ];
 
-  return haystacks.some((value) => value.toLowerCase().includes(keyword));
+  const ordinary = normalizeSearchText(keyword, input.mode);
+  return haystacks.some(value => input.mode === "exact" ? normalizeSearchText(value, "exact") === ordinary : normalizeSearchText(value).includes(ordinary));
 }
 
 export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
@@ -139,6 +143,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
       .filter((item) =>
         matchesAdminUserKeyword({
           keyword: options.keyword,
+          mode: options.mode,
           name: item.row.name,
           email: item.row.email,
           maskedEmail: item.maskedEmail,
@@ -269,6 +274,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
     .filter((item) =>
       matchesAdminUserKeyword({
         keyword: options.keyword,
+        mode: options.mode,
         name: item.raw.name,
         email: item.email,
         emailHashMatches: item.emailHashMatches,
