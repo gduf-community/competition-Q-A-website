@@ -7,7 +7,7 @@ import { executeQuestionCommand } from "@/server/services/question-service";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
-import { createClubContent, updateClubContent, updateClubAdminAssignment } from "@/server/services/club-content-service";
+import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage } from "@/server/services/club-content-service";
 import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
@@ -24,6 +24,8 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import sharp from "sharp";
+import { saveUploadedFile } from "@/lib/storage/storage-driver";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
@@ -598,12 +600,30 @@ test("a queued notice service rejects a concurrent scope move after its initial 
 async function editableContentFixture() {
   const input = await fixture();
   const actor = { userId: input.applicantUserId!, role: "club_admin" as const, roles: ["club_admin" as const], scopedClubSlugs: [clubsData[0].id] };
-  const clubInput = { clubSlug: clubsData[0].id, contentType: "announcement" as const, title: "社团原文", content: "<p>原文</p>" };
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
+  const stored = await saveUploadedFile({ scope: "club", competitionId: clubsData[0].id, file: new File([new Uint8Array(image)], "cover.png", { type: "image/png" }) });
+  const clubInput = { clubSlug: clubsData[0].id, contentType: "announcement" as const, title: "社团原文", content: "<p>原文</p>", coverImage: stored.publicUrl };
   const club = await createClubContent(actor, clubInput);
   const post = await createExperiencePost(actor.userId, { title: "经验原文", content: "<p>原文</p>" }, contentAdmin);
   assert.ok(club); assert.ok(post);
   return { actor, clubInput, club, post };
 }
+
+test("club cover validation rejects missing, empty, foreign and unavailable assets before writes", async () => {
+  const { actor, clubInput, club } = await editableContentFixture();
+  const before = await readdir(storageRoot!, { recursive: true });
+  for (const coverImage of [undefined, null, "", "https://example.invalid/image.png", "/api/uploads?key=uploads/club/foreign/public/no.png", "/api/uploads?key=uploads/club/" + club.clubSlug + "/public/missing.png"]) {
+    await assert.rejects(createClubContent(actor, { ...clubInput, coverImage }));
+  }
+  for (const coverImage of [null, "", "https://example.invalid/image.png"]) {
+    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, { coverImage }));
+  }
+  assert.deepEqual(await readdir(storageRoot!, { recursive: true }), before);
+  const updated = await updateClubContent(club.id, actor, club.clubSlug, { title: "保留封面" });
+  assert.equal(updated.coverImage, club.coverImage);
+  const corrupt = await saveUploadedFile({ scope: "club", competitionId: club.clubSlug, file: new File(["broken"], "broken.png", { type: "image/png" }) });
+  await assert.rejects(validateClubImage(corrupt.publicUrl, club.clubSlug), /图片格式或内容无效/);
+});
 
 test("club and experience storage failures leave no partial rows and preserve old references", async () => {
   const { actor, clubInput, club, post } = await editableContentFixture();

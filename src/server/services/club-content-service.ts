@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
 import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
-import { storeRichTextContent, reportUnreferencedRichText } from "@/lib/storage/rich-text";
+import { normalizeRichTextContent, storeRichTextContent, reportUnreferencedRichText } from "@/lib/storage/rich-text";
+import { parseUploadStorageKey, sanitizeSegment } from "@/lib/storage/storage-key";
+import { readUploadedFile } from "@/lib/storage/storage-driver";
+import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
+import { assertFileContentMatchesExtension } from "@/lib/storage/file-security";
 import { createClubContentSchema, getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
 import { assertCanEditContent, assertCanManageClubContent, assertCanManageClubAdmins, type ClubPermissionActor } from "@/server/permissions/club-permissions";
-import { ClubNotFoundError } from "@/server/errors/club-errors";
+import { ClubNotFoundError, ClubValidationError } from "@/server/errors/club-errors";
 import { bindClubAdmin, createClubContentRecord, updateClubContentRecord, getClubContentWriteState, getClubContentById,
   type CreateClubContentInput, type UpdateClubContentInput, type OperationMeta } from "@/server/repositories/club-repository";
 
@@ -14,10 +19,47 @@ export async function updateClubAdminAssignment(actor: ClubPermissionActor, user
   await bindClubAdmin(command.clubSlug, userId, actor.userId, { ...meta, operatorId: actor.userId }, command);
 }
 
+export async function validateClubImage(reference: string | null | undefined, clubSlug: string) {
+  if (!reference?.trim()) throw new ClubValidationError("必须上传封面。", "COVER_REQUIRED", 422, "coverImage");
+  let key = reference.trim().replace(/^\/(?!api\/)/, "");
+  if (/^(?:\/?api\/uploads\?|https?:\/\/)/.test(key)) {
+    let url: URL;
+    try { url = new URL(key.startsWith("api/") ? "/" + key : key, "https://local.invalid"); }
+    catch { throw new ClubValidationError("图片地址无效。", "COVER_ASSET_INVALID", 422, "coverImage"); }
+    if (url.pathname !== "/api/uploads" || url.searchParams.size !== 1 || !url.searchParams.has("key") || url.hash || url.username || url.password) throw new ClubValidationError("图片必须来自社团上传。", "COVER_ASSET_FORBIDDEN", 422, "coverImage");
+    key = url.searchParams.get("key")!;
+  }
+  const parsed = parseUploadStorageKey(key);
+  if (!parsed || parsed.scope !== "club" || parsed.bucket !== sanitizeSegment(clubSlug) || parsed.visibility !== "public") throw new ClubValidationError("图片不属于该社团。", "COVER_ASSET_FORBIDDEN", 403, "coverImage");
+  let bytes: Buffer;
+  try { bytes = await readUploadedFile(parsed.storageKey); }
+  catch (error) {
+    const code = (error as { code?: string; name?: string }).code ?? (error as { name?: string }).name;
+    if (code === "ENOENT" || code === "NoSuchKey" || code === "NotFound") throw new ClubValidationError("图片对象不存在，请重新上传。", "COVER_ASSET_NOT_FOUND", 422, "coverImage");
+    throw new ClubValidationError("图片存储暂不可用，请稍后重试。", "STORAGE_UNAVAILABLE", 503, "coverImage");
+  }
+  try {
+    assertUploadAllowedForScope("club", parsed.fileName, bytes.length);
+    assertFileContentMatchesExtension(parsed.fileName, bytes);
+    await sharp(bytes, { limitInputPixels: 40_000_000 }).stats();
+  } catch { throw new ClubValidationError("图片格式或内容无效，请重新上传。", "COVER_ASSET_INVALID", 422, "coverImage"); }
+  return `/api/uploads?key=${encodeURIComponent(parsed.storageKey)}`;
+}
+
+async function validateClubMedia(clubSlug: string, value: UpdateClubContentInput, cover: string | null | undefined) {
+  const canonicalCover = await validateClubImage(cover, clubSlug);
+  for (const image of value.coverImages ?? []) await validateClubImage(image, clubSlug);
+  if (value.content !== undefined) {
+    for (const match of normalizeRichTextContent(value.content).html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)) await validateClubImage(match[1].replace(/&amp;/g, "&"), clubSlug);
+  }
+  return canonicalCover;
+}
+
 export async function createClubContent(actor: ClubPermissionActor, input: CreateClubContentInput, meta: OperationMeta = {}) {
   assertCanManageClubContent(actor, input.clubSlug);
   if (!clubsData.some(club => club.id === input.clubSlug)) throw new ClubNotFoundError("社团不存在。");
   const value = createClubContentSchema.parse(input);
+  value.coverImage = await validateClubMedia(input.clubSlug, value, value.coverImage);
   getDb();
   const id = randomUUID();
   const content = await storeRichTextContent({ entityType: "club_content", entityId: id, fieldName: "content", html: value.content });
@@ -41,6 +83,7 @@ export async function updateClubContent(id: string, actor: ClubPermissionActor, 
   const value = getUpdateClubContentSchema(current.contentType).parse(input) as UpdateClubContentInput;
   if (current.contentType === "activity") assertMergedActivityTimeWindow(current, value);
   if (current.contentType === "recruitment") assertMergedRecruitmentTimeWindow(current, value);
+  value.coverImage = await validateClubMedia(clubSlug, value, value.coverImage === undefined ? current.coverImage : value.coverImage);
   const content = value.content === undefined ? undefined : await storeRichTextContent({
     entityType: "club_content", entityId: id, fieldName: "content", html: value.content,
   });
