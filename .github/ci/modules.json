@@ -145,7 +145,8 @@
           "getCompetitionById",
           "listPublicCompetitionSummaries",
           "countPublicCompetitions",
-          "listPublicCompetitionYears"
+          "listPublicCompetitionYears",
+          "searchPublicCompetitions"
         ]
       }
     },
