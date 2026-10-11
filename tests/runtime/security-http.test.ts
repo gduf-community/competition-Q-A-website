@@ -532,7 +532,7 @@ test("actual club and experience adapters retain ownership, conflict status and 
   assert.equal(createClub.status, 201); assertSecurity(createClub, true);
   const club = (await createClub.json()).data;
   const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
-    body: JSON.stringify({ content: "<p>社团修改</p>" }) });
+    body: JSON.stringify({ expectedRevision: 1, content: "<p>社团修改</p>" }) });
   assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
   const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
   const freshClubData = await freshClub.json();

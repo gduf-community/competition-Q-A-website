@@ -1,3 +1,4 @@
+import { clubContentCommand } from "@/app/api/club-content-command";
 import { updateClubContent } from "@/server/services/club-content-service";
 
 import { withApiGuard } from "@/lib/security/api-guard";
@@ -9,7 +10,6 @@ import {
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
-  deleteClubContent,
   getClubContentById,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError } from "@/server/errors/club-errors";
@@ -82,42 +82,4 @@ export async function PATCH(
   );
 }
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ clubSlug: string; id: string }> },
-) {
-  const { clubSlug, id } = await params;
-
-  return withApiGuard(
-    request,
-    {
-      scope: "api:me:clubs:contents:delete",
-      auth: true,
-      requireCurrentAuthorization: true,
-      rateLimit: {
-        namespace: "api:me:clubs:contents:delete",
-        limit: 10,
-        windowMs: 60_000,
-        message: "操作过于频繁，请稍后再试。",
-      },
-      onError: createClubErrorHandler("删除内容失败。"),
-    },
-    async ({ request: guardedRequest, sessionUser }) => {
-      const actor = buildClubPermissionActor(sessionUser);
-
-      const existing = await getClubContentById(id);
-      if (!existing || existing.clubSlug !== clubSlug) {
-        throw new ClubNotFoundError("内容不存在。");
-      }
-      assertCanManageClubContent(actor, clubSlug);
-
-      await deleteClubContent(id, actor.userId, {
-        ipAddress: resolveClientIp(guardedRequest),
-        userAgent: guardedRequest.headers.get("user-agent"),
-        operatorName: sessionUser.name ?? null,
-      });
-
-      return jsonWithPrivateNoStore({ data: { id } });
-    },
-  );
-}
+export const DELETE = clubContentCommand("delete");
