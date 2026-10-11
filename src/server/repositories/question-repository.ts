@@ -1,14 +1,56 @@
 import type { QuestionStatus } from "@/lib/types";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ne, notInArray, sql } from "drizzle-orm";
+import { makeSearchProjection, searchScoreSQL, SearchServiceError } from "@/lib/server/search-sql";
+import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { mockQuestions } from "@/lib/mock-data";
-import { questions, users } from "@/lib/db/schema";
+import { questions, users, competitions } from "@/lib/db/schema";
+import { competitions as demoCompetitions } from "@/lib/mock-data";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
 import type { QuestionWithAuthor } from "@/lib/contracts/questions";
 export type { QuestionWithAuthor } from "@/lib/contracts/questions";
+
+const questionSearchFields: readonly SearchField<QuestionWithAuthor>[] = [
+  { key: "title", weight: 10, text: item => item.title }, { key: "body", weight: 3, text: item => item.body },
+];
+
+export async function searchPublicQuestions(competitionId: string, query: SearchQuery, status?: "open" | "closed") {
+  if (isDemoDataEnabled()) {
+    const competition = demoCompetitions.find(item => item.id === competitionId && item.status !== "draft" && item.status !== "archived");
+    if (!competition) return null;
+    const result = searchInMemory({ kind: "complete", items: mockQuestions.filter(item => item.competitionId === competitionId && item.status !== "hidden" && (!status || item.status === status)) }, query, {
+      fields: questionSearchFields, id: item => item.id,
+      compare: (a, b) => Number(b.isPinned) - Number(a.isPinned) || Date.parse(b.createdAt) - Date.parse(a.createdAt),
+    });
+    return { ...result, items: result.items.map(hit => ({ ...hit, item: { ...hit.item, body: Array.from(hit.item.body).slice(0, 180).join("") } })) };
+  }
+  return getDb().transaction(async tx => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '1500ms'`);
+    const [competition] = await tx.select({ id: competitions.id }).from(competitions)
+      .where(and(eq(competitions.id, competitionId), notInArray(competitions.status, ["draft", "archived"]))).limit(1);
+    if (!competition) return null;
+    const base = and(eq(questions.competitionId, competitionId), ne(questions.status, "hidden"), status ? eq(questions.status, status) : undefined);
+    if (query.q) {
+      const [missing] = await tx.select({ total: count() }).from(questions).where(and(base, sql`${questions.searchText} IS NULL`));
+      if (missing.total) throw new SearchServiceError("SEARCH_NOT_READY", "搜索数据尚未完成回填，请稍后重试。");
+    }
+    const score = searchScoreSQL(sql`${questions.searchText}`, query, questionSearchFields);
+    const where = and(base, query.q ? sql`${score} > 0` : undefined);
+    const [total] = await tx.select({ total: count() }).from(questions).where(where);
+    const rows = await tx.select({ question: questions, authorName: users.name, authorImage: users.image }).from(questions)
+      .innerJoin(users, eq(questions.authorId, users.id)).where(where)
+      .orderBy(sql`${score} DESC`, desc(questions.isPinned), desc(questions.createdAt), asc(questions.id))
+      .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
+    return { items: rows.map(row => {
+      const item = formatRow(row.question, row.authorName, row.authorImage);
+      const hit = scoreSearchItem(item, query, questionSearchFields);
+      return { ...hit, item: { ...item, body: Array.from(item.body).slice(0, 180).join("") } };
+    }), total: total.total, query };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
 
 export interface CreateQuestionInput {
   competitionId: string;
@@ -203,6 +245,7 @@ export async function createQuestion(input: CreateQuestionInput) {
       authorId: input.authorId,
       title: input.title,
       body: input.body,
+      searchText: makeSearchProjection({ title: input.title, body: input.body }),
     })
     .returning();
   return row;
@@ -218,15 +261,20 @@ export async function updateQuestion(id: string, input: UpdateQuestionInput) {
   }
 
   const db = getDb();
-  const [row] = await db
+  return db.transaction(async tx => {
+  const [current] = await tx.select().from(questions).where(eq(questions.id, id)).limit(1).for("update");
+  if (!current) return undefined;
+  const [row] = await tx
     .update(questions)
     .set({
       ...input,
+      searchText: makeSearchProjection({ title: input.title ?? current.title, body: input.body ?? current.body }),
       updatedAt: new Date(),
     })
     .where(eq(questions.id, id))
     .returning();
   return row;
+  });
 }
 
 export async function deleteQuestion(id: string) {

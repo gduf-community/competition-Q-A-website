@@ -17,6 +17,9 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.competition"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.competition"].columns.search_text.notNull, false);
   delete tables["public.competition"].columns.search_text;
+  assert.equal(tables["public.question"].columns.search_text.type, "jsonb");
+  assert.equal(tables["public.question"].columns.search_text.notNull, false);
+  delete tables["public.question"].columns.search_text;
   // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.
   assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "ea9c947e4316c51e2e65547098afc7f65a9e1a570f2bac64c74cd8e6c04b8bf8");
   assert.equal(Object.keys(snapshot.tables as object).length, 37);

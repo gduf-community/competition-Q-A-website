@@ -826,7 +826,10 @@ test("split gateway preserves Auth.js login/logout multi-cookie and multipart up
 test("split Web question pages show current commands, scoped capabilities and paged comment trees", {skip: !webDirectory}, async () => {
   const competitionId = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'迁移问答赛事','数学','registration_open','合成摘要','合成学院','individual',1)", [competitionId]);
-  for (let i=0;i<21;i++) await pool.query("INSERT INTO question(competition_id,author_id,title,body) VALUES($1,$2,$3,'用于分页验证的合成正文。')", [competitionId,studentId,`分页问题${i}`]);
+  for (let i=0;i<21;i++) {
+    const title = `分页问题${i}`, body = "用于分页验证的合成正文。";
+    await pool.query("INSERT INTO question(competition_id,author_id,title,body,search_text) VALUES($1,$2,$3,$4,$5)", [competitionId,studentId,title,body,makeSearchProjection({title,body})]);
+  }
   const first=await request(`/competitions/${competitionId}/questions`, {headers:{cookie:studentCookie}});
   assert.equal(first.status,200); assert.match(await first.text(), /下一页/);
   const second=await request(`/competitions/${competitionId}/questions?page=2`, {headers:{cookie:studentCookie}});
@@ -834,6 +837,18 @@ test("split Web question pages show current commands, scoped capabilities and pa
   const command = (payload: object, cookie=studentCookie) => request("/api/questions/commands", {method:"POST",headers:{origin,cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({competitionId,...payload})});
   const asked=await command({operation:"ask",title:"迁移问答合成问题",body:"用于验证真实Web读取更新的合成正文。 [危险链接](javascript:alert(1)) <img src=x onerror=alert(1)>"});
   assert.equal(asked.status,201); const questionId=(await asked.json()).result.id;
+  const searchPath = `/api/questions?search=1&competitionId=${competitionId}&q=` + encodeURIComponent("迁移问答合成问题") + "&mode=exact";
+  const searched = await apiRequest(searchPath);
+  assert.equal(searched.status,200);
+  const searchResult = await searched.json();
+  assert.equal(searchResult.total,1); assert.equal(searchResult.items[0].item.id,questionId);
+  assert.equal(searchResult.items[0].score,1000);
+  assert.match(await (await request(`/competitions/${competitionId}/questions?q=${encodeURIComponent("迁移问答合成问题")}&mode=exact`)).text(), /共 <!-- -->1<!-- --> 个问题|共 1 个问题/);
+  for (const suffix of ["&page=0", "&page=1.2", "&q=duplicate", "&status=hidden", "&mode=regex", "&fields=email"]) assert.equal((await apiRequest(searchPath+suffix)).status,400,suffix);
+  assert.equal((await (await apiRequest(searchPath+"&page=2")).json()).total,1);
+  assert.deepEqual((await (await apiRequest(searchPath+"&page=2")).json()).items,[]);
+  const wrongScope = await request(`/competitions/${competitionId}/questions?competitionId=${randomUUID()}`);
+  assert.match(await wrongScope.text(), /比赛范围与当前页面不一致/);
   const unavailablePage = async (response: Response) => {
     assert.ok([200,404].includes(response.status));
     const html = await response.text(); assert.match(html,/未找到对应页面/);
@@ -868,6 +883,8 @@ test("split Web question pages show current commands, scoped capabilities and pa
   assert.equal((await command({operation:"deleteAnswer",questionId,answerId},adminCookie)).status,200);
   assert.ok(!(await (await request(page,{headers:{cookie:studentCookie}})).text()).includes("可见的迁移回答"));
   assert.equal((await command({operation:"moderate",questionId,action:"hide"},adminCookie)).status,200);
+  const hiddenSearch = await (await apiRequest(searchPath)).json();
+  assert.equal(hiddenSearch.total,0); assert.deepEqual(hiddenSearch.items,[]);
   await unavailablePage(await request(page,{headers:{cookie:studentCookie}}));
   await unavailablePage(await fetch(previewOrigin+page));
   const hidden=await request(page,{headers:{cookie:adminCookie}}); assert.equal(hidden.status,200); assert.match(await hidden.text(),/已隐藏/);
@@ -875,6 +892,7 @@ test("split Web question pages show current commands, scoped capabilities and pa
   await unavailablePage(await request(page,{headers:{cookie:adminCookie}}));
   await pool.query("UPDATE competition SET status='archived' WHERE id=$1",[competitionId]);
   assert.equal((await apiRequest(`/api/questions?competitionId=${competitionId}`)).status,404);
+  assert.equal((await apiRequest(searchPath)).status,404);
   await unavailablePage(await request(`/competitions/${competitionId}/questions`));
 });
 

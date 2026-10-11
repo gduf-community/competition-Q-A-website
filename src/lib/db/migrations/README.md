@@ -71,7 +71,7 @@
 
 ## 执行方式
 
-- 生产启动命令 `pnpm start` 会先运行 `scripts/apply-migration.mjs`，再启动 Next.js。
+- 生产启动命令 `pnpm start` 仅启动 API，不执行迁移；release runner 必须显式执行 `pnpm db:migrate`。
 - 可单独运行 `pnpm run db:migrate:sql` 执行同一脚本。
 - 脚本按文件名排序逐份运行，每份 SQL 使用独立事务，目前没有独立迁移账本；SQL 必须可安全重放。
 - `pnpm run db:generate` 用于生成或校对 Drizzle 产物，不等于生产迁移已执行。
@@ -81,3 +81,10 @@
 - 目录读取、连接和 SQL 执行错误都会导致非零退出。
 - 历史库已人工确认存在对应对象时，可在单次基线处理中临时设置 `MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true`。
 - 该开关只放行 PostgreSQL 的重复表或关系、重复对象、重复列冲突，并会跳过冲突所在的整份 SQL；必须先核对该文件其余语句均已生效，且不得作为生产常驻配置。
+
+| 新增迁移 | 说明 |
+| --- | --- |
+| `0030_add_competition_search_projection.sql` | 比赛比较投影与source守卫，需search:backfill |
+| `0031_add_question_search_projection.sql` | 问答比较投影与source守卫，需search:backfill |
+
+当前start不迁移；单一release runner显式执行db:migrate。两表旧数据与SQL seed/import后须运行search:backfill，本轮未执行生产。
