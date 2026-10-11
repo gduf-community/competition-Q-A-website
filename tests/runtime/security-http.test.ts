@@ -11,6 +11,7 @@ import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { encode } from "next-auth/jwt";
 import { clubsData } from "@/lib/data/clubs";
+import sharp from "sharp";
 
 const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
 const runtimeDirectory = path.join(process.cwd(), "build/api");
@@ -520,8 +521,14 @@ test("actual club and experience adapters retain ownership, conflict status and 
   const denied = await request(clubPath, { method: "POST", headers: studentHeaders,
     body: JSON.stringify({ contentType: "announcement", title: "无权限", content: "<p>正文</p>" }) });
   assert.equal(denied.status, 403); assertSecurity(denied, true);
+  const missingCover = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify({ contentType: "announcement", title: "缺封面" }) });
+  assert.equal(missingCover.status, 422); assert.equal((await missingCover.json()).field, "coverImage");
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+  const uploadForm = new FormData(); uploadForm.set("scope", "club"); uploadForm.set("clubSlug", clubsData[0].id); uploadForm.set("files", new File([new Uint8Array(image)], "http-cover.png", { type: "image/png" }));
+  const upload = await request("/api/uploads", { method: "POST", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf }, body: uploadForm });
+  assert.equal(upload.status, 201); const coverImage = (await upload.json()).files[0].publicUrl;
   const createClub = await request(clubPath, { method: "POST", headers: adminHeaders,
-    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: "<p>社团正文</p>" }) });
+    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage }) });
   assert.equal(createClub.status, 201); assertSecurity(createClub, true);
   const club = (await createClub.json()).data;
   const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
