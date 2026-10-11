@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import sharp from "sharp";
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
@@ -8,10 +8,10 @@ import { parseUploadStorageKey, sanitizeSegment } from "@/lib/storage/storage-ke
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
 import { assertFileContentMatchesExtension } from "@/lib/storage/file-security";
-import { createClubContentSchema, getUpdateClubContentSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
-import { assertCanEditContent, assertCanManageClubContent, assertCanManageClubAdmins, type ClubPermissionActor } from "@/server/permissions/club-permissions";
-import { ClubNotFoundError, ClubValidationError } from "@/server/errors/club-errors";
-import { bindClubAdmin, createClubContentRecord, updateClubContentRecord, getClubContentWriteState, getClubContentById,
+import { createClubContentSchema, getUpdateClubContentSchema, clubContentCommandSchema, assertMergedActivityTimeWindow, assertMergedRecruitmentTimeWindow } from "@/lib/validation/club-content-schema";
+import { assertCanEditContent, assertCanManageClubContent, assertCanManageClubAdmins, assertCanArchiveClubContent, assertCanReviewClubContent, type ClubPermissionActor } from "@/server/permissions/club-permissions";
+import { ClubNotFoundError, ClubValidationError, ClubStatusConflictError, ClubForbiddenError } from "@/server/errors/club-errors";
+import { bindClubAdmin, createClubContentRecord, updateClubContentRecord, changeClubContentStatusRecord, getClubContentWriteState, getClubContentById,
   type CreateClubContentInput, type UpdateClubContentInput, type OperationMeta } from "@/server/repositories/club-repository";
 
 export async function updateClubAdminAssignment(actor: ClubPermissionActor, userId: string, command: { clubSlug: string; action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null }, meta: OperationMeta = {}) {
@@ -58,14 +58,23 @@ async function validateClubMedia(clubSlug: string, value: UpdateClubContentInput
 export async function createClubContent(actor: ClubPermissionActor, input: CreateClubContentInput, meta: OperationMeta = {}) {
   assertCanManageClubContent(actor, input.clubSlug);
   if (!clubsData.some(club => club.id === input.clubSlug)) throw new ClubNotFoundError("社团不存在。");
-  const value = createClubContentSchema.parse(input);
+  const body = { ...input };
+  delete (body as Partial<CreateClubContentInput>).clubSlug;
+  delete body.creationHash;
+  const value = createClubContentSchema.parse(body);
   value.coverImage = await validateClubMedia(input.clubSlug, value, value.coverImage);
   getDb();
-  const id = randomUUID();
+  const id = value.commandId ?? randomUUID();
+  const creationHash = createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const previous = await getClubContentWriteState(id);
+  if (previous) {
+    if (previous.authorId !== actor.userId || previous.clubSlug !== input.clubSlug || previous.creationHash !== creationHash) throw new ClubStatusConflictError("创建命令已被使用，请刷新后重试。");
+    return (await getClubContentById(id))!;
+  }
   const content = await storeRichTextContent({ entityType: "club_content", entityId: id, fieldName: "content", html: value.content });
   try {
     await createClubContentRecord(id, actor.userId, {
-      ...value, clubSlug: input.clubSlug, title: sanitizePlainText(value.title, { allowNewline: false }), content,
+      ...value, creationHash, clubSlug: input.clubSlug, title: sanitizePlainText(value.title, { allowNewline: false }), content,
     }, meta);
   } catch (error) {
     reportUnreferencedRichText(content);
@@ -81,6 +90,7 @@ export async function updateClubContent(id: string, actor: ClubPermissionActor, 
   if (!current) throw new ClubNotFoundError("内容不存在。");
   assertCanEditContent(actor, current, clubSlug);
   const value = getUpdateClubContentSchema(current.contentType).parse(input) as UpdateClubContentInput;
+  if (value.expectedRevision !== current.revision) throw new ClubStatusConflictError();
   if (current.contentType === "activity") assertMergedActivityTimeWindow(current, value);
   if (current.contentType === "recruitment") assertMergedRecruitmentTimeWindow(current, value);
   value.coverImage = await validateClubMedia(clubSlug, value, value.coverImage === undefined ? current.coverImage : value.coverImage);
@@ -88,7 +98,7 @@ export async function updateClubContent(id: string, actor: ClubPermissionActor, 
     entityType: "club_content", entityId: id, fieldName: "content", html: value.content,
   });
   try {
-    await updateClubContentRecord(id, current.version, actor.userId, {
+    await updateClubContentRecord(id, current, actor.userId, {
       ...value, title: value.title === undefined ? undefined : sanitizePlainText(value.title, { allowNewline: false }), content,
       eventLocation: value.eventLocation === undefined ? undefined : sanitizeOptionalText(value.eventLocation, { allowNewline: false }),
     }, meta);
@@ -99,4 +109,22 @@ export async function updateClubContent(id: string, actor: ClubPermissionActor, 
   const updated = await getClubContentById(id);
   if (!updated) throw new ClubNotFoundError("更新后的内容不存在。");
   return updated;
+}
+
+export async function executeClubContentAction(id: string, actor: ClubPermissionActor, clubSlug: string, action: "publish" | "offline" | "delete" | "archive", input: unknown, meta: OperationMeta = {}) {
+  if (action === "archive") assertCanArchiveClubContent(actor);
+  else if (action === "offline" && !actor.scopedClubSlugs.includes(clubSlug)) assertCanReviewClubContent(actor);
+  else assertCanManageClubContent(actor, clubSlug);
+  const current = await getClubContentWriteState(id);
+  if (!current) throw new ClubNotFoundError("内容不存在。");
+  if (current.clubSlug !== clubSlug) throw new ClubForbiddenError("内容不属于该社团。");
+  const { expectedRevision } = clubContentCommandSchema.parse(input);
+  if (action === "publish") {
+    await validateClubImage(current.coverImage, clubSlug);
+    for (const image of current.coverImagesJson) await validateClubImage(image, clubSlug);
+    const hydrated = await getClubContentById(id);
+    await validateClubMedia(clubSlug, { content: hydrated?.content }, current.coverImage);
+  }
+  await changeClubContentStatusRecord(id, clubSlug, expectedRevision, action, actor.userId, meta);
+  return action === "delete" ? { id } : await getClubContentById(id);
 }

@@ -79,6 +79,7 @@ const contentSchema = z.string().max(80_000, "正文过长").optional();
 const coverImagesSchema = z.array(imageUrlSchema).max(20).optional();
 
 const baseContentFields = {
+  commandId: z.uuid().optional(),
   title: titleSchema,
   content: contentSchema,
   coverImage: imageUrlSchema.min(1, "必须上传封面。"),
@@ -171,7 +172,7 @@ const recruitmentSchema = refineTimeWindow(
     recruitmentStartAt: nullableIsoDatetime,
     recruitmentEndAt: nullableIsoDatetime,
     registrationUrl: nullableHttpsUrl,
-  }),
+  }).strict(),
   "recruitmentStartAt",
   "recruitmentEndAt",
   "招新开始时间不能晚于结束时间。",
@@ -184,7 +185,7 @@ const activitySchema = refineTimeWindow(
     eventStartAt: nullableIsoDatetime,
     eventEndAt: nullableIsoDatetime,
     eventLocation: nullableEventLocation,
-  }),
+  }).strict(),
   "eventStartAt",
   "eventEndAt",
   "活动开始时间不能晚于结束时间。",
@@ -193,12 +194,12 @@ const activitySchema = refineTimeWindow(
 const announcementSchema = z.object({
   contentType: z.literal("announcement"),
   ...baseContentFields,
-});
+}).strict();
 
 const eventSummarySchema = z.object({
   contentType: z.literal("event_summary"),
   ...baseContentFields,
-});
+}).strict();
 
 export const createClubContentSchema = z.discriminatedUnion("contentType", [
   recruitmentSchema,
@@ -218,6 +219,7 @@ export type CreateClubContentBody = z.infer<typeof createClubContentSchema>;
  * 调用方需先读取现有内容的 contentType，再通过 getUpdateClubContentSchema 选取对应 Schema。
  */
 const baseUpdateFields = {
+  expectedRevision: z.number().int().positive(),
   title: titleSchema.optional(),
   content: contentSchema,
   coverImage: imageUrlSchema.min(1, "封面不可清空。").optional(),
@@ -291,6 +293,8 @@ export type UpdateClubContentBody =
   | z.infer<typeof updateActivityContentSchema>
   | z.infer<typeof updateAnnouncementContentSchema>
   | z.infer<typeof updateEventSummaryContentSchema>;
+
+export const clubContentCommandSchema = z.object({ expectedRevision: z.number().int().positive() }).strict();
 
 export const reviewActionSchema = z
   .object({
