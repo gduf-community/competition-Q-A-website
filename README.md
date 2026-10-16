@@ -36,7 +36,7 @@ node scripts/check-docs.mjs
 
 ## 文档
 
-[总入口](./docs/README.md) → [模块](./docs/modules/README.md)、[HTTP 接口索引](./docs/路由与接口索引.md)、[历史归档](./docs/archive/README.md)。Web 页面/组件规范链接到 Web 当前文档，API 保留接口、权限、Schema、状态机与运维事实源。
+[总入口](./docs/README.md) → [模块](./docs/modules/README.md)、[HTTP 接口索引](./docs/路由与接口索引.md)、[历史归档](./docs/archive/README.md)。Web 页面/组件规范及设计调研原稿均由 Web 维护，跨仓章节和附件归属见[迁移清单](./docs/文档归属与迁移清单.md)。API 保留接口、权限、Schema、状态机与运维事实源。
 
 API 在会话、地域和数据库前恒时验证 Web 服务身份；缺少、错误或未配置服务凭据返回 403，仅无业务数据的 `/api/health` 例外。BFF 逐路径/方法允许和公开数据 SSR 私网读取在 Web；SQL 查询台已删除，固定分析保留，生产构建门禁拒绝恢复。配对发布和真实网络隔离要求见[公共边界](./docs/公开门户运行边界.md)。
 
