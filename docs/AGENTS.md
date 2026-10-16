@@ -16,7 +16,7 @@
 
 ## 2. 当前文档真相源
 
-本仓维护 API、权限、数据与运维事实。页面/组件、SSR/BFF、视觉与浏览器说明以 [Web 文档入口](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/README.md)为准；以下同名旧路径只保留跨仓导向。涉及产品范围与 API 规则时，优先参考以下文件：
+本仓维护 API、权限、数据与运维事实。页面/组件、SSR/BFF、视觉与浏览器说明以 [Web 文档入口](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/README.md)为准；以下同名旧路径只保留跨仓导向；历史设计与调研正文、原始意见附件同样按职责归仓，详见[迁移清单](./文档归属与迁移清单.md)。涉及产品范围与 API 规则时，优先参考以下文件：
 
 1. [README.md](./README.md)
 2. [项目定位与需求基线.md](./项目定位与需求基线.md)
