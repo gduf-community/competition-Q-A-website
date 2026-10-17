@@ -1,0 +1,15 @@
+**
+!package.json
+!pnpm-lock.yaml
+!tsconfig.json
+!src
+!src/**
+!scripts
+!scripts/enrich-ip-geo.ts
+!data
+!data/geoip
+!data/geoip/maxmind
+!data/geoip/maxmind/**
+!deploy
+!deploy/ip-geo-maintenance
+!deploy/ip-geo-maintenance/scheduler.mjs
