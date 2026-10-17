@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 import {
   Reader,
@@ -8,7 +9,7 @@ import {
   type CountryResponse,
 } from "maxmind";
 
-import { cidrContainsIp, isLocalIp, normalizeIp } from "@/lib/security/ip-utils";
+import { cidrContainsIp, isLocalIp, normalizeValidIp } from "@/lib/security/ip-utils";
 
 interface HeaderCarrier {
   get(name: string): string | null;
@@ -21,6 +22,7 @@ type GeoSource =
   | "cidr_map"
   | "builtin_cidr"
   | "persisted"
+  | "tencent"
   | "unknown";
 
 type NamedRecord = {
@@ -36,6 +38,8 @@ export interface SituationGeoLocation {
   lng: number | null;
   lat: number | null;
   source: GeoSource;
+  datasetVersion?: string;
+  datasetBuiltAt?: string | null;
 }
 
 interface GeoCidrRule extends Omit<SituationGeoLocation, "source"> {
@@ -315,7 +319,7 @@ function readNamedValue(record: NamedRecord | null | undefined) {
   return record["zh-CN"]?.trim() || record.en?.trim() || null;
 }
 
-function normalizeProvinceName(value: string | null | undefined) {
+export function normalizeProvinceName(value: string | null | undefined) {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -339,7 +343,7 @@ function normalizeProvinceName(value: string | null | undefined) {
   return trimmed;
 }
 
-function normalizeCountryName(value: string | null | undefined) {
+export function normalizeCountryName(value: string | null | undefined) {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -535,6 +539,10 @@ function resolveMaxMindGeo(ip: string, includeIsp: boolean): SituationGeoLocatio
     lng: city?.location?.longitude ?? null,
     lat: city?.location?.latitude ?? null,
     source: "maxmind",
+    datasetVersion: JSON.stringify(Object.entries(maxMindReadersCache).map(([kind, reader]) =>
+      [kind, reader?.metadata?.buildEpoch ?? null])),
+    datasetBuiltAt: maxMindReadersCache.city?.metadata?.buildEpoch
+      ? new Date(Number(maxMindReadersCache.city.metadata.buildEpoch) * 1000).toISOString() : null,
   });
 
   if (
@@ -563,7 +571,7 @@ export function resolveSituationGeo(input: {
   /** Access decisions only need geography. Logging/snapshot consumers retain ISP by default. */
   includeIsp?: boolean;
 }): SituationGeoLocation {
-  const ip = normalizeIp(input.ip);
+  const ip = normalizeValidIp(input.ip);
   if (!ip) {
     return {
       country: null,
@@ -590,7 +598,8 @@ export function resolveSituationGeo(input: {
 
   const forcedRule = resolveForcedGeoRule(ip);
   if (forcedRule) {
-    return fillCenter(forcedRule);
+    return { ...fillCenter(forcedRule), datasetVersion: createHash("sha256")
+      .update(JSON.stringify(forcedRule)).digest("hex") };
   }
 
   const headers = input.headers;
@@ -660,7 +669,10 @@ export function hydrateSituationGeoSnapshot(input: {
   isp?: string | null;
   lng?: number | null;
   lat?: number | null;
+  /** Display only. Never consumed by the regional authorization path. */
+  mapping?: SituationGeoLocation | null;
 }) {
+  if (input.mapping) return input.mapping;
   const forcedRule = input.ip ? resolveForcedGeoRule(input.ip) : null;
   if (forcedRule) {
     return fillCenter(forcedRule);

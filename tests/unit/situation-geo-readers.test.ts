@@ -75,6 +75,15 @@ test("missing and corrupt readers are cached as null until process restart", () 
   assert.deepEqual(result.a, result.b);
 });
 
+test("current mapping hydration skips MMDB readers entirely", () => {
+  const result = probe(`
+    const mapping={country:'中国',province:'广东省',city:'广州',isp:null,lng:113,lat:23,source:'persisted'};
+    const snapshot=geo.hydrateSituationGeoSnapshot({ip:'9.9.9.9',mapping});
+    console.log(JSON.stringify({snapshot,reads}));`);
+  assert.deepEqual(result.reads, []);
+  assert.equal(result.snapshot.city, "广州");
+});
+
 test("trusted deployment ignores geo headers and historical enrichment still supplies ISP", () => {
   const result = probe(`
     process.env.WEB_TRUSTED_ORIGIN='http://127.0.0.1:3000';
