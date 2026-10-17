@@ -40,11 +40,46 @@ export function normalizeIp(input: string | null | undefined) {
   return normalized || null;
 }
 
+/** A single validated host address, canonical across IPv6 spellings and mapped IPv4. */
+export function normalizeValidIp(input: string | null | undefined): string | null {
+  if (!input || input.includes(",") || input.includes("%")) return null;
+  const value = input.trim();
+  const family = isIP(value);
+  if (!family) return null;
+  if (family === 4) return value;
+  const canonical = new URL(`http://[${value}]/`).hostname.slice(1, -1);
+  const mapped = /^::ffff:([a-f0-9]+):([a-f0-9]+)$/.exec(canonical);
+  if (mapped) {
+    const high = parseInt(mapped[1], 16), low = parseInt(mapped[2], 16);
+    return `${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`;
+  }
+  return canonical;
+}
+
+/** Conservative public unicast allowlist for third-party disclosure. */
+export function isPublicGeoIp(input: string | null | undefined) {
+  const ip = normalizeValidIp(input);
+  if (!ip) return false;
+  if (isIP(ip) === 4) {
+    return ![
+      "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+      "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
+      "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24",
+      "203.0.113.0/24", "224.0.0.0/3",
+    ].some(cidr => cidrContainsIp(cidr, ip));
+  }
+  const first = parseInt(ip.split(":")[0], 16);
+  if (!Number.isFinite(first) || first < 0x2000 || first > 0x3fff) return false;
+  const second = parseInt(ip.split(":")[1] || "0", 16);
+  return !(first === 0x2001 && (second < 0x200 || second === 0xdb8)) &&
+    first !== 0x2002 && !(first === 0x3fff && second < 0x1000);
+}
+
 export function resolveClientIpFromHeaders(headers: HeaderCarrier) {
   // Split transport publishes exactly one canonical IP. Other client/provider headers are untrusted.
   if (process.env.WEB_TRUSTED_ORIGIN) {
     const raw = headers.get("x-forwarded-for")?.trim();
-    return raw && isIP(raw) ? normalizeIp(raw) : null;
+    return normalizeValidIp(raw);
   }
   for (const header of CLIENT_IP_HEADERS) {
     const raw = headers.get(header);
