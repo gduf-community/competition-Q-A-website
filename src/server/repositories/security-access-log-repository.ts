@@ -14,7 +14,8 @@ import {
   normalizePage,
   normalizePageSize,
 } from "./security-situation-shared";
-import { normalizeIp } from "@/lib/security/ip-utils";
+import { normalizeValidIp } from "@/lib/security/ip-utils";
+import { safeRegisterIpGeo, readIpGeoMappings } from "./security-ip-geo-repository";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getDb } from "@/lib/db/client";
 import type { SQL } from "drizzle-orm";
@@ -60,7 +61,7 @@ function mapAccessLogRow(row: typeof accessLog.$inferSelect): AccessLogRecord {
 
 export async function createAccessLog(input: AccessLogInput) {
   await pruneOldAccessLogs(input.createdAt ?? new Date());
-  const ip = normalizeIp(input.ip);
+  const ip = normalizeValidIp(input.ip);
   if (!ip) {
     throw new Error("IP 不合法");
   }
@@ -115,6 +116,7 @@ export async function createAccessLog(input: AccessLogInput) {
 
   const db = getDb();
   const [row] = await db.insert(accessLog).values(payload).returning();
+  await safeRegisterIpGeo(ip);
   return mapAccessLogRow(row);
 }
 
@@ -250,7 +252,7 @@ export async function getSituationOverview(now = new Date()) {
 export async function getSituationMap(now = new Date()) {
   const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const rows = await listSituationAccessLogsInRange({ from, to: now });
-  return buildMapPayload(rows);
+  return buildMapPayload(rows, await readIpGeoMappings(rows.map(row => row.ip), now));
 }
 
 async function pruneOldAccessLogs(now = new Date()) {

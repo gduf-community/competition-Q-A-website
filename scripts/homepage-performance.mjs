@@ -24,14 +24,19 @@ const git = (cwd, ...parameters) => execFileSync("git", parameters, { cwd, encod
 if (args.includes("--geo")) {
   // One cold process per source; reusing a process would contaminate first-load attribution.
   const moduleUrl=pathToFileURL(path.resolve(option("--geo-module",path.join(root,"src/lib/security/situation-geo.ts")))).href;
-  for (const source of ["local", "cidr", "builtin", "header", "fallback", "city-policy", "city-isp"]) {
-    const code = `const imported=await import(${JSON.stringify(moduleUrl)}); const {resolveSituationGeo}=imported.default || imported;
+  for (const source of ["local", "cidr", "builtin", "header", "fallback", "city-policy", "city-isp", "snapshot", "mapping"]) {
+    const code = `const imported=await import(${JSON.stringify(moduleUrl)}); const {resolveSituationGeo,hydrateSituationGeoSnapshot}=imported.default || imported;
       const source=${JSON.stringify(source)};
       const headers=source==='header'?new Headers({'x-geo-country':'CN','x-geo-province':'GD'}):undefined;
-      const ip={local:'127.0.0.1',cidr:'192.0.2.4',builtin:'112.96.0.1',header:'9.9.9.9',fallback:'9.9.9.9','city-policy':'1.2.3.4','city-isp':'1.2.3.4'}[source];
-      const before=process.memoryUsage(); const cold=resolveSituationGeo({ip,headers,includeIsp:source!=='city-policy'});
-      const first=process.memoryUsage(); const hot=resolveSituationGeo({ip,headers,includeIsp:source!=='city-policy'});
-      console.log(JSON.stringify({source,before,first,hot:process.memoryUsage(),location:cold,hotSame:JSON.stringify(cold)===JSON.stringify(hot)}));`;
+      const ip={local:'127.0.0.1',cidr:'192.0.2.4',builtin:'112.96.0.1',header:'9.9.9.9',fallback:'9.9.9.9','city-policy':'1.2.3.4','city-isp':'1.2.3.4',snapshot:'9.9.9.9',mapping:'9.9.9.9'}[source];
+      const fixture={country:'中国',province:'广东省',city:'广州',isp:'Synthetic ISP',lng:113.2644,lat:23.1291,source:'persisted'};
+      const lookup=()=>source==='mapping'?hydrateSituationGeoSnapshot({ip,mapping:fixture}):source==='snapshot'?hydrateSituationGeoSnapshot({ip,...fixture}):resolveSituationGeo({ip,headers,includeIsp:source!=='city-policy'});
+      const before=process.memoryUsage(); const start=performance.now(); const cold=lookup(); const coldMs=performance.now()-start;
+      const first=process.memoryUsage(); const warmStart=performance.now(); let hot;
+      const iterations=['snapshot','mapping'].includes(source)?1000:1;
+      for(let i=0;i<iterations;i++)hot=lookup();
+      const warmMs=performance.now()-warmStart;
+      console.log(JSON.stringify({source,before,first,hot:process.memoryUsage(),coldMs,warmMs,iterations,location:cold,hotSame:JSON.stringify(cold)===JSON.stringify(hot)}));`;
     const result = execFileSync(process.execPath, ["--import", preload, "--import", "tsx", "--input-type=module", "-e", code], {
       cwd: root, encoding: "utf8", windowsHide: true,
       env: { ...process.env, WEB_TRUSTED_ORIGIN: "", PERF_SAMPLE_DIR: output, PERF_ROLE: source,
