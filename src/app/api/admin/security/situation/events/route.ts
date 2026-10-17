@@ -5,7 +5,8 @@ import { z } from "zod";
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { maskIp } from "@/lib/security/ip-utils";
+import { maskIp, normalizeValidIp } from "@/lib/security/ip-utils";
+import { readIpGeoMappings } from "@/server/repositories/security-ip-geo-repository";
 import {
   hydrateSituationGeoSnapshot,
   isGuangdongRegion,
@@ -62,11 +63,13 @@ export async function GET(request: Request) {
       pageSize: parsed.pageSize,
     });
 
+    const mappings = await readIpGeoMappings(payload.items.map(item => item.ip));
     return jsonWithPrivateNoStore({
       ...payload,
       items: payload.items.map((item) => {
         const metadata = item.metadata ?? {};
         const geo = hydrateSituationGeoSnapshot({
+          mapping: mappings.get(normalizeValidIp(item.ip) ?? ""),
           ip: item.ip,
           country: item.country,
           province: item.province,

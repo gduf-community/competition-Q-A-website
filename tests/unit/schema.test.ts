@@ -14,6 +14,13 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   delete snapshot.id;
   delete snapshot.prevId;
   const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean }> }>;
+  assert.equal(Object.keys(tables).length, 39);
+  assert.equal(tables["public.ip_geo_mapping"].columns.ip.type, "inet");
+  assert.equal(tables["public.ip_geo_mapping"].columns.local_result.type, "jsonb");
+  assert.equal(tables["public.ip_geo_daily_budget"].columns.calls.notNull, true);
+  // #123 only adds independent mappings/budget; keep the original tables' metadata hash.
+  delete tables["public.ip_geo_mapping"];
+  delete tables["public.ip_geo_daily_budget"];
   assert.equal(tables["public.competition"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.competition"].columns.search_text.notNull, false);
   delete tables["public.competition"].columns.search_text;

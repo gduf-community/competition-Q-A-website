@@ -1,0 +1,155 @@
+{
+  "date": "2026-10-17",
+  "runtime": "Node 22.23.3",
+  "scope": "isolated cold processes, synthetic snapshot vs current mapping; no HTTP, policy, DB or production performance claim",
+  "command": "node scripts/homepage-performance.mjs --geo --label ip-geo-123-final",
+  "sources": {
+    "src/lib/security/situation-geo.ts": "2cdeea0d87b07c523888ae0ec90610fe2e37c8f00b9a3e4101627da2208ec50f",
+    "scripts/homepage-performance.mjs": "67681acb5f3fc1201a1f491614ef4715b25ff1ce98ecca0982963e0a771a2b2f"
+  },
+  "measurements": [
+    {
+      "source": "snapshot",
+      "before": {
+        "rss": 72974336,
+        "heapTotal": 13209600,
+        "heapUsed": 9787296,
+        "external": 2664164,
+        "arrayBuffers": 64363
+      },
+      "first": {
+        "rss": 161193984,
+        "heapTotal": 17928192,
+        "heapUsed": 8107536,
+        "external": 90361594,
+        "arrayBuffers": 87775249
+      },
+      "hot": {
+        "rss": 166268928,
+        "heapTotal": 17928192,
+        "heapUsed": 8926472,
+        "external": 90361594,
+        "arrayBuffers": 87775249
+      },
+      "coldMs": 37.66490000000002,
+      "warmMs": 58.179299999999984,
+      "iterations": 1000,
+      "location": {
+        "country": "中国",
+        "province": "广东省",
+        "city": "广州",
+        "isp": "Synthetic ISP",
+        "lng": 113.2644,
+        "lat": 23.1291,
+        "source": "persisted"
+      },
+      "hotSame": true
+    },
+    {
+      "source": "mapping",
+      "before": {
+        "rss": 71442432,
+        "heapTotal": 13209600,
+        "heapUsed": 9790416,
+        "external": 2664164,
+        "arrayBuffers": 64363
+      },
+      "first": {
+        "rss": 71446528,
+        "heapTotal": 13209600,
+        "heapUsed": 9793328,
+        "external": 2664164,
+        "arrayBuffers": 64363
+      },
+      "hot": {
+        "rss": 71450624,
+        "heapTotal": 13209600,
+        "heapUsed": 9860848,
+        "external": 2664164,
+        "arrayBuffers": 64363
+      },
+      "coldMs": 0.06880000000001019,
+      "warmMs": 0.10460000000000491,
+      "iterations": 1000,
+      "location": {
+        "country": "中国",
+        "province": "广东省",
+        "city": "广州",
+        "isp": "Synthetic ISP",
+        "lng": 113.2644,
+        "lat": 23.1291,
+        "source": "persisted"
+      },
+      "hotSame": true
+    }
+  ],
+  "workerFixture": {
+    "evidence": "ip-geo-worker-fixture",
+    "first": {
+      "state": "complete",
+      "claimed": 1,
+      "calls": 1,
+      "enriched": 1,
+      "checked": 0,
+      "conflicts": 0,
+      "leaseLost": 0,
+      "failed": 0,
+      "deleted": 0,
+      "errors": {},
+      "counts": {
+        "total": 5,
+        "new_today": 5,
+        "pending": 0,
+        "enriched": 1,
+        "conflicts": 0,
+        "failed": 0,
+        "backlog": 0,
+        "retried": 0
+      },
+      "dailyCalls": 1,
+      "dailyBudget": 100,
+      "remaining": 99,
+      "memory": {
+        "rss": 254763008,
+        "heapTotal": 74510336,
+        "heapUsed": 25085688,
+        "external": 92385647,
+        "arrayBuffers": 87920776
+      }
+    },
+    "second": {
+      "state": "complete",
+      "claimed": 0,
+      "calls": 0,
+      "enriched": 0,
+      "checked": 0,
+      "conflicts": 0,
+      "leaseLost": 0,
+      "failed": 0,
+      "deleted": 0,
+      "errors": {},
+      "counts": {
+        "total": 5,
+        "new_today": 5,
+        "pending": 0,
+        "enriched": 1,
+        "conflicts": 0,
+        "failed": 0,
+        "backlog": 0,
+        "retried": 0
+      },
+      "dailyCalls": 1,
+      "dailyBudget": 100,
+      "remaining": 99,
+      "memory": {
+        "rss": 254763008,
+        "heapTotal": 74510336,
+        "heapUsed": 25196944,
+        "external": 92399589,
+        "arrayBuffers": 87934718
+      }
+    },
+    "requested": 1,
+    "scope": "synthetic isolated PostgreSQL database and injected Tencent responses; zero real third-party requests"
+  }
+}

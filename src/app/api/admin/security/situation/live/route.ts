@@ -1,6 +1,7 @@
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
-import { maskIp } from "@/lib/security/ip-utils";
+import { maskIp, normalizeValidIp } from "@/lib/security/ip-utils";
+import { readIpGeoMappings } from "@/server/repositories/security-ip-geo-repository";
 import { jsonWithPrivateNoStore, withSecurityHeaders } from "@/lib/security/response-headers";
 import {
   hydrateSituationGeoSnapshot,
@@ -33,12 +34,14 @@ export async function GET(request: Request) {
             limit: 80,
           });
           const ordered = [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          const mappings = await readIpGeoMappings(rows.map(row => row.ip));
           for (const row of ordered) {
             const ts = new Date(row.createdAt).getTime();
             if (ts <= latestTimestamp) continue;
             latestTimestamp = ts;
             const metadata = row.metadata ?? {};
             const geo = hydrateSituationGeoSnapshot({
+              mapping: mappings.get(normalizeValidIp(row.ip) ?? ""),
               ip: row.ip,
               country: row.country,
               province: row.province,

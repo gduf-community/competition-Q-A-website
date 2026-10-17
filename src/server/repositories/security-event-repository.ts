@@ -15,6 +15,8 @@ import {
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/db/client";
+import { normalizeValidIp } from "@/lib/security/ip-utils";
+import { safeRegisterIpGeo } from "./security-ip-geo-repository";
 import type { SQL } from "drizzle-orm";
 import { eq, sql, gte, lte, and, desc, lt } from "drizzle-orm";
 
@@ -57,7 +59,7 @@ export async function emitSecurityEvent(input: SecurityEventInput) {
     source: input.source.trim(),
     eventType: input.eventType.trim(),
     severity: (input.severity ?? "info").trim(),
-    ip: input.ip ?? null,
+    ip: normalizeValidIp(input.ip),
     userId: normalizeUuid(input.userId ?? null),
     method: input.method ?? null,
     path: input.path ?? null,
@@ -102,6 +104,7 @@ export async function emitSecurityEvent(input: SecurityEventInput) {
 
   const db = getDb();
   const [row] = await db.insert(securityEvents).values(payload).returning();
+  await safeRegisterIpGeo(payload.ip);
   return mapSecurityEventRow(row);
 }
 

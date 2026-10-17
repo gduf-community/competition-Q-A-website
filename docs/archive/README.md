@@ -2,7 +2,7 @@
 
 整理日期：2026-10-04。归档保留原稿，不作为当前功能、需求、权限或发布流程的直接依据。每份材料均可从本页访问，二进制输入可下载/用相应工具查看。
 
-本次新增归档包括14份旧方案/记录/关系图，以及6份现行参考重写前的快照。归档不表示方案全部实现；当前行为按[模块目录](../modules/README.md)和[现行参考入口](../README.md)核对。仍在实施的重构/搜索/UI计划留在根目录并标状态。
+2026-10-04 首次整理包含14份旧方案/记录/关系图，以及6份现行参考重写前的快照。2026-10-16 已按职责把 Web 主导原稿/附件迁入 Web，混合稿按章节拆分；见[完整归属清单](../文档归属与迁移清单.md)。归档不表示方案全部实现；当前行为按[模块目录](../modules/README.md)和[现行参考入口](../README.md)核对。仍在实施的重构/搜索/UI计划留在根目录并标状态。
 
 | 历史主题 | 当前入口 |
 | --- | --- |
@@ -14,24 +14,24 @@
 
 ## 历史方案
 
-- [plans/homepage-migration-plan](<./plans/homepage-migration-plan.md>)
-- [plans/next_discussion_platform模板评估与吸收方案](<./plans/next_discussion_platform模板评估与吸收方案.md>)
-- [plans/plan-hall-of-fame](<./plans/plan-hall-of-fame.md>)
-- [plans/sql查询台前端设计](<./plans/sql查询台前端设计.md>)
+- [plans/homepage-migration-plan](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/homepage-migration-plan.md>)
+- [plans/next_discussion_platform模板评估与吸收方案](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/next_discussion_platform模板评估与吸收方案.md>)
+- [plans/plan-hall-of-fame](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/plan-hall-of-fame.md>)
+- [plans/sql查询台前端设计](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/sql查询台前端设计.md>)
 - [plans/waf规则集并入方案](<./plans/waf规则集并入方案.md>)
 - [plans/上线差距评估](<./plans/上线差距评估.md>)
 - [plans/个人中心与名人堂联动方案](<./plans/个人中心与名人堂联动方案.md>)
 - [plans/反调试](<./plans/反调试.md>)
 - [plans/图片压缩算法](<./plans/图片压缩算法.md>)
-- [plans/图片懒加载](<./plans/图片懒加载.md>)
-- [plans/态势感知地图](<./plans/态势感知地图.md>)
+- [plans/图片懒加载](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/图片懒加载.md>)
+- [plans/态势感知地图](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/态势感知地图.md>)
 - [plans/数据看板搭建](<./plans/数据看板搭建.md>)
 - [plans/模糊搜索](<./plans/模糊搜索.md>)
-- [plans/看板优化](<./plans/看板优化.md>)
+- [plans/看板优化](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/看板优化.md>)
 - [plans/补洞](<./plans/补洞.md>)
-- [plans/首屏简化方案](<./plans/首屏简化方案.md>)
-- [plans/首页视觉升级与四大社团展示页计划](<./plans/首页视觉升级与四大社团展示页计划.md>)
-- [plans/首页门面化改版方案](<./plans/首页门面化改版方案.md>)
+- [plans/首屏简化方案](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/首屏简化方案.md>)
+- [plans/首页视觉升级与四大社团展示页计划](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/首页视觉升级与四大社团展示页计划.md>)
+- [plans/首页门面化改版方案](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/首页门面化改版方案.md>)
 
 ## 阶段记录与旧参考快照
 
@@ -82,10 +82,10 @@
 ## 外部输入、关系图与模板参考
 
 - [reference-inputs/skills](<./reference-inputs/skills.md>)
-- [reference-inputs/四大社团修改意见/修改(3).docx](<./reference-inputs/四大社团修改意见/修改(3).docx>)
-- [reference-inputs/四大社团修改意见/爪哇与ACM修改.docx](<./reference-inputs/四大社团修改意见/爪哇与ACM修改.docx>)
-- [reference-inputs/四大社团修改意见/竞赛平台补充(2).docx](<./reference-inputs/四大社团修改意见/竞赛平台补充(2).docx>)
-- [reference-inputs/四大社团修改意见/量化投资](<./reference-inputs/四大社团修改意见/量化投资.md>)
+- [reference-inputs/四大社团修改意见/修改(3).docx](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/reference-inputs/四大社团修改意见/修改(3).docx>)
+- [reference-inputs/四大社团修改意见/爪哇与ACM修改.docx](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/reference-inputs/四大社团修改意见/爪哇与ACM修改.docx>)
+- [reference-inputs/四大社团修改意见/竞赛平台补充(2).docx](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/reference-inputs/四大社团修改意见/竞赛平台补充(2).docx>)
+- [reference-inputs/四大社团修改意见/量化投资](<https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/reference-inputs/四大社团修改意见/量化投资.md>)
 - [reference-inputs/实体关系总览.canvas](<./reference-inputs/实体关系总览.canvas>)
 - [reference-inputs/强前置条件约束](<./reference-inputs/强前置条件约束.md>)
 - [reference-inputs/通用项目架构模板](<./reference-inputs/通用项目架构模板.md>)
@@ -104,13 +104,13 @@
 
 ## 文档分仓前快照（2026-10-07）
 
-原前端规范、模板与任务索引保留私有历史上下文；现行 Web 文档在独立仓库维护。
+前端规范、模板评估与设计调研正文已迁入 Web；以下链接直达所属仓库。API 旧 Markdown 路径保留兼容导向；跨栈任务历史仍由 API 保存。逐文件归属见[迁移清单](../文档归属与迁移清单.md)。
 
-- [页面结构与用户流程-分仓前](./records/%E9%A1%B5%E9%9D%A2%E7%BB%93%E6%9E%84%E4%B8%8E%E7%94%A8%E6%88%B7%E6%B5%81%E7%A8%8B-%E5%88%86%E4%BB%93%E5%89%8D.md)
-- [组件选型与分层策略-分仓前](./records/%E7%BB%84%E4%BB%B6%E9%80%89%E5%9E%8B%E4%B8%8E%E5%88%86%E5%B1%82%E7%AD%96%E7%95%A5-%E5%88%86%E4%BB%93%E5%89%8D.md)
-- [视觉与交互规范-分仓前](./records/%E8%A7%86%E8%A7%89%E4%B8%8E%E4%BA%A4%E4%BA%92%E8%A7%84%E8%8C%83-%E5%88%86%E4%BB%93%E5%89%8D.md)
-- [浏览器兼容策略与测试基线-分仓前](./records/%E6%B5%8F%E8%A7%88%E5%99%A8%E5%85%BC%E5%AE%B9%E7%AD%96%E7%95%A5%E4%B8%8E%E6%B5%8B%E8%AF%95%E5%9F%BA%E7%BA%BF-%E5%88%86%E4%BB%93%E5%89%8D.md)
-- [ui重写-分仓前](./records/ui%E9%87%8D%E5%86%99-%E5%88%86%E4%BB%93%E5%89%8D.md)
-- [管理台使用手册-分仓前](./records/%E7%AE%A1%E7%90%86%E5%8F%B0%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C-%E5%88%86%E4%BB%93%E5%89%8D.md)
-- [技术选型与模板映射-分仓前](./records/%E6%8A%80%E6%9C%AF%E9%80%89%E5%9E%8B%E4%B8%8E%E6%A8%A1%E6%9D%BF%E6%98%A0%E5%B0%84-%E5%88%86%E4%BB%93%E5%89%8D.md)
+- [页面结构与用户流程-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/records/页面结构与用户流程-分仓前.md)
+- [组件选型与分层策略-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/records/组件选型与分层策略-分仓前.md)
+- [视觉与交互规范-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/records/视觉与交互规范-分仓前.md)
+- [浏览器兼容策略与测试基线-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/records/浏览器兼容策略与测试基线-分仓前.md)
+- [ui重写-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/ui重写.md)
+- [管理台使用手册-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/records/管理台使用手册-分仓前.md)
+- [技术选型与模板映射-分仓前](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/records/技术选型与模板映射-分仓前.md)
 - [公开协作与任务拆分-分仓前](./records/%E5%85%AC%E5%BC%80%E5%8D%8F%E4%BD%9C%E4%B8%8E%E4%BB%BB%E5%8A%A1%E6%8B%86%E5%88%86-%E5%88%86%E4%BB%93%E5%89%8D.md)
