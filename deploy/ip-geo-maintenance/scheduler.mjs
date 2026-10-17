@@ -20,58 +20,77 @@ export function maintenanceEnvironment(env) {
     NODE_ENV: "production", IP_GEO_WORKER_ENABLED: "false", IP_GEO_TENCENT_TERMS_CONFIRMED: "false" };
 }
 
-function main() {
+export function scheduledJob(env) {
+  const mode = env.IP_GEO_JOB_MODE ?? "maintain";
+  if (!["maintain", "enrich"].includes(mode)) throw new Error("Invalid IP_GEO_JOB_MODE");
+  const enabled = env.IP_GEO_MAINTENANCE_SCHEDULE_ENABLED === "true";
+  const childEnv = maintenanceEnvironment(env);
+  if (enabled && mode === "enrich") {
+    if (env.IP_GEO_WORKER_ENABLED !== "true" || env.IP_GEO_TENCENT_TERMS_CONFIRMED !== "true" ||
+        !env.TENCENT_MAP_KEY?.trim()) throw new Error("Enrichment requires worker, terms confirmation and key");
+    Object.assign(childEnv, { IP_GEO_WORKER_ENABLED: "true", IP_GEO_TENCENT_TERMS_CONFIRMED: "true",
+      TENCENT_MAP_KEY: env.TENCENT_MAP_KEY });
+  }
+  if (enabled && !env.IP_GEO_DATABASE_URL) throw new Error("IP_GEO_DATABASE_URL is required when scheduling is enabled");
+  return { enabled, mode, command: `ip-geo:${mode}`, childEnv };
+}
+
+export function startScheduler(env = process.env, runtime = {}) {
+  const { spawn: launch = spawn, now = () => new Date(),
+    setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout,
+    setInterval: repeat = setInterval, clearInterval: cancelRepeat = clearInterval,
+    log = (state, extra = {}) => console.log(JSON.stringify({ time: now().toISOString(), state, ...extra })) } = runtime;
+  const { enabled, mode, command, childEnv } = scheduledJob(env);
+  const eventPrefix = mode === "maintain" ? "maintenance" : "enrich";
   let timer;
   let child;
   let deadline;
   let stopping = false;
-  const log = (state, extra = {}) => console.log(JSON.stringify({ time: new Date().toISOString(), state, ...extra }));
-  const enabled = process.env.IP_GEO_MAINTENANCE_SCHEDULE_ENABLED === "true";
-  // This entrypoint can never enable Tencent, even if incorrectly injected.
-  const childEnv = maintenanceEnvironment(process.env);
   const schedule = () => {
     if (stopping) return;
-    const next = nextMaintenanceAt();
-    log("scheduled", { nextRun: next.toISOString() });
-    timer = setTimeout(run, next.getTime() - Date.now());
+    const next = nextMaintenanceAt(now());
+    log("scheduled", { mode, nextRun: next.toISOString() });
+    timer = later(run, next.getTime() - now().getTime());
   };
   const run = () => {
     if (stopping || child) return;
-    log("maintenance_started");
-    // Call the exact package command; never the enrichment command or API start.
-    child = spawn("pnpm", ["ip-geo:maintain"], { cwd: "/app", env: childEnv, stdio: "inherit", detached: true });
+    log(`${eventPrefix}_started`);
+    child = launch("pnpm", [command], { cwd: "/app", env: childEnv, stdio: "inherit", detached: true });
     const stopChild = (signal) => {
       if (child?.pid) { try { process.kill(-child.pid, signal); } catch { /* already exited */ } }
     };
-    deadline = setTimeout(() => { log("maintenance_timeout"); stopChild("SIGKILL"); }, 10 * 60_000);
-    child.once("error", () => { log("maintenance_spawn_failed"); });
+    deadline = later(() => { log(`${eventPrefix}_timeout`); stopChild("SIGKILL"); }, 10 * 60_000);
+    child.once("error", () => { log(`${eventPrefix}_spawn_failed`); });
     child.once("close", (code, signal) => {
-      clearTimeout(deadline);
+      cancel(deadline);
       child = undefined;
-      log("maintenance_finished", { success: code === 0 && signal === null, code, signal });
+      log(`${eventPrefix}_finished`, { success: code === 0 && signal === null, code, signal });
       if (!stopping) schedule();
     });
   };
-  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => {
+  const stop = () => {
     stopping = true;
-    clearTimeout(timer);
-    clearInterval(timer);
-    clearTimeout(deadline);
+    cancel(timer);
+    cancelRepeat(timer);
+    cancel(deadline);
     if (child?.pid) {
       try { process.kill(-child.pid, "SIGTERM"); } catch { /* already exited */ }
-      deadline = setTimeout(() => {
+      deadline = later(() => {
         if (child?.pid) { try { process.kill(-child.pid, "SIGKILL"); } catch { /* already exited */ } }
       }, 5000);
       deadline.unref();
     }
-  });
+  };
   if (!enabled) {
     log("paused");
     // A service remains alive while paused, without importing DB code or opening sockets.
-    timer = setInterval(() => log("paused"), 60 * 60_000);
+    timer = repeat(() => log("paused"), 60 * 60_000);
   } else {
-    if (!process.env.IP_GEO_DATABASE_URL) throw new Error("IP_GEO_DATABASE_URL is required when scheduling is enabled");
     schedule();
   }
+  return { stop };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const scheduler = startScheduler();
+  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, scheduler.stop);
+}
