@@ -2,8 +2,46 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { isDemoDataEnabled, assertDatabaseUrl } from "@/lib/db/config";
-import { listCompetitions } from "@/server/repositories/competition-repository";
+import { countPublicCompetitions, listCompetitions, listPublicCompetitionSummaries } from "@/server/repositories/competition-repository";
+import { competitions } from "@/lib/mock-data";
 import { getPublicProfile } from "@/server/repositories/profile-repository";
+
+test("featured demo competitions use recent dates before titles and exclude expired rows before pagination", async t => {
+  const names = ["APP_DATA_MODE", "NODE_ENV"];
+  const previous = names.map(name => process.env[name]);
+  const original = [...competitions];
+  t.after(() => {
+    competitions.splice(0, competitions.length, ...original);
+    names.forEach((name, index) => { if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index]; });
+  });
+  Object.assign(process.env, { APP_DATA_MODE: "demo", NODE_ENV: "test" });
+  const now = new Date("2026-10-17T04:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const base = { ...original[0], status: "registration_open" as const,
+    registrationStartAt: "2026-10-01T00:00:00Z", registrationEndAt: "2026-11-01T00:00:00Z",
+    eventStartAt: "2026-11-02T00:00:00Z", eventEndAt: "2026-11-30T00:00:00Z" };
+  competitions.splice(0, competitions.length,
+    ...Array.from({ length: 7 }, (_, index) => ({ ...base, id: `expired-${index}`, title: `A-${index}`,
+      registrationStartAt: "2026-10-16T00:00:00Z", registrationEndAt: now.toISOString() })),
+    { ...base, id: "old", title: "阿比赛" },
+    { ...base, id: "new", title: "中比赛", registrationStartAt: "2026-10-15T00:00:00Z" },
+    { ...base, id: "later-event", title: "周比赛", registrationStartAt: "2026-10-15T00:00:00Z", eventStartAt: "2026-11-03T00:00:00Z" },
+    { ...base, id: "no-start", title: "安比赛", registrationStartAt: null },
+    { ...base, id: "in-progress", status: "in_progress", registrationEndAt: "2026-10-01T00:00:00Z" },
+    { ...base, id: "event-expired", eventEndAt: now.toISOString() },
+    { ...base, id: "upcoming-expired", status: "upcoming", registrationEndAt: now.toISOString() },
+    { ...base, id: "finished", status: "finished" },
+    { ...base, id: "draft", status: "draft" },
+    { ...base, id: "archived", status: "archived" },
+  );
+  assert.deepEqual((await listPublicCompetitionSummaries({ sort: "featured", limit: 3 })).map(row => row.id),
+    ["later-event", "new", "old"]);
+  assert.deepEqual((await listPublicCompetitionSummaries({ sort: "featured", limit: 3, offset: 3 })).map(row => row.id),
+    ["no-start", "in-progress"]);
+  assert.equal(await countPublicCompetitions({ sort: "featured" }), 5);
+  assert.equal(await countPublicCompetitions(), 15);
+  assert.ok((await listPublicCompetitionSummaries({ limit: 100 })).some(row => row.id === "event-expired"));
+});
 
 test("demo authentication ignores valid DATABASE_URL and PG parts without creating a Pool", () => {
   for (const configuration of [
