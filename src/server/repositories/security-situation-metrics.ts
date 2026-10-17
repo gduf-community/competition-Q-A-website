@@ -5,6 +5,8 @@ import type {
   SituationMapPoint,
 } from "@/lib/security/types";
 import { asRecord } from "./security-situation-shared";
+import type { SituationGeoLocation } from "@/lib/security/situation-geo";
+import { normalizeValidIp } from "@/lib/security/ip-utils";
 import {
   hydrateSituationGeoSnapshot,
   isGuangdongRegion,
@@ -56,10 +58,12 @@ function resolveAccessLogGeo(
     AccessLogRecord,
     "ip" | "country" | "province" | "city" | "isp" | "metadata"
   >,
+  mapping?: SituationGeoLocation,
 ) {
   const metadata = asRecord(row.metadata);
   const geoMeta = readGeoMeta(metadata);
   return hydrateSituationGeoSnapshot({
+    mapping,
     ip: row.ip,
     country: row.country,
     province: row.province,
@@ -188,7 +192,7 @@ export function calculateOverview(
   };
 }
 
-export function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
+export function buildMapPayload(rows: AccessLogRecord[], mappings?: Map<string, SituationGeoLocation>): SituationMapPayload {
   const pointMap = new Map<string, SituationMapPoint>();
   let total = 0;
   let guangdong = 0;
@@ -197,7 +201,7 @@ export function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
 
   for (const row of rows) {
     total += 1;
-    const geo = resolveAccessLogGeo(row);
+    const geo = resolveAccessLogGeo(row, mappings?.get(normalizeValidIp(row.ip) ?? ""));
     if (row.isGuangdong || isGuangdongRegion(geo)) guangdong += 1;
     if (row.isBlocked) blocked += 1;
     if (row.isWhitelisted) whitelist += 1;
