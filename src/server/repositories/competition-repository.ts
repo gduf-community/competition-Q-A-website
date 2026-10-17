@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { makeSearchProjection, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
 import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
@@ -22,24 +22,25 @@ import {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function resolveSortTimestamp(value: string | null | undefined) {
-  if (!value) return Number.MAX_SAFE_INTEGER;
+function resolveSortTimestamp(value: string | null | undefined, fallback = Number.MAX_SAFE_INTEGER) {
+  if (!value) return fallback;
   const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
+  return Number.isNaN(timestamp) ? fallback : timestamp;
 }
 
 function compareCompetitionByRecent(
   a: Pick<Competition, "registrationStartAt" | "eventStartAt" | "title">,
   b: Pick<Competition, "registrationStartAt" | "eventStartAt" | "title">,
+  missingTimestamp = Number.MAX_SAFE_INTEGER,
 ) {
-  const aRegistration = resolveSortTimestamp(a.registrationStartAt);
-  const bRegistration = resolveSortTimestamp(b.registrationStartAt);
+  const aRegistration = resolveSortTimestamp(a.registrationStartAt, missingTimestamp);
+  const bRegistration = resolveSortTimestamp(b.registrationStartAt, missingTimestamp);
   if (aRegistration !== bRegistration) {
     return bRegistration - aRegistration;
   }
 
-  const aEvent = resolveSortTimestamp(a.eventStartAt);
-  const bEvent = resolveSortTimestamp(b.eventStartAt);
+  const aEvent = resolveSortTimestamp(a.eventStartAt, missingTimestamp);
+  const bEvent = resolveSortTimestamp(b.eventStartAt, missingTimestamp);
   if (aEvent !== bEvent) {
     return bEvent - aEvent;
   }
@@ -262,8 +263,15 @@ export async function searchPublicCompetitions(query: SearchQuery, filters: { ye
 
 function publicCompetitionWhere(query: PublicCompetitionQuery) {
   const keyword = query.keyword;
+  const now = sql`CURRENT_TIMESTAMP`;
   return and(
     notInArray(competitionsTable.status, ["draft", "archived"]),
+    // Filter before LIMIT/OFFSET; stale status labels must not consume homepage slots.
+    query.sort === "featured" ? and(
+      inArray(competitionsTable.status, ["registration_open", "previous_recording", "upcoming", "in_progress"]),
+      or(isNull(competitionsTable.eventEndAt), gt(competitionsTable.eventEndAt, now)),
+      or(eq(competitionsTable.status, "in_progress"), isNull(competitionsTable.registrationEndAt), gt(competitionsTable.registrationEndAt, now)),
+    ) : undefined,
     query.status ? eq(competitionsTable.status, query.status) : undefined,
     query.year !== undefined ? eq(competitionsTable.competitionYear, query.year) : undefined,
     keyword ? or(...[competitionsTable.title, competitionsTable.category, competitionsTable.department]
@@ -285,8 +293,14 @@ const FEATURED_STATUS_ORDER: Record<Competition["status"], number> = {
 };
 
 function filterDemoSummaries(query: PublicCompetitionQuery) {
+  const now = Date.now();
   return [...mockCompetitions].filter(competition =>
     competition.status !== "draft" && competition.status !== "archived" &&
+    (query.sort !== "featured" || (
+      FEATURED_STATUS_ORDER[competition.status] < FEATURED_STATUS_ORDER.finished &&
+      (!competition.eventEndAt || Date.parse(competition.eventEndAt) > now) &&
+      (competition.status === "in_progress" || !competition.registrationEndAt || Date.parse(competition.registrationEndAt) > now)
+    )) &&
     (!query.status || competition.status === query.status) &&
     (query.year === undefined || competition.competitionYear === query.year) &&
     (!query.keyword || [competition.title, competition.category, competition.department]
@@ -294,7 +308,7 @@ function filterDemoSummaries(query: PublicCompetitionQuery) {
     .sort(query.sort === "registration" ? (left, right) =>
       (left.registrationStartAt ? new Date(left.registrationStartAt).getTime() : Number.MAX_SAFE_INTEGER) - (right.registrationStartAt ? new Date(right.registrationStartAt).getTime() : Number.MAX_SAFE_INTEGER) || left.title.localeCompare(right.title, "zh-CN") : query.sort === "featured" ? (left, right) =>
       FEATURED_STATUS_ORDER[left.status] - FEATURED_STATUS_ORDER[right.status] ||
-      left.title.localeCompare(right.title, "zh-CN") : compareCompetitionByRecent);
+      compareCompetitionByRecent(left, right, Number.MIN_SAFE_INTEGER) : compareCompetitionByRecent);
 }
 
 /** Public projection is bounded in SQL. No rich text, FAQ, attachments or private rows. */
@@ -311,9 +325,8 @@ export async function listPublicCompetitionSummaries(input: PublicCompetitionQue
     ] : query.sort === "featured" ? [
       sql`CASE ${competitionsTable.status} WHEN 'registration_open' THEN 0 WHEN 'previous_recording' THEN 1
         WHEN 'upcoming' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'finished' THEN 4 ELSE 5 END`,
-      sql`${competitionsTable.title} COLLATE "zh-Hans-CN-x-icu"`,
-      desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
-      desc(competitionsTable.createdAt), asc(competitionsTable.id),
+      sql`${competitionsTable.registrationStartAt} DESC NULLS LAST`, sql`${competitionsTable.eventStartAt} DESC NULLS LAST`,
+      desc(competitionsTable.createdAt), sql`${competitionsTable.title} COLLATE "zh-Hans-CN-x-icu"`, asc(competitionsTable.id),
     ] : [desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt),
       desc(competitionsTable.createdAt), asc(competitionsTable.id)]))
     .limit(query.limit).offset(query.offset);
