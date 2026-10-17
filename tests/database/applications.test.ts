@@ -1244,14 +1244,59 @@ test("public competition summaries bound SQL reads, hide drafts, preserve detail
   }
 });
 
+test("featured SQL filters expired rows before pagination and orders dates before names with nulls last", async t => {
+  const prefix = `featured-${randomUUID()}`;
+  const now: Date = (await query("SELECT CURRENT_TIMESTAMP AS now")).rows[0].now;
+  const timestamp = (days: number) => new Date(now.getTime() + days * 86400000).toISOString();
+  const base = { status: "registration_open", start: timestamp(-2), end: timestamp(15),
+    eventStart: timestamp(16), eventEnd: timestamp(44), created: timestamp(-2) };
+  const rows = [
+    ...Array.from({ length: 8 }, (_, index) => ({ ...base, title: `A-expired-${index}`, end: now.toISOString() })),
+    { ...base, title: "周新报名", start: timestamp(-1) },
+    { ...base, title: "中晚开赛", eventStart: timestamp(17) },
+    { ...base, title: "周新创建", created: timestamp(-1) },
+    { ...base, title: "阿同时间" },
+    { ...base, title: "中同时间" },
+    { ...base, title: "安缺开赛时间", eventStart: null },
+    { ...base, title: "安缺报名时间", start: null },
+    { ...base, title: "往期补录", status: "previous_recording" },
+    { ...base, title: "即将开始", status: "upcoming" },
+    { ...base, title: "进行中", status: "in_progress", end: timestamp(-16) },
+    { ...base, title: "结束时间已到", eventEnd: now.toISOString() },
+    { ...base, title: "补录已截止", status: "previous_recording", end: now.toISOString() },
+    { ...base, title: "即将开始但已截止", status: "upcoming", end: now.toISOString() },
+    { ...base, title: "已结束", status: "finished" },
+    { ...base, title: "草稿", status: "draft" },
+    { ...base, title: "归档", status: "archived" },
+  ];
+  t.after(() => query("DELETE FROM competition WHERE slug LIKE $1", [prefix + "%"]));
+  for (const [index, row] of rows.entries()) {
+    await query(`INSERT INTO competition(slug,title,category,summary,department,status,registration_start_at,
+      registration_end_at,event_start_at,event_end_at,created_at) VALUES($1,$2,'合成','摘要','学院',$3,$4,$5,$6,$7,$8)`,
+    [prefix + index, prefix + row.title, row.status, row.start, row.end, row.eventStart, row.eventEnd, row.created]);
+  }
+  const queryOptions = { keyword: prefix, sort: "featured" as const };
+  const expected = ["周新报名", "中晚开赛", "周新创建", "阿同时间", "中同时间", "安缺开赛时间", "安缺报名时间", "往期补录", "即将开始", "进行中"];
+  const titles = (items: Awaited<ReturnType<typeof listPublicCompetitionSummaries>>) => items.map(row => row.title.slice(prefix.length));
+  assert.deepEqual(titles(await listPublicCompetitionSummaries({ ...queryOptions, limit: 3 })), expected.slice(0, 3));
+  assert.deepEqual(titles(await listPublicCompetitionSummaries({ ...queryOptions, limit: 3, offset: 3 })), expected.slice(3, 6));
+  assert.deepEqual(titles(await listPublicCompetitionSummaries({ ...queryOptions, limit: 100 })), expected);
+  assert.equal(await countPublicCompetitions(queryOptions), expected.length);
+  assert.equal(await countPublicCompetitions({ keyword: prefix }), rows.length - 2);
+  assert.ok(titles(await listPublicCompetitionSummaries({ keyword: prefix, sort: "registration", limit: 100 })).includes("结束时间已到"));
+});
+
 test("homepage aggregation reads only consumed summaries and preserves featured ordering and honors", async t => {
   const prefix = `000-home-${randomUUID()}`;
   const user = randomUUID();
   await query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3)', [user, "合成人物", `${user}@example.invalid`]);
   await query("INSERT INTO hall_of_fame_entry(user_id,tag,bio,status) VALUES ($1,'合成称号','公开介绍','active')", [user]);
   await query("INSERT INTO award_certificate(user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES ($1,'synthetic','合成比赛','/synthetic.png','approved',true)", [user]);
-  await query(`INSERT INTO competition(slug,title,category,summary,department,status,description)
-    SELECT $1 || n, $1 || name, '合成','摘要','合成', 'registration_open', repeat('富文本',1000)
+  await query(`INSERT INTO competition(slug,title,category,summary,department,status,description,
+    registration_start_at,registration_end_at,event_start_at,event_end_at)
+    SELECT $1 || n, $1 || name, '合成','摘要','合成', 'registration_open', repeat('富文本',1000),
+      '2099-01-01'::timestamptz + n * interval '1 day', '2099-02-01'::timestamptz,
+      '2099-03-01'::timestamptz, '2099-03-02'::timestamptz
     FROM unnest(ARRAY['数模','阿','中','北','安','数据','重','文','陈','吴','赵','周']) WITH ORDINALITY AS names(name,n)`, [prefix]);
   getDb();
   const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
@@ -1267,13 +1312,11 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
     // CI needs no historical helper; it always checks the current data/SQL contract.
     const baselinePath = process.env.PORTAL_BASELINE_MODULE;
     let baselineMetrics;
-    let baselineFeatured;
     if (baselinePath) {
       const baselineModule = await import(pathToFileURL(baselinePath).href);
       const started = performance.now();
       const baseline = await baselineModule.getHomepagePortalData();
       baselineMetrics = { queries: statements.length, bytes: Buffer.byteLength(JSON.stringify(baseline)), ms: performance.now()-started };
-      baselineFeatured = baseline.featuredCompetitions.map(toPublicCompetitionSummary);
       statements.length = 0;
     }
     const started = performance.now();
@@ -1283,12 +1326,11 @@ test("homepage aggregation reads only consumed summaries and preserves featured 
     assert.equal(data.featuredCompetitions.length, 6);
     assert.ok(data.featuredCompetitions.every(row => row.status !== "draft" && row.status !== "archived"));
     assert.deepEqual(data.featuredCompetitions.map(row => row.title),
-      [...data.featuredCompetitions].sort((a,b) => a.title.localeCompare(b.title,"zh-CN")).map(row => row.title));
+      ["周", "赵", "吴", "陈", "文", "重"].map(title => prefix + title));
     assert.ok(data.hallOfFameEntries.some(row => row.userId === user));
     assert.ok(data.awardShowcaseEntries.some(row => row.userId === user));
     assert.ok(statements.every(sql => !/competition_faq|competition_attachment|competition_notice|description_storage_key/.test(sql)));
     assert.ok(statements.some(sql => /limit/.test(sql) && /competition/.test(sql)));
-    if (baselineFeatured) assert.deepEqual(data.featuredCompetitions, baselineFeatured);
     t.diagnostic(JSON.stringify({ fixture: "12 Chinese-title competitions, one active person, one approved displayed award", baselineSource: baselinePath ? "b74a5e0 homepage-repository.ts" : null, baseline: baselineMetrics, current: metrics, note: "Local fixture and one sample; includes no browser/production claim" }));
   } finally {
     appPool.query = originalQuery;
@@ -1367,6 +1409,26 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     await query("DELETE FROM hall_of_fame_entry WHERE id=$1",[orphan]);
     await query('DELETE FROM "user" WHERE email LIKE $1',[prefix+"%"]);
   }
+});
+
+test("public cache generation changes when featured deadlines pass without database writes", async () => {
+  const { getPublicPortalGeneration } = await import("@/server/services/public-portal-service");
+  const id = randomUUID();
+  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'到期缓存比赛','合成','摘要','学院','registration_open')", [id]);
+  try {
+    for (const column of ["registration_end_at", "event_end_at"]) {
+      await query(`UPDATE competition SET ${column}=clock_timestamp()+interval '1 second' WHERE id=$1`, [id]);
+      const snapshot = await query("SELECT status,updated_at,registration_end_at,event_end_at FROM competition WHERE id=$1", [id]);
+      const before = await Promise.all([getPublicPortalGeneration("homepage"), getPublicPortalGeneration("competitions")]);
+      assert.equal((await listPublicCompetitionSummaries({ keyword: "到期缓存比赛", sort: "featured" })).length, 1);
+      await query("SELECT pg_sleep(1.1)");
+      const after = await Promise.all([getPublicPortalGeneration("homepage"), getPublicPortalGeneration("competitions")]);
+      assert.ok(after.every((generation, index) => generation !== before[index]));
+      assert.equal((await listPublicCompetitionSummaries({ keyword: "到期缓存比赛", sort: "featured" })).length, 0);
+      assert.deepEqual((await query("SELECT status,updated_at,registration_end_at,event_end_at FROM competition WHERE id=$1", [id])).rows, snapshot.rows);
+      await query(`UPDATE competition SET ${column}=NULL WHERE id=$1`, [id]);
+    }
+  } finally { await query("DELETE FROM competition WHERE id=$1", [id]); }
 });
 
 test("public cache generation changes with publication, visibility and contact updates", async () => {

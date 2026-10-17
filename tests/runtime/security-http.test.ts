@@ -981,6 +981,35 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
 });
 
+test("homepage featured dates beat titles and hot cache drops expired competitions without state writes", async () => {
+  const prefix = `featured-http-${randomUUID()}`;
+  const ids: string[] = Array.from({ length: 4 }, () => randomUUID());
+  try {
+    for (const [index, id] of ids.entries()) {
+      await pool.query(`INSERT INTO competition(id,slug,title,category,summary,department,status,
+        registration_start_at,registration_end_at,event_end_at)
+        VALUES($1::uuid,$1::text,$2,'合成','摘要','学院',$3,
+          CURRENT_TIMESTAMP - $4 * interval '1 day',
+          CURRENT_TIMESTAMP + $5 * interval '1 second',CURRENT_TIMESTAMP + interval '1 month')`,
+      [id, prefix + ["中最新", "阿较早", "A已截止", "已结束"][index], index === 3 ? "finished" : "registration_open",
+        [1, 2, 0, 0][index], [3, 3600, -1, 3600][index]]);
+    }
+    const featuredIds = async () => {
+      const response = await apiRequest("/api/homepage");
+      assert.equal(response.status, 200);
+      return (await response.json()).featuredCompetitions.filter((row: { id: string }) => ids.includes(row.id)).map((row: { id: string }) => row.id);
+    };
+    const snapshot = (await pool.query("SELECT status,updated_at,registration_end_at FROM competition WHERE id=$1", [ids[0]])).rows[0];
+    assert.deepEqual(await featuredIds(), ids.slice(0, 2));
+    assert.deepEqual(await featuredIds(), ids.slice(0, 2));
+    await delay(Math.max(0, snapshot.registration_end_at.getTime() - Date.now()) + 100);
+    assert.deepEqual(await featuredIds(), [ids[1]]);
+    assert.deepEqual((await pool.query("SELECT status,updated_at,registration_end_at FROM competition WHERE id=$1", [ids[0]])).rows[0], snapshot);
+    const all = await (await apiRequest("/api/competitions?keyword=" + prefix)).json();
+    assert.equal(all.total, ids.length);
+  } finally { await pool.query("DELETE FROM competition WHERE id=ANY($1::uuid[])", [ids]); }
+});
+
 test("public cache cold/hot reads isolate identities and invalidate current published DTOs", async () => {
   const user=randomUUID(), competition=randomUUID(), award=randomUUID(), content=randomUUID();
   const title="cache-contract-fixture-"+competition, club=clubsData[0].id;
