@@ -1,5 +1,11 @@
 # 数据库迁移目录说明
 
+| 文件 | 2026-10-17 新增 |
+| --- | --- |
+| `0032_ip_geo_mapping.sql` | [IP唯一映射和持久每日预算](./0032_ip_geo_mapping.sql)；当前共40份SQL，无生产执行记录 |
+
+映射独立于24h日志，保存本地/远端/显示结果和有界重试/租约；新Schema不会改写历史 is_blocked/risk_level。每周私网worker默认关闭；回退停用worker、保留新表及其数据。不得在start中迁移或自动启用。详细配置和回归见[安全模块](../../../../docs/modules/安全中心.md#ip-持久映射与每周补全api-123)。
+
 | 文件 | 本次新增 |
 | --- | --- |
 | `0031_club_workflow_migration_ledger.sql` | [受控社团状态迁移 ledger](./0031_club_workflow_migration_ledger.sql)，不自动改变业务数据 |

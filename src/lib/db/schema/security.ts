@@ -1,6 +1,40 @@
-import { bigserial, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigserial, boolean, date, index, inet, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import type { IpGeoResult } from "@/lib/security/ip-geo";
 import { users } from "./users";
 import { sql } from "drizzle-orm";
+
+export const ipGeoMapping = pgTable("ip_geo_mapping", {
+  ip: inet("ip").primaryKey(),
+  localResult: jsonb("local_result").$type<IpGeoResult>().notNull(),
+  remoteResult: jsonb("remote_result").$type<IpGeoResult>(),
+  displayResult: jsonb("display_result").$type<IpGeoResult>().notNull(),
+  coverage: varchar("coverage", { length: 16 }).notNull(),
+  conflict: boolean("conflict").default(false).notNull(),
+  eligible: boolean("eligible").notNull(),
+  status: varchar("status", { length: 32 }).notNull(),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).defaultNow().notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  nextRetryAt: timestamp("next_retry_at", { withTimezone: true }).notNull(),
+  localExpiresAt: timestamp("local_expires_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  lastError: varchar("last_error", { length: 32 }),
+  leaseToken: uuid("lease_token"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  dueIdx: index("ip_geo_mapping_due_idx").on(table.nextRetryAt).where(sql`${table.eligible} = true`),
+  retentionIdx: index("ip_geo_mapping_last_seen_idx").on(table.lastSeenAt),
+}));
+
+export const ipGeoDailyBudget = pgTable("ip_geo_daily_budget", {
+  day: date("day").primaryKey(),
+  calls: integer("calls").default(0).notNull(),
+  nextCallAt: timestamp("next_call_at", { withTimezone: true }),
+  stopUntil: timestamp("stop_until", { withTimezone: true }),
+  lastError: varchar("last_error", { length: 32 }),
+});
 
 export const eventLogs = pgTable(
   "event_log",
