@@ -11,7 +11,8 @@ export async function getPublicPortalGeneration(resource: PublicResource) {
   const parts: SQL[] = [];
   if (["homepage", "competitions", "awards"].includes(resource)) parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(id,status,updated_at,title,summary,category,department,
     registration_mode,competition_year,recognition,max_team_size,max_advisors,registration_start_at,
-    registration_end_at,event_start_at,event_end_at,official_url,wechat_article_url,cta_type,cta_label_override)
+    registration_end_at,event_start_at,event_end_at,official_url,wechat_article_url,cta_type,cta_label_override,
+    registration_end_at > CURRENT_TIMESTAMP,event_end_at > CURRENT_TIMESTAMP)
     ORDER BY id)::text FROM competition WHERE status NOT IN ('draft','archived')), '[]')`);
   if (["homepage", "awards"].includes(resource)) parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(a.id,a.updated_at,a.user_id,u.name,a.image_url,a.image_thumb_url,a.image_large_url,
     a.competition_id,a.competition_title,a.award_level,a.display_order,a.show_on_homepage,a.created_at) ORDER BY a.id)::text
