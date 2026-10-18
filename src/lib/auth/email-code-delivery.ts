@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { authVerificationTokens } from "@/lib/db/schema";
-import { sendZeaburEmail } from "@/lib/server/email/zeabur-email";
+import { EmailConfirmationUnconfirmedError, sendZeaburEmail } from "@/lib/server/email/zeabur-email";
 
 interface EmailCodeMessageInput {
   title: string;
@@ -66,8 +66,9 @@ export async function persistAndSendEmailCode(
       html: buildEmailCodeHtml(input),
       text: buildEmailCodeText(input),
     }, input.confirmation);
-    input.confirmation?.signal.throwIfAborted();
   } catch (error) {
+    // Uncertain confirmation is not a rejection; preserve the accepted code and original expiry.
+    if (error instanceof EmailConfirmationUnconfirmedError) throw error;
     await db
       .delete(authVerificationTokens)
       .where(and(eq(authVerificationTokens.identifier, input.identifier),
