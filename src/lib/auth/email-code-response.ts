@@ -1,5 +1,5 @@
-const WINDOW_MS = 10_000;
-const failure = () => Response.json({ state: "unconfirmed", message: "发送确认失败：10秒内未确认结果，邮件仍可能发出。请查收邮箱，勿立即重发；迟到验证码可能已失效。" }, { status: 504 });
+const WINDOW_MS = 30_000;
+const failure = () => Response.json({ state: "unconfirmed", message: "发送确认失败：30秒内未确认结果，邮件仍可能发出。请查收邮箱，勿立即重发；迟到验证码可能已失效。" }, { status: 504 });
 
 /** Opt-in streaming retains JSON compatibility for existing clients. No provider ID is exposed. */
 export async function emailCodeResponse(request: Request,

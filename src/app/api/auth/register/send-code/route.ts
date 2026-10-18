@@ -1,3 +1,4 @@
+import { EmailConfirmationUnconfirmedError } from "@/lib/server/email/zeabur-email";
 import { secureResponse } from "@/lib/security/response-headers";
 import { emailCodeResponse } from "@/lib/auth/email-code-response";
 import { NextResponse } from "next/server";
@@ -145,6 +146,11 @@ export async function POST(request: Request) {
           { status: 200 },
         );
       } catch (error) {
+        if (error instanceof EmailConfirmationUnconfirmedError) {
+          console.error("[register/send-code] confirmation unavailable after provider acceptance");
+          return NextResponse.json({ state: "unconfirmed", reason: "provider_confirmation_unavailable",
+            message: "邮件已提交，暂无法确认是否发出。请查收邮箱；本次验证码保留原有效期，勿立即重发。" }, { status: 502 });
+        }
         if (error instanceof RateLimitExceededError) {
           return NextResponse.json(
             { message: error.message },
