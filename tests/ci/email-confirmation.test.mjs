@@ -7,14 +7,14 @@ function load(path, names, mocks = {}) {
   const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
   return vm.runInNewContext(stripTypeScriptTypes(source) + `\n({${names}})`, {
     URL, Response, Request, Headers, ReadableStream, TextEncoder, AbortSignal, AbortController,
-    setTimeout, clearTimeout, ...mocks,
+    setTimeout, clearTimeout, EmailConfirmationUnconfirmedError: class extends Error {}, ...mocks,
   });
 }
 const providerPath = 'src/lib/server/email/zeabur-email.ts';
 const payload = {to:['test@example.invalid'],subject:'test',html:'test',text:'test'};
 function provider(responses) {
   const calls = [];
-  return { calls, ...load(providerPath, 'sendZeaburEmail', {
+  return { calls, ...load(providerPath, 'sendZeaburEmail, EmailConfirmationUnconfirmedError', {
     process:{env:{ZEABUR_EMAIL_API_KEY:'synthetic',ZEABUR_EMAIL_FROM:'test@example.invalid'}},
     setTimeout: fn => { queueMicrotask(fn); return 0; }, clearTimeout:()=>{},
     fetch:async(url, options)=>{ calls.push({url, options}); const [status, body] = responses.shift(); return Response.json(body,{status}); },
@@ -48,9 +48,9 @@ test('stream sends started then confirmed; legacy JSON preserved',async()=>{
  const rows=(await response.text()).trim().split('\n').map(JSON.parse);assert.deepEqual(rows.map(x=>x.state),['sending','sent']);
  const legacy=await emailCodeResponse(new Request('https://test.invalid'),work);assert.equal((await legacy.json()).state,'sent');
 });
-test('one 10000ms deadline ends stream and ignores late success',async()=>{
+test('one 30000ms deadline ends stream and ignores late success',async()=>{
  let expire,finish;let signal;
- const {emailCodeResponse}=load('src/lib/auth/email-code-response.ts','emailCodeResponse',{setTimeout:(fn,ms)=>{assert.equal(ms,10000);expire=fn;return 1},clearTimeout:()=>{}});
+ const {emailCodeResponse}=load('src/lib/auth/email-code-response.ts','emailCodeResponse',{setTimeout:(fn,ms)=>{assert.equal(ms,30000);expire=fn;return 1},clearTimeout:()=>{}});
  const response=await emailCodeResponse(new Request('https://test.invalid',{headers:{accept:'application/x-ndjson'}}),async(s,start)=>{signal=s;start();return new Promise(resolve=>{finish=resolve})});
  expire();const rows=(await response.text()).trim().split('\n').map(JSON.parse);
  assert.equal(signal.aborted,true);assert.deepEqual(rows.map(x=>x.state),['sending','unconfirmed']);assert.equal(rows[1].status,504);
@@ -66,8 +66,8 @@ test('failed old attempt cleanup targets only its own hash',async()=>{
  await assert.rejects(persistAndSendEmailCode({identifier:'same-email',tokenHash:'old-hash',confirmation:{signal:new AbortController().signal,onStarted:()=>{}}}));
  assert.equal(JSON.stringify(predicates[1]),JSON.stringify([['identifier','same-email'],['token','old-hash']]));
 });
-for (const confirmed of [false,true]) test(`registration route emits ${confirmed?'confirmed success':'failure'} through actual delivery chain`,async()=>{
- const p=provider(confirmed?[[200,{id:'mail-1',status:'pending'}],[200,{id:'mail-1',status:'sent'}]]:[[401,{}]]);
+for (const confirmed of [false,true,"forbidden"]) test(`registration route emits ${confirmed?'confirmed success':'failure'} through actual delivery chain`,async()=>{
+ const p=provider(confirmed==='forbidden'?[[200,{id:'mail-1',status:'pending'}],[403,{}]]:confirmed?[[200,{id:'mail-1',status:'pending'}],[200,{id:'mail-1',status:'sent'}]]:[[401,{}]]);
  const db={delete:()=>({where:async()=>{}}),insert:()=>({values:async()=>{}}),query:{users:{findFirst:async()=>null}}};
  const delivery=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{getDb:()=>db,authVerificationTokens:{},eq:()=>{},and:()=>{},...p});
  const chain={trim(){return this},toLowerCase(){return this},email(){return this}};
@@ -78,11 +78,12 @@ for (const confirmed of [false,true]) test(`registration route emits ${confirmed
  buildSignupEmailCodeIdentifier:()=> 'synthetic',createSignupEmailCode:()=>({rawCode:'000000',tokenHash:'synthetic-hash',expiresAt:new Date(),expireMinutes:10}),resolveSignupEmailCodeDailyLimit:()=>5,
  resolveDayKeyInTimezone:()=> '2026-10-18',getDb:()=>db,isDatabaseConfigured:()=>true,users:{},reportEvent:async()=>{},
  secureResponse:(response,policy)=>applyHeaderPolicy(response,true,policy),
- withApiGuard:async(r,o,cb)=>applyHeaderPolicy(await cb({request:r}),true,"privateNoStore"),hashEmailLookup:()=>'',enforceRateLimit:async()=>{},RateLimitExceededError:class extends Error{},hashSecurityIdentifier:()=>'',resolveClientIp:()=>'',console:{error:()=>{}},...delivery,...helper,
+ withApiGuard:async(r,o,cb)=>applyHeaderPolicy(await cb({request:r}),true,"privateNoStore"),hashEmailLookup:()=>'',enforceRateLimit:async()=>{},RateLimitExceededError:class extends Error{},hashSecurityIdentifier:()=>'',resolveClientIp:()=>'',console:{error:()=>{}},...delivery,...helper,EmailConfirmationUnconfirmedError:p.EmailConfirmationUnconfirmedError,
  });
  const response=await POST(new Request('https://test.invalid',{method:'POST',headers:{accept:'application/x-ndjson'},body:JSON.stringify({email:'test@example.invalid'})}));
  const rows=(await response.text()).trim().split('\n').map(JSON.parse);
- assert.deepEqual(rows.map(x=>x.state),['sending',confirmed?'sent':'unconfirmed']);assert.equal(rows[1].status,confirmed?200:500);
+ assert.deepEqual(rows.map(x=>x.state),['sending',confirmed===true?'sent':'unconfirmed']);assert.equal(rows[1].status,confirmed===true?200:confirmed==="forbidden"?502:500);
+ if(confirmed==="forbidden"){assert.equal(rows[1].reason,"provider_confirmation_unavailable");assert.match(rows[1].message,/保留原有效期/);}
  assert.match(response.headers.get('cache-control'),/no-transform/);assert.equal(response.headers.get('x-content-type-options'),'nosniff');assert.equal(response.headers.get('x-accel-buffering'),'no');
 });
 test('reader cancellation immediately aborts server work before its promise settles',async()=>{
@@ -108,3 +109,59 @@ for(const succeeds of [true,false]) test(`reset-style delivery without confirmat
  if(succeeds)await work;else await assert.rejects(work);
  assert.equal(p.calls.length,1);assert.equal(deletes,succeeds?1:2);
 });
+test('confirmation at 25 seconds succeeds within the new 30 second budget',async()=>{
+ let time=0;const timers=[];
+ const later=(fn,ms)=>{const item={fn,at:time+ms};timers.push(item);return item};
+ const advance=ms=>{time+=ms;for(const item of timers)if(!item.done&&item.at<=time){item.done=true;item.fn()}};
+ const {emailCodeResponse}=load('src/lib/auth/email-code-response.ts','emailCodeResponse',{setTimeout:later,clearTimeout:item=>{item.done=true}});
+ let complete=false;
+ const pending=emailCodeResponse(new Request('https://test.invalid'),async()=>new Promise(resolve=>later(()=>resolve(Response.json({state:'sent'})),25000))).then(response=>{complete=true;return response});
+ advance(10000);await new Promise(r=>setImmediate(r));assert.equal(complete,false);
+ advance(15000);assert.equal((await (await pending).json()).state,'sent');
+});
+test('known failure returns immediately without waiting for the 30 second deadline',async()=>{
+ let cleared=false;
+ const {emailCodeResponse}=load('src/lib/auth/email-code-response.ts','emailCodeResponse',{setTimeout:()=>1,clearTimeout:()=>{cleared=true}});
+ const response=await emailCodeResponse(new Request('https://test.invalid'),async()=>Response.json({message:'rejected'},{status:500}));
+ assert.equal(response.status,500);assert.equal(cleared,true);
+});
+
+
+for (const outcome of ['403','404','429','500','network','json','unknown','missing status','mismatch','poll abort','query abort','receipt abort','late success abort','bounced','complained','post reject','invalid receipt','post network']) {
+ test(`delivery lifecycle: ${outcome}`,async()=>{
+  const controller=new AbortController();let calls=0;const predicates=[];const inserts=[];
+  const p=load(providerPath,'sendZeaburEmail, EmailConfirmationUnconfirmedError',{
+   process:{env:{ZEABUR_EMAIL_API_KEY:'synthetic',ZEABUR_EMAIL_FROM:'synthetic'}},
+   setTimeout:fn=>{queueMicrotask(()=>outcome==='poll abort'?controller.abort():fn());return 0},clearTimeout:()=>{},
+   fetch:async()=>{
+    calls++;
+    if(calls===1){
+     if(outcome==='post network')throw Error('offline');
+     if(outcome==='post reject')return Response.json({}, {status:401});
+     if(outcome==='invalid receipt')return Response.json({status:'pending'});
+     if(outcome==='receipt abort')controller.abort();
+     return Response.json({id:'mail-1',status:'pending'});
+    }
+    if(/^\d+$/.test(outcome))return Response.json({}, {status:Number(outcome)});
+    if(outcome==='network')throw Error('offline');
+    if(outcome==='json')return new Response('{');
+    if(outcome==='query abort'){controller.abort();throw controller.signal.reason;}
+    if(outcome==='late success abort')return {ok:true,json:async()=>{controller.abort();return {id:'mail-1',status:'sent'}}};
+    return Response.json({id:outcome==='mismatch'?'other':'mail-1',status:outcome==='missing status'?undefined:outcome});
+   },
+  });
+  const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
+   getDb:()=>({delete:()=>({where:async x=>predicates.push(x)}),insert:()=>({values:async x=>inserts.push(x)})}),
+   authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...x)=>x,...p,
+  });
+  const expiresAt=new Date('2026-10-18T10:10:00Z');
+  const work=persistAndSendEmailCode({identifier:'signup:synthetic',tokenHash:'hash',expiresAt,confirmation:{signal:controller.signal,onStarted:()=>{}}});
+  const rejected=['bounced','complained','post reject','invalid receipt','post network'].includes(outcome);
+  if(outcome==='late success abort')await work;
+  else await assert.rejects(work,error=>rejected?!(error instanceof p.EmailConfirmationUnconfirmedError):error instanceof p.EmailConfirmationUnconfirmedError);
+  assert.equal(inserts.length,1);assert.equal(inserts[0].expires,expiresAt);
+  assert.equal(predicates.length,rejected?2:1);
+  if(rejected)assert.equal(JSON.stringify(predicates[1]),JSON.stringify([['identifier','signup:synthetic'],['token','hash']]));
+  if(['poll abort','receipt abort'].includes(outcome))assert.equal(calls,1);
+ });
+}
