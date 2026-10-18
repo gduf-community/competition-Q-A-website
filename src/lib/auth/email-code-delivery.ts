@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { authVerificationTokens } from "@/lib/db/schema";
@@ -17,6 +17,7 @@ interface PersistAndSendEmailCodeInput extends EmailCodeMessageInput {
   tokenHash: string;
   expiresAt: Date;
   subject: string;
+  confirmation?: { signal: AbortSignal; onStarted: () => void };
 }
 
 function buildEmailCodeHtml(input: EmailCodeMessageInput) {
@@ -44,10 +45,12 @@ export async function persistAndSendEmailCode(
 ) {
   const db = getDb();
 
+  input.confirmation?.signal.throwIfAborted();
   await db
     .delete(authVerificationTokens)
     .where(eq(authVerificationTokens.identifier, input.identifier));
 
+  input.confirmation?.signal.throwIfAborted();
   await db.insert(authVerificationTokens).values({
     identifier: input.identifier,
     token: input.tokenHash,
@@ -55,16 +58,20 @@ export async function persistAndSendEmailCode(
   });
 
   try {
+    input.confirmation?.signal.throwIfAborted();
+    input.confirmation?.onStarted();
     await sendZeaburEmail({
       to: [input.email],
       subject: input.subject,
       html: buildEmailCodeHtml(input),
       text: buildEmailCodeText(input),
-    });
+    }, input.confirmation);
+    input.confirmation?.signal.throwIfAborted();
   } catch (error) {
     await db
       .delete(authVerificationTokens)
-      .where(eq(authVerificationTokens.identifier, input.identifier));
+      .where(and(eq(authVerificationTokens.identifier, input.identifier),
+        eq(authVerificationTokens.token, input.tokenHash)));
     throw error;
   }
 }
