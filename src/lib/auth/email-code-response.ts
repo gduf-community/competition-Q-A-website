@@ -1,5 +1,5 @@
 const WINDOW_MS = 10_000;
-const failure = () => Response.json({ state: "failed", message: "发送失败：10秒内未确认发出，请稍后重试。迟到邮件中的验证码可能已失效。" }, { status: 504 });
+const failure = () => Response.json({ state: "unconfirmed", message: "发送确认失败：10秒内未确认结果，邮件仍可能发出。请查收邮箱，勿立即重发；迟到验证码可能已失效。" }, { status: 504 });
 
 /** Opt-in streaming retains JSON compatibility for existing clients. No provider ID is exposed. */
 export async function emailCodeResponse(request: Request,
@@ -36,7 +36,7 @@ export async function emailCodeResponse(request: Request,
       if (!closed) {
         const payload = await response.json();
         if (closed) return;
-        write({ ...payload, state: response.ok ? "sent" : "failed", status: response.status,
+        write({ ...payload, state: response.ok ? "sent" : payload.state === "unconfirmed" ? "unconfirmed" : "failed", status: response.status,
           retryAfter: response.headers.get("Retry-After") });
         closed = true;
         output.close();

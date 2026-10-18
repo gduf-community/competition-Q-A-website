@@ -53,7 +53,7 @@ test('one 10000ms deadline ends stream and ignores late success',async()=>{
  const {emailCodeResponse}=load('src/lib/auth/email-code-response.ts','emailCodeResponse',{setTimeout:(fn,ms)=>{assert.equal(ms,10000);expire=fn;return 1},clearTimeout:()=>{}});
  const response=await emailCodeResponse(new Request('https://test.invalid',{headers:{accept:'application/x-ndjson'}}),async(s,start)=>{signal=s;start();return new Promise(resolve=>{finish=resolve})});
  expire();const rows=(await response.text()).trim().split('\n').map(JSON.parse);
- assert.equal(signal.aborted,true);assert.deepEqual(rows.map(x=>x.state),['sending','failed']);assert.equal(rows[1].status,504);
+ assert.equal(signal.aborted,true);assert.deepEqual(rows.map(x=>x.state),['sending','unconfirmed']);assert.equal(rows[1].status,504);
  finish(Response.json({state:'sent'}));await Promise.resolve();
 });
 test('failed old attempt cleanup targets only its own hash',async()=>{
@@ -72,13 +72,39 @@ for (const confirmed of [false,true]) test(`registration route emits ${confirmed
  const delivery=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{getDb:()=>db,authVerificationTokens:{},eq:()=>{},and:()=>{},...p});
  const chain={trim(){return this},toLowerCase(){return this},email(){return this}};
  const helper=load('src/lib/auth/email-code-response.ts','emailCodeResponse');
+ const {applyHeaderPolicy}=load('src/lib/security/header-policy.ts','applyHeaderPolicy');
  const {POST}=load('src/app/api/auth/register/send-code/route.ts','POST',{
  NextResponse:Response,eq:()=>{},or:()=>{},z:{string:()=>chain,object:()=>({parse:x=>x}),ZodError:class extends Error{}},
  buildSignupEmailCodeIdentifier:()=> 'synthetic',createSignupEmailCode:()=>({rawCode:'000000',tokenHash:'synthetic-hash',expiresAt:new Date(),expireMinutes:10}),resolveSignupEmailCodeDailyLimit:()=>5,
  resolveDayKeyInTimezone:()=> '2026-10-18',getDb:()=>db,isDatabaseConfigured:()=>true,users:{},reportEvent:async()=>{},
- withApiGuard:async(r,o,cb)=>cb({request:r}),hashEmailLookup:()=>'',enforceRateLimit:async()=>{},RateLimitExceededError:class extends Error{},hashSecurityIdentifier:()=>'',resolveClientIp:()=>'',console:{error:()=>{}},...delivery,...helper,
+ secureResponse:(response,policy)=>applyHeaderPolicy(response,true,policy),
+ withApiGuard:async(r,o,cb)=>applyHeaderPolicy(await cb({request:r}),true,"privateNoStore"),hashEmailLookup:()=>'',enforceRateLimit:async()=>{},RateLimitExceededError:class extends Error{},hashSecurityIdentifier:()=>'',resolveClientIp:()=>'',console:{error:()=>{}},...delivery,...helper,
  });
  const response=await POST(new Request('https://test.invalid',{method:'POST',headers:{accept:'application/x-ndjson'},body:JSON.stringify({email:'test@example.invalid'})}));
  const rows=(await response.text()).trim().split('\n').map(JSON.parse);
- assert.deepEqual(rows.map(x=>x.state),['sending',confirmed?'sent':'failed']);assert.equal(rows[1].status,confirmed?200:500);
+ assert.deepEqual(rows.map(x=>x.state),['sending',confirmed?'sent':'unconfirmed']);assert.equal(rows[1].status,confirmed?200:500);
+ assert.match(response.headers.get('cache-control'),/no-transform/);assert.equal(response.headers.get('x-content-type-options'),'nosniff');assert.equal(response.headers.get('x-accel-buffering'),'no');
+});
+test('reader cancellation immediately aborts server work before its promise settles',async()=>{
+ const {emailCodeResponse}=load('src/lib/auth/email-code-response.ts','emailCodeResponse');let signal;
+ const response=await emailCodeResponse(new Request('https://test.invalid',{headers:{accept:'application/x-ndjson'}}),async(s,start)=>{signal=s;start();return new Promise(()=>{})});
+ const reader=response.body.getReader();await reader.read();await reader.cancel();assert.equal(signal.aborted,true);
+});
+test('insert finishing after abort never sends and cleans only this token',async()=>{
+ const controller=new AbortController();let finishInsert;let sends=0;const predicates=[];
+ const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
+ getDb:()=>({delete:()=>({where:async x=>predicates.push(x)}),insert:()=>({values:()=>new Promise(r=>finishInsert=r)})}),
+ authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...parts)=>parts,sendZeaburEmail:async()=>{sends++},
+ });
+ const work=persistAndSendEmailCode({identifier:'email',tokenHash:'hash',confirmation:{signal:controller.signal,onStarted:()=>assert.fail('must not start')}});
+ await new Promise(r=>setImmediate(r));controller.abort();finishInsert();await assert.rejects(work);
+ assert.equal(sends,0);assert.equal(JSON.stringify(predicates[1]),JSON.stringify([['identifier','email'],['token','hash']]));
+});
+for(const succeeds of [true,false]) test(`reset-style delivery without confirmation retains ${succeeds?'acceptance':'failure'} semantics`,async()=>{
+ const p=provider(succeeds?[[200,{id:'mail-1',status:'pending'}]]:[[401,{}]]);let deletes=0;
+ const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
+ getDb:()=>({delete:()=>({where:async()=>deletes++}),insert:()=>({values:async()=>{}})}),authVerificationTokens:{},eq:()=>{},and:()=>{},...p});
+ const work=persistAndSendEmailCode({identifier:'reset:synthetic',tokenHash:'hash'});
+ if(succeeds)await work;else await assert.rejects(work);
+ assert.equal(p.calls.length,1);assert.equal(deletes,succeeds?1:2);
 });
