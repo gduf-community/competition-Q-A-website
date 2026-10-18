@@ -56,7 +56,8 @@
         "tests/unit/boundaries.test.ts",
         "tests/ci/module-ci.test.mjs",
         "tests/ci/api-runtime.test.mjs",
-        "tests/ci/toolchain.test.mjs"
+        "tests/ci/toolchain.test.mjs",
+        "tests/ci/email-confirmation.test.mjs"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
@@ -89,7 +90,8 @@
         "tests/unit/security-boundaries.test.ts",
         "tests/unit/security-situation.test.ts",
         "tests/unit/situation-geo-readers.test.ts",
-        "tests/unit/ip-geo.test.ts"
+        "tests/unit/ip-geo.test.ts",
+        "tests/ci/ip-geo-scheduler.test.mjs"
       ],
       "publicSymbols": {
         "src/server/repositories/security-repository.ts": [

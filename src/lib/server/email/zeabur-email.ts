@@ -31,9 +31,11 @@ function resolveZeaburEmailConfig() {
   };
 }
 
-export async function sendZeaburEmail(payload: ZeaburEmailPayload) {
+export async function sendZeaburEmail(payload: ZeaburEmailPayload, confirmation?: { signal: AbortSignal }) {
   const config = resolveZeaburEmailConfig();
   const response = await fetch(config.endpoint, {
+    signal: confirmation?.signal,
+    redirect: "error",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -64,5 +66,35 @@ export async function sendZeaburEmail(payload: ZeaburEmailPayload) {
     throw new Error(`Zeabur 邮件发送失败：${detail}`);
   }
 
+  if (confirmation) {
+    await confirmZeaburEmail(responseData, config, confirmation.signal);
+  }
   return responseData;
+}
+
+// A send receipt is only acceptance. Confirm provider sent/delivered, never promise inbox delivery.
+async function confirmZeaburEmail(receipt: ZeaburEmailResponse | null,
+  config: ReturnType<typeof resolveZeaburEmailConfig>, signal: AbortSignal) {
+  const id = receipt?.id;
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error("Invalid email receipt");
+  let state = receipt?.status;
+  while (true) {
+    signal.throwIfAborted();
+    if (state === "sent" || state === "delivered") return;
+    if (state !== "pending") throw new Error("Email confirmation failed");
+    await new Promise<void>((resolve, reject) => {
+      const abort = () => { clearTimeout(timer); reject(signal.reason); };
+      const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 500);
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
+    });
+    // Same configured collection endpoint and credential, never a URL supplied by the provider.
+    const response = await fetch(`${config.endpoint.replace(/\/$/, "")}/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${config.apiKey}` }, signal, redirect: "error", cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`Email status query failed: HTTP ${response.status}`);
+    const result = await response.json() as ZeaburEmailResponse;
+    if (result?.id !== id) throw new Error("Email receipt mismatch");
+    state = result.status;
+  }
 }

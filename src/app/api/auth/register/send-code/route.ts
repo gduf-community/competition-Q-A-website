@@ -1,3 +1,5 @@
+import { secureResponse } from "@/lib/security/response-headers";
+import { emailCodeResponse } from "@/lib/auth/email-code-response";
 import { NextResponse } from "next/server";
 import { eq, or } from "drizzle-orm";
 import { z } from "zod";
@@ -57,7 +59,7 @@ async function logSignupCodeEvent(input: {
 }
 
 export async function POST(request: Request) {
-  return withApiGuard(
+  const response = await withApiGuard(
     request,
     {
       scope: "api:auth:register:send-code",
@@ -68,7 +70,8 @@ export async function POST(request: Request) {
         message: "验证码发送过于频繁，请稍后再试。",
       },
     },
-    async ({ request: guardedRequest }) => {
+    async ({ request: guardedRequest }) => emailCodeResponse(guardedRequest, async (signal, onStarted) => {
+      let deliveryStarted = false;
       try {
         if (!isDatabaseConfigured()) {
           return NextResponse.json(
@@ -119,6 +122,7 @@ export async function POST(request: Request) {
         const identifier = buildSignupEmailCodeIdentifier(email);
 
         await persistAndSendEmailCode({
+          confirmation: { signal, onStarted: () => { deliveryStarted = true; onStarted(); } },
           email,
           identifier,
           tokenHash,
@@ -137,7 +141,7 @@ export async function POST(request: Request) {
         });
 
         return NextResponse.json(
-          { message: `验证码已发送到 ${email}，${expireMinutes} 分钟内有效。` },
+          { state: "sent", message: `验证码发出，${expireMinutes} 分钟内有效。请查收邮箱。` },
           { status: 200 },
         );
       } catch (error) {
@@ -158,10 +162,15 @@ export async function POST(request: Request) {
 
         console.error("[register/send-code] failed:", error);
         return NextResponse.json(
-          { message: "发送验证码失败，请稍后重试" },
+          deliveryStarted
+            ? { state: "unconfirmed", message: "验证码发送结果未确认，邮件仍可能发出。请查收邮箱，勿立即重发；验证码可能已失效。" }
+            : { message: "发送验证码失败，请稍后重试" },
           { status: 500 },
         );
       }
-    },
+    }),
   );
+  // The guard sets privateNoStore; restore stream policy after it without dropping security headers.
+  return response.headers.get("Content-Type")?.includes("application/x-ndjson")
+    ? secureResponse(response, "eventStream") : response;
 }
