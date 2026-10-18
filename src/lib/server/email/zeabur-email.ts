@@ -1,5 +1,11 @@
 const DEFAULT_ZEABUR_EMAIL_ENDPOINT = "https://api.zeabur.com/api/v1/zsend/emails";
 
+export class EmailConfirmationUnconfirmedError extends Error {
+  constructor() { super("Email confirmation unavailable after acceptance"); }
+}
+
+class EmailConfirmationFailedError extends Error {}
+
 interface ZeaburEmailPayload {
   to: string[];
   subject: string;
@@ -77,24 +83,33 @@ async function confirmZeaburEmail(receipt: ZeaburEmailResponse | null,
   config: ReturnType<typeof resolveZeaburEmailConfig>, signal: AbortSignal) {
   const id = receipt?.id;
   if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error("Invalid email receipt");
-  let state = receipt?.status;
-  while (true) {
-    signal.throwIfAborted();
-    if (state === "sent" || state === "delivered") return;
-    if (state !== "pending") throw new Error("Email confirmation failed");
-    await new Promise<void>((resolve, reject) => {
-      const abort = () => { clearTimeout(timer); reject(signal.reason); };
-      const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 500);
-      signal.addEventListener("abort", abort, { once: true });
-      if (signal.aborted) abort();
-    });
-    // Same configured collection endpoint and credential, never a URL supplied by the provider.
-    const response = await fetch(`${config.endpoint.replace(/\/$/, "")}/${encodeURIComponent(id)}`, {
-      headers: { Authorization: `Bearer ${config.apiKey}` }, signal, redirect: "error", cache: "no-store",
-    });
-    if (!response.ok) throw new Error(`Email status query failed: HTTP ${response.status}`);
-    const result = await response.json() as ZeaburEmailResponse;
-    if (result?.id !== id) throw new Error("Email receipt mismatch");
-    state = result.status;
+  try {
+    let state = receipt?.status;
+    while (true) {
+      if (state === "sent" || state === "delivered") return;
+      if (state === "bounced" || state === "complained") {
+        throw new EmailConfirmationFailedError("Email delivery failed");
+      }
+      signal.throwIfAborted();
+      if (state !== "pending") throw new EmailConfirmationUnconfirmedError();
+      await new Promise<void>((resolve, reject) => {
+        const abort = () => { clearTimeout(timer); reject(signal.reason); };
+        const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 500);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+      });
+      // Same configured collection endpoint and credential, never a URL supplied by the provider.
+      const response = await fetch(`${config.endpoint.replace(/\/$/, "")}/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${config.apiKey}` }, signal, redirect: "error", cache: "no-store",
+      });
+      if (!response.ok) throw new EmailConfirmationUnconfirmedError();
+      const result = await response.json() as ZeaburEmailResponse;
+      if (result?.id !== id) throw new EmailConfirmationUnconfirmedError();
+      state = result.status;
+    }
+  } catch (error) {
+    if (error instanceof EmailConfirmationFailedError) throw error;
+    // A valid send receipt already exists: inability to confirm is not rejection.
+    throw new EmailConfirmationUnconfirmedError();
   }
 }
