@@ -35,9 +35,7 @@
     "db:migrate:drizzle": "drizzle-kit migrate",
     "check:framework": "node scripts/check-framework.mjs",
     "test:search": "node --import tsx --test tests/unit/search.test.ts",
-    "search:backfill": "tsx scripts/backfill-search.ts",
-    "ip-geo:enrich": "tsx scripts/enrich-ip-geo.ts",
-    "ip-geo:maintain": "tsx scripts/enrich-ip-geo.ts --maintenance-only"
+    "search:backfill": "tsx scripts/backfill-search.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.908.0",
