@@ -25,7 +25,6 @@
   "globalTests": [
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
-    "tests/database/ip-geo.test.ts",
     "tests/runtime/security-http.test.ts",
     "tests/ci/release.test.mjs"
   ],
@@ -90,8 +89,7 @@
         "tests/unit/security-boundaries.test.ts",
         "tests/unit/security-situation.test.ts",
         "tests/unit/situation-geo-readers.test.ts",
-        "tests/unit/ip-geo.test.ts",
-        "tests/ci/ip-geo-scheduler.test.mjs"
+        "tests/unit/ip-normalization.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/security-repository.ts": [
