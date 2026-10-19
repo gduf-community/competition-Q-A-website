@@ -20,4 +20,3 @@ test("trusted ingress rejects spoofed alternate headers and IP chains", () => {
     assert.equal(resolveClientIpFromHeaders(new Headers({ "x-forwarded-for": "::ffff:8.8.8.8", "x-real-ip": "9.9.9.9" })), "8.8.8.8");
   } finally { if (previous === undefined) delete process.env.WEB_TRUSTED_ORIGIN; else process.env.WEB_TRUSTED_ORIGIN = previous; }
 });
-
