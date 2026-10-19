@@ -2,9 +2,9 @@
 
 | 文件 | 2026-10-17 新增 |
 | --- | --- |
-| `0032_ip_geo_mapping.sql` | [IP唯一映射和持久每日预算](./0032_ip_geo_mapping.sql)；当前共40份SQL，无生产执行记录 |
+| `0032_ip_geo_mapping.sql` | [IP唯一映射和持久每日预算](./0032_ip_geo_mapping.sql)；当前共40份SQL；已应用历史保留，本次不执行 |
 
-映射独立于24h日志，保存本地/远端/显示结果和有界重试/租约；新Schema不会改写历史 is_blocked/risk_level。每周私网worker默认关闭；回退停用worker、保留新表及其数据。不得在start中迁移或自动启用。详细配置和回归见[安全模块](../../../../docs/modules/安全中心.md#ip-持久映射与每周补全api-123)。
+2026-10-19 定向撤回腾讯 IP 补全与专用周调度，恢复本地 GeoLite2/CIDR 和既有日志快照解析。保留 `0032_ip_geo_mapping.sql`、`ip_geo_mapping` / `ip_geo_daily_budget` 的 schema、已应用迁移历史与数据；应用不再读写两张表。本次无需迁移，禁止重放全量迁移或删除表/数据；平台停止独立 worker 后发布，API 仍用 `pnpm start`。
 
 | 文件 | 本次新增 |
 | --- | --- |
