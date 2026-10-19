@@ -1,3 +1,4 @@
+import { normalizeValidIp } from "@/lib/security/ip-utils";
 import { escapeLikePattern } from "@/lib/search";
 import { securityEvents } from "@/lib/db/schema";
 import type {
@@ -15,8 +16,6 @@ import {
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/db/client";
-import { normalizeValidIp } from "@/lib/security/ip-utils";
-import { safeRegisterIpGeo } from "./security-ip-geo-repository";
 import type { SQL } from "drizzle-orm";
 import { eq, sql, gte, lte, and, desc, lt } from "drizzle-orm";
 
@@ -104,7 +103,6 @@ export async function emitSecurityEvent(input: SecurityEventInput) {
 
   const db = getDb();
   const [row] = await db.insert(securityEvents).values(payload).returning();
-  await safeRegisterIpGeo(payload.ip);
   return mapSecurityEventRow(row);
 }
 

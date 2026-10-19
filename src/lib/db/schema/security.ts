@@ -1,5 +1,19 @@
 import { bigserial, boolean, date, index, inet, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
-import type { IpGeoResult } from "@/lib/security/ip-geo";
+// Retained storage schema only; enrichment and all runtime reads/writes were retired.
+interface IpGeoResult {
+  country: string | null;
+  province: string | null;
+  city: string | null;
+  district: string | null;
+  isp: string | null;
+  lng: number | null;
+  lat: number | null;
+  source: string;
+  datasetVersion: string;
+  datasetBuiltAt?: string | null;
+  resolvedAt: string;
+  coordinateSystem: "WGS84" | "GCJ02" | "unknown";
+}
 import { users } from "./users";
 import { sql } from "drizzle-orm";
 

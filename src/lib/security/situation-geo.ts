@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 
 import {
   Reader,
@@ -22,7 +21,6 @@ type GeoSource =
   | "cidr_map"
   | "builtin_cidr"
   | "persisted"
-  | "tencent"
   | "unknown";
 
 type NamedRecord = {
@@ -38,8 +36,6 @@ export interface SituationGeoLocation {
   lng: number | null;
   lat: number | null;
   source: GeoSource;
-  datasetVersion?: string;
-  datasetBuiltAt?: string | null;
 }
 
 interface GeoCidrRule extends Omit<SituationGeoLocation, "source"> {
@@ -319,7 +315,7 @@ function readNamedValue(record: NamedRecord | null | undefined) {
   return record["zh-CN"]?.trim() || record.en?.trim() || null;
 }
 
-export function normalizeProvinceName(value: string | null | undefined) {
+function normalizeProvinceName(value: string | null | undefined) {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -343,7 +339,7 @@ export function normalizeProvinceName(value: string | null | undefined) {
   return trimmed;
 }
 
-export function normalizeCountryName(value: string | null | undefined) {
+function normalizeCountryName(value: string | null | undefined) {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -539,10 +535,6 @@ function resolveMaxMindGeo(ip: string, includeIsp: boolean): SituationGeoLocatio
     lng: city?.location?.longitude ?? null,
     lat: city?.location?.latitude ?? null,
     source: "maxmind",
-    datasetVersion: JSON.stringify(Object.entries(maxMindReadersCache).map(([kind, reader]) =>
-      [kind, reader?.metadata?.buildEpoch ?? null])),
-    datasetBuiltAt: maxMindReadersCache.city?.metadata?.buildEpoch
-      ? new Date(Number(maxMindReadersCache.city.metadata.buildEpoch) * 1000).toISOString() : null,
   });
 
   if (
@@ -598,8 +590,7 @@ export function resolveSituationGeo(input: {
 
   const forcedRule = resolveForcedGeoRule(ip);
   if (forcedRule) {
-    return { ...fillCenter(forcedRule), datasetVersion: createHash("sha256")
-      .update(JSON.stringify(forcedRule)).digest("hex") };
+    return fillCenter(forcedRule);
   }
 
   const headers = input.headers;
@@ -669,10 +660,7 @@ export function hydrateSituationGeoSnapshot(input: {
   isp?: string | null;
   lng?: number | null;
   lat?: number | null;
-  /** Display only. Never consumed by the regional authorization path. */
-  mapping?: SituationGeoLocation | null;
 }) {
-  if (input.mapping) return input.mapping;
   const forcedRule = input.ip ? resolveForcedGeoRule(input.ip) : null;
   if (forcedRule) {
     return fillCenter(forcedRule);
