@@ -5,6 +5,7 @@ import { awardImportInput } from "@/lib/contracts/official-awards";
 import { decryptAwardSource } from "@/lib/security/official-awards";
 import { parseOfficialAwardImport, persistOfficialAwardImport, awardSourceHash } from "@/server/services/official-awards-import-service";
 import { getOfficialAwardImportPreview } from "@/server/repositories/official-awards-import-repository";
+import { getOfficialAwardCandidates, patchOfficialAwardRow, commitOfficialAwards, changeOfficialAward, effectiveOfficialAward } from "@/server/repositories/official-awards-repository";
 import { listOldOfficialAwardSources } from "@/lib/storage/official-awards";
 import { saveOfficialAwardSource } from "@/lib/storage/official-awards";
 import { utimes, stat } from "node:fs/promises";
@@ -1840,6 +1841,191 @@ test('official facts keep team/member/advisor counts, composite scope, unique nu
   assert.equal((await getOfficialAwardImportPreview(actor, batchId)).counts.confirmed, 0);
   // An application rollback does not remove expanded tables or their official source history.
   assert.equal((await query('SELECT count(*)::int AS n FROM official_award WHERE id=$1', [awardId])).rows[0].n, 1);
+});
+
+async function awardResolutionFixture(drafts: Record<string, unknown>[] = [{ officialName: '账号姓名', awardKind: 'individual', levelRaw: '二等奖', subTrack: 'A' }], rowLayout = 'award_per_row', applicationOverrides: Partial<SubmitApplicationInput> = {}) {
+  const base = await officialAwardFixture();
+  Object.assign(base.f, applicationOverrides);
+  const application = await submitApplicationService(base.f, { id: base.f.applicantUserId });
+  const registration = (await query('SELECT * FROM registration WHERE registration_no=$1', [application.id])).rows[0];
+  const input = awardImportInput.parse({ competitionId: base.f.competitionId, sourceKind: 'manual', sourceLabel: '合成官方名单', rowLayout, rows: drafts });
+  const bytes = Buffer.from(JSON.stringify(input));
+  const created = await persistOfficialAwardImport({ actor: base.actor, input, idempotencyKey: randomUUID(), sourceSha256: awardSourceHash(bytes), requestSha256: awardSourceHash(bytes), sourceBytes: bytes, importRows: await parseOfficialAwardImport(input) });
+  const preview = await getOfficialAwardImportPreview(base.actor, created.batchId);
+  const pointer = { registrationId: registration.id, revisionNo: 1, memberKind: 'applicant', memberPosition: 0 };
+  const ready = async () => {
+    for (const row of preview.rows) await patchOfficialAwardRow(base.actor, created.batchId, row.rowId, { expectedVersion: 1, decision: 'manual', advisors: [], note: '逐个人工核验官方获奖者，明确无老师' });
+    const next = await getOfficialAwardImportPreview(base.actor, created.batchId);
+    return { expectedBatchVersion: next.version, selectedRowIds: preview.rows.map(row => row.rowId), grouping: preview.rows.map(row => ({ kind: row.fields.awardKind ?? 'individual', rowIds: [row.rowId], levelRaw: row.fields.levelRaw ?? null })) };
+  };
+  return { ...base, batchId: created.batchId, preview, registration, pointer, ready, application };
+}
+
+test('official resolution: name-only is a suggestion, homonyms are ambiguous, student clues conflict and teachers/leader are excluded', async () => {
+  const f = await awardResolutionFixture();
+  const rowId = f.preview.rows[0].rowId;
+  const first = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {});
+  assert.equal(first.rowStatus, 'suggested'); assert.equal(first.candidates.length, 1); assert.equal(first.advisorCandidates.length, 0);
+  assert.ok(!JSON.stringify(first).includes('20260001'));
+  assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0].rowStatus, 'pending');
+  const input = await fixture(); input.competitionId = f.f.competitionId; input.studentId = '20269999';
+  await query("UPDATE \"user\" SET student_no='20269999' WHERE id=$1", [input.applicantUserId]);
+  await submitApplicationService(input, { id: input.applicantUserId });
+  assert.equal((await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {})).rowStatus, 'ambiguous');
+  const explicit = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, { registrationId: f.registration.id });
+  assert.deepEqual(explicit.candidates.map(c => c.memberPosition), [0, 1]);
+  assert.ok(!explicit.candidates.some(c => c.name === '指导老师'));
+  await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: { ...f.pointer, memberKind: 'team_member', memberPosition: 0 }, advisors: [], note: '不能把队长当成第二个人' }), { code: 'INVALID_CANDIDATE' });
+  const conflict = await awardResolutionFixture([{ officialName: '队员', studentNo: '20260001', awardKind: 'individual', levelRaw: '二等奖' }]);
+  const candidates = await getOfficialAwardCandidates(conflict.actor, conflict.batchId, conflict.preview.rows[0].rowId, {});
+  assert.equal(candidates.rowStatus, 'conflict');
+  await assert.rejects(patchOfficialAwardRow(conflict.actor, conflict.batchId, conflict.preview.rows[0].rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: conflict.pointer, advisors: [], note: '冲突不能直接采用' }), { code: 'CANDIDATE_CONFLICT' });
+});
+
+test('official resolution: selected student does not imply whole team; teachers require selection; snapshots have per-field provenance', async () => {
+  const f = await awardResolutionFixture([{ awardKind: 'team', levelRaw: '金奖', subTrack: 'A', recipients: [{ officialName: '账号姓名', college: '官方学院' }] }], 'award_per_row', { advisors: [{ name: '同名老师', college: '甲学院', major: '甲专业', phone: '13800000003', email: 'same-teacher-a@example.invalid' }, { name: '同名老师', college: '乙学院', major: '乙专业', phone: '13800000004', email: 'same-teacher-b@example.invalid' }] });
+  const rowId = f.preview.rows[0].rowId;
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'resolve', recipients: [{ recipientIndex: 0, decision: 'choose_candidate', candidate: f.pointer, verification: { method: 'account', reason: '逐个核对受信申请人账号' } }], advisors: [], note: '只确认官方明确的一名学生' });
+  const candidates = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, { registrationId: f.registration.id });
+  assert.equal(candidates.advisorCandidates.length, 2);
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'resolve', recipients: [{ recipientIndex: 0, decision: 'choose_candidate', candidate: f.pointer, verification: { method: 'account', reason: '核实账号' } }], advisors: [{ decision: 'choose_candidate', candidate: { ...f.pointer, memberPosition: 0 } }, { decision: 'choose_candidate', candidate: { ...f.pointer, memberPosition: 1 } }, { decision: 'manual', displayName: '官方老师乙' }], note: '显式选定两位同名老师和一位额外老师' });
+  // Rebuilding current team rows does not break the immutable revision pointer.
+  await query('DELETE FROM registration_team_member WHERE registration_id=$1', [f.registration.id]);
+  await query("INSERT INTO registration_team_member(registration_id,name) VALUES($1,'现时重建行')", [f.registration.id]);
+  const preview = await getOfficialAwardImportPreview(f.actor, f.batchId);
+  const committed = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: preview.version, selectedRowIds: [rowId], grouping: [{ kind: 'team', rowIds: [rowId], levelRaw: '金奖' }] });
+  const awardId = committed.createdAwardIds[0];
+  const stored = (await query('SELECT * FROM official_award_member WHERE award_id=$1', [awardId])).rows;
+  assert.equal(stored.length, 1); assert.equal(stored[0].identity_state, 'verified'); assert.ok(stored[0].person_id);
+  assert.equal(stored[0].source_registration_id, f.registration.id); assert.equal(stored[0].source_revision_no, 1);
+  assert.deepEqual(stored[0].snapshot_sources_json, { school: 'unknown', college: 'official', major: 'registration', grade: 'registration' });
+  assert.equal((await query('SELECT count(*)::int n FROM official_award_advisor WHERE award_id=$1', [awardId])).rows[0].n, 3);
+  assert.equal((await query('SELECT level_code FROM official_award WHERE id=$1', [awardId])).rows[0].level_code, 'unclassified');
+  assert.equal(decryptAwardSource(stored[0].student_no_ciphertext), '20260001');
+});
+
+test('official resolution: missing fields, unregistered people and homonyms stay unverified; explicit school/student evidence uses HMAC', async () => {
+  const f = await awardResolutionFixture([{ awardKind: 'team', levelRaw: '二等奖', recipients: [{ officialName: '同名' }, { officialName: '同名' }, { officialName: '未注册学生', studentNo: '000099', school: '合成学校' }] }]);
+  const rowId = f.preview.rows[0].rowId;
+  assert.equal((await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {})).rowStatus, 'unmatched');
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'resolve', recipients: [{ recipientIndex: 0, decision: 'manual' }, { recipientIndex: 1, decision: 'manual' }, { recipientIndex: 2, decision: 'manual', verification: { method: 'student_no', schoolCode: 'SYNTHETIC-SCHOOL', reason: '根据受控材料核验学号' } }], advisors: [], note: '两位同名者不合并，未知资料保留空值' });
+  const result = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 2, selectedRowIds: [rowId], grouping: [{ kind: 'team', rowIds: [rowId], levelRaw: '二等奖' }] });
+  const students = (await query('SELECT * FROM official_award_member WHERE award_id=$1 ORDER BY sort_order', [result.createdAwardIds[0]])).rows;
+  assert.deepEqual(students.map(v => v.identity_state), ['unverified', 'unverified', 'verified']);
+  assert.equal(students[0].college_snapshot, null); assert.equal(students[0].person_id, null); assert.equal(students[1].person_id, null);
+  const person = (await query('SELECT * FROM official_award_person WHERE id=$1', [students[2].person_id])).rows[0];
+  assert.equal(person.user_id, null); assert.equal(person.student_no_hmac.length, 64); assert.ok(!JSON.stringify(person).includes('000099'));
+  assert.ok(!(await query('SELECT parsed_json FROM official_award_import_row WHERE id=$1', [rowId])).rows[0].parsed_json.fields.recipients[2].studentNo.includes('000099'));
+});
+
+test('official resolution: changed revision returns 409; historical status/revision must be explicit with a reason', async () => {
+  const f = await awardResolutionFixture(); const rowId = f.preview.rows[0].rowId;
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: f.pointer, advisors: [], note: '核对当前修订' });
+  await reviewApplicationService(reviewInput(f.f, f.application.id, 'reject'));
+  await updateApplicationService(f.application.id, { ...f.f, statement: '第二版' }, { id: f.f.applicantUserId });
+  const commit = { expectedBatchVersion: 2, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] };
+  await assert.rejects(commitOfficialAwards(f.actor, f.batchId, randomUUID(), commit), { code: 'REGISTRATION_REVISION_CONFLICT' });
+  await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'choose_candidate', candidate: { ...f.pointer, historical: true }, advisors: [], note: '缺历史原因' }));
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'choose_candidate', candidate: { ...f.pointer, historical: true, historyReason: '官方名单依据第一版报名' }, advisors: [], note: '冻结第一版，不使用今天的资料' });
+  const result = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { ...commit, expectedBatchVersion: 3 });
+  assert.equal((await query('SELECT source_revision_no FROM official_award_member WHERE award_id=$1', [result.createdAwardIds[0]])).rows[0].source_revision_no, 1);
+});
+
+test('official resolution: cross competition/track, revoked/expired and forged roles cannot read or write', async () => {
+  const f = await awardResolutionFixture(), other = await awardResolutionFixture(); const rowId = f.preview.rows[0].rowId;
+  await assert.rejects(getOfficialAwardCandidates(other.actor, f.batchId, rowId, {}), { status: 403 });
+  await assert.rejects(getOfficialAwardCandidates(f.actor, f.batchId, rowId, { registrationId: other.registration.id }), { status: 403 });
+  await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: f.pointer, fields: { subTrack: 'B' }, advisors: [], note: '赛道不一致' }), { code: 'SUB_TRACK_CONFLICT' });
+  const body = await f.ready();
+  for (const sqlText of ["UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", "UPDATE role_assignment SET revoked_at=NULL,expires_at=now()-interval '1 minute' WHERE user_id=$1", "UPDATE role_assignment SET expires_at=NULL,role='analytics_viewer' WHERE user_id=$1"]) {
+    await query(sqlText, [f.f.applicantUserId]);
+    await assert.rejects(commitOfficialAwards(f.actor, f.batchId, randomUUID(), body), { status: 403 });
+    await assert.rejects(getOfficialAwardCandidates(f.actor, f.batchId, rowId, {}), { status: 403 });
+  }
+});
+
+test('official resolution: row CAS, concurrent confirmation, idempotent replay and payload conflict preserve exactly one fact', async () => {
+  const f = await awardResolutionFixture(); const rowId = f.preview.rows[0].rowId;
+  const colleague = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id) VALUES($1,'competition_admin','competition',$2)", [colleague.applicantUserId, f.f.competitionId]);
+  const otherActor = (await resolveCurrentSessionUser(colleague.applicantUserId!))!;
+  const writes = await Promise.allSettled([f.actor, otherActor].map(actor => patchOfficialAwardRow(actor, f.batchId, rowId, { expectedVersion: 1, decision: 'manual', advisors: [], note: '两位管理员并发人工核验' })));
+  assert.equal(writes.filter(v => v.status === 'fulfilled').length, 1);
+  const body = { expectedBatchVersion: 2, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] };
+  const key = randomUUID();
+  const contenders = [f.actor, otherActor];
+  const race = await Promise.allSettled(contenders.map(actor => commitOfficialAwards(actor, f.batchId, key, body)));
+  assert.equal(race.filter(v => v.status === 'fulfilled').length, 1);
+  const winner = contenders[race.findIndex(v => v.status === 'fulfilled')];
+  const results = await Promise.all([commitOfficialAwards(winner, f.batchId, key, body), commitOfficialAwards(winner, f.batchId, key, body)]);
+  assert.deepEqual(results[0], results[1]);
+  assert.equal((await query('SELECT count(*)::int n FROM official_award WHERE origin_batch_id=$1', [f.batchId])).rows[0].n, 1);
+  await assert.rejects(commitOfficialAwards(winner, f.batchId, key, { ...body, expectedBatchVersion: 3 }), { code: 'IDEMPOTENCY_CONFLICT' });
+  await assert.rejects(commitOfficialAwards(f.actor, f.batchId, randomUUID(), body), { code: 'BATCH_VERSION_CONFLICT' });
+});
+
+test('official resolution: partial batches and complete member groups; no implicit grouping or duplicate official numbers', async () => {
+  const f = await awardResolutionFixture([{ officialName: '甲', levelRaw: '二等奖', awardKind: 'team', groupKey: 'G' }, { officialName: '乙', levelRaw: '二等奖', awardKind: 'team', groupKey: 'G' }, { officialName: '丙', levelRaw: '二等奖', awardKind: 'individual', groupKey: 'H' }], 'member_per_row');
+  await f.ready();
+  const ids = f.preview.rows.map(r => r.rowId);
+  await assert.rejects(commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 4, selectedRowIds: [ids[0]], grouping: [{ kind: 'team', rowIds: [ids[0]], levelRaw: '二等奖' }] }), { code: 'INCOMPLETE_GROUP' });
+  const committed = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 4, selectedRowIds: ids.slice(0, 2), grouping: [{ kind: 'team', rowIds: ids.slice(0, 2), levelRaw: '二等奖' }] });
+  assert.equal(committed.createdAwardIds.length, 1); assert.equal(committed.remainingUnresolved, 1);
+  assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).status, 'partially_confirmed');
+  await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 5, selectedRowIds: [ids[2]], grouping: [{ kind: 'individual', rowIds: [ids[2]], levelRaw: '二等奖' }] });
+  const duplicate = await awardResolutionFixture([{ officialName: '甲', levelRaw: '二等奖', awardKind: 'individual', externalAwardNo: 'OFFICIAL-1' }, { officialName: '乙', levelRaw: '二等奖', awardKind: 'individual', externalAwardNo: 'OFFICIAL-1' }]);
+  const body = await duplicate.ready();
+  await assert.rejects(commitOfficialAwards(duplicate.actor, duplicate.batchId, randomUUID(), body), { status: 409 });
+  assert.equal((await query('SELECT count(*)::int n FROM official_award WHERE origin_batch_id=$1', [duplicate.batchId])).rows[0].n, 0);
+  assert.equal((await getOfficialAwardImportPreview(duplicate.actor, duplicate.batchId)).counts.ready, 2);
+});
+
+test('official resolution: injected member/advisor/audit failures roll back awards, links, identities and batch versions', async () => {
+  const f = await awardResolutionFixture([{ officialName: '账号姓名', awardKind: 'individual', levelRaw: '二等奖' }]); const rowId = f.preview.rows[0].rowId;
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'resolve', recipients: [{ recipientIndex: 0, decision: 'choose_candidate', candidate: f.pointer, verification: { method: 'account', reason: '核验' } }], advisors: [{ decision: 'manual', displayName: '合成老师' }], note: '核验' });
+  const body = { expectedBatchVersion: 2, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] };
+  await query("CREATE FUNCTION fail_award_atomic() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic atomic failure'; END $$");
+  try {
+    for (const table of ['official_award_member', 'official_award_advisor', 'official_award_audit_log']) {
+      await query('CREATE TRIGGER fail_award_atomic BEFORE INSERT ON ' + table + ' FOR EACH ROW EXECUTE FUNCTION fail_award_atomic()');
+      try { await assert.rejects(commitOfficialAwards(f.actor, f.batchId, randomUUID(), body)); }
+      finally { await query('DROP TRIGGER fail_award_atomic ON ' + table); }
+      assert.equal((await query('SELECT count(*)::int n FROM official_award WHERE origin_batch_id=$1', [f.batchId])).rows[0].n, 0);
+      assert.equal((await query('SELECT count(*)::int n FROM official_award_person WHERE user_id=$1', [f.f.applicantUserId])).rows[0].n, 0);
+      assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).version, 2);
+    }
+  } finally { await query('DROP FUNCTION fail_award_atomic()'); }
+  assert.equal((await commitOfficialAwards(f.actor, f.batchId, randomUUID(), body)).createdAwardIds.length, 1);
+});
+
+test('official resolution: correction/void concurrency keeps encrypted history and canonical effective facts exclude voided awards', async () => {
+  const f = await awardResolutionFixture(); const body = await f.ready();
+  const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), body);
+  const member = (await query('SELECT * FROM official_award_member WHERE award_id=$1', [awardId])).rows[0];
+  await query("CREATE FUNCTION fail_award_correction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic correction audit failure'; END $$");
+  await query('CREATE TRIGGER fail_award_correction BEFORE INSERT ON official_award_audit_log FOR EACH ROW EXECUTE FUNCTION fail_award_correction()');
+  try {
+    await assert.rejects(changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 1, reason: '故障不得残留更正', fields: { levelCode: 'first' }, members: [{ operation: 'remove', memberId: member.id }, { operation: 'create', fields: { officialName: '替换学生' } }], advisors: [{ decision: 'manual', displayName: '替换老师' }] }));
+    await assert.rejects(changeOfficialAward(f.actor, awardId, 'void', { expectedVersion: 1, reason: '故障不得残留撤销' }));
+    assert.deepEqual((await query('SELECT * FROM official_award_member WHERE award_id=$1', [awardId])).rows[0], member);
+    assert.deepEqual((await query('SELECT version,status FROM official_award WHERE id=$1', [awardId])).rows[0], { version: 1, status: 'confirmed' });
+    assert.equal((await query('SELECT count(*)::int n FROM official_award_advisor WHERE award_id=$1', [awardId])).rows[0].n, 0);
+  } finally { await query('DROP TRIGGER fail_award_correction ON official_award_audit_log'); await query('DROP FUNCTION fail_award_correction()'); }
+  await changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 1, reason: '人工更正展示名，原文保留', fields: { levelCode: 'second' }, members: [{ operation: 'update', memberId: member.id, fields: { displayName: '更正展示名', college: '获奖时学院' } }] });
+  const corrected = (await query('SELECT * FROM official_award_member WHERE id=$1', [member.id])).rows[0];
+  assert.equal(corrected.official_name, '账号姓名'); assert.equal(corrected.display_name, '更正展示名'); assert.equal(corrected.person_id, null);
+  await assert.rejects(query("UPDATE official_award SET level_raw='覆盖原文' WHERE id=$1", [awardId]), { code: '23514' });
+  const operations = await Promise.allSettled([changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 2, reason: '并发更正', fields: { awardYear: 2026 } }), changeOfficialAward(f.actor, awardId, 'void', { expectedVersion: 2, reason: '并发撤销' })]);
+  assert.equal(operations.filter(v => v.status === 'fulfilled').length, 1);
+  const current = (await query('SELECT * FROM official_award WHERE id=$1', [awardId])).rows[0];
+  if (current.status !== 'voided') await changeOfficialAward(f.actor, awardId, 'void', { expectedVersion: 3, reason: '最终撤销' });
+  const activeIds = (await getDb().select({ id: awardSchema.officialAwards.id }).from(awardSchema.officialAwards).where(effectiveOfficialAward)).map(v => v.id);
+  assert.ok(!activeIds.includes(awardId));
+  assert.equal((await query('SELECT count(*)::int n FROM official_award_member WHERE award_id=$1', [awardId])).rows[0].n, 1);
+  const histories = (await query('SELECT changes_json FROM official_award_audit_log WHERE subject_id=$1 ORDER BY created_at', [awardId])).rows.map(v => v.changes_json);
+  assert.ok(histories.length >= 3); assert.ok(!JSON.stringify(histories).includes('更正展示名'));
+  assert.ok(histories.some(v => decryptAwardSource(v.historyCiphertext).includes('更正展示名')));
+  await assert.rejects(query('DELETE FROM official_award WHERE id=$1', [awardId]), { code: '23514' });
 });
 
 test('official source cleanup is dry-run by default and deletes only old unreferenced objects', async () => {
