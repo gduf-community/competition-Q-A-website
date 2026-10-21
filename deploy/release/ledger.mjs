@@ -93,3 +93,11 @@ export async function recordedRuns(root) {
   }
   return new Set((await current(root, uid)).data.runs);
 }
+export async function approvedState(root, policy, now) {
+  await recordedRuns(root); // Recovery markers block reads as well as writes.
+  const state=(await current(root,process.getuid())).data.state;
+  if(!state || state.status!=='approved' || state.target!==policy.target || state.expiresAt<=now
+    || !policy.adminActorIds.includes(state.initiator) || !policy.adminActorIds.includes(state.approver)
+    || state.initiator===state.approver)throw new Error('ApprovalNotReady');
+  return state;
+}

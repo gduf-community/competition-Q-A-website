@@ -1,5 +1,7 @@
+import path from 'node:path';
+import {readSourceReceipt,recordSourceReceipt} from './source-receipt.mjs';
 import { PREFIX } from './transport.mjs';
-import { verifyApproval } from './verify-request.mjs';
+import { verifyRequest, verifyApproval } from './verify-request.mjs';
 import { recordVerifiedEvent, recordedRuns } from './ledger.mjs';
 async function bytes(client, key, cap) {
   const { stream } = await client.getStream(key);
@@ -24,7 +26,21 @@ export async function receiveQueue({client, policy, jwks, ledgerRoot, now = () =
   const names=new Set(objects.map(o=>o.name));
   objects.sort((a,b)=>Date.parse(a.lastModified)-Date.parse(b.lastModified));
   const recorded=await recordedRuns(ledgerRoot);
-  let accepted=0,rejected=0,skipped=0;
+  let accepted=0,rejected=0,skipped=0,sourcesVerified=0;
+  if(policy.buildSourcePolicy){
+    for(const object of objects){
+      const match=/^_competition-releases\/v1\/([a-f0-9]{32})\/source\.json$/.exec(object.name);
+      if(!match)continue;
+      try{await readSourceReceipt(path.join(ledgerRoot,'sources'),match[1]);continue;}catch(e){if(e.code!=='ENOENT')throw e;}
+      const jwtKey=PREFIX+match[1]+'/source.jwt';if(!names.has(jwtKey))continue;
+      if(sourcesVerified>=3)throw new Error('SourceBatchLimitReached');
+      let verified;
+      try{verified=verifyRequest({manifestBytes:await bytes(client,object.name,16384),token:(await bytes(client,jwtKey,32768)).toString('utf8'),jwks,policy:policy.buildSourcePolicy,now:now()});}
+      catch{rejected++;if(rejected>=10)throw new Error('QueueBatchLimitReached');continue;}
+      if(verified.releaseId!==match[1])throw new Error('SourcePathMismatch');
+      await recordSourceReceipt(path.join(ledgerRoot,'sources'),verified,policy.buildSourcePolicy.controllerSha,now());sourcesVerified++;
+    }
+  }
   for(const object of objects) {
     const match=/^_competition-releases\/v1\/([a-f0-9]{32})\/events\/([1-9][0-9]*)\.json$/.exec(object.name);
     if(!match)continue;
@@ -46,8 +62,9 @@ export async function receiveQueue({client, policy, jwks, ledgerRoot, now = () =
     const plan=await bytes(client,PREFIX+event.requestId+'/plan.json',16384);
     const {createHash}=await import('node:crypto');
     if(createHash('sha256').update(plan).digest('hex')!==event.releaseDigest)throw new Error('QueuePlanMismatch');
+    if(policy.buildSourcePolicy){const source=await readSourceReceipt(path.join(ledgerRoot,'sources'),event.requestId);if(source.releaseDigest!==event.releaseDigest||source.controllerSha!==policy.buildSourcePolicy.controllerSha)throw new Error('SourceReceiptMismatch');}
     await recordVerifiedEvent(ledgerRoot,event,policy,now());
     recorded.add(event.runId);accepted++;
   }
-  return {accepted,rejected,skipped,productionExecutionAllowed:false};
+  return {accepted,rejected,skipped,...(policy.buildSourcePolicy?{sourcesVerified}:{}),productionExecutionAllowed:false};
 }

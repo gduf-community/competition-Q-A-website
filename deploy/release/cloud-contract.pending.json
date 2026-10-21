@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "status": "pending-verification-do-not-apply",
+  "generator": "deploy/release/cloud-contract.mjs#cloudContract",
+  "inputs": {
+    "accountId": null,
+    "instanceId": "i-f8zahg7wd8kz6t2rl25d",
+    "commandId": null,
+    "controllerSha": null,
+    "repositoryId": null,
+    "ownerId": null
+  },
+  "knownRegion": "cn-heyuan",
+  "knownBucket": "aicompetitions",
+  "existingOidcProvider": "unverified-not-asserted-absent",
+  "existingRoles": "unverified-not-asserted-absent",
+  "executionEnabled": false,
+  "stagingEnabled": false,
+  "snapshotGate": "blocked",
+  "transportEnabled": false,
+  "invokeEnabled": false,
+  "cloudConfigurationPerformed": false
+}

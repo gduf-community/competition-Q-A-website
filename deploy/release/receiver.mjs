@@ -15,7 +15,7 @@ try {
   if (!dir.isDirectory() || dir.isSymbolicLink() || dir.uid !== 0 || (dir.mode & 0o077) !== 0) throw new Error();
   const policy = JSON.parse(await privateFile(root + '/policy.json', 16384));
   // Enabling this field cannot turn this revision into an activation program.
-  if (policy.executionEnabled !== false || policy.snapshotGate !== 'blocked') throw new Error();
+  if (policy.executionEnabled !== false || policy.snapshotGate !== 'blocked' || !policy.buildSourcePolicy) throw new Error();
   const response = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', {
     redirect: 'error', signal: AbortSignal.timeout(10000),
   });

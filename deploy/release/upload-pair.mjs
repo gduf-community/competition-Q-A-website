@@ -10,9 +10,9 @@ export async function uploadPair(client, options) {
   const verified = await plan(options);
   const persisted = await readFile(options.planPath);
   if (persisted.length > 16384 || JSON.stringify(JSON.parse(persisted)) !== JSON.stringify(verified)) throw new Error('PairDeliveryRejected');
-  // Reserve bounded room for three signed events (initiate/approve/revoke).
+  // Reserve bounded room for source assertion plus three signed events (initiate/approve/revoke).
   const total = verified.units.reduce((n, u) => n + u.payload.bytes + u.manifest.bytes, 0);
-  if (total + persisted.length + 3 * (16384 + 32768) > 100 * 1024 * 1024) throw new Error('PairDeliveryRejected');
+  if (total + persisted.length + 4 * (16384 + 32768) > 100 * 1024 * 1024) throw new Error('PairDeliveryRejected');
   for (const unit of verified.units) {
     const dir = unit.unit === 'api' ? options.apiDir : options.webDir;
     for (const [name, expected] of [['runtime.tar.gz',unit.payload],['runtime-manifest.json',unit.manifest]]) {

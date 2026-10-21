@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 export const REPOSITORY = 'gduf-community/competition-Q-A-website';
+export const WEB_REPOSITORY = 'gduf-community/ai-data-competitions-ui';
 export const ADMIN_ACTOR_IDS = Object.freeze(['204656371', '243102818']);
 const loginPattern = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/;
 export function assertContext(env) {
@@ -14,7 +15,8 @@ export async function checkAdmin(env, fetcher = fetch) {
   if (!env.GH_TOKEN) throw new Error('AdminCheckUnavailable');
   let response;
   try {
-    response = await fetcher(`https://api.github.com/repos/${REPOSITORY}/collaborators/${encodeURIComponent(env.GITHUB_ACTOR)}/permission`, {
+    for (const repository of [REPOSITORY, WEB_REPOSITORY]) {
+    response = await fetcher(`https://api.github.com/repos/${repository}/collaborators/${encodeURIComponent(env.GITHUB_ACTOR)}/permission`, {
       headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
       redirect: 'error', signal: AbortSignal.timeout(10000),
     });
@@ -25,7 +27,8 @@ export async function checkAdmin(env, fetcher = fetch) {
     if (data.permission !== 'admin'
       || !Number.isSafeInteger(data.user?.id) || String(data.user.id) !== env.GITHUB_ACTOR_ID
       || data.user?.login?.toLowerCase() !== env.GITHUB_ACTOR.toLowerCase()) throw new Error();
-    return { actorId: env.GITHUB_ACTOR_ID, runId: env.GITHUB_RUN_ID, runAttempt: 1, adminVerified: true };
+    }
+    return { repositoriesVerified: [REPOSITORY, WEB_REPOSITORY], actorId: env.GITHUB_ACTOR_ID, runId: env.GITHUB_RUN_ID, runAttempt: 1, adminVerified: true };
   } catch { throw new Error('AdminCheckRejected'); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
