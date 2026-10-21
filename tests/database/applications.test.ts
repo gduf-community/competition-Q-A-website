@@ -1721,6 +1721,26 @@ async function officialAwardFixture() {
   return { f, actor, input, persist };
 }
 
+test('official custom mappings reload exact encrypted fields and immutable versioned replay options', async () => {
+  const { f, actor } = await officialAwardFixture();
+  const input = awardImportInput.parse({ competitionId: f.competitionId, sourceKind: 'csv', sourceLabel: '合成自定义列', rowLayout: 'award_per_row',
+    headerRow: 2, hasHeader: true, encoding: 'utf-8', delimiter: ',', columnMapping: [{ column: 1, field: 'official_name' }, { column: 0, field: 'student_no' }, { column: 2, field: 'award_year' }], defaults: { awardYear: 2026 }, conflictRules: { award_year: 'default' } });
+  const bytes = Buffer.from('来源说明\r\n编号,获奖者,年份\r\n0000123456,合成学生,2025');
+  const created = await persistOfficialAwardImport({ actor, input, sourceBytes: bytes, sourceSha256: awardSourceHash(bytes), requestSha256: awardSourceHash(JSON.stringify(input)), idempotencyKey: randomUUID(), importRows: await parseOfficialAwardImport(input, bytes) });
+  const preview = await getOfficialAwardImportPreview(actor, created.batchId);
+  assert.ok(preview.rows[0].fields.studentNoMasked?.includes('*'));
+  assert.equal('studentNo' in preview.rows[0].fields, false);
+  assert.ok(!JSON.stringify(preview).includes('0000123456'));
+  const stored = (await query('SELECT parsed_json FROM official_award_import_row WHERE batch_id=$1', [created.batchId])).rows[0].parsed_json;
+  const fields = JSON.parse(decryptAwardSource(stored.fieldsCiphertext));
+  assert.equal(fields.studentNo, '0000123456'); assert.equal(fields.awardYear, 2026);
+  const audit = (await query("SELECT changes_json FROM official_award_audit_log WHERE subject_id=$1 AND action='import.created'", [created.batchId])).rows[0].changes_json;
+  const config = JSON.parse(decryptAwardSource(audit.parseConfigCiphertext));
+  assert.equal(config.version, 1); assert.deepEqual(config.options.columnMapping, input.columnMapping);
+  const replay = await parseOfficialAwardImport(awardImportInput.parse(config.options), bytes);
+  assert.deepEqual(replay[0].fields, fields);
+});
+
 test('official award Drizzle columns, indexes, checks and FK shapes match the migrated database', async () => {
   const snapshot = generateDrizzleJson(awardSchema) as unknown as { tables: Record<string, { name: string; columns: Record<string, { type: string; notNull: boolean }>; foreignKeys: Record<string, { columnsFrom: string[]; tableTo: string; columnsTo: string[]; onDelete: string }>; checkConstraints: object; indexes: object; uniqueConstraints: object }> };
   assert.equal(Object.keys(snapshot.tables).length, 7);
