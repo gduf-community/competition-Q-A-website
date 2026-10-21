@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, open, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -102,8 +102,18 @@ export async function saveLocalFile(
   const originalName = sanitizeFileName(input.file.name);
   const storedName = `${Date.now()}-${randomUUID()}-${originalName}`;
   const absolutePath = path.join(targetDir, storedName);
+  input.signal?.throwIfAborted();
   const bytes = Buffer.from(await input.file.arrayBuffer());
-  await writeFile(absolutePath, bytes, { mode: 0o600 });
+  input.signal?.throwIfAborted();
+  const handle = await open(absolutePath, "wx", 0o600);
+  try {
+    await handle.writeFile(bytes, { signal: input.signal });
+    input.signal?.throwIfAborted();
+    await handle.close();
+  } catch (error) {
+    try { await handle.close(); } finally { await rm(absolutePath, { force: true }); }
+    throw error;
+  }
 
   const storageKey = path.posix.join(
     "uploads",

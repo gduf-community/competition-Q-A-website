@@ -60,7 +60,8 @@
         "tests/ci/api-runtime.test.mjs",
         "tests/ci/toolchain.test.mjs",
         "tests/ci/email-confirmation.test.mjs",
-        "tests/unit/s3-config.test.ts"
+        "tests/unit/s3-config.test.ts",
+        "tests/unit/multipart-upload.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
@@ -93,7 +94,8 @@
         "tests/unit/security-boundaries.test.ts",
         "tests/unit/security-situation.test.ts",
         "tests/unit/situation-geo-readers.test.ts",
-        "tests/unit/ip-normalization.test.ts"
+        "tests/unit/ip-normalization.test.ts",
+        "tests/unit/upload-transport.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/security-repository.ts": [
@@ -209,9 +211,9 @@
       "publicPaths": [
         "src/lib/contracts/clubs.ts",
         "src/lib/data/club",
-          "src/server/permissions/club-permissions.ts",
-          "src/server/errors/club-errors.ts",
-          "src/server/services/club-content-service.ts"
+        "src/server/permissions/club-permissions.ts",
+        "src/server/errors/club-errors.ts",
+        "src/server/services/club-content-service.ts"
       ],
       "dependsOn": [
         "core",

@@ -16,9 +16,17 @@ export type UploadScope =
   | "rich_text"
   | "club";
 
+export interface UploadFile {
+  name: string;
+  type: string;
+  size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
 export interface SaveUploadedFileInput {
-  file: File;
+  file: UploadFile;
   scope: UploadScope;
   competitionId?: string;
   mimeType?: string;
+  signal?: AbortSignal;
 }
