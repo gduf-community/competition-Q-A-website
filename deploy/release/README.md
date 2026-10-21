@@ -53,13 +53,18 @@
 
 **接通所缺的精确交付**：目标操作员现有首次更新 helper（含 `--preflight-backup`）的完整无秘密源码、准确路径/SHA256、CLI 输入与回执格式；它调用的0033/0034增量与基线验证 helper、维护排空/unit/nginx切换及300秒验收 helper 的相同信息。当前工作区只有 `deploy/ecs/stage-release.py`（仅暂存）和 `scripts/apply-migration.mjs`（遍历整个目录，禁止用于本次增量），没有上述现场脚本。不要传环境文件、dump、私钥或用户数据。得到源码后才能编写新协议 shim 的实际操作，校准退出状态/部分完成判断并继续演练；不能从交接摘要推断不存在的 flag。
 
+父任务随后提供的源码消息被传输截断（正文明确出现 `…11086 tokens truncated…`），因此不把它计为完整源码交付。`first-update-contract.mjs` 记录可信八文件清单及固定配对，已实际核对本仓0033/0034的11989/1021字节与SHA；另外三份执行器源码尚不能核对。已知还依赖 `/opt/competition-ops/snapshot-validation-20261021.cjs`，摘要379e1dd23a44071c17db7d7c0eced79661ff4c08bd425b635cce2f790a89f21c，需同时交付并审查。既有执行器仅对应6b1b9624/23348060及原payload，未来任意SHA不能直接复用；更换版本须重新准备受审绑定，不绕过单次标记。
+
+现场计划的排空可达1320秒、QA总期限780秒，维护通常15–25分钟加排空。当前900秒请求批准窗口与1200秒CloudAssistant调用适用于记录事件，不能直接承载这次完整更新。生产接入前必须明确区分事件接收时效与绑定digest的执行授权期限，并审核总时限/取消/恢复；不得静默把现有批准延期，也不能让外层先杀执行器再盲重试。
+
 当前新增测试覆盖状态机各阶段失败/部分完成、日志持久化失败、过期/停止/回滚截止、代码补偿失败，以及本机真实合成子进程的超时/输出超限/非零/JSON处理；未调用现场 helper，未测试真实PG、systemd、nginx或断电恢复。
 
 ## 精确云配置合同
 
-完整纯 JSON 生成器：`cloud-contract.mjs`。待核实输入见 `cloud-contract.pending.json`。此函数仅渲染，拒绝缺失 ID/浮动 SHA，不创建资源。当前已知目标为 cn-heyuan / i-f8zahg7wd8kz6t2rl25d；桶为广州 aicompetitions。账号数字 ID、现有 provider/role 和固定发布 CommandId 未核实，不能把占位符用于生产。
+完整纯 JSON 生成器：`cloud-contract.mjs`。待绑定输入见 `cloud-contract.pending.json`，当前具体提案见 `cloud-proposal.json`。部署合同拒绝缺失 ID/浮动 SHA；单独proposal模式允许null但不生成Invoke权限，不创建资源。父操作员2026-10-21 15:02UTC只读完整列表确认：账号1908878677479450、cn-heyuan / i-f8zahg7wd8kz6t2rl25d Running，OIDC provider为空、五个角色均服务关联角色、固定命令列表为空。桶为广州aicompetitions。CommandId必须经授权创建后读回再绑定；不能用占位ID或通配command授权。开发环境一次GitHub仓库metadata查询返回Forbidden，未重试，repositoryId/ownerId仍为null。
 
 1. GitHub issuer `https://token.actions.githubusercontent.com`；STS audience `sts.aliyuncs.com`。仓库 OIDC subject 使用 `[repo,context,job_workflow_ref]`，仅信任 API/main/指定 reusable 完整 SHA。JSON 中的 subject 必须与实际签名 claims 对照，不能凭模板宣布已接通。
+   拟建provider名competition-github；CA指纹仍需从实际受信任证书链核实，提案保留null、不猜历史指纹。IssuanceLimitTime拟1小时，不代替JWT自身过期校验。依据[CreateOIDCProvider官方参数](https://www.alibabacloud.com/help/en/ram/developer-reference/api-ims-2019-08-15-createoidcprovider)。
 2. `competition-release-upload` 仅 `oss:PutObject/GetObject` 到 `acs:oss:*:<ACCOUNT_ID>:aicompetitions/_competition-releases/v1/*`，无 List/Delete/ACL/其他桶。上传含 Content-MD5、forbid-overwrite、GET哈希验证，SDK重试关闭；未知 PUT 结果停止。
 3. `competition-release-invoke` 仅固定命令与实例 ARN 的 `ecs:InvokeCommand`、`DescribeInvocations`、`DescribeInvocationResults`；Invoke 限 `ecs:CommandRunAs=root`。无 RunCommand/Create/Modify/DeleteCommand/SendFile/SSH/RDS/RAM/安全组权限。客户端固定 Once、无 Parameters、禁用重试。RAM 无已验证的 RepeatMode 条件，因此不能宣称阻止所有定时调用；目标账本仍必须幂等。
 4. 固定命令：`exec /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/node /opt/competition-release-controller/receiver.mjs`，`EnableParameter=false`。这是受限 root 程序执行权限，不是无特权操作；实际命令创建和代码安装尚未进行。
