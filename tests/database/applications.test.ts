@@ -5,7 +5,8 @@ import { awardImportInput } from "@/lib/contracts/official-awards";
 import { decryptAwardSource } from "@/lib/security/official-awards";
 import { parseOfficialAwardImport, persistOfficialAwardImport, awardSourceHash } from "@/server/services/official-awards-import-service";
 import { getOfficialAwardImportPreview } from "@/server/repositories/official-awards-import-repository";
-import { getOfficialAwardCandidates, patchOfficialAwardRow, commitOfficialAwards, changeOfficialAward, effectiveOfficialAward } from "@/server/repositories/official-awards-repository";
+import { getOfficialAwardCandidates, patchOfficialAwardRow, commitOfficialAwards, changeOfficialAward, effectiveOfficialAward, listOfficialAwards, readOfficialAwards } from "@/server/repositories/official-awards-repository";
+import { exportOfficialAwards } from "@/server/services/official-awards-export-service";
 import { readOfficialAwardReport, officialAwardReportFile } from "@/server/repositories/official-awards-report-repository";
 import * as XLSX from "xlsx";
 import { listOldOfficialAwardSources } from "@/lib/storage/official-awards";
@@ -2140,6 +2141,135 @@ test('official resolution: correction/void concurrency keeps encrypted history a
   assert.ok(histories.length >= 3); assert.ok(!JSON.stringify(histories).includes('更正展示名'));
   assert.ok(histories.some(v => decryptAwardSource(v.historyCiphertext).includes('更正展示名')));
   await assert.rejects(query('DELETE FROM official_award WHERE id=$1', [awardId]), { code: '23514' });
+});
+
+async function officialAwardRosterFixture() {
+  const f = await awardResolutionFixture([
+    { awardKind: 'team', awardYear: 2026, subTrack: 'A', teamName: '=SUM(1,1)', awardTitleRaw: "中文' %_\\奖", levelRaw: '二等奖', levelCode: 'second', externalAwardNo: 'SYNTHETIC-A', recipients: [{ officialName: '同名', studentNo: '000001', college: '获奖时学院' }, { officialName: '同名' }], advisorNames: ['+老师甲', '=老师乙'] },
+    { awardKind: 'individual', awardYear: 2025, subTrack: 'B', levelRaw: '二等奖', levelCode: 'second', externalAwardNo: 'SYNTHETIC-B', recipients: [{ officialName: '同名', studentNo: '000001' }] },
+    { awardKind: 'individual', levelRaw: '金奖', levelCode: 'unclassified', externalAwardNo: 'SYNTHETIC-C', officialName: '无报名学生' },
+  ]);
+  for (const [index, row] of f.preview.rows.entries()) {
+    const recipients = row.fields.recipients ?? [{ officialName: row.fields.officialName! }];
+    await patchOfficialAwardRow(f.actor, f.batchId, row.rowId, { expectedVersion: 1, decision: 'resolve', recipients: recipients.map((_, recipientIndex) => ({ recipientIndex, decision: 'manual', ...(index < 2 && recipientIndex === 0 ? { verification: { method: 'student_no', schoolCode: 'SYNTHETIC-SCHOOL', reason: '受控合成学号证据' } } : {}) })), advisors: (row.fields.advisorNames ?? []).map(displayName => ({ decision: 'manual', displayName })), note: '逐个人工确认合成名单与老师' });
+  }
+  const committed = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 4, selectedRowIds: f.preview.rows.map(r => r.rowId), grouping: f.preview.rows.map(row => ({ kind: row.fields.awardKind, rowIds: [row.rowId], levelRaw: row.fields.levelRaw })) });
+  return { ...f, ids: committed.createdAwardIds };
+}
+
+test('official roster: filter totals distinguish awards, student occurrences, verified people and unknown identities; pagination is stable', async () => {
+  const f = await officialAwardRosterFixture();
+  const all = await listOfficialAwards(f.actor, f.f.competitionId, {});
+  assert.deepEqual(all.summary, { awardCount: 3, memberCount: 4, verifiedPersonCount: 1, unverifiedMemberCount: 2 });
+  assert.equal(all.rowCount, 3); assert.equal(all.hasMore, false);
+  const team = all.items.find(a => a.awardKind === 'team')!;
+  assert.equal(team.members.length, 2); assert.equal(team.advisors.length, 2);
+  assert.equal(team.members[0].college, '获奖时学院'); assert.equal(team.members[1].college, null);
+  assert.ok(!JSON.stringify(all).includes('000001')); assert.ok(!JSON.stringify(all).includes('13800000000'));
+  assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, { year: 2026, level: 'second', subTrack: 'A' })).summary.awardCount, 1);
+  assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, { awardYear: 2026, levelCode: 'second' })).summary.awardCount, 1);
+  for (const q of ["中文' %_\\奖", '%_', '\\', '+老师甲']) assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, { q })).summary.awardCount, 1);
+  for (const q of ["' OR 1=1 --", "'); DROP TABLE official_award; --", '不存在']) assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, { q })).summary.awardCount, 0);
+  const homonyms = await listOfficialAwards(f.actor, f.f.competitionId, { q: '同名' });
+  assert.deepEqual(homonyms.summary, { awardCount: 2, memberCount: 3, verifiedPersonCount: 1, unverifiedMemberCount: 1 });
+  for (const sort of ['confirmedAt', 'awardYear']) {
+    const seen: string[] = []; let cursor: string | undefined;
+    for (let page = 0; page < 4; page++) {
+      const result = await listOfficialAwards(f.actor, f.f.competitionId, { limit: 1, sort, ...(cursor ? { cursor } : {}) });
+      assert.equal(result.summary.awardCount, 3); assert.equal(result.rowCount, 1);
+      seen.push(result.items[0].awardId); cursor = result.nextCursor ?? undefined;
+      if (!result.hasMore) break;
+    }
+    assert.equal(new Set(seen).size, 3); assert.equal(seen.length, 3);
+  }
+  const years = await listOfficialAwards(f.actor, f.f.competitionId, { sort: 'awardYear' });
+  assert.deepEqual(years.items.map(a => a.awardYear), [2026, 2025, null]);
+  const first = await listOfficialAwards(f.actor, f.f.competitionId, { limit: 1 });
+  await assert.rejects(listOfficialAwards(f.actor, f.f.competitionId, { cursor: first.nextCursor, level: 'second' }), { code: 'CURSOR_FILTER_MISMATCH' });
+  await assert.rejects(listOfficialAwards(f.actor, f.f.competitionId, { cursor: first.nextCursor + 'x' }), { code: 'INVALID_CURSOR' });
+  await assert.rejects(listOfficialAwards(f.actor, f.f.competitionId, { year: 2026, awardYear: 2026 }), { code: 'INVALID_QUERY' });
+});
+
+test('official roster: cursor preserves microseconds and can continue after its anchor is voided', async () => {
+  const f = await awardResolutionFixture();
+  const ids: string[] = [];
+  for (const fraction of ['123401', '123402', '123403']) {
+    const id = randomUUID(); ids.push(id);
+    await query("INSERT INTO official_award(id,competition_id,origin_batch_id,award_kind,confirmed_at) VALUES($1,$2,$3,'individual',$4::timestamptz)", [id, f.f.competitionId, f.batchId, `2026-10-21T00:00:00.${fraction}Z`]);
+    await query("INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source) VALUES($1,0,'合成学生','合成学生','unknown')", [id]);
+  }
+  const first = await listOfficialAwards(f.actor, f.f.competitionId, { limit: 1 });
+  assert.equal(first.items[0].awardId, ids[2]);
+  await changeOfficialAward(f.actor, ids[2], 'void', { expectedVersion: 1, reason: '游标锚点撤销' });
+  const second = await listOfficialAwards(f.actor, f.f.competitionId, { limit: 1, cursor: first.nextCursor });
+  assert.equal(second.items[0].awardId, ids[1]);
+  const third = await listOfficialAwards(f.actor, f.f.competitionId, { limit: 1, cursor: second.nextCursor });
+  assert.equal(third.items[0].awardId, ids[0]); assert.equal(third.hasMore, false);
+});
+
+test('official exports: both views and formats have explicit teachers, neutralized text, matching filters, private identity and durable audit', async () => {
+  const f = await officialAwardRosterFixture();
+  for (const format of ['csv', 'xlsx']) for (const view of ['award', 'member']) {
+    const file = await exportOfficialAwards(f.actor, f.f.competitionId, { format, view, year: 2026 });
+    if (format === 'csv') assert.ok(file.body.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])));
+    else assert.equal(file.headers['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.match(file.headers['Content-Disposition'], /^attachment; filename="official-awards-[a-f0-9-]+-(award|member)\.(csv|xlsx)"; filename\*=UTF-8''/);
+    const workbook = XLSX.read(file.body, { type: 'buffer' }), sheet = workbook.Sheets[workbook.SheetNames[0]];
+    assert.equal(workbook.SheetNames[0], format === 'xlsx' ? view === 'award' ? '奖项名单' : '获奖学生' : 'Sheet1');
+    const records = XLSX.utils.sheet_to_json<Record<string, string>>(sheet, { raw: false });
+    assert.equal(records.length, view === 'award' ? 1 : 2);
+    assert.equal(records[0]['团队名称'], "'=SUM(1,1)"); assert.ok(records[0]['指导老师'].includes('老师甲')); assert.ok(records[0]['指导老师'].includes('老师乙'));
+    assert.equal(records[0]['学生人次'], '2'); assert.ok(records.some(row => row['学号'].includes('000001')));
+    assert.ok(!Object.keys(records[0]).some(key => /电话|手机|邮箱/.test(key)));
+    for (const [key, cell] of Object.entries(sheet)) if (!key.startsWith('!')) assert.equal((cell as XLSX.CellObject).f, undefined);
+    const audit = (await query("SELECT metadata_json FROM event_log WHERE metadata_json->>'requestId'=$1", [file.headers['X-Request-Id']])).rows[0].metadata_json;
+    assert.equal(audit.rowCount, records.length); assert.equal(audit.actorId, f.actor.id); assert.equal(audit.competitionId, f.f.competitionId); assert.equal(audit.filterHash.length, 64);
+    assert.equal(audit.format, format); assert.equal(audit.view, view); assert.ok(!JSON.stringify(audit).includes('000001'));
+  }
+  await readOfficialAwards(f.actor, f.f.competitionId, { year: 2026 }, 'list', async snapshot => {
+    await changeOfficialAward(f.actor, f.ids[0], 'patch', { expectedVersion: 1, reason: '并发更正', fields: { levelCode: 'first' } });
+    assert.equal(snapshot.awards[0].levelCode, 'second'); assert.equal(snapshot.summary.awardCount, 1);
+  });
+  assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, { year: 2026, level: 'second' })).summary.awardCount, 0);
+  await changeOfficialAward(f.actor, f.ids[0], 'void', { expectedVersion: 2, reason: '撤销后所有读取一致排除' });
+  assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, {})).summary.memberCount, 2);
+  const empty = await exportOfficialAwards(f.actor, f.f.competitionId, { format: 'xlsx', view: 'member', year: 2026 });
+  const book = XLSX.read(empty.body, { type: 'buffer' }); assert.equal(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]).length, 0);
+});
+
+test('official reads: foreign scope, stale roles, disabled users and audit failures fail closed, including empty downloads', async () => {
+  const f = await awardResolutionFixture(), other = await awardResolutionFixture();
+  assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, {})).summary.awardCount, 0);
+  const empty = await exportOfficialAwards(f.actor, f.f.competitionId, { format: 'csv', view: 'award' });
+  assert.equal(empty.body.toString('utf8').split('\r\n').length, 1);
+  await assert.rejects(listOfficialAwards(other.actor, f.f.competitionId, {}), { status: 403 });
+  await assert.rejects(exportOfficialAwards(other.actor, f.f.competitionId, { format: 'xlsx', view: 'member' }), { status: 403 });
+  await query("CREATE FUNCTION fail_official_read_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic read audit failure'; END $$");
+  await query('CREATE TRIGGER fail_official_read_audit BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION fail_official_read_audit()');
+  try {
+    await assert.rejects(listOfficialAwards(f.actor, f.f.competitionId, {}));
+    await assert.rejects(exportOfficialAwards(f.actor, f.f.competitionId, { format: 'csv', view: 'member' }));
+  } finally { await query('DROP TRIGGER fail_official_read_audit ON event_log'); await query('DROP FUNCTION fail_official_read_audit()'); }
+  await query('UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1', [f.actor.id]);
+  await assert.rejects(listOfficialAwards(f.actor, f.f.competitionId, {}), { status: 403 });
+  await query('UPDATE role_assignment SET revoked_at=NULL WHERE user_id=$1', [f.actor.id]);
+  await query("UPDATE \"user\" SET status='disabled' WHERE id=$1", [f.actor.id]);
+  await assert.rejects(exportOfficialAwards(f.actor, f.f.competitionId, { format: 'csv', view: 'award' }), { status: 403 });
+});
+
+test('official exports: 500 awards and 5000 students are inclusive bounds; overflow is 413 without truncation', async () => {
+  const f = await awardResolutionFixture();
+  const inserted = (await query("INSERT INTO official_award(competition_id,origin_batch_id,award_kind) SELECT $1,$2,'team' FROM generate_series(1,501) RETURNING id", [f.f.competitionId, f.batchId])).rows;
+  await query("INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source) SELECT a.id,n,'合成学生','合成学生','unknown' FROM official_award a CROSS JOIN generate_series(0,9) n WHERE a.origin_batch_id=$1", [f.batchId]);
+  for (const view of ['award', 'member']) await assert.rejects(exportOfficialAwards(f.actor, f.f.competitionId, { format: 'csv', view }), { code: 'EXPORT_LIMIT', status: 413 });
+  await changeOfficialAward(f.actor, inserted[0].id, 'void', { expectedVersion: 1, reason: '缩小到边界值' });
+  for (const view of ['award', 'member']) {
+    const file = await exportOfficialAwards(f.actor, f.f.competitionId, { format: 'csv', view });
+    assert.equal(file.body.toString('utf8').split('\r\n').length - 1, view === 'award' ? 500 : 5000);
+  }
+  await query("INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source) VALUES($1,10,'额外学生','额外学生','unknown')", [inserted[1].id]);
+  await assert.rejects(exportOfficialAwards(f.actor, f.f.competitionId, { format: 'xlsx', view: 'member' }), { code: 'EXPORT_LIMIT' });
+  assert.equal((await listOfficialAwards(f.actor, f.f.competitionId, { limit: 1 })).summary.memberCount, 5001);
 });
 
 test('official source cleanup is dry-run by default and deletes only old unreferenced objects', async () => {

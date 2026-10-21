@@ -21,8 +21,9 @@ export async function officialAwardRequest(request: Request, action: string, com
     if (!getOfficialAwardsScope(sessionUser).grants.length) assertCanManageOfficialAwards(sessionUser);
     const competitionId = await competitionFor();
     assertCanManageOfficialAwards(sessionUser, competitionId);
-    await enforceRateLimit({ namespace: `official-awards:${action}`, key: `${sessionUser.id}:${competitionId}`, limit: request.method === "GET" ? 60 : 30, windowMs: 60_000 });
-    return jsonWithPrivateNoStore(await handler(sessionUser));
+    await enforceRateLimit({ namespace: `official-awards:${action}`, key: `${sessionUser.id}:${competitionId}`, limit: action === "export" ? 10 : request.method === "GET" ? 60 : 30, windowMs: 60_000 });
+    const value = await handler(sessionUser);
+    return value instanceof Response ? value : jsonWithPrivateNoStore(value);
   });
   if (!response.ok) {
     const body = await response.clone().json();

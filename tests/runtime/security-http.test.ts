@@ -6,6 +6,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
@@ -1301,6 +1302,149 @@ async function officialAwardHttpFixture() {
   const pointer = { registrationId: registration, revisionNo: 1, memberKind: 'applicant', memberPosition: 0 };
   return { f, actor, headers, batch, batchPath, rowPath, pointer };
 }
+
+async function officialAwardReadHttpFixture() {
+  const f = await officialAwardHttpFixture();
+  const drafts = [
+    { awardKind: 'team', awardYear: 2026, subTrack: 'A', levelRaw: '二等奖', levelCode: 'second', teamName: '=SUM(1,1)', awardTitleRaw: "中文' %_\\奖", recipients: [{ officialName: '同名', studentNo: '000001', college: '获奖时学院' }, { officialName: '同名' }], advisorNames: ['+老师甲', '=老师乙'] },
+    { awardKind: 'individual', awardYear: 2025, levelRaw: '金奖', officialName: '无报名学生' },
+  ];
+  const imported = await apiRequest(`/api/admin/official-awards/imports?competitionId=${f.f.a}`, { method: 'POST', headers: { ...f.headers, 'idempotency-key': randomUUID() }, body: JSON.stringify({ competitionId: f.f.a, sourceKind: 'manual', sourceLabel: '合成正式查询来源', rowLayout: 'award_per_row', rows: drafts }) });
+  assert.equal(imported.status, 201, await imported.clone().text());
+  const batch = await imported.json();
+  for (const row of batch.rows) {
+    const response = await apiRequest(`/api/admin/official-awards/imports/${batch.batchId}/rows/${row.rowId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, decision: 'manual', note: '逐个核实合成名单和老师', advisors: (row.fields.advisorNames ?? []).map((displayName: string, sourceAdvisorIndex: number) => ({ decision: 'manual', sourceAdvisorIndex, displayName })) }) });
+    assert.equal(response.status, 200);
+  }
+  const committed = await apiRequest(`/api/admin/official-awards/imports/${batch.batchId}/commit`, { method: 'POST', headers: { ...f.headers, 'idempotency-key': randomUUID() }, body: JSON.stringify({ expectedBatchVersion: 3, selectedRowIds: batch.rows.map((row: { rowId: string }) => row.rowId), grouping: batch.rows.map((row: { rowId: string; fields: { awardKind: string; levelRaw: string } }) => ({ kind: row.fields.awardKind, levelRaw: row.fields.levelRaw, rowIds: [row.rowId] })) }) });
+  assert.equal(committed.status, 200, await committed.clone().text());
+  const result = await committed.json();
+  return { ...f, path: `/api/admin/official-awards/competitions/${f.f.a}`, ids: result.createdAwardIds as string[] };
+}
+
+test('official roster HTTP: strict filters, cursor totals, both file protocols, formula neutralization and immediate corrections/voids', async () => {
+  const f = await officialAwardReadHttpFixture();
+  const headers = { cookie: f.actor.cookie };
+  const response = await apiRequest(f.path + '?limit=1', { headers }); assert.equal(response.status, 200); assertSecurity(response, true);
+  const first = await response.json();
+  assert.equal(first.rowCount, 1); assert.equal(first.summary.awardCount, 2); assert.equal(first.summary.memberCount, 3); assert.equal(first.hasMore, true);
+  assert.ok(!JSON.stringify(first).includes('000001'));
+  const second = await (await apiRequest(f.path + '?limit=1&cursor=' + encodeURIComponent(first.nextCursor), { headers })).json();
+  assert.equal(second.hasMore, false); assert.notEqual(second.items[0].awardId, first.items[0].awardId);
+  const team = (await (await apiRequest(f.path + '?year=2026&level=second&subTrack=A', { headers })).json()).items[0];
+  assert.equal(team.members.length, 2); assert.equal(team.advisors.length, 2); assert.equal(team.members[1].college, null);
+  for (const query of ['?year=0', '?year=2026&year=2026', '?year=2026&awardYear=2026', '?level=bad', '?limit=101', '?limit=1.5', '?limit=0', '?sort=sql', '?cursor=invalid', '?unexpected=1']) {
+    const invalid = await apiRequest(f.path + query, { headers }); assert.equal(invalid.status, 400, query); assertSecurity(invalid, true);
+  }
+  for (const q of ["中文' %_\\奖", '%_', '\\']) assert.equal((await (await apiRequest(f.path + '?q=' + encodeURIComponent(q), { headers })).json()).summary.awardCount, 1);
+  assert.equal((await (await apiRequest(f.path + '?q=' + encodeURIComponent("' OR 1=1 --"), { headers })).json()).summary.awardCount, 0);
+  for (const format of ['csv', 'xlsx']) for (const view of ['award', 'member']) {
+    const file = await apiRequest(f.path + `/export?format=${format}&view=${view}&year=2026`, { headers });
+    assert.equal(file.status, 200); assertSecurity(file, true);
+    assert.equal(file.headers.get('content-type'), format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.match(file.headers.get('content-disposition')!, /^attachment; filename="official-awards-[a-f0-9-]+-(award|member)\.(csv|xlsx)"; filename\*=UTF-8''/);
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (format === 'csv') assert.ok(bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])));
+    const book = XLSX.read(bytes, { type: 'buffer' }), sheet = book.Sheets[book.SheetNames[0]], records = XLSX.utils.sheet_to_json<Record<string, string>>(sheet, { raw: false });
+    assert.equal(records.length, view === 'award' ? 1 : 2); assert.equal(records[0]['团队名称'], "'=SUM(1,1)");
+    assert.ok(!Object.keys(records[0]).some(key => /手机|电话|邮箱/.test(key)));
+    for (const [key, cell] of Object.entries(sheet)) if (!key.startsWith('!')) assert.equal((cell as XLSX.CellObject).f, undefined);
+    const audit = (await pool.query("SELECT metadata_json FROM event_log WHERE metadata_json->>'requestId'=$1", [file.headers.get('x-request-id')])).rows[0].metadata_json;
+    assert.equal(audit.rowCount, records.length); assert.equal(audit.grantId, f.actor.grantIds[0]); assert.equal(audit.filterHash.length, 64);
+  }
+  assert.equal((await apiRequest(`/api/admin/official-awards/${team.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, reason: '更正规范级别', fields: { levelCode: 'first' } }) })).status, 200);
+  assert.equal((await (await apiRequest(f.path + '?year=2026&level=second', { headers })).json()).summary.awardCount, 0);
+  assert.equal((await apiRequest(`/api/admin/official-awards/${team.awardId}/void`, { method: 'POST', headers: f.headers, body: JSON.stringify({ expectedVersion: 2, reason: '撤销后列表与下载排除' }) })).status, 200);
+  assert.equal((await (await apiRequest(f.path + '?year=2026', { headers })).json()).summary.memberCount, 0);
+  const empty = await apiRequest(f.path + '/export?format=csv&view=member&year=2026', { headers });
+  assert.equal(empty.status, 200); const bytes = await empty.text(); assert.ok(bytes.includes('奖项ID')); assert.ok(!bytes.includes('同名'));
+});
+
+test('official roster HTTP: PII scope, stale claims, disabled/expired/revoked users, rate limits, audit failure and 413 fail closed', async () => {
+  const f = await officialAwardReadHttpFixture(), headers = { cookie: f.actor.cookie };
+  for (const route of [f.path, f.path + '/export?format=csv&view=award']) {
+    assert.equal((await fetch(apiOrigin + route, { headers })).status, 403);
+    assert.equal((await apiRequest(route)).status, 401);
+    const actors = await Promise.all([
+      piiOperator([{ role: 'competition_admin', competitionId: f.f.b }]), piiOperator([{ role: 'super_admin', expiresAt: new Date(0) }]), piiOperator([{ role: 'super_admin', revokedAt: new Date() }]),
+      ...['temporary_admin', 'analytics_viewer', 'security_admin', 'supervisor', 'content_editor', 'student_user'].map(role => piiOperator([{ role }])),
+    ]);
+    for (const actor of actors) { const denied = await apiRequest(route, { headers: { cookie: actor.cookie } }); assert.equal(denied.status, 403); assertSecurity(denied, true); assert.ok(!(await denied.text()).includes('同名')); }
+  }
+  await pool.query("CREATE FUNCTION fail_roster_http_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic export audit failure'; END $$");
+  await pool.query('CREATE TRIGGER fail_roster_http_audit BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION fail_roster_http_audit()');
+  try {
+    for (const route of [f.path, f.path + '/export?format=xlsx&view=member']) {
+      const response = await apiRequest(route, { headers }); assert.equal(response.status, 503); assertSecurity(response, true); assert.equal(response.headers.get('content-disposition'), null); assert.ok(!(await response.text()).includes('同名'));
+    }
+  } finally { await pool.query('DROP TRIGGER fail_roster_http_audit ON event_log'); await pool.query('DROP FUNCTION fail_roster_http_audit()'); }
+  const limiter = await piiOperator([{ role: 'competition_admin', competitionId: f.f.a }]);
+  for (let i = 0; i < 10; i++) { const file = await apiRequest(f.path + '/export?format=csv&view=award', { headers: { cookie: limiter.cookie } }); assert.equal(file.status, 200); await file.arrayBuffer(); }
+  const limited = await apiRequest(f.path + '/export?format=csv&view=award', { headers: { cookie: limiter.cookie } }); assert.equal(limited.status, 429); assertSecurity(limited, true); assert.ok(limited.headers.get('retry-after'));
+  const limitedActor = await piiOperator([{ role: 'competition_admin', competitionId: f.f.a }]);
+  const batch = (await pool.query('SELECT id FROM official_award_import_batch WHERE competition_id=$1 LIMIT 1', [f.f.a])).rows[0].id;
+  await pool.query("INSERT INTO official_award(competition_id,origin_batch_id,award_kind) SELECT $1,$2,'team' FROM generate_series(1,501)", [f.f.a, batch]);
+  const oversized = await apiRequest(f.path + '/export?format=xlsx&view=award', { headers: { cookie: limitedActor.cookie } }); assert.equal(oversized.status, 413); assertSecurity(oversized, true); assert.equal(oversized.headers.get('content-disposition'), null);
+  await pool.query('UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1', [f.actor.id]);
+  assert.equal((await apiRequest(f.path, { headers })).status, 403);
+  await pool.query('UPDATE role_assignment SET revoked_at=NULL WHERE user_id=$1', [f.actor.id]);
+  await pool.query("UPDATE \"user\" SET status='disabled' WHERE id=$1", [f.actor.id]);
+  assert.ok([401, 403].includes((await apiRequest(f.path, { headers })).status));
+});
+
+test('official award files traverse trusted Web as real streams; public preview and anonymous access are denied', { skip: !webDirectory }, async () => {
+  const f = await officialAwardReadHttpFixture();
+  for (const format of ['csv', 'xlsx']) for (const view of ['award', 'member']) {
+    const response = await fetch(origin + f.path + `/export?format=${format}&view=${view}&year=2026`, { headers: { cookie: f.actor.cookie } });
+    assert.equal(response.status, 200); assertSecurity(response, true);
+    assert.equal(response.headers.get('content-type'), format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.ok(response.headers.get('content-disposition')?.includes('attachment; filename="official-awards-'));
+    const reader = response.body!.getReader(), chunks: Uint8Array[] = [];
+    for (;;) { const next = await reader.read(); if (next.done) break; chunks.push(next.value); }
+    const bytes = Buffer.concat(chunks); if (format === 'csv') assert.ok(bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])));
+    const book = XLSX.read(bytes, { type: 'buffer' }); assert.equal(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]).length, view === 'award' ? 1 : 2);
+  }
+  assert.equal((await fetch(previewOrigin + f.path + '/export?format=xlsx&view=member', { headers: { cookie: f.actor.cookie } })).status, 404);
+  assert.equal((await fetch(origin + f.path + '/export?format=xlsx&view=member')).status, 401);
+  const list = await fetch(origin + f.path + '?year=2026', { headers: { cookie: f.actor.cookie } }); assert.equal(list.status, 200); assert.equal((await list.json()).summary.awardCount, 1);
+});
+
+test('official Web page contract traverses real BFF GET/PATCH/void and preserves concurrent additions', { skip: !webDirectory }, async t => {
+  const contractPath = path.join(webDirectory!, 'src/lib/contracts/official-awards.ts');
+  try { await stat(contractPath); } catch { t.skip('Companion Web has file transport only; the roster page is delivered in Web #140.'); return; }
+  const { parseOfficialAwardList } = await import(pathToFileURL(contractPath).href);
+  const { buildAwardCorrection, toDrafts } = await import(pathToFileURL(path.join(webDirectory!, 'src/lib/official-awards/members.ts')).href);
+  const f = await officialAwardReadHttpFixture();
+  const read = async () => {
+    const response = await request(f.path + '?year=2026', { headers: { cookie: f.actor.cookie } });
+    assert.equal(response.status, 200, await response.clone().text());
+    return parseOfficialAwardList(await response.json());
+  };
+  const initial = await read(), base = initial.items[0];
+  assert.equal(initial.competitionId, f.f.a); assert.equal(initial.permissions.canCorrect, true);
+  assert.equal(base.members[0].name, '同名'); assert.equal(base.members[0].source, 'official');
+  const draft = { levelCode: base.levelCode, subTrack: base.subTrack ?? '', teamName: base.teamName ?? '', reason: '真实 Web 契约核对', members: toDrafts(base.members), advisors: [{ advisorId: base.advisors[1].advisorId, name: base.advisors[1].name, college: '' }] };
+  draft.members[0].grade = '更正年级';
+  const changed = await apiRequest(`/api/admin/official-awards/${base.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: base.version, reason: '他人新增成员', fields: {}, members: [{ operation: 'create', fields: { officialName: '并发新增学生' } }] }) });
+  assert.equal(changed.status, 200);
+  const stale = await request(`/api/admin/official-awards/${base.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify(buildAwardCorrection(base, base, draft)) });
+  assert.equal(stale.status, 409);
+  const latest = (await read()).items[0];
+  const response = await request(`/api/admin/official-awards/${base.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify(buildAwardCorrection(base, latest, draft)) });
+  assert.equal(response.status, 200, await response.clone().text());
+  const corrected = (await read()).items[0];
+  assert.equal(corrected.version, 3); assert.equal(corrected.members.length, 3); assert.equal(corrected.members[0].grade, '更正年级');
+  assert.equal(corrected.advisors.length, 1); assert.equal(corrected.advisors[0].advisorId, base.advisors[1].advisorId);
+  assert.equal((await pool.query('SELECT official_name FROM official_award_advisor WHERE id=$1', [base.advisors[1].advisorId])).rows[0].official_name, '=老师乙');
+  for (const format of ['csv', 'xlsx']) {
+    const download = await request(f.path + `/export?year=2026&view=member&format=${format}`, { headers: { cookie: f.actor.cookie } });
+    assert.equal(download.status, 200); const bytes = Buffer.from(await download.arrayBuffer());
+    const workbook = XLSX.read(bytes, { type: 'buffer' });
+    assert.equal(XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]).length, 3);
+  }
+  const voided = await request(`/api/admin/official-awards/${base.awardId}/void`, { method: 'POST', headers: f.headers, body: JSON.stringify({ expectedVersion: corrected.version, reason: '配对核对后撤销' }) });
+  assert.equal(voided.status, 200); assert.equal((await read()).items.length, 0);
+});
 
 test('official award commands HTTP require an explicit advisor decision even when source names exist', async () => {
   const f = await officialAwardHttpFixture();

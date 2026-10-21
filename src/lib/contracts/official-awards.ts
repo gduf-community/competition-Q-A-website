@@ -53,7 +53,8 @@ export const awardImportInput = z.strictObject({
 export type AwardImportInput = z.infer<typeof awardImportInput>;
 export const awardPageQuery = z.strictObject({ cursor: z.coerce.number().int().min(0).max(OFFICIAL_AWARD_LIMITS.fileBytes).default(0), limit: z.coerce.number().int().min(1).max(100).default(50) });
 export const awardListQuery = z.strictObject({
-  cursor: awardUuid.optional(), limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().min(1).max(2048).optional(), limit: z.coerce.number().int().min(1).max(100).default(50),
+  year: z.coerce.number().int().min(1950).max(2200).optional(), level: awardLevelCode.optional(),
   awardYear: z.coerce.number().int().min(1950).max(2200).optional(), levelCode: awardLevelCode.optional(),
   subTrack: shortText(120).optional(), q: shortText(100).optional(), sort: z.enum(["confirmedAt", "awardYear"]).default("confirmedAt"),
 });
@@ -139,9 +140,16 @@ export const officialAwardMemberDto = awardRecipientInput.omit({ studentNo: true
 });
 export const officialAwardDto = awardDraftInput.omit({ studentNo: true, officialName: true, recipients: true }).extend({
   awardId: awardUuid, competitionId: awardUuid, originBatchId: awardUuid, version: z.number().int().positive(),
+  confirmedAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
   awardKind: z.enum(["individual", "team"]), status: z.enum(["confirmed", "voided"]),
   members: z.array(officialAwardMemberDto).max(100),
-  advisors: z.array(z.strictObject({ advisorId: awardUuid, officialName: shortText(100).nullable(), displayName: shortText(100), snapshotSource: z.enum(["official", "registration", "manual"]), sourceRegistrationId: awardUuid.nullable(), sourceRevisionNo: z.number().int().positive().nullable() })).max(20),
+  advisors: z.array(z.strictObject({ advisorId: awardUuid, officialName: shortText(100).nullable(), displayName: shortText(100), college: shortText(120).nullable(), major: shortText(120).nullable(), snapshotSource: z.enum(["official", "registration", "manual"]), sourceRegistrationId: awardUuid.nullable(), sourceRevisionNo: z.number().int().positive().nullable() })).max(20),
+});
+export const officialAwardListDto = z.strictObject({
+  competitionId: awardUuid, items: z.array(officialAwardDto).max(100), rowCount: z.number().int().nonnegative(),
+  permissions: z.strictObject({ canExport: z.boolean(), canCorrect: z.boolean(), canVoid: z.boolean() }),
+  summary: z.strictObject({ awardCount: z.number().int().nonnegative(), memberCount: z.number().int().nonnegative(), verifiedPersonCount: z.number().int().nonnegative(), unverifiedMemberCount: z.number().int().nonnegative() }),
+  hasMore: z.boolean(), nextCursor: z.string().nullable(),
 });
 export const awardErrorResponse = z.strictObject({ code: z.string(), message: z.string() });
 export class OfficialAwardError extends Error {
