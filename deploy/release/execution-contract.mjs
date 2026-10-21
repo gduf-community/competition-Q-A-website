@@ -1,5 +1,6 @@
 // Strict transaction boundary for an eventual target adapter. This module contains
 // no production commands. Do not enable production by changing a policy boolean.
+import {migrations} from './release-plan.mjs';
 import {open,lstat} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import path from 'node:path';
@@ -21,6 +22,7 @@ export async function exerciseExecution({root,request,approval,adapters,now}){
   if(!request.target?.startsWith('synthetic-')||!/^[a-f0-9]{32}$/.test(request.requestId||'')
     ||!/^[a-f0-9]{64}$/.test(request.releaseDigest||'')||!Array.isArray(request.migrations)
     ||!identity(approval,request)||approval.status!=='approved'||approval.initiator===approval.approver)throw new Error('ExerciseRejected');
+  if(request.migrations.length && JSON.stringify(request.migrations.map(x=>[x?.name,x?.sha256]))!==JSON.stringify(migrations))throw new Error('MigrationListRejected');
   request=Object.freeze({...request,migrations:Object.freeze(structuredClone(request.migrations))});
   const s=await lstat(root);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077))throw new Error('ExerciseRejected');
   const lock=await open(path.join(root,'execution.lock'),constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
@@ -33,6 +35,7 @@ export async function exerciseExecution({root,request,approval,adapters,now}){
       // Write intent before each side effect. A crash never retries it automatically.
       await record({phase,state:'started',requestId:request.requestId,releaseDigest:request.releaseDigest});
       const proof=await adapters[phase](Object.freeze({...request}));
+      if(now()>=approval.expiresAt)throw new Error('ApprovalExpired');
       validateProof(phase,proof,request);
       await record({phase,state:'verified'});
     }

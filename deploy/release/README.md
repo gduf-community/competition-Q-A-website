@@ -8,7 +8,7 @@
 
 - 无云权限的 build job 构建 API/Web 各一次，使用两个精确 SHA 互绑。只输出四个 runtime/manifest 文件，不附环境配置或用户数据。
 - 私有 GitHub artifact 在两个独立 runner 间传递，固定本次 run ID/attempt 名称、一天保留期；额度不足就停止，不买额度、不自动删除其他 artifact，也不退回临时二进制分支。此前配额失败尚未证实解除。
-- 固定完整 SHA 的 `release-deliver.yml` 在新的 runner 上检验四文件集合、来源声明、双向 manifest 和哈希；不导入、执行或解包构建物。只有该 job 获得上传角色。依赖安装使用受审控制器锁文件、`--ignore-scripts`。
+- 固定完整 SHA 的 `release-deliver.yml` 在新的 runner 上独立复核两 SHA 是 main 祖先，再检验四文件集合、来源声明、双向 manifest 和哈希；不导入、执行或解包构建物。只有该 job 获得上传角色。依赖安装使用受审控制器锁文件、`--ignore-scripts`。
 - 交付控制器上传原字节至私有 OSS，再申请绑定 source JSON 摘要的 GitHub OIDC JWT。它证明受信 job 校验并声明了这些字节，不是独立可复现构建证明，也不能证明所选源码本身无恶意。
 - 受信 `release-event.yml` 再签发发起/批准/撤销事件；固定两人 proffitteoy（204656371）与 AnApple02（243102818）互批，发起者不能自批。绑定 requestId、releaseDigest、target、nonce、run，拒绝 rerun 与过期事件。
 - `admin-gate.mjs` 现在必须同时确认 API/Web 两仓当前 admin。现有 GITHUB_TOKEN 跨仓 permission API 能否成功未实测；403/404/429 一律停止。若不足，需单独确认可读取两仓 Metadata 的 GitHub App 安装身份，不能自动生成长期 PAT 或扩大角色。
@@ -71,3 +71,5 @@ git diff --check
 - https://www.alibabacloud.com/help/en/ram/developer-reference/api-sts-2015-04-01-assumerolewithoidc
 - https://www.alibabacloud.com/help/en/ecs/developer-reference/api-ecs-2014-05-26-invokecommand
 - https://help.aliyun.com/en/ecs/user-guide/use-ram-to-implement-permission-control
+
+- GitHub compare 祖先检查接口：https://docs.github.com/en/rest/commits/commits#compare-two-commits

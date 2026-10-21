@@ -28,3 +28,12 @@ for(const field of ['seconds','psiFullDeltaUs','minAvailableMiB'])for(const valu
  const adapters=Object.fromEntries(PHASES.map(p=>[p,async()=>p==='accept'?{...proof,[field]:value}:proof]));
  await assert.rejects(exerciseExecution({root,request,approval,adapters,now:()=>100}),/Stopped/);
 }));
+
+test('unknown migration request rejects before side effects',()=>fixture(async root=>{
+ await assert.rejects(exerciseExecution({root,request:{...request,migrations:[{name:'anything.sql',sha256:'a'.repeat(64)}]},approval,adapters:{},now:()=>100}),/MigrationListRejected/);
+}));
+test('approval expiry during phase cannot write completion',()=>fixture(async root=>{
+ let time=100;const adapters=Object.fromEntries(PHASES.map(p=>[p,async()=>{if(p==='accept')time=501;return proof;}]));
+ await assert.rejects(exerciseExecution({root,request,approval,adapters,now:()=>time}),/Stopped/);
+ assert.ok(!(await readFile(path.join(root,'execution.jsonl'),'utf8')).includes('exercise-complete'));
+}));

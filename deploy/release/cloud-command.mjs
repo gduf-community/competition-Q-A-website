@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 export async function ecsClient(credentials) {
@@ -18,11 +19,11 @@ function fixed(contract) {
 }
 // No user command, parameters, scheduling, arbitrary endpoint or automatic retry.
 // Ambiguous InvokeCommand outcomes MUST be investigated by clientToken before another invocation.
-export async function invokeFixed(client, contract, requestId) {
-  fixed(contract);if(!/^[a-f0-9]{32}$/.test(requestId||''))throw new Error('RequestRejected');
+export async function invokeFixed(client, contract, requestId,runId) {
+  fixed(contract);if(!/^[a-f0-9]{32}$/.test(requestId||'')||!/^[1-9][0-9]*$/.test(runId||''))throw new Error('RequestRejected');
   try {
     const r=await client.invoke({regionId:contract.region,commandId:contract.commandId,instanceId:[contract.instanceId],
-      repeatMode:'Once',username:'root',clientToken:requestId,timeout:1200});
+      repeatMode:'Once',username:'root',clientToken:createHash('sha256').update('competition-receiver-v1:'+requestId+':'+runId).digest('hex'),timeout:1200});
     if(!/^t-[a-zA-Z0-9]+$/.test(r?.invokeId||''))throw new Error();
     return {invokeId:r.invokeId,productionExecutionAllowed:false};
   }catch{throw new Error('CloudInvocationOutcomeUncertain');}
