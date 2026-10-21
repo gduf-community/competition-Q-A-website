@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, exists, getTableColumns, ilike, inArray, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { getDb, type Database } from "@/lib/db/client";
-import { officialAwardImportBatches as batches, officialAwardImportRows as rows, officialAwards as awards, officialAwardMembers as members, officialAwardAdvisors as advisors, officialAwardPersons as persons, officialAwardAuditLogs as audits, registrations, registrationRevisions, users, roleAssignments, eventLogs } from "@/lib/db/schema";
+import { officialAwardImportBatches as batches, officialAwardImportRows as rows, officialAwards as awards, officialAwardMembers as members, officialAwardAdvisors as advisors, officialAwardPersons as persons, officialAwardAuditLogs as audits, registrations, registrationRevisions, users, roleAssignments, eventLogs, competitions } from "@/lib/db/schema";
 import type { SessionUser } from "@/lib/auth/session";
-import { awardCandidateQuery, awardCandidatesResult, awardCommitInput, awardDraftInput, awardPatchInput, awardRowPatchInput, awardVoidInput, awardUuid, OfficialAwardError } from "@/lib/contracts/official-awards";
+import { awardCandidateQuery, awardCandidatesResult, awardCommitInput, awardDraftInput, awardPatchInput, awardRowPatchInput, awardVoidInput, awardUuid, awardListQuery, awardExportQuery, escapeOfficialAwardLike, officialAwardListDto, OFFICIAL_AWARD_LIMITS, OfficialAwardError } from "@/lib/contracts/official-awards";
 import { decryptAwardSource, encryptAwardSource, awardStudentNoHmac } from "@/lib/security/official-awards";
 import { hashStudentNoLookup, maskStudentNo } from "@/lib/security/personal-data";
 import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
@@ -40,13 +41,13 @@ async function authorize(tx: Tx, actor: SessionUser, competitionId: string) {
   assertCanManageOfficialAwards(current, competitionId);
   return current;
 }
-async function transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+async function transaction<T>(work: (tx: Tx) => Promise<T>, isolationLevel: "read committed" | "repeatable read" = "read committed"): Promise<T> {
   try {
     return await getDb().transaction(async tx => {
       await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
       await tx.execute(sql`SET LOCAL statement_timeout = '10s'`);
       return work(tx);
-    });
+    }, { isolationLevel });
   } catch (error) {
     const code = (error as { code?: string; cause?: { code?: string } }).cause?.code ?? (error as { code?: string }).code;
     if (["23505", "40001", "40P01", "55P03"].includes(code ?? "")) throw new OfficialAwardError("AWARD_CONFLICT", 409, "数据已改变或存在重复官方编号，请刷新核对后重试。");
@@ -369,4 +370,84 @@ export async function changeOfficialAward(actor: SessionUser, awardId: string, o
     assertCanManageOfficialAwards(current, award.competitionId);
     return { awardId, version: award.version + 1, status: after.status };
   });
+}
+
+type AwardReadQuery = z.infer<typeof awardListQuery> | z.infer<typeof awardExportQuery>;
+export type OfficialAwardReadData = {
+  awards: (typeof awards.$inferSelect & { cursorConfirmedAt: string })[];
+  members: (typeof members.$inferSelect)[]; advisors: (typeof advisors.$inferSelect)[];
+  summary: z.infer<typeof officialAwardListDto>["summary"]; hasMore: boolean; nextCursor: string | null;
+};
+const awardCursor = z.strictObject({ competitionId: awardUuid, filterHash: z.string().regex(/^[a-f0-9]{64}$/), sort: z.enum(["confirmedAt", "awardYear"]), awardId: awardUuid, at: z.iso.datetime(), year: z.number().int().nullable() });
+
+/** One fixed filter defines list totals, cursor pages and both export views. User input is always bound. */
+function officialAwardFilter(tx: Tx, competitionId: string, query: AwardReadQuery) {
+  if ((query.year !== undefined && query.awardYear !== undefined) || (query.level !== undefined && query.levelCode !== undefined)) throw new OfficialAwardError("INVALID_QUERY", 400, "筛选别名不能同时使用。");
+  const year = query.year ?? query.awardYear, level = query.level ?? query.levelCode;
+  const searchMember = alias(members, "award_search_member"), searchAdvisor = alias(advisors, "award_search_advisor");
+  const pattern = query.q ? `%${escapeOfficialAwardLike(query.q)}%` : undefined;
+  const where = and(eq(awards.competitionId, competitionId), effectiveOfficialAward,
+    year !== undefined ? eq(awards.awardYear, year) : undefined, level ? eq(awards.levelCode, level) : undefined,
+    query.subTrack !== undefined ? eq(awards.subTrack, query.subTrack) : undefined,
+    pattern ? or(ilike(awards.awardTitleRaw, pattern), ilike(awards.levelRaw, pattern), ilike(awards.teamName, pattern), ilike(awards.externalAwardNo, pattern),
+      exists(tx.select({ one: sql`1` }).from(searchMember).where(and(eq(searchMember.awardId, awards.id), or(ilike(searchMember.officialName, pattern), ilike(searchMember.displayName, pattern))))),
+      exists(tx.select({ one: sql`1` }).from(searchAdvisor).where(and(eq(searchAdvisor.awardId, awards.id), or(ilike(searchAdvisor.officialName, pattern), ilike(searchAdvisor.displayName, pattern)))))) : undefined)!;
+  return { where, hash: fingerprint({ competitionId, year: year ?? null, level: level ?? null, subTrack: query.subTrack ?? null, q: query.q ?? "", sort: query.sort }) };
+}
+
+/** Render inside the snapshot; append durable audit and commit before the caller can release any bytes. */
+export async function readOfficialAwards<T>(actor: SessionUser, competitionId: string, rawQuery: unknown, mode: "list" | "export", render: (data: OfficialAwardReadData, requestId: string) => T | Promise<T>): Promise<T> {
+  const query = mode === "export" ? awardExportQuery.parse(rawQuery) : awardListQuery.parse(rawQuery);
+  return transaction(async tx => {
+    const current = await authorize(tx, actor, competitionId);
+    if (!(await tx.select({ id: competitions.id }).from(competitions).where(eq(competitions.id, competitionId)).for("key share")).length) fail("COMPETITION_NOT_FOUND", 404, "比赛不存在。");
+    const filter = officialAwardFilter(tx, competitionId, query);
+    const [summary] = await tx.select({ awardCount: countDistinct(awards.id), memberCount: count(members.id), verifiedPersonCount: countDistinct(members.personId), unverifiedMemberCount: sql<number>`count(${members.id}) FILTER (WHERE ${members.personId} IS NULL)`.mapWith(Number) }).from(awards).leftJoin(members, eq(members.awardId, awards.id)).where(filter.where);
+    if ("view" in query && (query.view === "award" ? summary.awardCount > OFFICIAL_AWARD_LIMITS.awardExport : summary.memberCount > OFFICIAL_AWARD_LIMITS.memberExport || summary.awardCount > OFFICIAL_AWARD_LIMITS.memberExport)) throw new OfficialAwardError("EXPORT_LIMIT", 413, "结果超出导出限额，请缩小筛选范围。");
+    let after;
+    if ("cursor" in query && query.cursor) {
+      let cursor: z.infer<typeof awardCursor>;
+      try { cursor = awardCursor.parse(JSON.parse(decryptAwardSource(query.cursor))); }
+      catch (error) {
+        if (error instanceof OfficialAwardError && error.status === 503) throw error;
+        throw new OfficialAwardError("INVALID_CURSOR", 400, "游标无效，请从当前筛选的第一页重新查询。");
+      }
+      if (cursor.competitionId !== competitionId || cursor.filterHash !== filter.hash || cursor.sort !== query.sort) throw new OfficialAwardError("CURSOR_FILTER_MISMATCH", 400, "游标与比赛或筛选不一致，请重新查询。");
+      // Preserve PostgreSQL microseconds; JS Date truncation would skip rows at a page boundary.
+      const earlier = sql`(${awards.confirmedAt}, ${awards.id}) < (${cursor.at}::timestamptz, ${cursor.awardId}::uuid)`;
+      after = query.sort === "confirmedAt" ? earlier : cursor.year === null ? and(sql`${awards.awardYear} IS NULL`, earlier) : or(sql`${awards.awardYear} < ${cursor.year}`, sql`${awards.awardYear} IS NULL`, and(eq(awards.awardYear, cursor.year), earlier));
+    }
+    const pageLimit = "limit" in query ? query.limit : summary.awardCount;
+    const selected = await tx.select({ ...getTableColumns(awards), cursorConfirmedAt: sql<string>`to_char(${awards.confirmedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')` }).from(awards).where(and(filter.where, after)).orderBy(...(query.sort === "awardYear" ? [sql`${awards.awardYear} DESC NULLS LAST`] : []), desc(awards.confirmedAt), desc(awards.id)).limit(pageLimit + 1);
+    const hasMore = mode === "list" && selected.length > pageLimit;
+    const page = hasMore ? selected.slice(0, pageLimit) : selected;
+    const awardIds = page.map(award => award.id);
+    const memberRows = awardIds.length ? await tx.select().from(members).where(inArray(members.awardId, awardIds)).orderBy(asc(members.awardId), asc(members.sortOrder), asc(members.id)) : [];
+    const advisorRows = awardIds.length ? await tx.select().from(advisors).where(inArray(advisors.awardId, awardIds)).orderBy(asc(advisors.awardId), asc(advisors.sortOrder), asc(advisors.id)) : [];
+    const last = page[page.length - 1];
+    const nextCursor = hasMore && last ? encryptAwardSource(JSON.stringify({ competitionId, filterHash: filter.hash, sort: query.sort, awardId: last.id, at: last.cursorConfirmedAt, year: last.awardYear })) : null;
+    const requestId = randomUUID();
+    const result = await render({ awards: page, members: memberRows, advisors: advisorRows, summary, hasMore, nextCursor }, requestId);
+    const grant = assertCanManageOfficialAwards(current, competitionId);
+    const exporting = "format" in query;
+    await tx.insert(eventLogs).values({ userId: actor.id!, eventType: exporting ? "admin.official_awards.exported" : "admin.official_awards.listed", targetType: "competition", targetId: competitionId, sourcePage: exporting ? "/api/admin/official-awards/competitions/[competitionId]/export" : "/api/admin/official-awards/competitions/[competitionId]", metadataJson: { actorId: actor.id!, grantId: grant.id, competitionId, filterHash: filter.hash, rowCount: exporting && query.view === "member" ? memberRows.length : page.length, awardCount: summary.awardCount, memberCount: summary.memberCount, format: exporting ? query.format : "json", view: exporting ? query.view : "award", requestId, policyVersion: "official-awards-v1", outcome: "allowed" } });
+    return result;
+  }, "repeatable read");
+}
+
+export async function listOfficialAwards(actor: SessionUser, competitionId: string, query: unknown) {
+  return readOfficialAwards(actor, competitionId, query, "list", data => officialAwardListDto.parse({
+    competitionId, rowCount: data.awards.length, summary: data.summary, hasMore: data.hasMore, nextCursor: data.nextCursor,
+    items: data.awards.map(award => ({
+      awardId: award.id, competitionId, originBatchId: award.originBatchId, version: award.version, confirmedAt: award.confirmedAt.toISOString(), updatedAt: award.updatedAt.toISOString(),
+      awardKind: award.awardKind, awardTitleRaw: award.awardTitleRaw, levelRaw: award.levelRaw, levelCode: award.levelCode, awardYear: award.awardYear, awardDate: award.awardDate, teamName: award.teamName, subTrack: award.subTrack, externalAwardNo: award.externalAwardNo, status: award.status,
+      members: data.members.filter(m => m.awardId === award.id).map(m => ({
+        memberId: m.id, personId: m.personId, officialName: m.officialName, displayName: m.displayName, school: m.schoolSnapshot, college: m.collegeSnapshot, major: m.majorSnapshot, grade: m.gradeSnapshot,
+        studentNoMasked: m.studentNoCiphertext ? maskStudentNo(decryptAwardSource(m.studentNoCiphertext)) : null, identityState: m.identityState, snapshotSource: m.snapshotSource,
+        snapshotSources: Object.fromEntries(["school", "college", "major", "grade"].map(key => [key, (m.snapshotSourcesJson as Record<string, string>)[key] ?? "unknown"])),
+        sourceRegistrationId: m.sourceRegistrationId, sourceRevisionNo: m.sourceRevisionNo, sourceMemberKind: m.sourceMemberKind, sourceMemberPosition: m.sourceMemberPosition,
+      })),
+      advisors: data.advisors.filter(a => a.awardId === award.id).map(a => ({ advisorId: a.id, officialName: a.officialName, displayName: a.displayName, snapshotSource: a.snapshotSource, sourceRegistrationId: a.sourceRegistrationId, sourceRevisionNo: a.sourceRevisionNo })),
+    })),
+  }));
 }
