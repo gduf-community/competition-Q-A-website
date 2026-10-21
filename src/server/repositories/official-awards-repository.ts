@@ -450,6 +450,8 @@ export async function readOfficialAwards<T>(actor: SessionUser, competitionId: s
 export async function listOfficialAwards(actor: SessionUser, competitionId: string, query: unknown) {
   return readOfficialAwards(actor, competitionId, query, "list", data => officialAwardListDto.parse({
     competitionId, rowCount: data.awards.length, summary: data.summary, hasMore: data.hasMore, nextCursor: data.nextCursor,
+    // Current policy uses the same current raw manage grant for named reads, exports and corrections.
+    permissions: { canExport: true, canCorrect: true, canVoid: true },
     items: data.awards.map(award => ({
       awardId: award.id, competitionId, originBatchId: award.originBatchId, version: award.version, confirmedAt: award.confirmedAt.toISOString(), updatedAt: award.updatedAt.toISOString(),
       awardKind: award.awardKind, awardTitleRaw: award.awardTitleRaw, levelRaw: award.levelRaw, levelCode: award.levelCode, awardYear: award.awardYear, awardDate: award.awardDate, teamName: award.teamName, subTrack: award.subTrack, externalAwardNo: award.externalAwardNo, status: award.status,

@@ -120,6 +120,7 @@ export const officialAwardDto = awardDraftInput.omit({ studentNo: true, official
 });
 export const officialAwardListDto = z.strictObject({
   competitionId: awardUuid, items: z.array(officialAwardDto).max(100), rowCount: z.number().int().nonnegative(),
+  permissions: z.strictObject({ canExport: z.boolean(), canCorrect: z.boolean(), canVoid: z.boolean() }),
   summary: z.strictObject({ awardCount: z.number().int().nonnegative(), memberCount: z.number().int().nonnegative(), verifiedPersonCount: z.number().int().nonnegative(), unverifiedMemberCount: z.number().int().nonnegative() }),
   hasMore: z.boolean(), nextCursor: z.string().nullable(),
 });

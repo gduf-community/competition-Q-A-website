@@ -6,6 +6,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
@@ -1406,6 +1407,43 @@ test('official award files traverse trusted Web as real streams; public preview 
   assert.equal((await fetch(previewOrigin + f.path + '/export?format=xlsx&view=member', { headers: { cookie: f.actor.cookie } })).status, 404);
   assert.equal((await fetch(origin + f.path + '/export?format=xlsx&view=member')).status, 401);
   const list = await fetch(origin + f.path + '?year=2026', { headers: { cookie: f.actor.cookie } }); assert.equal(list.status, 200); assert.equal((await list.json()).summary.awardCount, 1);
+});
+
+test('official Web page contract traverses real BFF GET/PATCH/void and preserves concurrent additions', { skip: !webDirectory }, async t => {
+  const contractPath = path.join(webDirectory!, 'src/lib/contracts/official-awards.ts');
+  try { await stat(contractPath); } catch { t.skip('Companion Web has file transport only; the roster page is delivered in Web #140.'); return; }
+  const { parseOfficialAwardList } = await import(pathToFileURL(contractPath).href);
+  const { buildAwardCorrection, toDrafts } = await import(pathToFileURL(path.join(webDirectory!, 'src/lib/official-awards/members.ts')).href);
+  const f = await officialAwardReadHttpFixture();
+  const read = async () => {
+    const response = await request(f.path + '?year=2026', { headers: { cookie: f.actor.cookie } });
+    assert.equal(response.status, 200, await response.clone().text());
+    return parseOfficialAwardList(await response.json());
+  };
+  const initial = await read(), base = initial.items[0];
+  assert.equal(initial.competitionId, f.f.a); assert.equal(initial.permissions.canCorrect, true);
+  assert.equal(base.members[0].name, '同名'); assert.equal(base.members[0].source, 'official');
+  const draft = { levelCode: base.levelCode, subTrack: base.subTrack ?? '', teamName: base.teamName ?? '', reason: '真实 Web 契约核对', members: toDrafts(base.members), advisors: [{ advisorId: base.advisors[1].advisorId, name: base.advisors[1].name, college: '' }] };
+  draft.members[0].grade = '更正年级';
+  const changed = await apiRequest(`/api/admin/official-awards/${base.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: base.version, reason: '他人新增成员', fields: {}, members: [{ operation: 'create', fields: { officialName: '并发新增学生' } }] }) });
+  assert.equal(changed.status, 200);
+  const stale = await request(`/api/admin/official-awards/${base.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify(buildAwardCorrection(base, base, draft)) });
+  assert.equal(stale.status, 409);
+  const latest = (await read()).items[0];
+  const response = await request(`/api/admin/official-awards/${base.awardId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify(buildAwardCorrection(base, latest, draft)) });
+  assert.equal(response.status, 200, await response.clone().text());
+  const corrected = (await read()).items[0];
+  assert.equal(corrected.version, 3); assert.equal(corrected.members.length, 3); assert.equal(corrected.members[0].grade, '更正年级');
+  assert.equal(corrected.advisors.length, 1); assert.equal(corrected.advisors[0].advisorId, base.advisors[1].advisorId);
+  assert.equal((await pool.query('SELECT official_name FROM official_award_advisor WHERE id=$1', [base.advisors[1].advisorId])).rows[0].official_name, '=老师乙');
+  for (const format of ['csv', 'xlsx']) {
+    const download = await request(f.path + `/export?year=2026&view=member&format=${format}`, { headers: { cookie: f.actor.cookie } });
+    assert.equal(download.status, 200); const bytes = Buffer.from(await download.arrayBuffer());
+    const workbook = XLSX.read(bytes, { type: 'buffer' });
+    assert.equal(XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]).length, 3);
+  }
+  const voided = await request(`/api/admin/official-awards/${base.awardId}/void`, { method: 'POST', headers: f.headers, body: JSON.stringify({ expectedVersion: corrected.version, reason: '配对核对后撤销' }) });
+  assert.equal(voided.status, 200); assert.equal((await read()).items.length, 0);
 });
 
 test('official award commands HTTP: current scoped identity, candidates, strict body, CSRF, versions, replay, correction and void', async () => {
