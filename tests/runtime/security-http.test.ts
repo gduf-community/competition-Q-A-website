@@ -1319,7 +1319,7 @@ test('official award commands HTTP: current scoped identity, candidates, strict 
   assert.equal(candidate.status, 200); assertSecurity(candidate, true);
   const suggestion = await candidate.json(); assert.equal(suggestion.rowStatus, 'suggested');
   assert.ok(!JSON.stringify(suggestion).includes('@synthetic-student')); assert.ok(!JSON.stringify(suggestion).includes('+13800000000'));
-  const patch = { expectedVersion: 1, decision: 'choose_candidate', candidate: f.pointer, fields: { college: '人工更正学院' }, advisors: [], note: '核对官方原文和指定报名，明确无指导老师' };
+  const patch = { expectedVersion: 1, decision: 'choose_candidate', sourceRecipientIndex: 0, candidate: f.pointer, fields: { college: '人工更正学院' }, advisors: [], note: '核对官方原文和指定报名，明确无指导老师' };
   const csrfDenied = await apiRequest(f.rowPath, { method: 'PATCH', headers: { cookie: f.actor.cookie, origin, 'content-type': 'application/json' }, body: JSON.stringify(patch) });
   assert.equal(csrfDenied.status, 403); assertSecurity(csrfDenied, true);
   const forged = await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ ...patch, actorId: adminId, personId: randomUUID(), role: 'super_admin' }) });
