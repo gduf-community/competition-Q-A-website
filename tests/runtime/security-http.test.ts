@@ -1313,7 +1313,7 @@ async function officialAwardReadHttpFixture() {
   assert.equal(imported.status, 201, await imported.clone().text());
   const batch = await imported.json();
   for (const row of batch.rows) {
-    const response = await apiRequest(`/api/admin/official-awards/imports/${batch.batchId}/rows/${row.rowId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, decision: 'manual', note: '逐个核实合成名单和老师', advisors: (row.fields.advisorNames ?? []).map((displayName: string) => ({ decision: 'manual', displayName })) }) });
+    const response = await apiRequest(`/api/admin/official-awards/imports/${batch.batchId}/rows/${row.rowId}`, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, decision: 'manual', note: '逐个核实合成名单和老师', advisors: (row.fields.advisorNames ?? []).map((displayName: string, sourceAdvisorIndex: number) => ({ decision: 'manual', sourceAdvisorIndex, displayName })) }) });
     assert.equal(response.status, 200);
   }
   const committed = await apiRequest(`/api/admin/official-awards/imports/${batch.batchId}/commit`, { method: 'POST', headers: { ...f.headers, 'idempotency-key': randomUUID() }, body: JSON.stringify({ expectedBatchVersion: 3, selectedRowIds: batch.rows.map((row: { rowId: string }) => row.rowId), grouping: batch.rows.map((row: { rowId: string; fields: { awardKind: string; levelRaw: string } }) => ({ kind: row.fields.awardKind, levelRaw: row.fields.levelRaw, rowIds: [row.rowId] })) }) });
