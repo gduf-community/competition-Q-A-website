@@ -32,7 +32,7 @@ function getS3Client() {
   return cachedClient;
 }
 
-export async function readS3File(storageKey: string): Promise<Buffer> {
+export async function readS3File(storageKey: string, signal?: AbortSignal): Promise<Buffer> {
   const parsedStorageKey = parseUploadStorageKey(storageKey);
   if (!parsedStorageKey) {
     throw new Error("Invalid S3 storage key.");
@@ -45,6 +45,7 @@ export async function readS3File(storageKey: string): Promise<Buffer> {
       Bucket: config.bucket,
       Key: parsedStorageKey.storageKey,
     }),
+    { abortSignal: signal },
   );
   if (!response.Body) {
     throw new Error("S3 object body is empty.");
@@ -71,6 +72,7 @@ export async function saveS3File(
   const originalName = sanitizeFileName(input.file.name);
   const storedName = `${Date.now()}-${randomUUID()}-${originalName}`;
   const storageKey = `${config.objectPrefix}/${visibility}/${scopeDir}/${bucketDir}/${storedName}`;
+  input.signal?.throwIfAborted();
   const bytes = Buffer.from(await input.file.arrayBuffer());
 
   await client.send(
@@ -82,6 +84,7 @@ export async function saveS3File(
       ContentLength: bytes.byteLength,
       ...(config.provider === "oss" ? { ContentMD5: createHash("md5").update(bytes).digest("base64") } : {}),
     }),
+    { abortSignal: input.signal },
   );
 
   return {
