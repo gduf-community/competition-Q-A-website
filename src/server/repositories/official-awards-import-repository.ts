@@ -5,6 +5,7 @@ import { officialAwardImportBatches as batches, officialAwardImportRows as rows,
 import type { SessionUser } from "@/lib/auth/session";
 import { awardBatchPreview, OfficialAwardError, type AwardImportInput } from "@/lib/contracts/official-awards";
 import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { encryptAwardSource } from "@/lib/security/official-awards";
 
 export async function getAwardImportCompetition(batchId: string) {
   const [batch] = await getDb().select({ competitionId: batches.competitionId }).from(batches).where(eq(batches.id, batchId)).limit(1);
@@ -43,7 +44,10 @@ export async function createOfficialAwardImport(args: { actor: SessionUser; inpu
         competitionId: input.competitionId, batchId: id, rowNo: row.rowNo, groupKey: row.groupKey,
         rawCiphertext: row.rawCiphertext, parsedJson: row.parsedJson, rowStatus: "pending",
       })));
-      await tx.insert(audits).values({ competitionId: input.competitionId, subjectType: "batch", subjectId: id, action: "import.created", actorUserId: actor.id!, beforeVersion: null, afterVersion: 1, requestId: randomUUID(), changesJson: { sourceKind: input.sourceKind, rowCount: args.importRows.length } });
+      // The immutable batch audit keeps replay options without duplicating raw text/rows or exposing PII.
+      const { text: sourceText, rows: sourceRows, ...options } = input;
+      void sourceText; void sourceRows;
+      await tx.insert(audits).values({ competitionId: input.competitionId, subjectType: "batch", subjectId: id, action: "import.created", actorUserId: actor.id!, beforeVersion: null, afterVersion: 1, requestId: randomUUID(), changesJson: { sourceKind: input.sourceKind, rowCount: args.importRows.length, parseConfigCiphertext: encryptAwardSource(JSON.stringify({ version: 1, options })) } });
       return { batchId: id, created: true };
     });
 }
@@ -61,7 +65,10 @@ export async function getOfficialAwardImportPreview(actor: SessionUser, batchId:
     const duplicateBatchIds = batch.sourceSha256 ? (await tx.select({ id: batches.id }).from(batches).where(and(eq(batches.competitionId, batch.competitionId), eq(batches.sourceSha256, batch.sourceSha256), ne(batches.id, batchId))).orderBy(asc(batches.createdAt), asc(batches.id)).limit(20)).map(b => b.id) : [];
     const preview = awardBatchPreview.parse({
       batchId: batch.id, competitionId: batch.competitionId, version: batch.version, sourceKind: batch.sourceKind, sourceLabel: batch.sourceLabel, rowLayout: batch.rowLayout, status: batch.status,
-      counts, rows: page.map(row => ({ rowId: row.id, rowNo: row.rowNo, rowStatus: row.rowStatus, version: row.version, groupKey: row.groupKey, ...(row.parsedJson as object) })),
+      counts, rows: page.map(row => {
+        const parsed = row.parsedJson as { fields: object; errors: string[]; warnings: string[] };
+        return { rowId: row.id, rowNo: row.rowNo, rowStatus: row.rowStatus, version: row.version, groupKey: row.groupKey, fields: parsed.fields, errors: parsed.errors, warnings: parsed.warnings };
+      }),
       nextCursor: allRows.some(r => r.rowNo > (page[page.length - 1]?.rowNo ?? cursor)) ? page[page.length - 1]?.rowNo ?? null : null,
       duplicateBatchIds,
     });
