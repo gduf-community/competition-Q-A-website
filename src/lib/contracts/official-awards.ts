@@ -81,16 +81,17 @@ export const awardMemberChangeInput = z.discriminatedUnion("operation", [
   z.strictObject({ operation: z.literal("update"), memberId: awardUuid, fields: awardRecipientInput.omit({ officialName: true }).partial().extend({ displayName: shortText(100).min(1).refine(v => Boolean(v.trim())).optional() }) }),
   z.strictObject({ operation: z.literal("remove"), memberId: awardUuid }),
 ]);
-export const awardPatchInput = z.strictObject({ expectedVersion: z.number().int().positive(), reason: awardReason, fields: awardDraftInput.pick({ awardKind: true, teamName: true, subTrack: true, awardYear: true, awardDate: true, levelCode: true, externalAwardNo: true }), members: z.array(awardMemberChangeInput).max(100).optional(), advisors: z.array(awardAdvisorDecision.options[0]).max(20).optional() });
+export const awardPatchInput = z.strictObject({ expectedVersion: z.number().int().positive(), reason: awardReason, fields: awardDraftInput.pick({ awardKind: true, teamName: true, subTrack: true, awardYear: true, awardDate: true, levelCode: true, externalAwardNo: true }), members: z.array(awardMemberChangeInput).max(100).optional(), advisors: z.array(awardAdvisorDecision.options[0].extend({ advisorId: awardUuid.optional() })).max(20).optional() });
 export const awardVoidInput = z.strictObject({ expectedVersion: z.number().int().positive(), reason: awardReason });
 export const awardCommitInput = z.strictObject({ expectedBatchVersion: z.number().int().positive(), selectedRowIds: z.array(awardUuid).min(1).max(1000), grouping: z.array(z.strictObject({ kind: z.enum(["individual", "team"]), rowIds: z.array(awardUuid).min(1).max(1000), levelRaw: shortText(160).nullable() })).max(1000), independentReason: awardReason.optional() }).refine(v => new Set(v.selectedRowIds).size === v.selectedRowIds.length);
 export const awardCommitResult = z.strictObject({ createdAwardIds: z.array(awardUuid), skippedRows: z.array(awardUuid), batchVersion: z.number().int().positive(), remainingUnresolved: z.number().int().nonnegative() });
 export const awardRowPatchResult = z.strictObject({ rowId: awardUuid, version: z.number().int().positive(), rowStatus: awardRowStatus, batchVersion: z.number().int().positive() });
 export const awardChangeResult = z.strictObject({ awardId: awardUuid, version: z.number().int().positive(), status: z.enum(["confirmed", "voided"]) });
 const awardPointerDto = z.strictObject({ registrationId: awardUuid, revisionNo: z.number().int().positive(), memberKind: z.enum(["applicant", "team_member"]), memberPosition: z.number().int().nonnegative(), historical: z.boolean() });
+const awardRecipientPreview = awardRecipientInput.omit({ studentNo: true }).extend({ studentNoMasked: shortText(64).optional() });
 export const awardCandidatesResult = z.strictObject({
   rowId: awardUuid, rowVersion: z.number().int().positive(), batchVersion: z.number().int().positive(), recipientIndex: z.number().int().nonnegative(),
-  rowStatus: z.enum(["suggested", "ambiguous", "unmatched", "conflict"]), official: awardRecipientInput.nullable(), corrected: awardRecipientInput,
+  rowStatus: z.enum(["suggested", "ambiguous", "unmatched", "conflict"]), official: awardRecipientPreview.nullable(), corrected: awardRecipientPreview,
   selectedCandidate: awardPointerDto.nullable(), verificationMethod: z.enum(["account", "student_no"]).nullable(),
   candidates: z.array(awardPointerDto.extend({ name: shortText(100), school: shortText(200).nullable(), college: shortText(120).nullable(), major: shortText(120).nullable(), grade: shortText(64).nullable(), conflicts: z.array(z.string()), studentNoMasked: shortText(64).nullable() })).max(100),
   advisorCandidates: z.array(z.strictObject({ registrationId: awardUuid, revisionNo: z.number().int().positive(), memberPosition: z.number().int().nonnegative(), name: shortText(100), college: shortText(120).nullable(), major: shortText(120).nullable() })).max(20),

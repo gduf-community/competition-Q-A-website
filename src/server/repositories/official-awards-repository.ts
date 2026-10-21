@@ -75,7 +75,7 @@ function originalFields(row: Row): AwardFields {
   try { recovered = JSON.parse(raw); } catch { /* text/CSV source */ }
   const manual = awardDraftInput.safeParse(recovered);
   if (manual.success) return manual.data;
-  if (parsed.fields.studentNo || parsed.fields.recipients?.some(v => v.studentNo)) fail("SOURCE_REIMPORT_REQUIRED", 409, "旧草稿缺少结构化加密身份，请保留来源并重新导入核对。");
+  if (parsed.fields.studentNo || "studentNoMasked" in parsed.fields || parsed.fields.recipients?.some(v => v.studentNo || "studentNoMasked" in v)) fail("SOURCE_REIMPORT_REQUIRED", 409, "旧草稿缺少结构化加密身份，请保留来源并重新导入核对。");
   return awardDraftInput.parse(parsed.fields);
 }
 function resolutionFor(row: Row): Resolution | undefined {
@@ -196,7 +196,7 @@ export async function patchOfficialAwardRow(actor: SessionUser, batchId: string,
     const fields = awardDraftInput.parse({ ...(resolutionFor(row)?.fields ?? originalFields(row)), ...input.fields });
     const recipients = awardRecipients(fields);
     const choices = input.decision === "resolve" ? input.recipients! : input.decision === "choose_candidate" ? [{ recipientIndex: 0, decision: "choose_candidate" as const, candidate: input.candidate }] : recipients.map((_, recipientIndex) => ({ recipientIndex, decision: "manual" as const }));
-    const teacherChoices = input.advisors ?? (fields.advisorNames !== undefined ? fields.advisorNames.map(displayName => ({ decision: "manual" as const, displayName })) : undefined);
+    const teacherChoices = input.advisors ?? (input.fields?.advisorNames === undefined ? resolutionFor(row)?.advisors : undefined);
     const resolution: Resolution = { fields, recipients: choices, advisors: teacherChoices };
     let rowStatus = input.decision === "ignore" ? "ignored" : "pending";
     if (!["ignore", "clear"].includes(input.decision)) {
@@ -358,8 +358,20 @@ export async function changeOfficialAward(actor: SessionUser, awardId: string, o
       const afterMembers = await tx.select({ id: members.id }).from(members).where(eq(members.awardId, awardId));
       if (!afterMembers.length || afterMembers.length > 100 || ((patch.fields.awardKind ?? award.awardKind) === "individual" && afterMembers.length !== 1)) fail("INVALID_AWARD_MEMBERS", 422, "奖项必须保留合法的逐个核实学生列表。");
       if (patch.advisors !== undefined) {
+        const seenAdvisors = new Set<string>();
+        const replacements = patch.advisors.map((value, index) => {
+          const previous = value.advisorId ? beforeAdvisors.find(advisor => advisor.id === value.advisorId) : undefined;
+          if (value.advisorId && (!previous || seenAdvisors.has(value.advisorId))) fail("ADVISOR_SCOPE_DENIED", 422, "老师不属于该奖项或重复修改。");
+          if (value.advisorId) seenAdvisors.add(value.advisorId);
+          const changed = previous && (value.displayName !== previous.displayName || (value.college !== undefined && value.college !== previous.collegeSnapshot) || (value.major !== undefined && value.major !== previous.majorSnapshot));
+          return { ...previous, id: previous?.id ?? randomUUID(), awardId, sortOrder: index, officialName: previous?.officialName ?? null,
+            displayName: value.displayName, collegeSnapshot: value.college === undefined ? previous?.collegeSnapshot ?? null : value.college,
+            majorSnapshot: value.major === undefined ? previous?.majorSnapshot ?? null : value.major,
+            snapshotSource: !previous || changed ? "manual" : previous.snapshotSource,
+            sourceRegistrationId: changed ? null : previous?.sourceRegistrationId ?? null, sourceRevisionNo: changed ? null : previous?.sourceRevisionNo ?? null };
+        });
         await tx.delete(advisors).where(eq(advisors.awardId, awardId));
-        if (patch.advisors.length) await tx.insert(advisors).values(patch.advisors.map((value, index) => ({ awardId, sortOrder: index, officialName: beforeAdvisors[index]?.officialName ?? null, displayName: value.displayName, collegeSnapshot: value.college ?? null, majorSnapshot: value.major ?? null, snapshotSource: "manual" })));
+        if (replacements.length) await tx.insert(advisors).values(replacements);
       }
       await tx.update(awards).set({ ...patch.fields, awardKind: patch.fields.awardKind ?? award.awardKind, externalAwardNo: patch.fields.externalAwardNo === undefined ? award.externalAwardNo : patch.fields.externalAwardNo?.trim() || null, version: award.version + 1, updatedAt: new Date() }).where(eq(awards.id, awardId));
     }
