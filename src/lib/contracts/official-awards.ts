@@ -100,7 +100,31 @@ export const awardCandidatesResult = z.strictObject({
   advisorCandidates: z.array(z.strictObject({ registrationId: awardUuid, revisionNo: z.number().int().positive(), memberPosition: z.number().int().nonnegative(), name: shortText(100), college: shortText(120).nullable(), major: shortText(120).nullable() })).max(20),
   advisorSelections: z.array(z.union([awardAdvisorDecision.options[0], z.strictObject({ decision: z.literal("choose_candidate"), sourceAdvisorIndex, candidate: awardPointerDto })])).max(20),
 });
-export const awardSummaryQuery = awardListQuery.extend({ dimension: z.enum(["college", "major", "grade", "person", "year"]) });
+const awardReportFilters = z.strictObject({
+  competitionId: awardUuid.optional(), awardYear: z.coerce.number().int().min(1950).max(2200).optional(),
+  levelCode: awardLevelCode.optional(), subTrack: shortText(120).optional(), q: shortText(100).optional(),
+  college: shortText(120).optional(), major: shortText(120).optional(), grade: shortText(64).optional(),
+});
+const awardReportPage = { page: z.coerce.number().int().min(1).max(100000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50) };
+export const awardSummaryQuery = awardReportFilters.extend({ dimension: z.enum(["college", "major", "grade", "person", "year"]), ...awardReportPage });
+export const awardPersonQuery = awardReportFilters.extend(awardReportPage);
+const awardReportDownload = { format: z.enum(["csv", "xlsx"]), expectedVersion: z.string().regex(/^[a-f0-9]{32}$/).optional() };
+export const awardSummaryExportQuery = awardSummaryQuery.omit({ page: true, pageSize: true }).extend(awardReportDownload);
+export const awardPersonalExportQuery = awardReportFilters.extend(awardReportDownload);
+export const awardReportCounts = z.strictObject({ awardCount: z.number().int().nonnegative(), memberCount: z.number().int().nonnegative(), verifiedPersonCount: z.number().int().nonnegative(), unverifiedMemberCount: z.number().int().nonnegative() });
+export const awardSummaryResult = z.strictObject({
+  dimension: awardSummaryQuery.shape.dimension, totals: awardReportCounts, total: z.number().int().nonnegative(),
+  page: z.number().int().positive(), pageSize: z.number().int().positive(), datasetVersion: z.string(),
+  items: z.array(awardReportCounts.extend({ key: z.array(z.string().nullable()), label: z.string() })),
+});
+export const awardPersonResult = z.strictObject({
+  personId: awardUuid.nullable(), totals: awardReportCounts, total: z.number().int().nonnegative(),
+  page: z.number().int().positive(), pageSize: z.number().int().positive(), datasetVersion: z.string(),
+  items: z.array(z.strictObject({ awardId: awardUuid, competitionId: awardUuid, competitionTitle: z.string(), version: z.number().int().positive(),
+    awardYear: z.number().int().nullable(), awardDate: z.string().nullable(), subTrack: z.string().nullable(), awardKind: z.enum(["individual", "team"]), teamName: z.string().nullable(), awardTitle: z.string().nullable(), levelCode: awardLevelCode,
+    memberId: awardUuid, displayName: z.string(), college: z.string().nullable(), major: z.string().nullable(), grade: z.string().nullable(),
+  })),
+});
 export const awardDraftPreview = awardDraftInput.omit({ studentNo: true, recipients: true }).extend({
   studentNoMasked: shortText(64).optional(),
   recipients: z.array(awardRecipientInput.omit({ studentNo: true }).extend({ studentNoMasked: shortText(64).optional() })).min(1).max(100).optional(),
