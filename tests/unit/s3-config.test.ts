@@ -67,3 +67,24 @@ test("application OSS upload preserves object namespace and includes content int
   assert.equal(captured.input.ContentLength, bytes.length);
   assert.deepEqual(captured.input.Body, bytes);
 });
+
+
+test("private award sources use the shared OSS integrity contract and propagate deletion failures", async t => {
+  const { saveOfficialAwardSource, deleteOfficialAwardSource } = await import("@/lib/storage/official-awards");
+  const env = { ...credentials, S3_PROVIDER: "oss", S3_ENDPOINT: "https://s3.oss-cn-hangzhou.aliyuncs.com", S3_FORCE_PATH_STYLE: "false", UPLOAD_STORAGE_DRIVER: "s3", S3_OBJECT_PREFIX: "uploads" };
+  const previous = { ...process.env };
+  Object.assign(process.env, env);
+  t.after(() => { process.env = previous; });
+  const bytes = Buffer.from("synthetic private source");
+  let captured: PutObjectCommand | undefined;
+  const send = t.mock.method(S3Client.prototype, "send", async (command: PutObjectCommand) => { captured = command; return {}; });
+  const key = await saveOfficialAwardSource("11111111-1111-4111-8111-111111111111", bytes);
+  assert.equal(key, "uploads/private/official-awards/11111111-1111-4111-8111-111111111111.source");
+  assert.equal(captured?.input.ContentMD5, createHash("md5").update(bytes).digest("base64"));
+  assert.equal(captured?.input.ContentLength, bytes.length);
+  assert.equal(captured?.input.ContentType, "application/octet-stream");
+  assert.equal(captured?.input.CacheControl, "private, no-store");
+  send.mock.mockImplementation(async () => { throw new Error("synthetic denied"); });
+  await assert.rejects(deleteOfficialAwardSource(key), /synthetic denied/);
+  await assert.rejects(saveOfficialAwardSource("11111111-1111-4111-8111-111111111111", bytes), /synthetic denied/);
+});
