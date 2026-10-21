@@ -115,6 +115,7 @@ export const officialAwardMembers = pgTable("official_award_member", {
   gradeSnapshot: varchar("grade_snapshot", { length: 64 }),
   identityState: text("identity_state").notNull().default("unverified"),
   snapshotSource: text("snapshot_source").notNull(),
+  snapshotSourcesJson: jsonb("snapshot_sources_json").notNull().default(sql`'{}'::jsonb`),
   sourceRegistrationId: uuid("source_registration_id").references(() => registrations.id, { onDelete: "restrict" }),
   sourceRevisionNo: integer("source_revision_no"),
   sourceMemberKind: text("source_member_kind"),

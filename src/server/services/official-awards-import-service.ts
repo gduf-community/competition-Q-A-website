@@ -7,7 +7,7 @@ import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 import type { AwardDraft, AwardField, AwardImportInput } from "@/lib/contracts/official-awards";
 import { awardDraftInput, awardFields, OFFICIAL_AWARD_LIMITS as L, OfficialAwardError } from "@/lib/contracts/official-awards";
-import { maskStudentNo } from "@/lib/security/personal-data";
+import { redactedAwardFields } from "@/lib/server/official-awards-resolution";
 import type { SessionUser } from "@/lib/auth/session";
 import { encryptAwardSource } from "@/lib/security/official-awards";
 import { deleteOfficialAwardSource, saveOfficialAwardSource } from "@/lib/storage/official-awards";
@@ -262,12 +262,8 @@ function finishRows(rows: ImportRow[], input: AwardImportInput) {
   return rows;
 }
 
-/** Preview masks have a distinct key and cannot be submitted as matching input. */
-export function redactedAwardFields(fields: AwardDraft) {
-  const { studentNo, recipients, ...rest } = fields;
-  return { ...rest, ...(studentNo ? { studentNoMasked: maskStudentNo(studentNo) } : {}),
-    ...(recipients ? { recipients: recipients.map(({ studentNo, ...member }) => ({ ...member, ...(studentNo ? { studentNoMasked: maskStudentNo(studentNo) } : {}) })) } : {}) };
-}
+/** Preview masks cannot be submitted as matching input. */
+export { redactedAwardFields } from "@/lib/server/official-awards-resolution";
 
 export async function persistOfficialAwardImport(args: { actor: SessionUser; input: AwardImportInput; idempotencyKey: string; sourceSha256: string; requestSha256: string; sourceBytes: Buffer; importRows: ImportRow[] }) {
   assertCanManageOfficialAwards(args.actor, args.input.competitionId);

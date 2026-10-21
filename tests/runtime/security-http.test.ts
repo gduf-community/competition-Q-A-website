@@ -1286,6 +1286,118 @@ test("authorized single and bulk review responses retain business behavior withi
   assert.equal(bulk.status,200);assertSecurity(bulk,true);assert.equal((await bulk.json()).updated,1);
 });
 
+async function officialAwardHttpFixture() {
+  const f = await registrationPIIFixture();
+  const actor = await piiOperator([{ role: 'competition_admin', competitionId: f.a }]);
+  await pool.query("UPDATE registration SET revision_no=1, applicant_snapshot_json=applicant_snapshot_json || jsonb_build_object('userId',applicant_user_id) WHERE competition_id=$1", [f.a]);
+  await pool.query("INSERT INTO registration_revision(registration_id,revision_no,action_type,payload_snapshot_json,applicant_snapshot_json,form_version_id) SELECT id,1,'submit',payload_json,applicant_snapshot_json,form_version_id FROM registration WHERE competition_id=$1", [f.a]);
+  const registration = (await pool.query('SELECT id FROM registration WHERE competition_id=$1', [f.a])).rows[0].id;
+  const headers = { cookie: actor.cookie, origin, 'x-csrf-token': csrf, 'content-type': 'application/json' };
+  const response = await apiRequest(`/api/admin/official-awards/imports?competitionId=${f.a}`, { method: 'POST', headers: { ...headers, 'idempotency-key': randomUUID() }, body: JSON.stringify({ competitionId: f.a, sourceKind: 'manual', sourceLabel: '合成确认来源', rowLayout: 'award_per_row', rows: [{ officialName: '=' + f.marker, levelRaw: '二等奖', awardKind: 'individual' }] }) });
+  assert.equal(response.status, 201, await response.clone().text());
+  const batch = await response.json();
+  const batchPath = `/api/admin/official-awards/imports/${batch.batchId}`;
+  const rowPath = `${batchPath}/rows/${batch.rows[0].rowId}`;
+  const pointer = { registrationId: registration, revisionNo: 1, memberKind: 'applicant', memberPosition: 0 };
+  return { f, actor, headers, batch, batchPath, rowPath, pointer };
+}
+
+test('official award commands HTTP require an explicit advisor decision even when source names exist', async () => {
+  const f = await officialAwardHttpFixture();
+  const response = await apiRequest(`/api/admin/official-awards/imports?competitionId=${f.f.a}`, { method: 'POST', headers: { ...f.headers, 'idempotency-key': randomUUID() }, body: JSON.stringify({ competitionId: f.f.a, sourceKind: 'manual', sourceLabel: '合成老师待审来源', rowLayout: 'award_per_row', rows: [{ officialName: '合成学生', awardKind: 'individual', levelRaw: '二等奖', advisorNames: ['待核对老师'] }] }) });
+  assert.equal(response.status, 201); const batch = await response.json();
+  const rowPath = `/api/admin/official-awards/imports/${batch.batchId}/rows/${batch.rows[0].rowId}`;
+  const pending = await apiRequest(rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, decision: 'manual', note: '仅核实学生' }) });
+  assert.equal(pending.status, 200); assert.equal((await pending.json()).rowStatus, 'pending');
+  const ready = await apiRequest(rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 2, decision: 'manual', advisors: [], note: '人工明确没有获奖指导老师' }) });
+  assert.equal(ready.status, 200); assert.equal((await ready.json()).rowStatus, 'ready');
+});
+
+test('official award commands HTTP: current scoped identity, candidates, strict body, CSRF, versions, replay, correction and void', async () => {
+  const f = await officialAwardHttpFixture();
+  const candidate = await apiRequest(f.rowPath + '/candidates', { headers: { cookie: f.actor.cookie } });
+  assert.equal(candidate.status, 200); assertSecurity(candidate, true);
+  const suggestion = await candidate.json(); assert.equal(suggestion.rowStatus, 'suggested');
+  assert.ok(!JSON.stringify(suggestion).includes('@synthetic-student')); assert.ok(!JSON.stringify(suggestion).includes('+13800000000'));
+  const patch = { expectedVersion: 1, decision: 'choose_candidate', sourceRecipientIndex: 0, candidate: f.pointer, fields: { college: '人工更正学院' }, advisors: [], note: '核对官方原文和指定报名，明确无指导老师' };
+  const csrfDenied = await apiRequest(f.rowPath, { method: 'PATCH', headers: { cookie: f.actor.cookie, origin, 'content-type': 'application/json' }, body: JSON.stringify(patch) });
+  assert.equal(csrfDenied.status, 403); assertSecurity(csrfDenied, true);
+  const forged = await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ ...patch, actorId: adminId, personId: randomUUID(), role: 'super_admin' }) });
+  assert.equal(forged.status, 400); assertSecurity(forged, true);
+  const ready = await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify(patch) });
+  assert.equal(ready.status, 200, await ready.clone().text()); assertSecurity(ready, true);
+  assert.equal((await ready.json()).rowStatus, 'ready');
+  const restored = await (await apiRequest(f.rowPath + '/candidates', { headers: { cookie: f.actor.cookie } })).json();
+  assert.equal(restored.corrected.college, '人工更正学院'); assert.equal(restored.official.college, undefined);
+  assert.equal(restored.selectedCandidate.registrationId, f.pointer.registrationId);
+  assert.equal((await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify(patch) })).status, 409);
+  const commit = { expectedBatchVersion: 2, selectedRowIds: [f.batch.rows[0].rowId], grouping: [{ kind: 'individual', rowIds: [f.batch.rows[0].rowId], levelRaw: '二等奖' }] };
+  const key = randomUUID(), headers = { ...f.headers, 'idempotency-key': key };
+  assert.equal((await apiRequest(f.batchPath + '/commit', { method: 'POST', headers: f.headers, body: JSON.stringify(commit) })).status, 400);
+  const confirms = await Promise.all([0, 1].map(() => apiRequest(f.batchPath + '/commit', { method: 'POST', headers, body: JSON.stringify(commit) })));
+  assert.deepEqual(confirms.map(v => v.status), [200, 200]);
+  const result = await confirms[0].json(); assert.deepEqual(await confirms[1].json(), result);
+  const awardId = result.createdAwardIds[0], awardPath = `/api/admin/official-awards/${awardId}`;
+  const corrected = await apiRequest(awardPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, reason: '人工校正分类', fields: { levelCode: 'second', teamName: "'); DROP TABLE competition; --" } }) });
+  assert.equal(corrected.status, 200, await corrected.clone().text());
+  assert.equal((await apiRequest(awardPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 2, reason: '禁止覆盖官方原文', fields: { levelRaw: '覆盖' } }) })).status, 400);
+  const voided = await apiRequest(awardPath + '/void', { method: 'POST', headers: f.headers, body: JSON.stringify({ expectedVersion: 2, reason: '核对后撤销，保留历史' }) });
+  assert.equal(voided.status, 200); assertSecurity(voided, true);
+  assert.equal((await voided.json()).status, 'voided');
+  assert.equal((await pool.query('SELECT count(*)::int n FROM official_award WHERE competition_id=$1 AND status=\'confirmed\'', [f.f.a])).rows[0].n, 0);
+  assert.equal((await pool.query('SELECT count(*)::int n FROM official_award_member WHERE award_id=$1', [awardId])).rows[0].n, 1);
+  assert.ok((await pool.query('SELECT count(*)::int n FROM official_award_audit_log WHERE subject_id=$1', [awardId])).rows[0].n >= 3);
+});
+
+test('official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles', async () => {
+  const f = await officialAwardHttpFixture();
+  const routes: [string, string][] = [['GET', f.rowPath + '/candidates'], ['PATCH', f.rowPath], ['POST', f.batchPath + '/commit'], ['PATCH', `/api/admin/official-awards/${randomUUID()}`], ['POST', `/api/admin/official-awards/${randomUUID()}/void`]];
+  const deniedActors = await Promise.all([
+    piiOperator([{ role: 'competition_admin', competitionId: f.f.b }]),
+    piiOperator([{ role: 'super_admin', expiresAt: new Date(0) }]),
+    piiOperator([{ role: 'super_admin', revokedAt: new Date() }]),
+    ...['temporary_admin', 'analytics_viewer', 'security_admin', 'supervisor', 'student_user', 'content_editor'].map(role => piiOperator([{ role }])),
+  ]);
+  for (const [method, route] of routes) {
+    const options = { method, headers: f.headers, ...(method === 'GET' ? {} : { body: '{}' }) };
+    const noService = await fetch(apiOrigin + route, options); assert.equal(noService.status, 403); assertSecurity(noService, true);
+    const anonymous = await apiRequest(route, { ...options, headers: { ...f.headers, cookie: `competition_csrf_token=${csrf}` } }); assert.equal(anonymous.status, 401); assertSecurity(anonymous, true);
+    for (const actor of deniedActors) {
+      const response = await apiRequest(route, { ...options, headers: { ...f.headers, cookie: actor.cookie } });
+      assert.ok([403, 404].includes(response.status)); assertSecurity(response, true);
+      assert.ok(!(await response.text()).includes(f.f.marker));
+    }
+  }
+  await pool.query('UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1', [f.actor.id]);
+  assert.equal((await apiRequest(f.rowPath + '/candidates', { headers: { cookie: f.actor.cookie } })).status, 403);
+});
+
+test('official award commands HTTP: read/write audit failure is 503 with no facts; stream limit and per-scope rate limit', async () => {
+  const f = await officialAwardHttpFixture();
+  await pool.query("CREATE FUNCTION fail_http_award_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$");
+  try {
+    await pool.query('CREATE TRIGGER fail_http_award_audit BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION fail_http_award_audit()');
+    const denied = await apiRequest(f.rowPath + '/candidates', { headers: { cookie: f.actor.cookie } });
+    assert.equal(denied.status, 503); assertSecurity(denied, true); assert.ok(!(await denied.text()).includes(f.f.marker));
+    await pool.query('DROP TRIGGER fail_http_award_audit ON event_log');
+    const patch = { expectedVersion: 1, decision: 'manual', advisors: [], note: '人工核验' };
+    await pool.query('CREATE TRIGGER fail_http_award_audit BEFORE INSERT ON official_award_audit_log FOR EACH ROW EXECUTE FUNCTION fail_http_award_audit()');
+    const failed = await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify(patch) });
+    assert.equal(failed.status, 503); assertSecurity(failed, true);
+    assert.equal((await pool.query('SELECT version FROM official_award_import_row WHERE id=$1', [f.batch.rows[0].rowId])).rows[0].version, 1);
+    await pool.query('DROP TRIGGER fail_http_award_audit ON official_award_audit_log');
+    const oversized = await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ ...patch, note: 'x'.repeat(256 * 1024) }) });
+    assert.equal(oversized.status, 413); assertSecurity(oversized, true);
+    for (let i = 0; i < 28; i++) await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify(patch) });
+    const limited = await apiRequest(f.rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify(patch) });
+    assert.equal(limited.status, 429); assertSecurity(limited, true); assert.ok(limited.headers.get('retry-after'));
+  } finally {
+    await pool.query('DROP TRIGGER IF EXISTS fail_http_award_audit ON event_log');
+    await pool.query('DROP TRIGGER IF EXISTS fail_http_award_audit ON official_award_audit_log');
+    await pool.query('DROP FUNCTION fail_http_award_audit()');
+  }
+});
+
 test("official award imports enforce scope before parsing and advertise only current scoped capabilities", async () => {
   const f = await registrationPIIFixture();
   const route = `/api/admin/official-awards/imports?competitionId=${f.a}`;
