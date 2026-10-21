@@ -1,0 +1,17 @@
+[Unit]
+Description=Renew only competition main HTTP-01 certificate
+Wants=network-online.target
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/bin/bash /opt/competition-acme-20261021/http01-renewal/renew.sh
+Nice=10
+CPUQuota=25%
+MemoryMax=256M
+TimeoutStartSec=20min
+StandardOutput=null
+StandardError=journal

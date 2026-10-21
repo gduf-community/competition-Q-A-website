@@ -29,6 +29,10 @@ export function packageRuntime(root, unit, sha, repository, companion = "") {
     copyDirectory(path.join(next, "static"), path.join(serverDirectory, ".next/static"));
     if (fs.existsSync(path.join(root, "public"))) copyDirectory(path.join(root, "public"), path.join(serverDirectory, "public"));
   }
+  fs.copyFileSync(path.join(root, "deploy/ecs/start-runtime.mjs"), path.join(standalone, "ecs-start.mjs"));
+  fs.copyFileSync(path.join(root, "scripts/api-runtime-env.mjs"), path.join(standalone, "api-runtime-env.mjs"));
+  if (unit === "api") fs.copyFileSync(path.join(root, "scripts/probe-oss.mjs"), path.join(standalone, "oss-probe.mjs"));
+  if (unit === "api") fs.copyFileSync(path.join(root, "scripts/verify-runtime-pair.mjs"), path.join(standalone, "verify-runtime-pair.mjs"));
   const pending = [standalone], links = [], visited = new Set();
   for (let i = 0; i < pending.length; i++) {
     if (visited.has(pending[i])) continue;

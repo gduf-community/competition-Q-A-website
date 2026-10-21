@@ -1,3 +1,5 @@
+import { withUploadTransport } from "@/lib/security/upload-transport";
+import { parsePrivateMultipart, acquireUploadSlot, MultipartUploadError, uploadTimeoutMs } from "@/lib/storage/multipart-upload";
 import { NextResponse } from "next/server";
 import { withSecurityHeaders, secureResponse } from "@/lib/security/response-headers";
 import { z } from "zod";
@@ -288,7 +290,7 @@ async function getUpload(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postUpload(request: Request) {
   return withApiGuard(
     request,
     {
@@ -302,8 +304,15 @@ export async function POST(request: Request) {
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
+      let release: (() => void) | undefined;
+      let cleanup: (() => Promise<void>) | undefined;
+      let signal: AbortSignal | undefined;
       try {
-        const formData = await guardedRequest.formData();
+        release = acquireUploadSlot();
+        signal = AbortSignal.any([guardedRequest.signal, AbortSignal.timeout(uploadTimeoutMs())]);
+        const parsed = await parsePrivateMultipart(guardedRequest, signal);
+        cleanup = parsed.cleanup;
+        const formData = parsed.fields;
         const scopeRaw = formData.get("scope");
         if (typeof scopeRaw !== "string" || scopeRaw.trim().length === 0) {
           await logUploadRejected({
@@ -337,9 +346,7 @@ export async function POST(request: Request) {
           return NextResponse.json({ message: "clubSlug 与 clubId 不一致。" }, { status: 400 });
         }
 
-        const files = formData
-          .getAll("files")
-          .filter((item): item is File => item instanceof File);
+        const files = parsed.files;
 
         if (files.length === 0) {
           await logUploadRejected({
@@ -433,10 +440,19 @@ export async function POST(request: Request) {
           files,
           scope,
           competitionId: storageBucket,
+          signal,
         });
 
         return NextResponse.json({ files: uploaded }, { status: 201 });
       } catch (error) {
+        if (signal?.aborted) {
+          await logUploadRejected({ request: guardedRequest, userId: sessionUser.id, reason: "upload_aborted" });
+          return NextResponse.json({ code: "UPLOAD_ABORTED" }, { status: 408 });
+        }
+        if (error instanceof MultipartUploadError) {
+          await logUploadRejected({ request: guardedRequest, userId: sessionUser.id, reason: "multipart_rejected", detail: error.code });
+          return NextResponse.json({ code: error.code }, { status: error.status });
+        }
         if (error instanceof z.ZodError) {
           await logUploadRejected({
             request: guardedRequest,
@@ -459,14 +475,24 @@ export async function POST(request: Request) {
 
         logUploadError("POST", error);
         throw error;
+      } finally {
+        try { await cleanup?.(); } finally { release?.(); }
       }
     },
   );
 }
 
-export async function GET(request: Request) {
+async function getResponse(request: Request) {
   const response = await getUpload(request);
   const key = normalizeUploadStorageKey(new URL(request.url).searchParams.get("key") ?? "");
   return parseUploadStorageKey(key)?.scope === "registration"
     ? secureResponse(response, "privateNoStore") : response;
 }
+
+export function POST(request: Request) { return withUploadTransport(request, () => postUpload(request)); }
+export function GET(request: Request) { return withUploadTransport(request, () => getResponse(request)); }
+export async function HEAD(request: Request) { const r = await GET(request); return new Response(null, { status: r.status, headers: r.headers }); }
+const unsupported = (request: Request) => withUploadTransport(request, async () => new Response(null, { status: 405, headers: { Allow: "GET, HEAD, POST" } }));
+export { unsupported as PUT, unsupported as PATCH, unsupported as DELETE };
+
+export function OPTIONS(request: Request) { return withUploadTransport(request, async () => new Response(null, { status: 204, headers: { Allow: "GET, HEAD, POST, OPTIONS" } })); }
