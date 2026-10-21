@@ -9,11 +9,39 @@ import { awardImportInput, awardDate, awardMemberChangeInput, awardPatchInput, a
 import { assertCanReadOfficialAwards, assertCanManageOfficialAwards, getOfficialAwardsCapabilities } from "@/server/permissions/official-awards-permissions";
 import { awardStudentNoHmac, encryptAwardSource, decryptAwardSource } from "@/lib/security/official-awards";
 import { inspectAwardArchive, parseAwardDelimited, parseOfficialAwardImport, redactedAwardFields, validateAwardFile } from "@/server/services/official-awards-import-service";
+import { awardCandidateConflicts, awardRevisionCandidates, awardSnapshot, normalizeAwardMatch, validateAwardGroups } from "@/lib/server/official-awards-resolution";
 
 const competitionId = randomUUID();
 const input = (extra: object = {}) => awardImportInput.parse({ competitionId, sourceKind: "paste", sourceLabel: "合成名单", rowLayout: "member_per_row", text: "张甲\n李乙", ...extra });
 const grant = (role: string, scopeType: string, cid: string | null = null): RegistrationDataGrant => ({ id: randomUUID(), role, scopeType, competitionId: cid, clubSlug: null, expiresAt: null, revokedAt: null });
 const actor = (grants: RegistrationDataGrant[], source: SessionUser["source"] = "authjs") => ({ id: randomUUID(), source, registrationGrants: grants });
+
+test("resolution uses revision positions, deduplicates the applicant leader and never treats teachers as students", () => {
+  const registration = { id: randomUUID(), applicantUserId: randomUUID() };
+  const source = { name: "张甲", userId: registration.applicantUserId, college: "报名学院" };
+  const result = awardRevisionCandidates(registration, { revisionNo: 2, applicantSnapshotJson: source, teamSnapshotJson: [{ ...source, isLeader: true }, { name: "未注册队员" }, { name: "老师", memberRole: "advisor" }], payloadSnapshotJson: { advisors: [{ name: "老师甲" }, { name: "老师乙" }] } });
+  assert.deepEqual(result.students.map(v => [v.memberKind, v.memberPosition]), [["applicant", 0], ["team_member", 1]]);
+  assert.equal(result.advisors.length, 2);
+  assert.equal(normalizeAwardMatch(" Ａ  张甲 "), "A 张甲");
+  assert.deepEqual(awardCandidateConflicts({ officialName: "同名", studentNo: "0001" }, { ...result.students[0], studentNo: "001" }), ["NAME_CONFLICT", "STUDENT_NO_CONFLICT"]);
+  assert.deepEqual(awardSnapshot({ officialName: "张甲", college: "官方学院", major: null }, { officialName: "张甲", college: "官方学院" }, result.students[0]).snapshotSourcesJson, { school: "unknown", college: "official", major: "unknown", grade: "unknown" });
+});
+
+test("commit groups cover the exact selected rows and cannot split a member group or infer teams", () => {
+  const rows = [{ id: "a", groupKey: "G" }, { id: "b", groupKey: "G" }];
+  assert.throws(() => validateAwardGroups(["a"], [{ kind: "team", rowIds: ["a"] }], rows, "member_per_row"), { code: "INCOMPLETE_GROUP" });
+  assert.throws(() => validateAwardGroups(["a", "b"], [{ kind: "team", rowIds: ["a", "a"] }], rows, "member_per_row"), { code: "INVALID_GROUPING" });
+  assert.throws(() => validateAwardGroups(["a", "b"], [{ kind: "team", rowIds: ["a", "b"] }], rows, "award_per_row"), { code: "INVALID_GROUPING" });
+  validateAwardGroups(["a", "b"], [{ kind: "team", rowIds: ["a", "b"] }], rows, "member_per_row");
+});
+
+test("a leader different from the applicant remains a selectable student at its revision position", () => {
+  const registration = { id: randomUUID(), applicantUserId: randomUUID() };
+  const result = awardRevisionCandidates(registration, { revisionNo: 1,
+    applicantSnapshotJson: { name: "联系人", studentNo: "0001", userId: registration.applicantUserId },
+    teamSnapshotJson: [{ name: "真正队长", studentNo: "0002", isLeader: true }, { name: "联系人", studentNo: "0001", isLeader: true }], payloadSnapshotJson: {} });
+  assert.deepEqual(result.students.map(v => [v.name, v.memberKind, v.memberPosition]), [["联系人", "applicant", 0], ["真正队长", "team_member", 0]]);
+});
 function workbook(sheets: Record<string, unknown[][]>, formula = false) {
   const book = X.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
