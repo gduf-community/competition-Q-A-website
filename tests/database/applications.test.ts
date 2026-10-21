@@ -2195,3 +2195,40 @@ test('official reports: export caps cover source facts and member rows even when
   await query(`INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source) SELECT $1,n,'合成成员','合成成员','unknown' FROM generate_series(3,5000) n`, [ids[0]]);
   await assert.rejects(readOfficialAwardReport(local.actor, 'summary', input, undefined, true), { status: 413 });
 });
+
+test('official reports invalidate versions on linked identity changes with unchanged award/member projections', async () => {
+  const { local, people, ids } = await officialReportFixture();
+  const input = { dimension: 'college', competitionId: local.f.competitionId };
+  let previous = (await readOfficialAwardReport(local.actor, 'summary', input)).report;
+  for (const statement of ["UPDATE official_award_person SET verify_method='document' WHERE id=$1", "UPDATE official_award_person SET verified_name='重新核实姓名' WHERE id=$1", "UPDATE official_award_person SET verified_at=verified_at+interval '1 second' WHERE id=$1"]) {
+    await query(statement, [people[0]]);
+    const current = (await readOfficialAwardReport(local.actor, 'summary', input)).report;
+    assert.deepEqual(current.items, previous.items); assert.deepEqual(current.totals, previous.totals);
+    assert.notEqual(current.datasetVersion, previous.datasetVersion);
+    await assert.rejects(readOfficialAwardReport(local.actor, 'summary', { ...input, format: 'csv', expectedVersion: previous.datasetVersion }, undefined, true), { status: 409 });
+    previous = current;
+  }
+  await changeOfficialAward(local.actor, ids[0], 'patch', { expectedVersion: 1, fields: {}, reason: '老师更正也改变版本', advisors: [{ decision: 'manual', displayName: '更正老师' }] });
+  await assert.rejects(readOfficialAwardReport(local.actor, 'summary', { ...input, format: 'xlsx', expectedVersion: previous.datasetVersion }, undefined, true), { status: 409 });
+});
+
+test('official reports export every group at the 5000-member boundary and aggregate larger sets within timeout', async () => {
+  const { local, ids } = await officialReportFixture();
+  await query(`INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source,college_snapshot)
+    SELECT $1,n,'合成学生','合成学生','unknown','院'||n FROM generate_series(3,4998) n`, [ids[0]]);
+  const input = { dimension: 'college', competitionId: local.f.competitionId };
+  const download = (await readOfficialAwardReport(local.actor, 'summary', { ...input, format: 'csv' }, undefined, true)).report;
+  assert.equal(download.totals.memberCount, 5000); assert.equal(download.items.length, download.total);
+  const batch = (await query('SELECT origin_batch_id FROM official_award WHERE id=$1', [ids[0]])).rows[0].origin_batch_id;
+  // One local query at a time; 12000 extra facts, under 32 MiB of synthetic row data. No file exports.
+  await query(`WITH inserted AS (INSERT INTO official_award(competition_id,origin_batch_id,award_kind)
+    SELECT $1,$2,'individual' FROM generate_series(1,12000) RETURNING id)
+    INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source) SELECT id,0,'负载学生','负载学生','unknown' FROM inserted`, [local.f.competitionId, batch]);
+  const started = performance.now();
+  const large = (await readOfficialAwardReport(local.actor, 'summary', input)).report;
+  const elapsedMs = performance.now() - started;
+  assert.equal(large.totals.awardCount, 12002); assert.equal(large.totals.memberCount, 17000);
+  assert.ok(elapsedMs < 10000, `report query took ${elapsedMs}ms`);
+  console.log(JSON.stringify({ evidence: 'official-report-bounded-fingerprint', awards: 12002, members: 17000, elapsedMs }));
+  await assert.rejects(readOfficialAwardReport(local.actor, 'summary', { ...input, format: 'csv' }, undefined, true), { status: 413 });
+});
