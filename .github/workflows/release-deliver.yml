@@ -1,0 +1,94 @@
+name: Release / Deploy - trusted isolated pair delivery
+on:
+  workflow_call:
+    inputs:
+      api_sha:
+        required: true
+        type: string
+      web_sha:
+        required: true
+        type: string
+      migration_set:
+        required: true
+        type: string
+    outputs:
+      request_id:
+        value: ${{ jobs.private-delivery.outputs.request_id }}
+      release_digest:
+        value: ${{ jobs.private-delivery.outputs.release_digest }}
+      request_expires:
+        value: ${{ jobs.private-delivery.outputs.request_expires }}
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  private-delivery:
+    name: Verify isolated build output and deliver pair (no production execution)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    outputs:
+      request_id: ${{ steps.deliver.outputs.request_id }}
+      release_digest: ${{ steps.deliver.outputs.release_digest }}
+      request_expires: ${{ steps.deliver.outputs.request_expires }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Configuration must explicitly enable transport
+        env:
+          ENABLED: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
+        run: test "$ENABLED" = true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Resolve this reusable controller from GitHub authenticated OIDC response
+        id: controller
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          try {
+            const u = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            if (u.protocol !== 'https:' || !u.hostname.endsWith('.actions.githubusercontent.com') || u.username || u.password || u.port) throw 0;
+            u.searchParams.set('audience', 'sts.aliyuncs.com');
+            const r = await fetch(u, {headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',signal:AbortSignal.timeout(10000)});
+            if (!r.ok) throw 0;
+            const data = await r.json();
+            const claims = JSON.parse(Buffer.from(data.value.split('.')[1], 'base64url'));
+            const sha = claims.job_workflow_sha;
+            if (!/^[a-f0-9]{40}$/.test(sha) || claims.repository !== 'gduf-community/competition-Q-A-website' || claims.ref !== 'refs/heads/main') throw 0;
+            if (claims.job_workflow_ref !== 'gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@'+sha) throw 0;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'sha='+sha+'\n');
+          } catch { console.error('ControllerIdentityRejected'); process.exitCode=1; }
+          NODE
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.controller.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: '10.34.5'
+          run_install: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Reject nonadmin or rerun before installing dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node deploy/release/admin-gate.mjs
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Download this run's immutable pair into a data-only directory
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: release-pair-${{ github.run_id }}-${{ github.run_attempt }}
+          path: untrusted-pair
+      - name: Verify artifacts as data, then upload and sign provenance
+        id: deliver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RELEASE_TRANSPORT_ENABLED: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
+          RELEASE_OIDC_PROVIDER_ARN: ${{ vars.RELEASE_OIDC_PROVIDER_ARN }}
+          RELEASE_UPLOAD_ROLE_ARN: ${{ vars.RELEASE_UPLOAD_ROLE_ARN }}
+          RELEASE_API_SHA: ${{ inputs.api_sha }}
+          RELEASE_WEB_SHA: ${{ inputs.web_sha }}
+          RELEASE_MIGRATION_SET: ${{ inputs.migration_set }}
+        run: node deploy/release/deliver-pair.mjs

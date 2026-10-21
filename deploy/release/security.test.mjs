@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, createHash } from 'node:crypto';
-import { checkAdmin, REPOSITORY } from './admin-gate.mjs';
+import { checkAdmin, REPOSITORY, WEB_REPOSITORY } from './admin-gate.mjs';
 import { verifyRequest, verifyApproval } from './verify-request.mjs';
 import { recordVerifiedEvent } from './ledger.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -14,7 +14,7 @@ const context = { GITHUB_REPOSITORY: REPOSITORY, GITHUB_EVENT_NAME: 'workflow_di
 const admin = { permission: 'admin', role_name: 'admin', user: { id: 204656371, login: 'synthetic-admin' } };
 test('actual permission endpoint shape accepts admin; token sent only to fixed API', async () => {
   const result = await checkAdmin(context, async (url, options) => {
-    assert.equal(url, `https://api.github.com/repos/${REPOSITORY}/collaborators/synthetic-admin/permission`);
+    assert.ok([REPOSITORY,WEB_REPOSITORY].some(r=>url===`https://api.github.com/repos/${r}/collaborators/synthetic-admin/permission`));
     assert.equal(options.redirect, 'error'); return new Response(JSON.stringify(admin));
   });
   assert.equal(result.adminVerified, true);
@@ -122,4 +122,34 @@ test('bounded OSS queue verifies signatures, peer approvals and replay receipts 
 test('caller SHA may differ from pinned reusable controller; wrong reusable controller is rejected',()=>{
   assert.equal(verifyEvent(event,{workflow_sha:'b'.repeat(40)}).operation,'initiate');
   assert.throws(()=>verifyEvent(event,{job_workflow_sha:'b'.repeat(40)}),/Rejected/);
+});
+
+test('Web permission inaccessible or downgraded rejects even API admin', async()=> {
+  for (const mode of ['403','write']) await assert.rejects(checkAdmin(context, async url => {
+    if(url.includes(WEB_REPOSITORY)) return mode==='403'?new Response('',{status:403}):new Response(JSON.stringify({...admin,permission:'write'}));
+    return new Response(JSON.stringify(admin));
+  }), /AdminCheckRejected/);
+});
+test('source signature is verified before peer ledger; persisted provenance survives JWT expiry',async()=>{
+ const {mkdir}=await import('node:fs/promises');
+ const {readSourceReceipt}=await import('./source-receipt.mjs');
+ const dir=await mkdtemp(path.join(tmpdir(),'source-queue-test-'));
+ try{
+ await mkdir(path.join(dir,'sources'),{mode:0o700});
+ const pinned={...approvalPolicy,buildSourcePolicy:policy};
+ const sourcePlan={purpose:'competition-release-plan-only',executionEnabled:false,units:[]};
+ const planRaw=Buffer.from(JSON.stringify(sourcePlan,null,2)+'\n');const digest=createHash('sha256').update(planRaw).digest('hex');
+ const sourceRaw=Buffer.from(JSON.stringify({version:1,actorId:'204656371',runId:'450',releaseId:event.requestId,expiresAt:now+120,plan:sourcePlan}));
+ const prefix='_competition-releases/v1/'+event.requestId+'/';
+ const files=new Map([[prefix+'plan.json',planRaw],[prefix+'source.json',sourceRaw],[prefix+'source.jwt',Buffer.from(token({...claims,run_id:'450',aud:'urn:competition-release:sha256:'+createHash('sha256').update(sourceRaw).digest('hex')}))]]);
+ const client={list:async()=>({objects:[...files.keys()].map(name=>({name,lastModified:new Date(now*1000).toISOString()})),isTruncated:false}),getStream:async key=>({stream:Readable.from(files.get(key))})};
+ const first=await receiveQueue({client,policy:pinned,jwks,ledgerRoot:dir,now:()=>now});assert.equal(first.sourcesVerified,1);
+ assert.equal((await readSourceReceipt(path.join(dir,'sources'),event.requestId)).releaseDigest,digest);
+ for(const [actorId,runId,operation,nonce] of [['204656371','456','initiate','1'],['243102818','457','approve','2']]){
+ const m=Buffer.from(JSON.stringify({...event,actorId,runId,operation,nonce:nonce.repeat(32),releaseDigest:digest,expiresAt:now+450}));
+ const jwt=token({...claims,iat:now+330,nbf:now+330,exp:now+600,run_id:runId,actor_id:actorId,aud:'urn:competition-release:sha256:'+createHash('sha256').update(m).digest('hex')});
+ files.set(prefix+'events/'+runId+'.json',m);files.set(prefix+'events/'+runId+'.jwt',Buffer.from(jwt));
+ }
+ const second=await receiveQueue({client,policy:pinned,jwks,ledgerRoot:dir,now:()=>now+340});assert.equal(second.accepted,2);assert.equal(second.sourcesVerified,0);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

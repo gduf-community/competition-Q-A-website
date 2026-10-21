@@ -21,10 +21,11 @@ export async function oidc(audience, env = process.env, fetcher = fetch) {
     return data.value;
   } catch { throw new Error('OidcUnavailable'); }
 }
-export async function sts({ providerArn, roleArn, token, runId }, fetcher = fetch) {
+export async function sts({ providerArn, roleArn, token, runId, roleKind = 'upload' }, fetcher = fetch) {
   try {
     const provider = /^acs:ram::([0-9]+):oidc-provider\/[a-zA-Z0-9._-]+$/.exec(providerArn);
-    const role = /^acs:ram::([0-9]+):role\/competition-release-upload$/.exec(roleArn);
+    if (!['upload','invoke'].includes(roleKind)) throw new Error();
+    const role = new RegExp('^acs:ram::([0-9]+):role/competition-release-' + roleKind + '$').exec(roleArn);
     if (!provider || !role || provider[1] !== role[1] || !/^[1-9][0-9]*$/.test(runId) || typeof token !== 'string') throw new Error();
     const body = new URLSearchParams({ Action: 'AssumeRoleWithOIDC', Version: '2015-04-01', Format: 'JSON',
       RoleArn: roleArn, OIDCProviderArn: providerArn, OIDCToken: token,
@@ -44,7 +45,7 @@ export async function ossClient(credentials) {
     bucket: BUCKET, secure: true, timeout: 120000, retryMax: 0 });
 }
 export function objectKey(requestId, name) {
-  if (!/^[a-f0-9]{32}$/.test(requestId) || !/^(api|web)\/(runtime\.tar\.gz|runtime-manifest\.json)$|^plan\.json$|^events\/[1-9][0-9]*\.(json|jwt)$/.test(name)) throw new Error('ObjectKeyRejected');
+  if (!/^[a-f0-9]{32}$/.test(requestId) || !/^(api|web)\/(runtime\.tar\.gz|runtime-manifest\.json)$|^(plan|source)\.json$|^source\.jwt$|^events\/[1-9][0-9]*\.(json|jwt)$/.test(name)) throw new Error('ObjectKeyRejected');
   return PREFIX + requestId + '/' + name;
 }
 async function streamDigest(stream, cap) {
