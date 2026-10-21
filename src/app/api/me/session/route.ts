@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { getSessionUser } from "@/lib/auth/session";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 
-export async function GET() {
-  const sessionUser = await getSessionUser();
-  if (!sessionUser.id) {
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
-  }
-
-  return NextResponse.json({
+export async function GET(request: Request) {
+  return withApiGuard(request, { scope: "api:me:session", auth: true, requireCurrentAuthorization: true }, async ({ sessionUser }) => NextResponse.json({
     user: {
       id: sessionUser.id,
       name: sessionUser.name,
@@ -21,5 +16,5 @@ export async function GET() {
       scopedClubSlugs: sessionUser.scopedClubSlugs,
       capabilities: getSessionCapabilities(sessionUser),
     },
-  });
+  }));
 }

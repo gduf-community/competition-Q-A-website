@@ -92,6 +92,7 @@ import { CACHE_HEADERS, getSecurityHeaders, PATH_CACHE_OVERRIDES, PRIVATE_API_PA
 export default {
   poweredByHeader: false,
   output: "standalone",
+  serverExternalPackages: ["xlsx"],
   turbopack: { root: path.resolve(process.cwd(), "../..") },
   experimental: { cpus: 2 },
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
