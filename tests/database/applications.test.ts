@@ -1723,6 +1723,26 @@ async function officialAwardFixture() {
   return { f, actor, input, persist };
 }
 
+test('official custom mappings reload exact encrypted fields and immutable versioned replay options', async () => {
+  const { f, actor } = await officialAwardFixture();
+  const input = awardImportInput.parse({ competitionId: f.competitionId, sourceKind: 'csv', sourceLabel: '合成自定义列', rowLayout: 'award_per_row',
+    headerRow: 2, hasHeader: true, encoding: 'utf-8', delimiter: ',', columnMapping: [{ column: 1, field: 'official_name' }, { column: 0, field: 'student_no' }, { column: 2, field: 'award_year' }], defaults: { awardYear: 2026 }, conflictRules: { award_year: 'default' } });
+  const bytes = Buffer.from('来源说明\r\n编号,获奖者,年份\r\n0000123456,合成学生,2025');
+  const created = await persistOfficialAwardImport({ actor, input, sourceBytes: bytes, sourceSha256: awardSourceHash(bytes), requestSha256: awardSourceHash(JSON.stringify(input)), idempotencyKey: randomUUID(), importRows: await parseOfficialAwardImport(input, bytes) });
+  const preview = await getOfficialAwardImportPreview(actor, created.batchId);
+  assert.ok(preview.rows[0].fields.studentNoMasked?.includes('*'));
+  assert.equal('studentNo' in preview.rows[0].fields, false);
+  assert.ok(!JSON.stringify(preview).includes('0000123456'));
+  const stored = (await query('SELECT parsed_json FROM official_award_import_row WHERE batch_id=$1', [created.batchId])).rows[0].parsed_json;
+  const fields = JSON.parse(decryptAwardSource(stored.fieldsCiphertext));
+  assert.equal(fields.studentNo, '0000123456'); assert.equal(fields.awardYear, 2026);
+  const audit = (await query("SELECT changes_json FROM official_award_audit_log WHERE subject_id=$1 AND action='import.created'", [created.batchId])).rows[0].changes_json;
+  const config = JSON.parse(decryptAwardSource(audit.parseConfigCiphertext));
+  assert.equal(config.version, 1); assert.deepEqual(config.options.columnMapping, input.columnMapping);
+  const replay = await parseOfficialAwardImport(awardImportInput.parse(config.options), bytes);
+  assert.deepEqual(replay[0].fields, fields);
+});
+
 test('official award Drizzle columns, indexes, checks and FK shapes match the migrated database', async () => {
   const snapshot = generateDrizzleJson(awardSchema) as unknown as { tables: Record<string, { name: string; columns: Record<string, { type: string; notNull: boolean }>; foreignKeys: Record<string, { columnsFrom: string[]; tableTo: string; columnsTo: string[]; onDelete: string }>; checkConstraints: object; indexes: object; uniqueConstraints: object }> };
   assert.equal(Object.keys(snapshot.tables).length, 7);
@@ -1917,7 +1937,7 @@ test('official resolution: missing fields, unregistered people and homonyms stay
   assert.equal(students[0].college_snapshot, null); assert.equal(students[0].person_id, null); assert.equal(students[1].person_id, null);
   const person = (await query('SELECT * FROM official_award_person WHERE id=$1', [students[2].person_id])).rows[0];
   assert.equal(person.user_id, null); assert.equal(person.student_no_hmac.length, 64); assert.ok(!JSON.stringify(person).includes('000099'));
-  assert.ok(!(await query('SELECT parsed_json FROM official_award_import_row WHERE id=$1', [rowId])).rows[0].parsed_json.fields.recipients[2].studentNo.includes('000099'));
+  assert.ok(!(await query('SELECT parsed_json FROM official_award_import_row WHERE id=$1', [rowId])).rows[0].parsed_json.fields.recipients[2].studentNoMasked.includes('000099'));
 });
 
 test('official resolution: changed revision returns 409; historical status/revision must be explicit with a reason', async () => {
@@ -1998,6 +2018,28 @@ test('official resolution: injected member/advisor/audit failures roll back awar
     }
   } finally { await query('DROP FUNCTION fail_award_atomic()'); }
   assert.equal((await commitOfficialAwards(f.actor, f.batchId, randomUUID(), body)).createdAwardIds.length, 1);
+});
+
+test('official resolution requires explicit teachers and correction preserves stable advisor originals through reorder/remove/insert', async () => {
+  const f = await awardResolutionFixture([{ officialName: '账号姓名', awardKind: 'individual', levelRaw: '二等奖', advisorNames: ['原文甲', '原文乙', '原文丙'] }]);
+  const rowId = f.preview.rows[0].rowId;
+  const pending = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'manual', note: '仅核实学生' });
+  assert.equal(pending.rowStatus, 'pending');
+  const preview = await getOfficialAwardImportPreview(f.actor, f.batchId);
+  assert.ok(preview.rows[0].warnings.includes('ADVISOR_REVIEW_REQUIRED'));
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'manual', advisors: [{ decision: 'manual', displayName: '同名老师' }, { decision: 'manual', displayName: '同名老师' }, { decision: 'manual', displayName: '第三老师' }], note: '逐个明确老师' });
+  const retained = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 3, decision: 'manual', note: '保留既有明确老师决议' });
+  assert.equal(retained.rowStatus, 'ready');
+  const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: retained.batchVersion, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] });
+  const original = (await query('SELECT * FROM official_award_advisor WHERE award_id=$1 ORDER BY sort_order', [awardId])).rows;
+  const patch = (expectedVersion: number, teachers: typeof original) => changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion, reason: '核对老师顺序与原文', fields: {}, advisors: teachers.map(t => ({ decision: 'manual', advisorId: t.id, displayName: t.display_name })) });
+  await patch(1, [original[2], original[1], original[0]]);
+  await patch(2, [original[1], original[0]]);
+  await changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 3, reason: '插入新老师', fields: {}, advisors: [{ decision: 'manual', displayName: '新老师' }, { decision: 'manual', advisorId: original[1].id, displayName: '同名老师' }, { decision: 'manual', advisorId: original[0].id, displayName: '同名老师' }] });
+  const current = (await query('SELECT * FROM official_award_advisor WHERE award_id=$1 ORDER BY sort_order', [awardId])).rows;
+  assert.deepEqual(current.map(t => t.official_name), [null, '原文乙', '原文甲']);
+  assert.deepEqual(current.slice(1).map(t => t.id), [original[1].id, original[0].id]);
+  await assert.rejects(changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 4, reason: '拒绝外部老师', fields: {}, advisors: [{ decision: 'manual', advisorId: randomUUID(), displayName: '外部老师' }] }), { code: 'ADVISOR_SCOPE_DENIED' });
 });
 
 test('official resolution: correction/void concurrency keeps encrypted history and canonical effective facts exclude voided awards', async () => {

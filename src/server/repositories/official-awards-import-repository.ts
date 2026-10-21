@@ -5,6 +5,7 @@ import { officialAwardImportBatches as batches, officialAwardImportRows as rows,
 import type { SessionUser } from "@/lib/auth/session";
 import { awardBatchPreview, OfficialAwardError, type AwardImportInput } from "@/lib/contracts/official-awards";
 import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { encryptAwardSource } from "@/lib/security/official-awards";
 
 export async function getAwardImportCompetition(batchId: string) {
   const [batch] = await getDb().select({ competitionId: batches.competitionId }).from(batches).where(eq(batches.id, batchId)).limit(1);
@@ -43,7 +44,10 @@ export async function createOfficialAwardImport(args: { actor: SessionUser; inpu
         competitionId: input.competitionId, batchId: id, rowNo: row.rowNo, groupKey: row.groupKey,
         rawCiphertext: row.rawCiphertext, parsedJson: row.parsedJson, rowStatus: "pending",
       })));
-      await tx.insert(audits).values({ competitionId: input.competitionId, subjectType: "batch", subjectId: id, action: "import.created", actorUserId: actor.id!, beforeVersion: null, afterVersion: 1, requestId: randomUUID(), changesJson: { sourceKind: input.sourceKind, rowCount: args.importRows.length } });
+      // The immutable batch audit keeps replay options without duplicating raw text/rows or exposing PII.
+      const { text: sourceText, rows: sourceRows, ...options } = input;
+      void sourceText; void sourceRows;
+      await tx.insert(audits).values({ competitionId: input.competitionId, subjectType: "batch", subjectId: id, action: "import.created", actorUserId: actor.id!, beforeVersion: null, afterVersion: 1, requestId: randomUUID(), changesJson: { sourceKind: input.sourceKind, rowCount: args.importRows.length, parseConfigCiphertext: encryptAwardSource(JSON.stringify({ version: 1, options })) } });
       return { batchId: id, created: true };
     });
 }
