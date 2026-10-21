@@ -35,7 +35,8 @@
     "db:migrate:drizzle": "drizzle-kit migrate",
     "check:framework": "node scripts/check-framework.mjs",
     "test:search": "node --import tsx --test tests/unit/search.test.ts",
-    "search:backfill": "tsx scripts/backfill-search.ts"
+    "search:backfill": "tsx scripts/backfill-search.ts",
+    "release:ecs": "node scripts/release-ecs.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.908.0",

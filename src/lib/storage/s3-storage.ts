@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
@@ -11,40 +11,14 @@ import {
 } from "@/lib/storage/storage-key";
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 
+import { resolveS3Config } from "./s3-config";
+
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
 
 let cachedClient: S3Client | null = null;
 
-function parseBoolean(value: string | undefined, defaultValue: boolean) {
-  if (value === undefined) return defaultValue;
-  const normalized = value.trim().toLowerCase();
-  return normalized === "1" || normalized === "true" || normalized === "yes";
-}
-
 function getS3Config() {
-  const bucket = process.env.S3_BUCKET?.trim();
-  const region = process.env.S3_REGION?.trim();
-  const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
-  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
-  const endpoint = process.env.S3_ENDPOINT?.trim();
-  const forcePathStyle = parseBoolean(process.env.S3_FORCE_PATH_STYLE, true);
-  const objectPrefix = getS3ObjectPrefix();
-
-  if (!bucket || !region || !accessKeyId || !secretAccessKey) {
-    throw new Error(
-      "S3 storage requires S3_BUCKET/S3_REGION/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY.",
-    );
-  }
-
-  return {
-    bucket,
-    region,
-    accessKeyId,
-    secretAccessKey,
-    endpoint,
-    forcePathStyle,
-    objectPrefix,
-  };
+  return { ...resolveS3Config(), objectPrefix: getS3ObjectPrefix() };
 }
 
 function getS3Client() {
@@ -53,15 +27,7 @@ function getS3Client() {
   }
 
   const config = getS3Config();
-  cachedClient = new S3Client({
-    region: config.region,
-    endpoint: config.endpoint || undefined,
-    forcePathStyle: config.forcePathStyle,
-    credentials: {
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
-    },
-  });
+  cachedClient = new S3Client(config.clientConfig);
 
   return cachedClient;
 }
@@ -114,6 +80,7 @@ export async function saveS3File(
       Body: bytes,
       ContentType: input.mimeType || input.file.type || "application/octet-stream",
       ContentLength: bytes.byteLength,
+      ...(config.provider === "oss" ? { ContentMD5: createHash("md5").update(bytes).digest("base64") } : {}),
     }),
   );
 
