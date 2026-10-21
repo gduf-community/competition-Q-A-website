@@ -68,7 +68,7 @@ GitHub 不需要套餐升级：使用普通仓库 workflow/OIDC，无原生私�
 
 ## 本次实现状态（离线代码，不是云端验收）
 
-- 独立 `release-deploy.yml` 手动入口保留 plan / deploy，deploy 永远 exit78。新增 `release-event.yml` 是必须按完整 SHA 调用的 reusable event job；它不接受任意脚本/SQL，不调用 ECS。普通 ci.yml 不变。
+- 独立 `release-deploy.yml` 手动入口提供 plan / initiate / approve / revoke / deploy，deploy 永远 exit78。事件 job 固定调用受审控制器 f8763e152c7eeaa3f8484bec7aa93d2b1c6c31d8；该 SHA 是代码调用绑定，不代表云信任已配置。新增 `release-event.yml` 是必须按完整 SHA 调用的 reusable event job；它不接受任意脚本/SQL，不调用 ECS。普通 ci.yml 不变。
 - `admin-gate.mjs` 在依赖安装前及签名事件发出前实时查当前 API repo admin，固定 proffitteoy/AnApple02 数字 ID；拒绝所有 rerun、403/404/429、身份不一致。Web 当时 admin 已核实，但本 job 的 GITHUB_TOKEN 只查询私有 API 仓库，不声称实时查询了另一仓权限。
 - `publish-event.mjs` 用 GitHub OIDC 换上传专用 900 秒 STS，再对 v2 JSON 精确字节摘要申请独立 audience JWT。非秘密仓库变量必须显式开启 transport；云身份/变量本次均未创建。签名请求及 JWT 仅发私有 OSS，不写日志。
 - 官方 `ali-oss@6.23.0` 固定为 devDependency，统一 pnpm-lock；原生 stsToken，固定广州 HTTPS、aicompetitions 和 release 前缀。SDK 自动重试为0，Put带Content-MD5与forbid-overwrite，GET回读哈希。权限/网络/未知写结果停止；重试只能先GET判断一致，不能覆盖不同内容。

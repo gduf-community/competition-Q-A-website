@@ -6,14 +6,26 @@ on:
         description: Plan builds a pair; deploy is locked until target safety gates are independently cleared
         required: true
         type: choice
-        options: [plan, deploy]
+        options: [plan, initiate, approve, revoke, deploy]
       api_sha:
-        description: Reviewed API full 40-character SHA reachable from main
-        required: true
+        description: Reviewed API full 40-character SHA reachable from main (plan only)
+        required: false
         type: string
       web_sha:
-        description: Reviewed Web full 40-character SHA reachable from main
-        required: true
+        description: Reviewed Web full 40-character SHA reachable from main (plan only)
+        required: false
+        type: string
+      request_id:
+        description: Existing delivered pair request ID (32 hex); required for approval events
+        required: false
+        type: string
+      release_digest:
+        description: Exact delivered plan SHA256; required for approval events
+        required: false
+        type: string
+      request_expires:
+        description: Same request expiry Unix seconds, at most 15 minutes ahead
+        required: false
         type: string
       migration_set:
         description: Explicit migration proposal, still requires target preconditions
@@ -43,6 +55,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node deploy/release/admin-gate.mjs
+  approval-event:
+    name: Deliver peer approval event (no production execution)
+    needs: administrator
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["initiate","approve","revoke"]'), inputs.operation)
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@f8763e152c7eeaa3f8484bec7aa93d2b1c6c31d8
+    with:
+      operation: ${{ inputs.operation }}
+      request_id: ${{ inputs.request_id }}
+      release_digest: ${{ inputs.release_digest }}
+      request_expires: ${{ inputs.request_expires }}
   production-gate:
     name: Production execution remains blocked
     needs: administrator
@@ -141,7 +166,7 @@ jobs:
       # this draft expecting reusable deployable artifacts or spend build minutes yet.
   release-summary:
     name: Release / Deploy result
-    needs: [administrator, build-plan, production-gate]
+    needs: [administrator, build-plan, production-gate, approval-event]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 1
@@ -149,10 +174,12 @@ jobs:
       - env:
           ADMIN_RESULT: ${{ needs.administrator.result }}
           BUILD_RESULT: ${{ needs.build-plan.result }}
+          EVENT_RESULT: ${{ needs.approval-event.result }}
           DEPLOY_RESULT: ${{ needs.production-gate.result }}
         run: |
           {
             echo '## Release / Deploy'
             printf 'Administrator: %s\n\nBuild/plan: %s\n\nProduction gate: %s\n' "$ADMIN_RESULT" "$BUILD_RESULT" "$DEPLOY_RESULT"
+            printf 'Approval event transport: %s\n' "$EVENT_RESULT"
             echo 'Production executed: no. Backup/migration/switch/acceptance/rollback: not executed.'
           } >> "$GITHUB_STEP_SUMMARY"
