@@ -34,6 +34,14 @@ test("commit groups cover the exact selected rows and cannot split a member grou
   assert.throws(() => validateAwardGroups(["a", "b"], [{ kind: "team", rowIds: ["a", "b"] }], rows, "award_per_row"), { code: "INVALID_GROUPING" });
   validateAwardGroups(["a", "b"], [{ kind: "team", rowIds: ["a", "b"] }], rows, "member_per_row");
 });
+
+test("a leader different from the applicant remains a selectable student at its revision position", () => {
+  const registration = { id: randomUUID(), applicantUserId: randomUUID() };
+  const result = awardRevisionCandidates(registration, { revisionNo: 1,
+    applicantSnapshotJson: { name: "联系人", studentNo: "0001", userId: registration.applicantUserId },
+    teamSnapshotJson: [{ name: "真正队长", studentNo: "0002", isLeader: true }, { name: "联系人", studentNo: "0001", isLeader: true }], payloadSnapshotJson: {} });
+  assert.deepEqual(result.students.map(v => [v.name, v.memberKind, v.memberPosition]), [["联系人", "applicant", 0], ["真正队长", "team_member", 0]]);
+});
 function workbook(sheets: Record<string, unknown[][]>, formula = false) {
   const book = X.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
