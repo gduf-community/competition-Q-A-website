@@ -29,6 +29,32 @@
 
 `execution-contract.mjs` 的生产函数硬拒绝，没有环境开关能启用。合成演练逐项校验 preflight→backup→drain→migrate→switch→accept，副作用前写 intent，非零/缺字段/非有限值不能写成功回执。验收必须包含至少300秒真实应用结果、high/max/OOM/swap/重启增量、PSI和主机余量。它是后续生产 adapter 的严格接口，不是已实现的现场备份/迁移/切换命令。
 
+### Production adapter 集成协议（离线实现，尚未连接现场 helper）
+
+`production-adapters.mjs` 增加固定进程调用器、严格阶段回执和失败补偿状态机；并非把生产执行永久简化成一个抛错函数。当前 receiver 及 `executeProduction` 尚不导入它，因为现场执行器源码缺失、既有快照拒绝尚未独立解决。拟安装的 `/opt/competition-release-controller/production-helper.mjs` 是**新协议目标路径，不是已存在或已验证的现场文件**，不能直接安装后宣称现有工具兼容。
+
+固定调用协议为 `/usr/bin/node <固定 helper> --operation <枚举>`，无 shell、无任意参数、无工件内脚本；stdin 仅 version/operation/requestId/releaseDigest/target/显式 migrations JSON。helper 根据 root 私有登记解析配置和已批准暂存目录，不接受请求指定数据库、文件路径、unit、SQL、环境变量或命令。helper 本身必须 root 所有、无可写父目录/符号链接、单硬链接，SHA256 与独立安装批准一致；入口清空继承环境。部署包中的 `ecs-start.mjs` 只能由已审核 unit 以应用身份启动，不能作为 root 迁移脚本执行。
+
+| 固定阶段 | 必须由现场 helper 实际完成并返回的事实 |
+| --- | --- |
+| preflight | 双向配对/暂存字节验证、当前 schema 与回退配对兼容、资源余量、固定 helper 清单验证；尽可能维护前完成 |
+| configBackup | 新建不覆盖的受限配置/unit/nginx回退副本，摘要回执不含秘密；这不是数据库快照 |
+| drain | 仅主站维护入口，排空长上传并确认 writers 停止；不影响 MLflow |
+| frozenBackup | writers 停止后 PG18 私网 verify-full 备份，TOC/基线与独立恢复演练验证；不能只凭 pg_dump exit0 |
+| migrate | none 或精确0033→0034摘要清单，单事务、schema验收、显式回执；不伪造 Drizzle ledger，不执行全目录 |
+| switchPair | 保留旧配对，只切完整新配对与相应 API cache/unit 配置，检查 system.control 后的生效资源值；维护入口保持 |
+| accept | 真实应用至少300秒、health/ready/页面与 high/max/OOM/swap/重启/PSI/机器余量；非fixture证明 |
+| openIngress | 仅主站 vhost，nginx -t 后平滑 reload、公网验证；MLflow和其他配置不变 |
+| rollbackCode | 仅明确兼容当前schema的旧完整配对；保留新表、数据库与对象，保持维护入口，不恢复数据 |
+
+成功回执必须包含 version=1、operation、相同 requestId/releaseDigest/target、exitCode=0、ok=true、outcome=complete 及代码中各阶段精确字段。stdout 仅JSON且最多16KiB，stderr最多64KiB并丢弃不公开；单进程最多1500秒且不得超过授权截止。调用超时终止独立进程组，结果不确定，不自动重试。客户端中止和远端事务提交可能竞态，不能假称杀进程等于数据库回滚。
+
+仅**已知切换完成、完整负向只读验收**可进入已明确批准的代码补偿；helper 异常/非零/部分结果、未知切换或 DDL 提交状态都进入只读调查。journal 必须由调用方持锁并逐条 fsync；写 journal 失败停止所有后续步骤和补偿。临时回滚窗口用 `min(expiresAt, rollbackBefore)` 限制，运行中跨截止也不登记成功；停止发布不主动关闭站点。代码补偿保持维护页，恢复公开入口仍需重新验证，不能自动掩盖故障。
+
+**接通所缺的精确交付**：目标操作员现有首次更新 helper（含 `--preflight-backup`）的完整无秘密源码、准确路径/SHA256、CLI 输入与回执格式；它调用的0033/0034增量与基线验证 helper、维护排空/unit/nginx切换及300秒验收 helper 的相同信息。当前工作区只有 `deploy/ecs/stage-release.py`（仅暂存）和 `scripts/apply-migration.mjs`（遍历整个目录，禁止用于本次增量），没有上述现场脚本。不要传环境文件、dump、私钥或用户数据。得到源码后才能编写新协议 shim 的实际操作，校准退出状态/部分完成判断并继续演练；不能从交接摘要推断不存在的 flag。
+
+当前新增测试覆盖状态机各阶段失败/部分完成、日志持久化失败、过期/停止/回滚截止、代码补偿失败，以及本机真实合成子进程的超时/输出超限/非零/JSON处理；未调用现场 helper，未测试真实PG、systemd、nginx或断电恢复。
+
 ## 精确云配置合同
 
 完整纯 JSON 生成器：`cloud-contract.mjs`。待核实输入见 `cloud-contract.pending.json`。此函数仅渲染，拒绝缺失 ID/浮动 SHA，不创建资源。当前已知目标为 cn-heyuan / i-f8zahg7wd8kz6t2rl25d；桶为广州 aicompetitions。账号数字 ID、现有 provider/role 和固定发布 CommandId 未核实，不能把占位符用于生产。
