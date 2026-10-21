@@ -1,5 +1,7 @@
 # API CI 与 Zeabur 运行边界
 
+2026-10-21 新增[阿里云迁移候选方案](阿里云迁移部署.md)：离线构建及独立 ECS 模板，未部署；原平台运行事实不变。
+
 2026-10-07：API 检查保持现状，仅移除 CD；Web CI 默认对所有分支 push 和 PR 自动运行。两仓没有 deploy 输入、promote job、写权限或 production 分支晋级。
 
 ## API 检查与产物
