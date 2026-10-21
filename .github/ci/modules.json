@@ -27,7 +27,9 @@
     "tests/database/applications.test.ts",
     "tests/runtime/security-http.test.ts",
     "tests/ci/release.test.mjs",
-    "tests/ci/ecs-release.test.mjs"
+    "tests/ci/ecs-release.test.mjs",
+    "tests/ci/oss-probe.test.mjs",
+    "tests/ci/runtime-pair.test.mjs"
   ],
   "modules": {
     "core": {
