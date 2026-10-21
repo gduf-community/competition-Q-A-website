@@ -116,7 +116,7 @@ export const officialAwardDto = awardDraftInput.omit({ studentNo: true, official
   confirmedAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
   awardKind: z.enum(["individual", "team"]), status: z.enum(["confirmed", "voided"]),
   members: z.array(officialAwardMemberDto).max(100),
-  advisors: z.array(z.strictObject({ advisorId: awardUuid, officialName: shortText(100).nullable(), displayName: shortText(100), snapshotSource: z.enum(["official", "registration", "manual"]), sourceRegistrationId: awardUuid.nullable(), sourceRevisionNo: z.number().int().positive().nullable() })).max(20),
+  advisors: z.array(z.strictObject({ advisorId: awardUuid, officialName: shortText(100).nullable(), displayName: shortText(100), college: shortText(120).nullable(), major: shortText(120).nullable(), snapshotSource: z.enum(["official", "registration", "manual"]), sourceRegistrationId: awardUuid.nullable(), sourceRevisionNo: z.number().int().positive().nullable() })).max(20),
 });
 export const officialAwardListDto = z.strictObject({
   competitionId: awardUuid, items: z.array(officialAwardDto).max(100), rowCount: z.number().int().nonnegative(),

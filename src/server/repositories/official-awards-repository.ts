@@ -461,7 +461,7 @@ export async function listOfficialAwards(actor: SessionUser, competitionId: stri
         snapshotSources: Object.fromEntries(["school", "college", "major", "grade"].map(key => [key, (m.snapshotSourcesJson as Record<string, string>)[key] ?? "unknown"])),
         sourceRegistrationId: m.sourceRegistrationId, sourceRevisionNo: m.sourceRevisionNo, sourceMemberKind: m.sourceMemberKind, sourceMemberPosition: m.sourceMemberPosition,
       })),
-      advisors: data.advisors.filter(a => a.awardId === award.id).map(a => ({ advisorId: a.id, officialName: a.officialName, displayName: a.displayName, snapshotSource: a.snapshotSource, sourceRegistrationId: a.sourceRegistrationId, sourceRevisionNo: a.sourceRevisionNo })),
+      advisors: data.advisors.filter(a => a.awardId === award.id).map(a => ({ advisorId: a.id, officialName: a.officialName, displayName: a.displayName, college: a.collegeSnapshot, major: a.majorSnapshot, snapshotSource: a.snapshotSource, sourceRegistrationId: a.sourceRegistrationId, sourceRevisionNo: a.sourceRevisionNo })),
     })),
   }));
 }
