@@ -3,16 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Plan builds a pair; deploy is locked until target safety gates are independently cleared
+        description: Plan is local; prepare privately delivers and requests approval; deploy remains blocked
         required: true
         type: choice
-        options: [plan, initiate, approve, revoke, deploy]
+        options: [plan, prepare, initiate, approve, revoke, deploy]
       api_sha:
-        description: Reviewed API full 40-character SHA reachable from main (plan only)
+        description: Reviewed API full 40-character SHA reachable from main (plan/prepare only)
         required: false
         type: string
       web_sha:
-        description: Reviewed Web full 40-character SHA reachable from main (plan only)
+        description: Reviewed Web full 40-character SHA reachable from main (plan/prepare only)
         required: false
         type: string
       request_id:
@@ -55,6 +55,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node deploy/release/admin-gate.mjs
+      - name: Cloud operations require both configured gates before work starts
+        env:
+          OPERATION: ${{ inputs.operation }}
+          TRANSPORT: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
+          INVOKE: ${{ vars.RELEASE_INVOKE_ENABLED }}
+        run: |
+          case "$OPERATION" in
+            prepare|initiate|approve|revoke)
+              test "$TRANSPORT" = true && test "$INVOKE" = true || exit 78
+              ;;
+          esac
   approval-event:
     name: Deliver peer approval event (no production execution)
     needs: administrator
@@ -62,12 +73,57 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@f8763e152c7eeaa3f8484bec7aa93d2b1c6c31d8
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
     with:
       operation: ${{ inputs.operation }}
       request_id: ${{ inputs.request_id }}
       release_digest: ${{ inputs.release_digest }}
       request_expires: ${{ inputs.request_expires }}
+  isolated-delivery:
+    name: Isolated private pair delivery
+    needs: [administrator, build-plan]
+    if: inputs.operation == 'prepare' && vars.RELEASE_TRANSPORT_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    with:
+      api_sha: ${{ inputs.api_sha }}
+      web_sha: ${{ inputs.web_sha }}
+      migration_set: ${{ inputs.migration_set }}
+  initiate-prepared:
+    name: Initiate approval for the delivered digest
+    needs: isolated-delivery
+    if: inputs.operation == 'prepare'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    with:
+      operation: initiate
+      request_id: ${{ needs.isolated-delivery.outputs.request_id }}
+      release_digest: ${{ needs.isolated-delivery.outputs.release_digest }}
+      request_expires: ${{ needs.isolated-delivery.outputs.request_expires }}
+  receive-prepared:
+    name: Record source and initiation on the fixed receiver
+    needs: [isolated-delivery, initiate-prepared]
+    if: inputs.operation == 'prepare' && vars.RELEASE_INVOKE_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    with:
+      request_id: ${{ needs.isolated-delivery.outputs.request_id }}
+  receive-event:
+    name: Record peer approval or revocation on the fixed receiver
+    needs: approval-event
+    if: contains(fromJSON('["initiate","approve","revoke"]'), inputs.operation) && vars.RELEASE_INVOKE_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    with:
+      request_id: ${{ inputs.request_id }}
   production-gate:
     name: Production execution remains blocked
     needs: administrator
@@ -81,7 +137,7 @@ jobs:
   build-plan:
     name: Release pair build and plan (not CI)
     needs: administrator
-    if: github.ref == 'refs/heads/main' && inputs.operation == 'plan'
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["plan","prepare"]'), inputs.operation)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -160,13 +216,26 @@ jobs:
           printf '\n```json\n' >> "$GITHUB_STEP_SUMMARY"
           cat release-plan.json >> "$GITHUB_STEP_SUMMARY"
           printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
-      # No artifact upload: previous quota failure has not been resolved.
-      # No id-token/attestations permissions, cloud secret, SSH, ECS command or deploy job.
-      # Without approved private retention, outputs expire with this runner; do not run
-      # this draft expecting reusable deployable artifacts or spend build minutes yet.
+      - name: Prepare exact four files for isolated delivery
+        if: inputs.operation == 'prepare' && vars.RELEASE_TRANSPORT_ENABLED == 'true'
+        run: |
+          mkdir -p handoff/api handoff/web
+          cp api/build/release/runtime.tar.gz api/build/release/runtime-manifest.json handoff/api/
+          cp web/build/release/runtime.tar.gz web/build/release/runtime-manifest.json handoff/web/
+      - name: Private single-run artifact handoff (quota failure stops)
+        if: inputs.operation == 'prepare' && vars.RELEASE_TRANSPORT_ENABLED == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-pair-${{ github.run_id }}-${{ github.run_attempt }}
+          path: handoff/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: false
+      # No cloud identity or secrets in this build job. It never calls the receiver.
   release-summary:
     name: Release / Deploy result
-    needs: [administrator, build-plan, production-gate, approval-event]
+    needs: [administrator, build-plan, production-gate, approval-event, isolated-delivery, initiate-prepared, receive-prepared, receive-event]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 1
@@ -174,12 +243,18 @@ jobs:
       - env:
           ADMIN_RESULT: ${{ needs.administrator.result }}
           BUILD_RESULT: ${{ needs.build-plan.result }}
+          DELIVERY_RESULT: ${{ needs.isolated-delivery.result }}
+          INITIATION_RESULT: ${{ needs.initiate-prepared.result }}
+          REQUEST_ID: ${{ needs.isolated-delivery.outputs.request_id }}
+          RELEASE_DIGEST: ${{ needs.isolated-delivery.outputs.release_digest }}
+          REQUEST_EXPIRES: ${{ needs.isolated-delivery.outputs.request_expires }}
           EVENT_RESULT: ${{ needs.approval-event.result }}
           DEPLOY_RESULT: ${{ needs.production-gate.result }}
         run: |
           {
             echo '## Release / Deploy'
             printf 'Administrator: %s\n\nBuild/plan: %s\n\nProduction gate: %s\n' "$ADMIN_RESULT" "$BUILD_RESULT" "$DEPLOY_RESULT"
+            printf 'Private delivery: %s\nInitiation: %s\nRequest ID: %s\nRelease digest: %s\nRequest expiry: %s\n' "$DELIVERY_RESULT" "$INITIATION_RESULT" "$REQUEST_ID" "$RELEASE_DIGEST" "$REQUEST_EXPIRES"
             printf 'Approval event transport: %s\n' "$EVENT_RESULT"
             echo 'Production executed: no. Backup/migration/switch/acceptance/rollback: not executed.'
           } >> "$GITHUB_STEP_SUMMARY"
