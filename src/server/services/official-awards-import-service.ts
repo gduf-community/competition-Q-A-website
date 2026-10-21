@@ -272,11 +272,11 @@ export async function persistOfficialAwardImport(args: { actor: SessionUser; inp
   try {
     sourceKey = await saveOfficialAwardSource(randomUUID(), args.sourceBytes);
     const result = await createOfficialAwardImport({ ...args, sourceKey, importRows });
-    if (!result.created) { try { await deleteOfficialAwardSource(sourceKey); } catch { /* orphan job retries */ } }
+    if (!result.created) { try { await deleteOfficialAwardSource(sourceKey); } catch { console.warn("OFFICIAL_AWARD_SOURCE_CLEANUP_DEFERRED"); } }
     return result;
   } catch (error) {
     // Do not delete on an ambiguous COMMIT outcome unless readback proves the object unreferenced.
-    if (sourceKey) { try { if (!await isOfficialAwardSourceReferenced(sourceKey)) await deleteOfficialAwardSource(sourceKey); } catch { /* orphan job retries; never log private keys or payload */ } }
+    if (sourceKey) { try { if (!await isOfficialAwardSourceReferenced(sourceKey)) await deleteOfficialAwardSource(sourceKey); } catch { console.warn("OFFICIAL_AWARD_SOURCE_CLEANUP_DEFERRED"); } }
     throw error;
   }
 }

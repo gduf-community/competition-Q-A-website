@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getS3Client, getS3Config } from "./s3-storage";
+import { bufferedS3Integrity } from "./s3-integrity";
 import { getS3ObjectPrefix } from "./storage-key";
 
 // Deliberately outside the generic uploads namespace/parser: no public URL or generic read route.
@@ -20,7 +21,8 @@ function s3() {
 export async function saveOfficialAwardSource(id: string, bytes: Buffer) {
   const key = `${prefix()}${id}.source`;
   if (s3()) {
-    await getS3Client().send(new PutObjectCommand({ Bucket: getS3Config().bucket, Key: key, Body: bytes, ContentType: "application/octet-stream", CacheControl: "private, no-store" }));
+    const config = getS3Config();
+    await getS3Client().send(new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: bytes, ...bufferedS3Integrity(bytes, config.provider), ContentType: "application/octet-stream", CacheControl: "private, no-store" }));
   } else {
     await mkdir(localRoot(), { recursive: true, mode: 0o700 });
     await writeFile(localPath(key), bytes, { flag: "wx", mode: 0o600 });

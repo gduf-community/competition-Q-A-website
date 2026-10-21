@@ -21,6 +21,12 @@ test("CI validates and uploads runtime artifacts without any deployment capabili
 test("runtime packaging produces verifiable payload and refuses environment contamination or external links", t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),"competition-runtime-package-"));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(root,"deploy/ecs"),{recursive:true});
+  fs.writeFileSync(path.join(root,"deploy/ecs/start-runtime.mjs"),"// synthetic launcher");
+  fs.mkdirSync(path.join(root,"scripts"),{recursive:true});
+  fs.writeFileSync(path.join(root,"scripts/api-runtime-env.mjs"),"// synthetic validator");
+  fs.writeFileSync(path.join(root,"scripts/probe-oss.mjs"),"// synthetic probe");
+  fs.writeFileSync(path.join(root,"scripts/verify-runtime-pair.mjs"),"// synthetic pair gate");
   for(const role of ["web","api"]){
     const next=path.join(root,role==="web"?".next":"build/api/.next");
     const standalone=path.join(next,"standalone");
@@ -34,6 +40,8 @@ test("runtime packaging produces verifiable payload and refuses environment cont
     assert.equal(manifest.payloadSha256,createHash("sha256").update(bytes).digest("hex"));
     const listed=[];tar.t({file:path.join(root,"build/release/runtime.tar.gz"),sync:true,onentry:entry=>listed.push(entry.path)});
     assert.ok(listed.some(name=>name.endsWith("/server.js")));
+    assert.ok(listed.some(name=>name.endsWith("/ecs-start.mjs")));
+    if (role === "api") assert.ok(listed.some(name=>name.endsWith("/oss-probe.mjs")));
     assert.throws(()=>packageRuntime(root,role,"bad",repo),/identity/);
     fs.writeFileSync(path.join(server,".env.local"),"synthetic contamination");
     assert.throws(()=>packageRuntime(root,role,candidate,repo),/Environment file/);
