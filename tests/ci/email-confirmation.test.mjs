@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import { test } from 'node:test';
 function load(path, names, mocks = {}) {
-  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
+  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
   return vm.runInNewContext(stripTypeScriptTypes(source) + `\n({${names}})`, {
     URL, Response, Request, Headers, ReadableStream, TextEncoder, AbortSignal, AbortController,
     setTimeout, clearTimeout, EmailQuotaExceededError: class extends Error {}, EmailConfirmationUnconfirmedError: class extends Error {}, ...mocks,

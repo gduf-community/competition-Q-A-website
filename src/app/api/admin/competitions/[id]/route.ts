@@ -111,6 +111,10 @@ function mapCompetitionMutationError(
   error: unknown,
   fallbackMessage: string,
 ) {
+  const databaseError = error instanceof Error ? ((error as Error & { cause?: unknown }).cause ?? error) as { code?: string; constraint?: string } : undefined;
+  if (["23503", "23001"].includes(databaseError?.code ?? "") && databaseError?.constraint?.includes("official_award")) {
+    return { status: 409, message: "比赛关联官方获奖来源或事实，不能删除历史。" };
+  }
   if (error instanceof CompetitionStatusConflictError) {
     return { status: 409, message: error.message };
   }

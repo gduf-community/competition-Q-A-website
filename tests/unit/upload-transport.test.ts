@@ -46,7 +46,7 @@ async function load(entry="src/lib/security/upload-transport.ts"){
  return compile(path.join(root,entry)) as {POST:(request:Request)=>Promise<Response>;withUploadTransport:(request:Request,handler:()=>Promise<Response>)=>Promise<Response>};
 }
 test('upload transport: real token/IP validation precedes body; allow/deny preserve headers and cookie',async()=>{
- const saved={...process.env};process.env.API_SERVICE_TOKEN='a'.repeat(64);process.env.WEB_TRUSTED_ORIGIN='https://fixture.invalid';process.env.NODE_ENV='production';
+ const saved={...process.env};process.env.API_SERVICE_TOKEN='a'.repeat(64);process.env.WEB_TRUSTED_ORIGIN='https://fixture.invalid';Object.assign(process.env,{NODE_ENV:'production'});
  try{
  const {withUploadTransport}=await load();
  const valid={authorization:'Bearer '+'a'.repeat(64),'x-forwarded-host':'fixture.invalid','x-forwarded-proto':'https','x-forwarded-for':'203.0.113.8'};

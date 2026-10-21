@@ -1,0 +1,11 @@
+# Shared slice; owned by API deployment configuration, not installed by Web packaging.
+[Unit]
+Description=Competition API and Web resource budget
+[Slice]
+CPUQuota=100%
+MemoryAccounting=true
+MemorySwapMax=0
+TasksMax=128
+MemoryHigh=896M
+MemoryMax=1024M
+# Verify system.control overrides and effective properties after any configuration update.
