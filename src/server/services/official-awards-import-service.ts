@@ -17,7 +17,7 @@ import { assertCanManageOfficialAwards } from "@/server/permissions/official-awa
 export type ImportRow = { rowNo: number; raw: string; fields: AwardDraft; groupKey: string | null; errors: string[]; warnings: string[] };
 const invalid = (code = "INVALID_FORMAT", status: 413 | 422 = 422): never => { throw new OfficialAwardError(code, status, status === 413 ? "导入超出处理限额。" : "导入格式不合法，请核对文件和映射。"); };
 export const awardSourceHash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
-const fieldNames: Record<AwardField, keyof AwardDraft> = { official_name: "officialName", student_no: "studentNo", college: "college", major: "major", grade: "grade", sub_track: "subTrack", team_name: "teamName", group_key: "groupKey", award_title_raw: "awardTitleRaw", level_raw: "levelRaw", award_year: "awardYear", award_date: "awardDate", advisor_names: "advisorNames", external_award_no: "externalAwardNo" };
+const fieldNames: Record<AwardField, keyof AwardDraft> = { official_name: "officialName", student_no: "studentNo", recipients: "recipients", college: "college", major: "major", grade: "grade", sub_track: "subTrack", team_name: "teamName", group_key: "groupKey", award_title_raw: "awardTitleRaw", level_raw: "levelRaw", award_year: "awardYear", award_date: "awardDate", advisor_names: "advisorNames", external_award_no: "externalAwardNo" };
 const chinese: Record<string, AwardField> = { 姓名: "official_name", 获奖姓名: "official_name", 学号: "student_no", 学院: "college", 专业: "major", 年级: "grade", 赛道: "sub_track", 子赛道: "sub_track", 团队名称: "team_name", 组号: "group_key", 奖项: "award_title_raw", 奖项名称: "award_title_raw", 等级: "level_raw", 奖级: "level_raw", 获奖年度: "award_year", 获奖日期: "award_date", 指导老师: "advisor_names", 官方编号: "external_award_no" };
 
 /** RFC4180 quoting, explicit delimiter, original row bytes preserved independently of mapped values. */
@@ -209,7 +209,8 @@ export async function parseOfficialAwardImport(input: AwardImportInput, bytes?: 
     }
     source = source.slice(input.headerRow);
   }
-  if (!mappings?.some(m => m.field === "official_name")) invalid("NAME_COLUMN_REQUIRED");
+  if (!mappings?.some(m => m.field === "official_name" || (input.rowLayout === "award_per_row" && m.field === "recipients"))) invalid("NAME_COLUMN_REQUIRED");
+  if (input.rowLayout !== "award_per_row" && mappings?.some(m => m.field === "recipients")) invalid("INVALID_RECIPIENT_LAYOUT");
   const rows = source.map(row => {
     const errors: string[] = [], warnings: string[] = [], fields: Record<string, unknown> = {};
     if (!row.cells.some(c => c.trim())) errors.push("EMPTY_ROW");
@@ -219,6 +220,9 @@ export async function parseOfficialAwardImport(input: AwardImportInput, bytes?: 
       let value: unknown = raw;
       if (key === "awardYear") { if (!/^\d{4}$/.test(raw)) { errors.push("INVALID_AWARD_YEAR"); continue; } value = Number(raw); }
       if (key === "advisorNames") value = raw.split(";").map(v => v.trim()).filter(Boolean);
+      if (key === "recipients") {
+        try { value = JSON.parse(raw); } catch { errors.push("INVALID_RECIPIENTS"); continue; }
+      }
       const parsed = awardDraftInput.shape[key].safeParse(value);
       if (!parsed.success) errors.push(`INVALID_${mapping.field.toUpperCase()}`);
       else fields[key] = parsed.data;
@@ -258,7 +262,7 @@ function finishRows(rows: ImportRow[], input: AwardImportInput) {
   return rows;
 }
 
-/** Parsed persistence and preview contain masked student numbers only. Raw originals are separately encrypted. */
+/** Preview masks cannot be submitted as matching input. */
 export { redactedAwardFields } from "@/lib/server/official-awards-resolution";
 
 export async function persistOfficialAwardImport(args: { actor: SessionUser; input: AwardImportInput; idempotencyKey: string; sourceSha256: string; requestSha256: string; sourceBytes: Buffer; importRows: ImportRow[] }) {
