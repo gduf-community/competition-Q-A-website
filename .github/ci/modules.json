@@ -26,7 +26,11 @@
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/runtime/security-http.test.ts",
-    "tests/ci/release.test.mjs"
+    "tests/ci/release.test.mjs",
+    "tests/ci/ecs-release.test.mjs",
+    "tests/ci/oss-probe.test.mjs",
+    "tests/ci/runtime-pair.test.mjs",
+    "tests/ci/certbot-renew.test.mjs"
   ],
   "modules": {
     "core": {
@@ -43,6 +47,7 @@
       ],
       "dependsOn": [
         "security",
+        "registrations",
         "competitions",
         "profiles",
         "clubs",
@@ -52,11 +57,15 @@
         "tests/unit/data-mode.test.ts",
         "tests/unit/search.test.ts",
         "tests/unit/schema.test.ts",
+        "tests/unit/official-awards.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/ci/module-ci.test.mjs",
         "tests/ci/api-runtime.test.mjs",
         "tests/ci/toolchain.test.mjs",
-        "tests/ci/email-confirmation.test.mjs"
+        "tests/ci/email-confirmation.test.mjs",
+        "tests/ci/resend-email.test.mjs",
+        "tests/unit/s3-config.test.ts",
+        "tests/unit/multipart-upload.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
@@ -89,7 +98,8 @@
         "tests/unit/security-boundaries.test.ts",
         "tests/unit/security-situation.test.ts",
         "tests/unit/situation-geo-readers.test.ts",
-        "tests/unit/ip-normalization.test.ts"
+        "tests/unit/ip-normalization.test.ts",
+        "tests/unit/upload-transport.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/security-repository.ts": [
@@ -205,9 +215,9 @@
       "publicPaths": [
         "src/lib/contracts/clubs.ts",
         "src/lib/data/club",
-          "src/server/permissions/club-permissions.ts",
-          "src/server/errors/club-errors.ts",
-          "src/server/services/club-content-service.ts"
+        "src/server/permissions/club-permissions.ts",
+        "src/server/errors/club-errors.ts",
+        "src/server/services/club-content-service.ts"
       ],
       "dependsOn": [
         "core",

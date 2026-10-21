@@ -1,0 +1,52 @@
+# Reviewed configuration template, not an export of the installed unit.
+# Node executable /usr/bin/node verified in the production handoff.
+# Pin release and reciprocal manifest together. No automatic install/restart.
+[Unit]
+Description=Competition api standalone
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=competition-api
+Slice=competition-apps.slice
+WorkingDirectory=/srv/competition-api/releases/e19db6a64588b2d6004027dfd17a0db2d86c7e84
+EnvironmentFile=/etc/competition/api.env
+EnvironmentFile=/etc/competition/resend.env
+EnvironmentFile=/etc/competition/official-awards.env
+Environment=EMAIL_PROVIDER=resend
+# EnvironmentFile overrides Environment: reject duplicate NODE_OPTIONS/EMAIL_PROVIDER there.
+Environment=NODE_OPTIONS=--max-old-space-size=192
+# Only inspect the inherited value; no secret output, shell or fallback.
+ExecStartPre=/usr/bin/node -e 'const k=process.env.OFFICIAL_AWARDS_ENCRYPTION_KEY;process.exit(typeof k==="string"&&k.length===64&&!/[^a-f0-9]/i.test(k)?0:1)'
+ExecStart=/usr/bin/node /srv/competition-api/releases/e19db6a64588b2d6004027dfd17a0db2d86c7e84/ecs-start.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=control-group
+SuccessExitStatus=143
+OOMPolicy=stop
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+CPUQuota=50%
+MemoryAccounting=true
+CPUAccounting=true
+MemorySwapMax=0
+TasksMax=64
+MemoryHigh=640M
+MemoryMax=768M
+# system.control persistent overrides have higher precedence; verify effective values.
+StandardOutput=append:/opt/competition-staging/formal-service-logs-20261021/api.stdout
+StandardError=append:/opt/competition-staging/formal-service-logs-20261021/api.stderr
+CacheDirectory=competition-api-fetch-e19db6a64588b2d6004027dfd17a0db2d86c7e84
+CacheDirectoryMode=0700
+BindPaths=/var/cache/competition-api-fetch-e19db6a64588b2d6004027dfd17a0db2d86c7e84:/srv/competition-api/releases/e19db6a64588b2d6004027dfd17a0db2d86c7e84/build/api/.next/cache/fetch-cache
+
+[Install]
+WantedBy=multi-user.target

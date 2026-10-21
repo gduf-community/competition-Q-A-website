@@ -11,62 +11,29 @@ import {
 } from "@/lib/storage/storage-key";
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 
+import { resolveS3Config } from "./s3-config";
+import { bufferedS3Integrity } from "./s3-integrity";
+
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
 
 let cachedClient: S3Client | null = null;
 
-function parseBoolean(value: string | undefined, defaultValue: boolean) {
-  if (value === undefined) return defaultValue;
-  const normalized = value.trim().toLowerCase();
-  return normalized === "1" || normalized === "true" || normalized === "yes";
+export function getS3Config() {
+  return { ...resolveS3Config(), objectPrefix: getS3ObjectPrefix() };
 }
 
-function getS3Config() {
-  const bucket = process.env.S3_BUCKET?.trim();
-  const region = process.env.S3_REGION?.trim();
-  const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
-  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
-  const endpoint = process.env.S3_ENDPOINT?.trim();
-  const forcePathStyle = parseBoolean(process.env.S3_FORCE_PATH_STYLE, true);
-  const objectPrefix = getS3ObjectPrefix();
-
-  if (!bucket || !region || !accessKeyId || !secretAccessKey) {
-    throw new Error(
-      "S3 storage requires S3_BUCKET/S3_REGION/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY.",
-    );
-  }
-
-  return {
-    bucket,
-    region,
-    accessKeyId,
-    secretAccessKey,
-    endpoint,
-    forcePathStyle,
-    objectPrefix,
-  };
-}
-
-function getS3Client() {
+export function getS3Client() {
   if (cachedClient) {
     return cachedClient;
   }
 
   const config = getS3Config();
-  cachedClient = new S3Client({
-    region: config.region,
-    endpoint: config.endpoint || undefined,
-    forcePathStyle: config.forcePathStyle,
-    credentials: {
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
-    },
-  });
+  cachedClient = new S3Client(config.clientConfig);
 
   return cachedClient;
 }
 
-export async function readS3File(storageKey: string): Promise<Buffer> {
+export async function readS3File(storageKey: string, signal?: AbortSignal): Promise<Buffer> {
   const parsedStorageKey = parseUploadStorageKey(storageKey);
   if (!parsedStorageKey) {
     throw new Error("Invalid S3 storage key.");
@@ -79,6 +46,7 @@ export async function readS3File(storageKey: string): Promise<Buffer> {
       Bucket: config.bucket,
       Key: parsedStorageKey.storageKey,
     }),
+    { abortSignal: signal },
   );
   if (!response.Body) {
     throw new Error("S3 object body is empty.");
@@ -105,6 +73,7 @@ export async function saveS3File(
   const originalName = sanitizeFileName(input.file.name);
   const storedName = `${Date.now()}-${randomUUID()}-${originalName}`;
   const storageKey = `${config.objectPrefix}/${visibility}/${scopeDir}/${bucketDir}/${storedName}`;
+  input.signal?.throwIfAborted();
   const bytes = Buffer.from(await input.file.arrayBuffer());
 
   await client.send(
@@ -113,8 +82,9 @@ export async function saveS3File(
       Key: storageKey,
       Body: bytes,
       ContentType: input.mimeType || input.file.type || "application/octet-stream",
-      ContentLength: bytes.byteLength,
+      ...bufferedS3Integrity(bytes, config.provider),
     }),
+    { abortSignal: input.signal },
   );
 
   return {

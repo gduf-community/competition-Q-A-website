@@ -13,10 +13,11 @@ function resolveStorageDriver(): StorageDriver {
   throw new Error(`Unsupported UPLOAD_STORAGE_DRIVER: ${raw}`);
 }
 
-export async function readUploadedFile(storageKey: string): Promise<Buffer> {
+export async function readUploadedFile(storageKey: string, signal?: AbortSignal): Promise<Buffer> {
+  signal?.throwIfAborted();
   const driver = resolveStorageDriver();
   if (driver === "s3") {
-    return readS3File(storageKey);
+    return readS3File(storageKey, signal);
   }
   return readLocalFileByStorageKey(storageKey);
 }

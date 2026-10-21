@@ -9,12 +9,13 @@ import {
 } from "@/lib/storage/file-security";
 import { readUploadedFile, saveUploadedFile } from "@/lib/storage/storage-driver";
 import sharp from "sharp";
-import type { UploadScope, UploadedFileMeta } from "@/lib/storage/types";
+import type { UploadScope, UploadedFileMeta, UploadFile } from "@/lib/storage/types";
 
 interface UploadFilesInput {
-  files: File[];
+  files: UploadFile[];
   scope: UploadScope;
   competitionId?: string;
+  signal?: AbortSignal;
 }
 
 export async function uploadFilesService(
@@ -41,6 +42,7 @@ export async function uploadFilesService(
 
   const results: UploadedFileMeta[] = [];
   for (const file of input.files) {
+    input.signal?.throwIfAborted();
     const bytes = new Uint8Array(await file.arrayBuffer());
     assertFileContentMatchesExtension(file.name, bytes);
     const trustedMimeType = resolveMimeTypeFromBytes(file.name, bytes);
@@ -54,13 +56,14 @@ export async function uploadFilesService(
       scope: input.scope,
       competitionId: input.competitionId,
       mimeType: trustedMimeType,
+      signal: input.signal,
     });
     if (input.scope === "club") {
       try {
-        const persisted = await readUploadedFile(saved.storageKey);
+        const persisted = await readUploadedFile(saved.storageKey, input.signal);
         if (!persisted.equals(Buffer.from(bytes))) throw new Error("Uploaded image read-back mismatch.");
       } catch (error) {
-        console.error("[club-upload] unverified object", { storageKey: saved.storageKey });
+        console.error("[club-upload] object verification failed");
         throw error;
       }
     }
