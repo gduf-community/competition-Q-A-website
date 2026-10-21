@@ -53,13 +53,19 @@ export async function readOfficialAwardReport(actor: SessionUser, mode: Mode, ra
       SELECT a.id AS award_id, a.competition_id, c.title AS competition_title, a.version, a.award_year, a.award_date::text,
         a.sub_track, a.award_kind, a.team_name, a.award_title_raw, a.level_code,
         m.id AS member_id, m.person_id, m.display_name, p.verified_name,
+        md5(row_to_json(a)::text) AS award_revision, md5(row_to_json(m)::text) AS member_revision,
+        md5(row_to_json(p)::text) AS person_revision,
         NULLIF(btrim(m.college_snapshot), '') AS college, NULLIF(btrim(m.major_snapshot), '') AS major, NULLIF(btrim(m.grade_snapshot), '') AS grade
       FROM official_award a JOIN competition c ON c.id = a.competition_id
       LEFT JOIN official_award_member m ON m.award_id = a.id LEFT JOIN official_award_person p ON p.id = m.person_id
       WHERE ${sql.join(conditions, sql` AND `)}
     )`;
-    const stats = (await tx.execute(sql`${relation} SELECT ${countSQL}, min(person_id::text) AS "personId",
-      md5(COALESCE(string_agg(md5(row_to_json(facts)::text), '' ORDER BY award_id, member_id), '')) AS version FROM facts`)).rows[0];
+    // Fixed-size, order-independent 128-bit state. IDs participate in each row hash;
+    // linked identity changes invalidate the token even when displayed grouping/counts stay identical.
+    const stats = (await tx.execute(sql`${relation}, fingerprints AS (SELECT facts.*, md5(row_to_json(facts)::text) AS fingerprint FROM facts)
+      SELECT ${countSQL}, min(person_id::text) AS "personId",
+      concat(COALESCE(bit_xor(('x' || substr(fingerprint, 1, 16))::bit(64)::bigint), 0), ':',
+        COALESCE(bit_xor(('x' || substr(fingerprint, 17, 16))::bit(64)::bigint), 0), ':', count(*)) AS version FROM fingerprints`)).rows[0];
     // Include query and effective scope: two different empty/filtered scopes must not share a version.
     const datasetVersion = createHash("md5").update(JSON.stringify([stats.version, mode, personId ?? null,
       Object.fromEntries(Object.entries(query).filter(([key]) => !["page", "pageSize", "format", "expectedVersion"].includes(key)).sort()),
@@ -83,12 +89,14 @@ export async function readOfficialAwardReport(actor: SessionUser, mode: Mode, ra
         return { key: parts, label: dimension === "person" ? String(row.name ?? "未知") : parts.map(part => part ?? "未知").join(" / "), awardCount: Number(row.awardCount), memberCount: Number(row.memberCount), verifiedPersonCount: Number(row.verifiedPersonCount), unverifiedMemberCount: Number(row.unverifiedMemberCount) };
       });
       report = awardSummaryResult.parse({ dimension, totals, total, page, pageSize, datasetVersion, items });
+      if (download && items.length !== total) throw new OfficialAwardError("AWARD_EXPORT_LIMIT", 413, "无法完整导出分组，请缩窄筛选。");
     } else {
       const items = (await tx.execute(sql`${relation} SELECT award_id AS "awardId", competition_id AS "competitionId", competition_title AS "competitionTitle", version,
         award_year AS "awardYear", award_date AS "awardDate", sub_track AS "subTrack", award_kind AS "awardKind", team_name AS "teamName", award_title_raw AS "awardTitle", level_code AS "levelCode",
         member_id AS "memberId", display_name AS "displayName", college, major, grade
         FROM facts ORDER BY award_year DESC NULLS LAST, award_id, member_id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`)).rows;
       report = awardPersonResult.parse({ personId: mode === "person" ? personId : stats.personId ?? null, totals, total: totals.memberCount, page, pageSize, datasetVersion, items });
+      if (download && items.length !== totals.memberCount) throw new OfficialAwardError("AWARD_EXPORT_LIMIT", 413, "无法完整导出成员，请缩窄筛选。");
     }
     const requestId = randomUUID();
     await tx.insert(eventLogs).values({ userId: actor.id, eventType: `official_awards.${mode}.${download ? "exported" : "read"}`, targetType: "official_awards", targetId: mode === "person" ? personId : null,
