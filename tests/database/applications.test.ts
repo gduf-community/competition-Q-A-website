@@ -1937,7 +1937,7 @@ test('official resolution: missing fields, unregistered people and homonyms stay
   assert.equal(students[0].college_snapshot, null); assert.equal(students[0].person_id, null); assert.equal(students[1].person_id, null);
   const person = (await query('SELECT * FROM official_award_person WHERE id=$1', [students[2].person_id])).rows[0];
   assert.equal(person.user_id, null); assert.equal(person.student_no_hmac.length, 64); assert.ok(!JSON.stringify(person).includes('000099'));
-  assert.ok(!(await query('SELECT parsed_json FROM official_award_import_row WHERE id=$1', [rowId])).rows[0].parsed_json.fields.recipients[2].studentNo.includes('000099'));
+  assert.ok(!(await query('SELECT parsed_json FROM official_award_import_row WHERE id=$1', [rowId])).rows[0].parsed_json.fields.recipients[2].studentNoMasked.includes('000099'));
 });
 
 test('official resolution: changed revision returns 409; historical status/revision must be explicit with a reason', async () => {
@@ -2018,6 +2018,28 @@ test('official resolution: injected member/advisor/audit failures roll back awar
     }
   } finally { await query('DROP FUNCTION fail_award_atomic()'); }
   assert.equal((await commitOfficialAwards(f.actor, f.batchId, randomUUID(), body)).createdAwardIds.length, 1);
+});
+
+test('official resolution requires explicit teachers and correction preserves stable advisor originals through reorder/remove/insert', async () => {
+  const f = await awardResolutionFixture([{ officialName: '账号姓名', awardKind: 'individual', levelRaw: '二等奖', advisorNames: ['原文甲', '原文乙', '原文丙'] }]);
+  const rowId = f.preview.rows[0].rowId;
+  const pending = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'manual', note: '仅核实学生' });
+  assert.equal(pending.rowStatus, 'pending');
+  const preview = await getOfficialAwardImportPreview(f.actor, f.batchId);
+  assert.ok(preview.rows[0].warnings.includes('ADVISOR_REVIEW_REQUIRED'));
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'manual', advisors: [{ decision: 'manual', displayName: '同名老师' }, { decision: 'manual', displayName: '同名老师' }, { decision: 'manual', displayName: '第三老师' }], note: '逐个明确老师' });
+  const retained = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 3, decision: 'manual', note: '保留既有明确老师决议' });
+  assert.equal(retained.rowStatus, 'ready');
+  const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: retained.batchVersion, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] });
+  const original = (await query('SELECT * FROM official_award_advisor WHERE award_id=$1 ORDER BY sort_order', [awardId])).rows;
+  const patch = (expectedVersion: number, teachers: typeof original) => changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion, reason: '核对老师顺序与原文', fields: {}, advisors: teachers.map(t => ({ decision: 'manual', advisorId: t.id, displayName: t.display_name })) });
+  await patch(1, [original[2], original[1], original[0]]);
+  await patch(2, [original[1], original[0]]);
+  await changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 3, reason: '插入新老师', fields: {}, advisors: [{ decision: 'manual', displayName: '新老师' }, { decision: 'manual', advisorId: original[1].id, displayName: '同名老师' }, { decision: 'manual', advisorId: original[0].id, displayName: '同名老师' }] });
+  const current = (await query('SELECT * FROM official_award_advisor WHERE award_id=$1 ORDER BY sort_order', [awardId])).rows;
+  assert.deepEqual(current.map(t => t.official_name), [null, '原文乙', '原文甲']);
+  assert.deepEqual(current.slice(1).map(t => t.id), [original[1].id, original[0].id]);
+  await assert.rejects(changeOfficialAward(f.actor, awardId, 'patch', { expectedVersion: 4, reason: '拒绝外部老师', fields: {}, advisors: [{ decision: 'manual', advisorId: randomUUID(), displayName: '外部老师' }] }), { code: 'ADVISOR_SCOPE_DENIED' });
 });
 
 test('official resolution: correction/void concurrency keeps encrypted history and canonical effective facts exclude voided awards', async () => {

@@ -5,9 +5,10 @@ import { maskStudentNo, resolveSnapshotStudentNo } from "@/lib/security/personal
 export type AwardPointer = z.infer<typeof awardCandidateInput>;
 export type AwardRecipient = z.infer<typeof awardRecipientInput>;
 export type AwardFields = z.infer<typeof awardDraftInput>;
-export function redactedAwardFields(fields: AwardFields): AwardFields {
-  return { ...fields, ...(fields.studentNo ? { studentNo: maskStudentNo(fields.studentNo) } : {}),
-    ...(fields.recipients ? { recipients: fields.recipients.map(m => ({ ...m, ...(m.studentNo ? { studentNo: maskStudentNo(m.studentNo) } : {}) })) } : {}) };
+export function redactedAwardFields(fields: AwardFields) {
+  const { studentNo, recipients, ...rest } = fields;
+  return { ...rest, ...(studentNo ? { studentNoMasked: maskStudentNo(studentNo) } : {}),
+    ...(recipients ? { recipients: recipients.map(({ studentNo, ...member }) => ({ ...member, ...(studentNo ? { studentNoMasked: maskStudentNo(studentNo) } : {}) })) } : {}) };
 }
 export type AwardStudentCandidate = AwardPointer & {
   name: string; studentNo: string | null; school: string | null; college: string | null;
@@ -36,9 +37,10 @@ export function awardRevisionCandidates(registration: { id: string; applicantUse
   });
   const students: AwardStudentCandidate[] = applicant.name ? [candidate(applicant, "applicant", 0)] : [];
   for (const [position, member] of revision.teamSnapshotJson.entries()) {
-    if (member.memberRole === "advisor" || member.member_role === "advisor" || member.isLeader) continue;
+    if (member.memberRole === "advisor" || member.member_role === "advisor") continue;
     const next = candidate(member, "team_member", position);
     if (!next.name) continue;
+    if (applicant.userId === registration.applicantUserId && member.userId === registration.applicantUserId) continue;
     if (students[0]?.memberKind === "applicant" && next.studentNo && students[0].studentNo &&
         normalizeAwardMatch(next.studentNo) === normalizeAwardMatch(students[0].studentNo) && normalizeAwardMatch(next.name) === normalizeAwardMatch(students[0].name)) continue;
     students.push(next);
