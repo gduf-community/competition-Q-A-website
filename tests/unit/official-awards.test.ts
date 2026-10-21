@@ -126,6 +126,24 @@ test("manual team has explicit students and advisors; masked persistence retains
   assert.throws(() => encryptAwardSource("x"), { status: 503 });
 });
 
+test("award-per-row tables preserve explicit students and teachers without splitting names", async () => {
+  const recipients = [{ officialName: "张甲", studentNo: "0000123456" }, { officialName: "李乙" }];
+  const cells = [["team_name", "recipients", "advisor_names"], ["合成团队", JSON.stringify(recipients), "王老师;赵老师"]];
+  const csv = cells.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+  for (const [sourceKind, bytes] of [["csv", Buffer.from(csv)], ["xlsx", workbook({ 名单: cells })]] as const) {
+    const rows = await parseOfficialAwardImport(input({ sourceKind, text: undefined, rowLayout: "award_per_row" }), bytes);
+    assert.deepEqual(rows[0].fields.recipients, recipients);
+    assert.deepEqual(rows[0].fields.advisorNames, ["王老师", "赵老师"]);
+    assert.deepEqual(rows[0].errors, []);
+    const preview = redactedAwardFields(rows[0].fields);
+    assert.equal(preview.recipients?.[0].studentNoMasked?.includes("*"), true);
+    assert.equal("studentNo" in preview.recipients![0], false);
+    assert.equal(awardImportInput.safeParse({ competitionId, sourceKind: "manual", sourceLabel: "x", rowLayout: "award_per_row", rows: [preview] }).success, false);
+  }
+  const bad = await parseOfficialAwardImport(input({ sourceKind: "csv", text: undefined, rowLayout: "award_per_row" }), Buffer.from('recipients\nnot-json'));
+  assert.ok(bad[0].errors.includes("INVALID_RECIPIENTS"));
+});
+
 test("XLSX requires explicit sheet selection and rejects formulas with a worker deadline", async () => {
   const bytes = workbook({ 第一页: [["姓名", "学号"], ["张甲", "00123"]], 第二页: [["姓名"], ["李乙"]] });
   const options = input({ sourceKind: "xlsx", text: undefined, sheet: "第一页" });
