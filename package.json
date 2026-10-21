@@ -11,6 +11,7 @@
     "test:permissions": "node --import tsx scripts/permission-regression.mjs",
     "admin:create-debug": "node scripts/create-debug-admin.mjs",
     "db:generate": "drizzle-kit generate",
+    "official-awards:cleanup": "tsx scripts/cleanup-official-award-sources.ts",
     "db:migrate": "node scripts/apply-migration.mjs",
     "db:migrate:sql": "node scripts/apply-migration.mjs",
     "personal-data:backfill": "tsx scripts/backfill-personal-data.ts",

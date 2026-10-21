@@ -21,7 +21,7 @@ function parseBoolean(value: string | undefined, defaultValue: boolean) {
   return normalized === "1" || normalized === "true" || normalized === "yes";
 }
 
-function getS3Config() {
+export function getS3Config() {
   const bucket = process.env.S3_BUCKET?.trim();
   const region = process.env.S3_REGION?.trim();
   const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
@@ -47,7 +47,7 @@ function getS3Config() {
   };
 }
 
-function getS3Client() {
+export function getS3Client() {
   if (cachedClient) {
     return cachedClient;
   }

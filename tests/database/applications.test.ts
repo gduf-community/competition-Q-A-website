@@ -1,4 +1,14 @@
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { generateDrizzleJson } from "drizzle-kit/api";
+import * as awardSchema from "@/lib/db/schema/official-awards";
+import { awardImportInput } from "@/lib/contracts/official-awards";
+import { decryptAwardSource } from "@/lib/security/official-awards";
+import { parseOfficialAwardImport, persistOfficialAwardImport, awardSourceHash } from "@/server/services/official-awards-import-service";
+import { getOfficialAwardImportPreview } from "@/server/repositories/official-awards-import-repository";
+import { listOldOfficialAwardSources } from "@/lib/storage/official-awards";
+import { saveOfficialAwardSource } from "@/lib/storage/official-awards";
+import { utimes, stat } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { getDb } from "@/lib/db/client";
 import { PUBLIC_COMPETITION_SUMMARY_FIELDS, toPublicCompetitionSummary } from "@/lib/contracts/public-portal";
 import { getHomepagePortalData } from "@/server/repositories/homepage-repository";
@@ -1695,4 +1705,168 @@ test("club assignment commands preserve other grants, compare IDs and refresh cu
   assert.deepEqual((await resolveCurrentSessionUser(target.applicantUserId!))!.scopedClubSlugs, []);
   await query("UPDATE role_assignment SET role='business_admin' WHERE user_id=$1 AND scope_type='global'", [admin.userId]);
   await assert.rejects(updateClubAdminAssignment({ ...admin, role: "super_admin", roles: ["super_admin"] }, target.applicantUserId!, { clubSlug, action: "grant", expectedAssignmentId: null }), ClubForbiddenError);
+});
+
+async function officialAwardFixture() {
+  process.env.OFFICIAL_AWARDS_ENCRYPTION_KEY = 'a'.repeat(64);
+  const f = await fixture();
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id) VALUES($1,'business_admin','competition',$2)", [f.applicantUserId, f.competitionId]);
+  const actor = (await resolveCurrentSessionUser(f.applicantUserId!))!;
+  const input = awardImportInput.parse({ competitionId: f.competitionId, sourceKind: 'paste', sourceLabel: "合成来源 ' OR 1=1 --", rowLayout: 'member_per_row', text: "' OR 1=1 --\n'); DROP TABLE competition; --" });
+  const persist = async (idempotencyKey = randomUUID(), text = input.text, operator = actor) => {
+    const next = { ...input, text };
+    return persistOfficialAwardImport({ actor: operator, input: next, idempotencyKey, sourceSha256: awardSourceHash(text!), requestSha256: awardSourceHash(JSON.stringify(next)), sourceBytes: Buffer.from(text!), importRows: await parseOfficialAwardImport(next) });
+  };
+  return { f, actor, input, persist };
+}
+
+test('official award Drizzle columns, indexes, checks and FK shapes match the migrated database', async () => {
+  const snapshot = generateDrizzleJson(awardSchema) as unknown as { tables: Record<string, { name: string; columns: Record<string, { type: string; notNull: boolean }>; foreignKeys: Record<string, { columnsFrom: string[]; tableTo: string; columnsTo: string[]; onDelete: string }>; checkConstraints: object; indexes: object; uniqueConstraints: object }> };
+  assert.equal(Object.keys(snapshot.tables).length, 7);
+  for (const table of Object.values(snapshot.tables)) {
+    const actual = (await query("SELECT column_name,udt_name,is_nullable,character_maximum_length FROM information_schema.columns WHERE table_schema='public' AND table_name=$1", [table.name])).rows;
+    assert.deepEqual(actual.map(c => c.column_name).sort(), Object.keys(table.columns).sort(), table.name);
+    for (const column of actual) {
+      const expected = table.columns[column.column_name];
+      const type = ({ bpchar: `char(${column.character_maximum_length})`, varchar: `varchar(${column.character_maximum_length})`, int4: 'integer', timestamptz: 'timestamp with time zone' } as Record<string, string>)[column.udt_name] ?? column.udt_name;
+      assert.equal(type, expected.type, `${table.name}.${column.column_name}`);
+      assert.equal(column.is_nullable === 'NO', expected.notNull);
+    }
+    const constraints = (await query("SELECT contype,pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid=$1::regclass", [table.name])).rows;
+    assert.equal(constraints.filter(c => c.contype === 'f').length, Object.keys(table.foreignKeys).length, table.name);
+    for (const fk of Object.values(table.foreignKeys)) {
+      const expected = `foreignkey(${fk.columnsFrom.join(',')})references${fk.tableTo}(${fk.columnsTo.join(',')})ondelete${fk.onDelete}`.replaceAll(' ', '').toLowerCase();
+      assert.ok(constraints.some(c => c.definition.replace(/[\s"]/g,'').toLowerCase() === expected), `${table.name}: ${expected}`);
+    }
+    assert.equal(constraints.filter(c => c.contype === 'c').length, Object.keys(table.checkConstraints).length, table.name);
+    const indexes = (await query("SELECT indexname FROM pg_indexes WHERE schemaname='public' AND tablename=$1", [table.name])).rows;
+    assert.equal(indexes.length, Object.keys(table.indexes).length + Object.keys(table.uniqueConstraints).length + 1, table.name);
+    for (const name of Object.keys(table.indexes)) assert.ok(indexes.some(i => i.indexname === name), name);
+  }
+});
+
+test('official imports bind injected values, preserve raw encryption, commit audit and retry concurrent idempotency', async () => {
+  const { f, actor, persist } = await officialAwardFixture();
+  const beforeSources = await listOldOfficialAwardSources(new Date(Date.now() + 1000));
+  const key = randomUUID();
+  const results = await Promise.all([persist(key), persist(key)]);
+  assert.equal(results[0].batchId, results[1].batchId);
+  assert.equal(results.filter(r => r.created).length, 1);
+  assert.equal((await listOldOfficialAwardSources(new Date(Date.now() + 1000))).length, beforeSources.length + 1);
+  const batch = results[0].batchId;
+  await assert.rejects(persist(key, 'different synthetic content'), { status: 409 });
+  assert.equal((await listOldOfficialAwardSources(new Date(Date.now() + 1000))).length, beforeSources.length + 1);
+  const preview = await getOfficialAwardImportPreview(actor, batch, 0, 1);
+  assert.equal(preview.counts.total, 2); assert.equal(preview.rows.length, 1); assert.ok(preview.nextCursor);
+  assert.equal(preview.rows[0].fields.officialName, "' OR 1=1 --");
+  const secondPage = await getOfficialAwardImportPreview(actor, batch, preview.nextCursor!, 1);
+  assert.equal(secondPage.rows[0].fields.officialName, "'); DROP TABLE competition; --");
+  const raw = (await query('SELECT raw_ciphertext,parsed_json FROM official_award_import_row WHERE batch_id=$1 ORDER BY row_no', [batch])).rows;
+  assert.equal(decryptAwardSource(raw[0].raw_ciphertext), "' OR 1=1 --");
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award WHERE competition_id=$1', [f.competitionId])).rows[0].n, 0);
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award_audit_log WHERE subject_id=$1', [batch])).rows[0].n, 1);
+  const duplicate = await persist();
+  assert.notEqual(duplicate.batchId, batch);
+  assert.ok((await getOfficialAwardImportPreview(actor, duplicate.batchId)).duplicateBatchIds.includes(batch));
+  const otherId = randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [otherId, '合成管理员乙', `${otherId}@example.invalid`]);
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id) VALUES($1,'competition_admin','competition',$2)", [otherId, f.competitionId]);
+  const other = (await resolveCurrentSessionUser(otherId))!;
+  assert.notEqual((await persist(key, undefined, other)).batchId, batch);
+  const keys = await listOldOfficialAwardSources(new Date(Date.now() + 1000));
+  const referenced = (await query('SELECT source_file_key FROM official_award_import_batch WHERE competition_id=$1', [f.competitionId])).rows;
+  for (const row of referenced) assert.ok(keys.includes(row.source_file_key));
+});
+
+test('official import audit failure rolls back batch/rows and compensates source; read audit fails closed', async () => {
+  const { persist, actor, f } = await officialAwardFixture();
+  const beforeKeys = await listOldOfficialAwardSources(new Date(Date.now() + 1000));
+  await query("CREATE FUNCTION award_test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$");
+  try {
+    await query('CREATE TRIGGER award_test_failure BEFORE INSERT ON official_award_audit_log FOR EACH ROW EXECUTE FUNCTION award_test_failure()');
+    await assert.rejects(persist());
+    assert.equal((await query('SELECT count(*)::int AS n FROM official_award_import_batch WHERE competition_id=$1', [f.competitionId])).rows[0].n, 0);
+    assert.deepEqual((await listOldOfficialAwardSources(new Date(Date.now() + 1000))).sort(), beforeKeys.sort());
+    await query('DROP TRIGGER award_test_failure ON official_award_audit_log');
+    const { batchId } = await persist();
+    await query('CREATE TRIGGER award_test_failure BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION award_test_failure()');
+    await assert.rejects(getOfficialAwardImportPreview(actor, batchId));
+    await query('DROP TRIGGER award_test_failure ON event_log');
+    assert.equal((await getOfficialAwardImportPreview(actor, batchId)).counts.total, 2);
+  } finally {
+    await query('DROP TRIGGER IF EXISTS award_test_failure ON official_award_audit_log');
+    await query('DROP TRIGGER IF EXISTS award_test_failure ON event_log');
+    await query('DROP FUNCTION award_test_failure()');
+  }
+});
+
+test('official import rechecks stale grants and disabled accounts before write', async () => {
+  const { persist, f } = await officialAwardFixture();
+  await query('UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1', [f.applicantUserId]);
+  await assert.rejects(persist(), { status: 403 });
+  await query('UPDATE role_assignment SET revoked_at=NULL WHERE user_id=$1', [f.applicantUserId]);
+  await query("UPDATE \"user\" SET status='disabled' WHERE id=$1", [f.applicantUserId]);
+  await assert.rejects(persist(), { status: 403 });
+});
+
+test('official facts keep team/member/advisor counts, composite scope, unique numbers and registration revision history', async () => {
+  const { f, actor, persist } = await officialAwardFixture();
+  const original = await submitApplicationService(f, { id: f.applicantUserId });
+  const registration = (await query('SELECT * FROM registration WHERE registration_no=$1', [original.id])).rows[0];
+  const revision = (await query('SELECT * FROM registration_revision WHERE registration_id=$1 AND revision_no=1', [registration.id])).rows[0];
+  const batchId = (await persist()).batchId;
+  const other = await officialAwardFixture();
+  const otherBatchId = (await other.persist()).batchId;
+  await assert.rejects(query("INSERT INTO official_award(competition_id,origin_batch_id,award_kind) VALUES($1,$2,'team')", [f.competitionId, otherBatchId]), { code: '23503' });
+  const awardId = (await query("INSERT INTO official_award(competition_id,origin_batch_id,award_kind,external_award_no,award_year) VALUES($1,$2,'team','SYNTHETIC-001',2026) RETURNING id", [f.competitionId, batchId])).rows[0].id;
+  await assert.rejects(query("INSERT INTO official_award(competition_id,origin_batch_id,award_kind,external_award_no) VALUES($1,$2,'team','SYNTHETIC-001')", [f.competitionId, batchId]), { code: '23505' });
+  await assert.rejects(query("UPDATE official_award_import_row SET award_id=$1 WHERE batch_id=$2", [awardId, otherBatchId]), { code: '23503' });
+  for (const position of [0, 1]) {
+    await query("INSERT INTO official_award_member(award_id,sort_order,official_name,display_name,snapshot_source,source_registration_id,source_revision_no,source_member_kind,source_member_position) VALUES($1,$2,'同名学生','同名学生','registration',$3,1,'team_member',$2)", [awardId, position, registration.id]);
+    await query("INSERT INTO official_award_advisor(award_id,sort_order,display_name,snapshot_source,source_registration_id,source_revision_no) VALUES($1,$2,'合成老师','registration',$3,1)", [awardId, position, registration.id]);
+  }
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award WHERE competition_id=$1', [f.competitionId])).rows[0].n, 1);
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award_member WHERE award_id=$1 AND person_id IS NULL', [awardId])).rows[0].n, 2);
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award_advisor WHERE award_id=$1', [awardId])).rows[0].n, 2);
+  await assert.rejects(query("UPDATE official_award_member SET identity_state='verified' WHERE award_id=$1", [awardId]), { code: '23514' });
+  await query('DELETE FROM registration_team_member WHERE registration_id=$1', [registration.id]);
+  await query("INSERT INTO registration_team_member(registration_id,name,sort_order) VALUES($1,'重建成员',0)", [registration.id]);
+  assert.deepEqual((await query('SELECT * FROM registration_revision WHERE id=$1', [revision.id])).rows[0], revision);
+  await assert.rejects(query('DELETE FROM registration WHERE id=$1', [registration.id]), (e: unknown) => ['23503', '23001'].includes((e as { code: string }).code));
+  await assert.rejects(query('DELETE FROM competition WHERE id=$1', [f.competitionId]), (e: unknown) => ['23503', '23001'].includes((e as { code: string }).code));
+  await assert.rejects(query("UPDATE official_award_import_row SET raw_ciphertext='tampered' WHERE batch_id=$1", [batchId]), { code: '23514' });
+  await assert.rejects(query("UPDATE official_award_audit_log SET action='tampered' WHERE subject_id=$1", [batchId]), { code: '23514' });
+  await assert.rejects(query('DELETE FROM official_award_audit_log WHERE subject_id=$1', [batchId]), { code: '23514' });
+  assert.equal((await getOfficialAwardImportPreview(actor, batchId)).counts.confirmed, 0);
+  // An application rollback does not remove expanded tables or their official source history.
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award WHERE id=$1', [awardId])).rows[0].n, 1);
+});
+
+test('official source cleanup is dry-run by default and deletes only old unreferenced objects', async () => {
+  const { persist } = await officialAwardFixture();
+  const batchId = (await persist()).batchId;
+  const key = (await query('SELECT source_file_key FROM official_award_import_batch WHERE id=$1', [batchId])).rows[0].source_file_key as string;
+  const orphan = await saveOfficialAwardSource(randomUUID(), Buffer.from('synthetic orphan'));
+  const fresh = await saveOfficialAwardSource(randomUUID(), Buffer.from('synthetic fresh'));
+  const file = (value: string) => path.join(storageRoot!, '.official-awards', path.posix.basename(value));
+  const old = new Date(Date.now() - 48 * 60 * 60_000);
+  await utimes(file(key), old, old); await utimes(file(orphan), old, old);
+  for (const apply of [false, true]) {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/cleanup-official-award-sources.ts', ...(apply ? ['--apply'] : [])], { encoding:'utf8', windowsHide:true, env:{...process.env,DATABASE_URL:url.toString()} });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.trim()), { dryRun:!apply, orphaned:1, deleted:apply?1:0 });
+    assert.ok(await stat(file(key))); assert.ok(await stat(file(fresh)));
+    if(!apply) assert.ok(await stat(file(orphan)));
+  }
+  await assert.rejects(stat(file(orphan)), { code:'ENOENT' });
+});
+
+test('official source survives uploader account removal without mutating business audit', async () => {
+  const { persist, actor } = await officialAwardFixture();
+  const { batchId } = await persist();
+  await query('DELETE FROM "user" WHERE id=$1', [actor.id]);
+  const batch = (await query('SELECT uploaded_by FROM official_award_import_batch WHERE id=$1', [batchId])).rows[0];
+  const audit = (await query('SELECT actor_user_id,action FROM official_award_audit_log WHERE subject_id=$1', [batchId])).rows[0];
+  assert.equal(batch.uploaded_by, null); assert.equal(audit.actor_user_id, null); assert.equal(audit.action, 'import.created');
+  assert.equal((await query('SELECT count(*)::int AS n FROM official_award_import_row WHERE batch_id=$1', [batchId])).rows[0].n, 2);
 });

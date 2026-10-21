@@ -1,0 +1,170 @@
+import { sql } from "drizzle-orm";
+import { char, check, date, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { competitions } from "./competitions";
+import { users } from "./users";
+import { registrations, registrationRevisions } from "./registrations";
+
+export const officialAwardImportBatches = pgTable("official_award_import_batch", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "restrict" }),
+  sourceKind: text("source_kind").notNull(),
+  sourceLabel: varchar("source_label", { length: 255 }).notNull(),
+  sourceFileKey: varchar("source_file_key", { length: 512 }),
+  sourceSha256: char("source_sha256", { length: 64 }),
+  requestSha256: char("request_sha256", { length: 64 }).notNull(),
+  rowLayout: text("row_layout").notNull(),
+  idempotencyKey: uuid("idempotency_key"),
+  status: text("status").notNull().default("draft"),
+  version: integer("version").notNull().default(1),
+  uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  unique("official_award_import_batch_competition_id_id_uq").on(t.competitionId, t.id),
+  check("official_award_import_batch_check_1", sql`${t.sourceKind} IN ('csv','xlsx','paste','manual','reference')`),
+  check("official_award_import_batch_check_2", sql`${t.rowLayout} IN ('award_per_row','member_per_row')`),
+  check("official_award_import_batch_check_3", sql`${t.status} IN ('draft','partially_confirmed','confirmed','voided')`),
+  check("official_award_import_batch_check_4", sql`${t.version} > 0`),
+  uniqueIndex("official_award_batch_request_uq").on(t.competitionId, t.uploadedBy, t.idempotencyKey).where(sql`${t.idempotencyKey} IS NOT NULL`),
+  index("official_award_batch_competition_idx").on(t.competitionId, t.createdAt.desc()),
+]);
+
+export const officialAwardPersons = pgTable("official_award_person", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  schoolCode: varchar("school_code", { length: 80 }),
+  studentNoHmac: char("student_no_hmac", { length: 64 }),
+  studentNoCiphertext: text("student_no_ciphertext"),
+  verifiedName: varchar("verified_name", { length: 100 }).notNull(),
+  verifyMethod: text("verify_method").notNull(),
+  verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  check("official_award_person_check_1", sql`${t.verifyMethod} IN ('account','student_no','document','manual')`),
+  uniqueIndex("official_award_person_user_uq").on(t.userId).where(sql`${t.userId} IS NOT NULL`),
+  uniqueIndex("official_award_person_student_uq").on(t.schoolCode, t.studentNoHmac).where(sql`${t.schoolCode} IS NOT NULL AND ${t.studentNoHmac} IS NOT NULL`),
+]);
+
+export const officialAwards = pgTable("official_award", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "restrict" }),
+  originBatchId: uuid("origin_batch_id").notNull(),
+  awardYear: integer("award_year"),
+  awardDate: date("award_date"),
+  subTrack: varchar("sub_track", { length: 120 }),
+  awardKind: text("award_kind").notNull(),
+  teamName: varchar("team_name", { length: 255 }),
+  awardTitleRaw: varchar("award_title_raw", { length: 255 }),
+  levelRaw: varchar("level_raw", { length: 160 }),
+  levelCode: text("level_code").notNull().default("unclassified"),
+  externalAwardNo: varchar("external_award_no", { length: 128 }),
+  status: text("status").notNull().default("confirmed"),
+  version: integer("version").notNull().default(1),
+  confirmedBy: uuid("confirmed_by").references(() => users.id, { onDelete: "set null" }),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+  voidReason: text("void_reason"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  unique("official_award_competition_id_id_uq").on(t.competitionId, t.id),
+  check("official_award_check_1", sql`${t.awardYear} BETWEEN 1950 AND 2200`),
+  check("official_award_check_2", sql`${t.awardKind} IN ('individual','team')`),
+  check("official_award_check_3", sql`${t.levelCode} IN ('special','first','second','third','excellence','other','unclassified')`),
+  check("official_award_check_4", sql`${t.status} IN ('confirmed','voided')`),
+  check("official_award_check_5", sql`${t.version} > 0`),
+  foreignKey({ columns: [t.competitionId, t.originBatchId], foreignColumns: [officialAwardImportBatches.competitionId, officialAwardImportBatches.id] }).onDelete("restrict"),
+  index("official_award_competition_year_status_idx").on(t.competitionId, t.awardYear, t.status),
+  index("official_award_level_idx").on(t.levelCode, t.status),
+  uniqueIndex("official_award_external_no_uq").on(t.competitionId, t.externalAwardNo).where(sql`${t.externalAwardNo} IS NOT NULL AND ${t.status} = 'confirmed'`),
+]);
+
+export const officialAwardImportRows = pgTable("official_award_import_row", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  competitionId: uuid("competition_id").notNull(),
+  batchId: uuid("batch_id").notNull(),
+  rowNo: integer("row_no").notNull(),
+  groupKey: varchar("group_key", { length: 160 }),
+  rawCiphertext: text("raw_ciphertext").notNull(),
+  parsedJson: jsonb("parsed_json").notNull().default(sql`'{}'::jsonb`),
+  rowStatus: text("row_status").notNull().default("pending"),
+  awardId: uuid("award_id"),
+  version: integer("version").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  unique("official_award_import_row_batch_id_row_no_uq").on(t.batchId, t.rowNo),
+  check("official_award_import_row_check_1", sql`${t.rowNo} > 0`),
+  check("official_award_import_row_check_2", sql`${t.rowStatus} IN ('pending','suggested','ambiguous','unmatched','ready','confirmed','ignored')`),
+  check("official_award_import_row_check_3", sql`${t.version} > 0`),
+  foreignKey({ columns: [t.competitionId, t.batchId], foreignColumns: [officialAwardImportBatches.competitionId, officialAwardImportBatches.id] }).onDelete("restrict"),
+  foreignKey({ columns: [t.competitionId, t.awardId], foreignColumns: [officialAwards.competitionId, officialAwards.id] }).onDelete("restrict"),
+  index("official_award_row_batch_status_idx").on(t.batchId, t.rowStatus),
+  index("official_award_row_award_idx").on(t.awardId).where(sql`${t.awardId} IS NOT NULL`),
+]);
+
+export const officialAwardMembers = pgTable("official_award_member", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  awardId: uuid("award_id").notNull().references(() => officialAwards.id, { onDelete: "restrict" }),
+  personId: uuid("person_id").references(() => officialAwardPersons.id, { onDelete: "restrict" }),
+  sortOrder: integer("sort_order").notNull(),
+  officialName: varchar("official_name", { length: 100 }).notNull(),
+  displayName: varchar("display_name", { length: 100 }).notNull(),
+  studentNoHash: char("student_no_hash", { length: 64 }),
+  studentNoCiphertext: text("student_no_ciphertext"),
+  schoolSnapshot: varchar("school_snapshot", { length: 200 }),
+  collegeSnapshot: varchar("college_snapshot", { length: 120 }),
+  majorSnapshot: varchar("major_snapshot", { length: 120 }),
+  gradeSnapshot: varchar("grade_snapshot", { length: 64 }),
+  identityState: text("identity_state").notNull().default("unverified"),
+  snapshotSource: text("snapshot_source").notNull(),
+  sourceRegistrationId: uuid("source_registration_id").references(() => registrations.id, { onDelete: "restrict" }),
+  sourceRevisionNo: integer("source_revision_no"),
+  sourceMemberKind: text("source_member_kind"),
+  sourceMemberPosition: integer("source_member_position"),
+}, t => [
+  unique("official_award_member_award_id_sort_order_uq").on(t.awardId, t.sortOrder),
+  check("official_award_member_check_1", sql`${t.sortOrder} >= 0`),
+  check("official_award_member_check_2", sql`${t.identityState} IN ('verified','unverified')`),
+  check("official_award_member_check_3", sql`${t.snapshotSource} IN ('official','registration','manual','unknown')`),
+  check("official_award_member_check_4", sql`${t.sourceMemberKind} IN ('applicant','team_member')`),
+  check("official_award_member_check_5", sql`(${t.identityState}='verified' AND ${t.personId} IS NOT NULL) OR (${t.identityState}='unverified' AND ${t.personId} IS NULL)`),
+  foreignKey({ columns: [t.sourceRegistrationId, t.sourceRevisionNo], foreignColumns: [registrationRevisions.registrationId, registrationRevisions.revisionNo] }).onDelete("restrict"),
+  uniqueIndex("official_award_member_award_person_uq").on(t.awardId, t.personId).where(sql`${t.personId} IS NOT NULL`),
+  index("official_award_member_person_idx").on(t.personId).where(sql`${t.personId} IS NOT NULL`),
+  index("official_award_member_college_major_grade_idx").on(t.collegeSnapshot, t.majorSnapshot, t.gradeSnapshot),
+]);
+
+export const officialAwardAdvisors = pgTable("official_award_advisor", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  awardId: uuid("award_id").notNull().references(() => officialAwards.id, { onDelete: "restrict" }),
+  sortOrder: integer("sort_order").notNull(),
+  officialName: varchar("official_name", { length: 100 }),
+  displayName: varchar("display_name", { length: 100 }).notNull(),
+  collegeSnapshot: varchar("college_snapshot", { length: 120 }),
+  majorSnapshot: varchar("major_snapshot", { length: 120 }),
+  snapshotSource: text("snapshot_source").notNull(),
+  sourceRegistrationId: uuid("source_registration_id").references(() => registrations.id, { onDelete: "restrict" }),
+  sourceRevisionNo: integer("source_revision_no"),
+}, t => [
+  unique("official_award_advisor_award_id_sort_order_uq").on(t.awardId, t.sortOrder),
+  check("official_award_advisor_check_1", sql`${t.sortOrder} >= 0`),
+  check("official_award_advisor_check_2", sql`${t.snapshotSource} IN ('official','registration','manual')`),
+  foreignKey({ columns: [t.sourceRegistrationId, t.sourceRevisionNo], foreignColumns: [registrationRevisions.registrationId, registrationRevisions.revisionNo] }).onDelete("restrict"),
+  index("official_award_advisor_award_idx").on(t.awardId),
+]);
+
+export const officialAwardAuditLogs = pgTable("official_award_audit_log", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "restrict" }),
+  subjectType: text("subject_type").notNull(),
+  subjectId: uuid("subject_id").notNull(),
+  action: text("action").notNull(),
+  actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  beforeVersion: integer("before_version"),
+  afterVersion: integer("after_version"),
+  requestId: uuid("request_id").notNull(),
+  reason: text("reason"),
+  changesJson: jsonb("changes_json").notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  check("official_award_audit_log_check_1", sql`${t.subjectType} IN ('batch','row','award','person')`),
+  index("official_award_audit_scope_idx").on(t.competitionId, t.createdAt.desc()),
+]);
