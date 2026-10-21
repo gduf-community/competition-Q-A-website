@@ -81,6 +81,10 @@ function resolutionFor(row: Row): Resolution | undefined {
   const encrypted = (row.parsedJson as Parsed).resolutionCiphertext;
   return encrypted ? JSON.parse(decryptAwardSource(encrypted)) as Resolution : undefined;
 }
+// Only an unchanged complete list can retain its original positions without an explicit mapping.
+function recipientSource(originals: ReturnType<typeof awardRecipients>, recipients: ReturnType<typeof awardRecipients>, choice: Resolution["recipients"][number]) {
+  return choice.sourceRecipientIndex !== undefined ? choice.sourceRecipientIndex : fingerprint(originals) === fingerprint(recipients) ? choice.recipientIndex : undefined;
+}
 async function audit(tx: Tx, actor: SessionUser, competitionId: string, subjectType: "row" | "batch" | "award" | "person", subjectId: string, action: string, beforeVersion: number | null, afterVersion: number, history: unknown, requestId: string = randomUUID(), details: Record<string, unknown> = {}) {
   await tx.insert(audits).values({ competitionId, subjectType, subjectId, action, actorUserId: actor.id!, beforeVersion, afterVersion, requestId, reason: action, changesJson: { ...details, historyCiphertext: encryptAwardSource(JSON.stringify(history)) } });
 }
@@ -128,14 +132,16 @@ export async function getOfficialAwardCandidates(actor: SessionUser, batchId: st
     const rowStatus = relevant.length === 0 ? "unmatched" : relevant.some(c => c.conflicts.length) ? "conflict" : relevant.length === 1 ? "suggested" : "ambiguous";
     const grant = assertCanManageOfficialAwards(current, batch.competitionId);
     await tx.insert(eventLogs).values({ userId: actor.id!, eventType: "admin.official_awards.candidates", targetType: "competition", targetId: batch.competitionId, sourcePage: "/api/admin/official-awards/imports/[batchId]/rows/[rowId]/candidates", metadataJson: { grantId: grant.id, batchId, rowId, recipientIndex: query.recipientIndex, candidateCount: candidates.length, requestId: randomUUID() } });
-    const original = awardRecipients(originalFields(row))[query.recipientIndex];
     const selected = resolution?.recipients.find(v => v.recipientIndex === query.recipientIndex);
+    const originals = awardRecipients(originalFields(row));
+    const sourceIndex = recipientSource(originals, awardRecipients(fields), selected ?? { recipientIndex: query.recipientIndex, decision: "manual" });
+    const original = sourceIndex == null ? undefined : originals[sourceIndex];
     return awardCandidatesResult.parse({
-      rowId, rowVersion: row.version, batchVersion: batch.version, recipientIndex: query.recipientIndex, rowStatus,
+      rowId, rowVersion: row.version, batchVersion: batch.version, recipientIndex: query.recipientIndex, sourceRecipientIndex: sourceIndex ?? null, rowStatus,
       official: original ? redactedAwardFields({ recipients: [original] }).recipients![0] : null,
       corrected: redactedAwardFields({ recipients: [recipient] }).recipients![0], selectedCandidate: selected?.candidate ? pointerDto(selected.candidate) : null, verificationMethod: selected?.verification?.method ?? null,
       candidates: candidates.map(candidate => ({ ...pointerDto(candidate), name: candidate.name, college: candidate.college, major: candidate.major, grade: candidate.grade, school: candidate.school, conflicts: candidate.conflicts, studentNoMasked: candidate.studentNo ? maskStudentNo(candidate.studentNo) : null })), advisorCandidates,
-      advisorSelections: (resolution?.advisors ?? []).map(value => value.decision === "manual" ? value : { decision: "choose_candidate", candidate: pointerDto(value.candidate) }),
+      advisorSelections: (resolution?.advisors ?? []).map(value => value.decision === "manual" ? value : { decision: "choose_candidate", sourceAdvisorIndex: value.sourceAdvisorIndex, candidate: pointerDto(value.candidate) }),
     });
   });
 }
@@ -145,9 +151,15 @@ async function prepareResolution(tx: Tx, competitionId: string, row: Row, resolu
   if (!recipients.length || recipients.length !== resolution.recipients.length || new Set(resolution.recipients.map(v => v.recipientIndex)).size !== recipients.length) fail("RECIPIENT_REVIEW_REQUIRED", 422, "每位获奖学生都必须逐个选择报名或人工核实。");
   const result: { member: Member; identity?: Identity; accountUserId?: string | null }[] = [];
   const selected = new Map<string, AwardPointer>();
+  const usedSources = new Set<number>();
   for (const choice of resolution.recipients) {
     const recipient = recipients[choice.recipientIndex];
     if (!recipient) fail("INVALID_RECIPIENT", 422, "获奖学生位置不合法。");
+    const sourceIndex = recipientSource(originals, recipients, choice);
+    if (sourceIndex === undefined) fail("RECIPIENT_SOURCE_REQUIRED", 422, "学生字段已改变，请逐个指定原始学生位置；新增人工学生明确使用 null。");
+    if (sourceIndex !== null && (!originals[sourceIndex] || usedSources.has(sourceIndex))) fail("INVALID_RECIPIENT_SOURCE", 422, "原始学生位置不存在或被重复使用。");
+    if (sourceIndex !== null) usedSources.add(sourceIndex);
+    const original = sourceIndex === null ? undefined : originals[sourceIndex];
     let candidate: AwardStudentCandidate | undefined;
     if (choice.candidate) {
       const snapshot = await revisionFor(tx, competitionId, resolution.fields, choice.candidate);
@@ -165,14 +177,18 @@ async function prepareResolution(tx: Tx, competitionId: string, row: Row, resolu
       if (identityInput.method === "student_no" && (!studentNo?.trim() || /\*|shadow-/i.test(studentNo) || !identityInput.schoolCode?.trim())) fail("IDENTITY_EVIDENCE_REQUIRED", 422, "学号核验必须提供经人工核实的学校作用域和完整学号。");
       identity = { userId: userId ?? null, schoolCode: identityInput.schoolCode?.trim() ?? null, studentNoHmac: identityInput.schoolCode && studentNo ? awardStudentNoHmac(identityInput.schoolCode, normalizeAwardMatch(studentNo)) : null, studentNo, name: recipient.officialName, method: identityInput.method, reason: identityInput.reason };
     }
-    result.push({ identity, accountUserId: candidate?.accountUserId, member: { awardId: "", sortOrder: choice.recipientIndex, officialName: originals[choice.recipientIndex]?.officialName ?? recipient.officialName, displayName: recipient.officialName,
+    result.push({ identity, accountUserId: candidate?.accountUserId, member: { awardId: "", sortOrder: choice.recipientIndex, officialName: original?.officialName ?? recipient.officialName, displayName: recipient.officialName,
       studentNoHash: studentNo ? hashStudentNoLookup(studentNo) : null, studentNoCiphertext: studentNo ? encryptAwardSource(studentNo) : null,
-      ...awardSnapshot(recipient, originals[choice.recipientIndex], candidate), identityState: "unverified", personId: null,
+      ...awardSnapshot(recipient, original, candidate), identityState: "unverified", personId: null,
       sourceRegistrationId: candidate?.registrationId ?? null, sourceRevisionNo: candidate?.revisionNo ?? null, sourceMemberKind: candidate?.memberKind ?? null, sourceMemberPosition: candidate?.memberPosition ?? null } });
   }
   const teachers: PreparedAdvisor[] = [];
+  const usedAdvisorSources = new Set<number>();
   for (const [position, choice] of (resolution.advisors ?? []).entries()) {
-    const originalName = originalFields(row).advisorNames?.[position] ?? null;
+    const sourceIndex = choice.sourceAdvisorIndex;
+    const originalName = sourceIndex == null ? null : originalFields(row).advisorNames?.[sourceIndex];
+    if (originalName === undefined || (sourceIndex != null && usedAdvisorSources.has(sourceIndex))) fail("INVALID_ADVISOR_SOURCE", 422, "原始老师位置不存在或被重复使用。");
+    if (sourceIndex != null) usedAdvisorSources.add(sourceIndex);
     if (choice.decision === "manual") teachers.push({ awardId: "", sortOrder: position, officialName: originalName, displayName: choice.displayName, collegeSnapshot: choice.college ?? null, majorSnapshot: choice.major ?? null, snapshotSource: originalName === choice.displayName ? "official" : "manual" });
     else {
       const selectedPointer = selected.get(`${choice.candidate.registrationId}:${choice.candidate.revisionNo}`);
@@ -194,9 +210,10 @@ export async function patchOfficialAwardRow(actor: SessionUser, batchId: string,
     const parsed = row.parsedJson as Parsed;
     const fields = awardDraftInput.parse({ ...(resolutionFor(row)?.fields ?? originalFields(row)), ...input.fields });
     const recipients = awardRecipients(fields);
-    const choices = input.decision === "resolve" ? input.recipients! : input.decision === "choose_candidate" ? [{ recipientIndex: 0, decision: "choose_candidate" as const, candidate: input.candidate }] : recipients.map((_, recipientIndex) => ({ recipientIndex, decision: "manual" as const }));
+    const choices = input.decision === "resolve" ? input.recipients! : input.decision === "choose_candidate" ? [{ recipientIndex: 0, sourceRecipientIndex: input.sourceRecipientIndex, decision: "choose_candidate" as const, candidate: input.candidate }] : recipients.map((_, recipientIndex) => ({ recipientIndex, sourceRecipientIndex: input.sourceRecipientIndex, decision: "manual" as const }));
     const teacherChoices = input.advisors ?? (input.fields?.advisorNames === undefined ? resolutionFor(row)?.advisors : undefined);
-    const resolution: Resolution = { fields, recipients: choices, advisors: teacherChoices };
+    const originals = awardRecipients(originalFields(row));
+    const resolution: Resolution = { fields, recipients: choices.map(choice => ({ ...choice, sourceRecipientIndex: recipientSource(originals, recipients, choice) })), advisors: teacherChoices };
     let rowStatus = input.decision === "ignore" ? "ignored" : "pending";
     if (!["ignore", "clear"].includes(input.decision)) {
       await prepareResolution(tx, batch.competitionId, row, resolution);
