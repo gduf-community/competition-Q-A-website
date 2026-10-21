@@ -2,7 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, createHash } from 'node:crypto';
 import { checkAdmin, REPOSITORY } from './admin-gate.mjs';
-import { verifyRequest } from './verify-request.mjs';
+import { verifyRequest, verifyApproval } from './verify-request.mjs';
+import { recordVerifiedEvent } from './ledger.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { receiveQueue } from './receive-queue.mjs';
 const context = { GITHUB_REPOSITORY: REPOSITORY, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main',
   GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '456', GITHUB_ACTOR: 'synthetic-admin', GITHUB_TRIGGERING_ACTOR: 'synthetic-admin', GITHUB_ACTOR_ID: '204656371', GH_TOKEN: 'synthetic-only' };
 const admin = { permission: 'admin', role_name: 'admin', user: { id: 204656371, login: 'synthetic-admin' } };
@@ -67,4 +73,53 @@ test('token-controlled key URL rejected', () => {
 test('wrong issuer signing key rejected', () => {
   const other = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'jwk' });
   assert.throws(() => verifyRequest({ token: token(), manifestBytes, jwks: { keys: [{ ...other, kid: 'fixture', use: 'sig', alg: 'RS256' }] }, policy, now }), /Rejected/);
+});
+const approvalPolicy = {...policy,target:'synthetic-target'};
+const event = {version:2,operation:'initiate',requestId:'e'.repeat(32),releaseDigest:'f'.repeat(64),
+  actorId:'204656371',runId:'456',nonce:'1'.repeat(32),target:approvalPolicy.target,
+  expiresAt:now+120,requestExpiresAt:now+900};
+function verifyEvent(m, changedClaims={}) {
+  const bytes=Buffer.from(JSON.stringify(m));
+  const c={...claims,aud:'urn:competition-release:sha256:'+createHash('sha256').update(bytes).digest('hex'),...changedClaims};
+  return verifyApproval({token:token(c),manifestBytes:bytes,jwks,policy:approvalPolicy,now});
+}
+test('v2 signed peer event passes from signature verification into durable two-person ledger',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'signed-approval-test-'));
+  try{
+    const first=verifyEvent(event);
+    assert.equal((await recordVerifiedEvent(dir,first,approvalPolicy,now)).status,'awaiting-peer');
+    const second=verifyEvent({...event,operation:'approve',actorId:'243102818',runId:'457',nonce:'2'.repeat(32)},
+      {actor_id:'243102818',run_id:'457'});
+    assert.equal((await recordVerifiedEvent(dir,second,approvalPolicy,now)).status,'approved');
+    await assert.rejects(recordVerifiedEvent(dir,second,approvalPolicy,now),/Stopped/);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+for(const override of [{target:'other'}, {operation:'execute'}, {nonce:'invalid'}, {expiresAt:now},
+  {expiresAt:now+301},{requestExpiresAt:now},{requestExpiresAt:now+901},{runId:'999'},
+  {actorId:'243102818'},{extra:'not-allowed'},{releaseDigest:'invalid'}]) {
+  test('v2 rejects '+JSON.stringify(override),()=>assert.throws(()=>verifyEvent({...event,...override}),/Rejected/));
+}
+test('bounded OSS queue verifies signatures, peer approvals and replay receipts without production execution',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'signed-queue-test-'));
+  try{
+    const planBytes=Buffer.from('{"synthetic":"plan"}');
+    const planDigest=createHash('sha256').update(planBytes).digest('hex');
+    const prefix='_competition-releases/v1/'+event.requestId+'/';
+    const files=new Map([[prefix+'plan.json',planBytes]]);
+    for(const [actorId,runId,operation,nonce] of [['204656371','456','initiate','1'],['243102818','457','approve','2']]){
+      const bytes=Buffer.from(JSON.stringify({...event,actorId,runId,operation,nonce:nonce.repeat(32),releaseDigest:planDigest}));
+      const jwt=token({...claims,actor_id:actorId,run_id:runId,aud:'urn:competition-release:sha256:'+createHash('sha256').update(bytes).digest('hex')});
+      files.set(prefix+'events/'+runId+'.json',bytes);files.set(prefix+'events/'+runId+'.jwt',Buffer.from(jwt));
+    }
+    const client={list:async()=>({objects:[...files.keys()].map(name=>({name,lastModified:new Date(now*1000).toISOString()})),isTruncated:false}),
+      getStream:async key=>({stream:Readable.from(files.get(key))})};
+    const result=await receiveQueue({client,policy:approvalPolicy,jwks,ledgerRoot:dir,now:()=>now});
+    assert.equal(result.accepted,2);assert.equal(result.productionExecutionAllowed,false);
+    const replay=await receiveQueue({client,policy:approvalPolicy,jwks,ledgerRoot:dir,now:()=>now});
+    assert.equal(replay.accepted,0);assert.equal(replay.skipped,2);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('caller SHA may differ from pinned reusable controller; wrong reusable controller is rejected',()=>{
+  assert.equal(verifyEvent(event,{workflow_sha:'b'.repeat(40)}).operation,'initiate');
+  assert.throws(()=>verifyEvent(event,{job_workflow_sha:'b'.repeat(40)}),/Rejected/);
 });

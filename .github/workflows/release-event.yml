@@ -1,0 +1,85 @@
+name: Release / Deploy - trusted approval event transport
+on:
+  workflow_call:
+    inputs:
+      operation:
+        required: true
+        type: string
+      request_id:
+        required: true
+        type: string
+      release_digest:
+        required: true
+        type: string
+      request_expires:
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  private-event:
+    name: Verify admin and deliver signed event (no production execution)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Configuration must explicitly enable transport
+        env:
+          ENABLED: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
+        run: test "$ENABLED" = true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Resolve this reusable controller from GitHub authenticated OIDC response
+        id: controller
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          try {
+            const u = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            if (u.protocol !== 'https:' || !u.hostname.endsWith('.actions.githubusercontent.com') || u.username || u.password || u.port) throw 0;
+            u.searchParams.set('audience', 'sts.aliyuncs.com');
+            const r = await fetch(u, {headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',signal:AbortSignal.timeout(10000)});
+            if (!r.ok) throw 0;
+            const data = await r.json();
+            const claims = JSON.parse(Buffer.from(data.value.split('.')[1], 'base64url'));
+            const sha = claims.job_workflow_sha;
+            if (!/^[a-f0-9]{40}$/.test(sha) || claims.repository !== 'gduf-community/competition-Q-A-website' || claims.ref !== 'refs/heads/main') throw 0;
+            if (claims.job_workflow_ref !== 'gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@'+sha) throw 0;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'sha='+sha+'\n');
+          } catch { console.error('ControllerIdentityRejected'); process.exitCode=1; }
+          NODE
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.controller.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: '10.34.5'
+          run_install: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Reject nonadmin or rerun before installing dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node deploy/release/admin-gate.mjs
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Recheck admin and deliver JWT-bound event with short-lived STS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RELEASE_TRANSPORT_ENABLED: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
+          RELEASE_OIDC_PROVIDER_ARN: ${{ vars.RELEASE_OIDC_PROVIDER_ARN }}
+          RELEASE_UPLOAD_ROLE_ARN: ${{ vars.RELEASE_UPLOAD_ROLE_ARN }}
+          RELEASE_TARGET: ${{ vars.RELEASE_TARGET_INSTANCE_ID }}
+          RELEASE_OPERATION: ${{ inputs.operation }}
+          RELEASE_REQUEST_ID: ${{ inputs.request_id }}
+          RELEASE_DIGEST: ${{ inputs.release_digest }}
+          RELEASE_REQUEST_EXPIRES: ${{ inputs.request_expires }}
+        run: node deploy/release/publish-event.mjs
+      # No invocation/SSH/receiver installation or production execution in this revision.
+      # RAM and root policy MUST pin this reusable workflow to the same reviewed commit
+      # as the controller checkout; branches/tags are not sufficient production trust.
