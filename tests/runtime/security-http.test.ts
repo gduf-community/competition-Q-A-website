@@ -1446,6 +1446,17 @@ test('official Web page contract traverses real BFF GET/PATCH/void and preserves
   assert.equal(voided.status, 200); assert.equal((await read()).items.length, 0);
 });
 
+test('official award commands HTTP require an explicit advisor decision even when source names exist', async () => {
+  const f = await officialAwardHttpFixture();
+  const response = await apiRequest(`/api/admin/official-awards/imports?competitionId=${f.f.a}`, { method: 'POST', headers: { ...f.headers, 'idempotency-key': randomUUID() }, body: JSON.stringify({ competitionId: f.f.a, sourceKind: 'manual', sourceLabel: '合成老师待审来源', rowLayout: 'award_per_row', rows: [{ officialName: '合成学生', awardKind: 'individual', levelRaw: '二等奖', advisorNames: ['待核对老师'] }] }) });
+  assert.equal(response.status, 201); const batch = await response.json();
+  const rowPath = `/api/admin/official-awards/imports/${batch.batchId}/rows/${batch.rows[0].rowId}`;
+  const pending = await apiRequest(rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 1, decision: 'manual', note: '仅核实学生' }) });
+  assert.equal(pending.status, 200); assert.equal((await pending.json()).rowStatus, 'pending');
+  const ready = await apiRequest(rowPath, { method: 'PATCH', headers: f.headers, body: JSON.stringify({ expectedVersion: 2, decision: 'manual', advisors: [], note: '人工明确没有获奖指导老师' }) });
+  assert.equal(ready.status, 200); assert.equal((await ready.json()).rowStatus, 'ready');
+});
+
 test('official award commands HTTP: current scoped identity, candidates, strict body, CSRF, versions, replay, correction and void', async () => {
   const f = await officialAwardHttpFixture();
   const candidate = await apiRequest(f.rowPath + '/candidates', { headers: { cookie: f.actor.cookie } });
