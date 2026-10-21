@@ -7,5 +7,5 @@ try{
  if(!/^[a-f0-9]{32}$/.test(e.RELEASE_REQUEST_ID||''))throw new Error();
  const credentials=await sts({providerArn:e.RELEASE_OIDC_PROVIDER_ARN,roleArn:e.RELEASE_INVOKE_ROLE_ARN,roleKind:'invoke',token:await oidc('sts.aliyuncs.com'),runId:admin.runId});
  await checkAdmin(e);
- console.log(JSON.stringify(await invokeFixed(await ecsClient(credentials),contract,e.RELEASE_REQUEST_ID)));
+ console.log(JSON.stringify(await invokeFixed(await ecsClient(credentials),contract,e.RELEASE_REQUEST_ID,admin.runId)));
 }catch{console.error('ReceiverInvocationStoppedOutcomeMustBeChecked');process.exitCode=1;}
