@@ -8,3 +8,4 @@ export * from "./security";
 export * from "./auth";
 export * from "./clubs";
 export * from "./enums";
+export * from "./official-awards";
