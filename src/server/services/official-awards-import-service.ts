@@ -7,7 +7,7 @@ import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 import type { AwardDraft, AwardField, AwardImportInput } from "@/lib/contracts/official-awards";
 import { awardDraftInput, awardFields, OFFICIAL_AWARD_LIMITS as L, OfficialAwardError } from "@/lib/contracts/official-awards";
-import { maskStudentNo } from "@/lib/security/personal-data";
+import { redactedAwardFields } from "@/lib/server/official-awards-resolution";
 import type { SessionUser } from "@/lib/auth/session";
 import { encryptAwardSource } from "@/lib/security/official-awards";
 import { deleteOfficialAwardSource, saveOfficialAwardSource } from "@/lib/storage/official-awards";
@@ -259,14 +259,11 @@ function finishRows(rows: ImportRow[], input: AwardImportInput) {
 }
 
 /** Parsed persistence and preview contain masked student numbers only. Raw originals are separately encrypted. */
-export function redactedAwardFields(fields: AwardDraft): AwardDraft {
-  return { ...fields, ...(fields.studentNo ? { studentNo: maskStudentNo(fields.studentNo) } : {}),
-    ...(fields.recipients ? { recipients: fields.recipients.map(m => ({ ...m, ...(m.studentNo ? { studentNo: maskStudentNo(m.studentNo) } : {}) })) } : {}) };
-}
+export { redactedAwardFields } from "@/lib/server/official-awards-resolution";
 
 export async function persistOfficialAwardImport(args: { actor: SessionUser; input: AwardImportInput; idempotencyKey: string; sourceSha256: string; requestSha256: string; sourceBytes: Buffer; importRows: ImportRow[] }) {
   assertCanManageOfficialAwards(args.actor, args.input.competitionId);
-  const importRows = args.importRows.map(row => ({ rowNo: row.rowNo, groupKey: row.groupKey, rawCiphertext: encryptAwardSource(row.raw), parsedJson: { fields: redactedAwardFields(row.fields), errors: row.errors, warnings: row.warnings } }));
+  const importRows = args.importRows.map(row => ({ rowNo: row.rowNo, groupKey: row.groupKey, rawCiphertext: encryptAwardSource(row.raw), parsedJson: { fields: redactedAwardFields(row.fields), fieldsCiphertext: encryptAwardSource(JSON.stringify(row.fields)), errors: row.errors, warnings: row.warnings } }));
   let sourceKey: string | undefined;
   try {
     sourceKey = await saveOfficialAwardSource(randomUUID(), args.sourceBytes);

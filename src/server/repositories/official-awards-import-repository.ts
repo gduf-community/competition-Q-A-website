@@ -61,7 +61,10 @@ export async function getOfficialAwardImportPreview(actor: SessionUser, batchId:
     const duplicateBatchIds = batch.sourceSha256 ? (await tx.select({ id: batches.id }).from(batches).where(and(eq(batches.competitionId, batch.competitionId), eq(batches.sourceSha256, batch.sourceSha256), ne(batches.id, batchId))).orderBy(asc(batches.createdAt), asc(batches.id)).limit(20)).map(b => b.id) : [];
     const preview = awardBatchPreview.parse({
       batchId: batch.id, competitionId: batch.competitionId, version: batch.version, sourceKind: batch.sourceKind, sourceLabel: batch.sourceLabel, rowLayout: batch.rowLayout, status: batch.status,
-      counts, rows: page.map(row => ({ rowId: row.id, rowNo: row.rowNo, rowStatus: row.rowStatus, version: row.version, groupKey: row.groupKey, ...(row.parsedJson as object) })),
+      counts, rows: page.map(row => {
+        const parsed = row.parsedJson as { fields: object; errors: string[]; warnings: string[] };
+        return { rowId: row.id, rowNo: row.rowNo, rowStatus: row.rowStatus, version: row.version, groupKey: row.groupKey, fields: parsed.fields, errors: parsed.errors, warnings: parsed.warnings };
+      }),
       nextCursor: allRows.some(r => r.rowNo > (page[page.length - 1]?.rowNo ?? cursor)) ? page[page.length - 1]?.rowNo ?? null : null,
       duplicateBatchIds,
     });
