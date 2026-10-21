@@ -1,0 +1,158 @@
+name: Release / Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Plan builds a pair; deploy is locked until target safety gates are independently cleared
+        required: true
+        type: choice
+        options: [plan, deploy]
+      api_sha:
+        description: Reviewed API full 40-character SHA reachable from main
+        required: true
+        type: string
+      web_sha:
+        description: Reviewed Web full 40-character SHA reachable from main
+        required: true
+        type: string
+      migration_set:
+        description: Explicit migration proposal, still requires target preconditions
+        required: true
+        type: choice
+        options: [none, awards-0033-0034]
+permissions:
+  contents: read
+concurrency:
+  group: competition-release-control
+  cancel-in-progress: false
+jobs:
+  administrator:
+    name: Release administrator authorization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Require current repository admin and reject reruns
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node deploy/release/admin-gate.mjs
+  production-gate:
+    name: Production execution remains blocked
+    needs: administrator
+    if: inputs.operation == 'deploy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo 'Production blocked: snapshot operation denial and target installation/approval policy are unresolved.'
+          exit 78
+  build-plan:
+    name: Release pair build and plan (not CI)
+    needs: administrator
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'plan'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Validate inputs without shell interpolation
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+          MIGRATION_SET: ${{ inputs.migration_set }}
+        run: |
+          [[ "$API_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$WEB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$MIGRATION_SET" == none || "$MIGRATION_SET" == awards-0033-0034 ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Recheck admin and rerun context in this job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node controller/deploy/release/admin-gate.mjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.api_sha }}
+          path: api
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: gduf-community/ai-data-competitions-ui
+          ref: ${{ inputs.web_sha }}
+          path: web
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and reviewed branch ancestry
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+        run: |
+          test "$(git -C api rev-parse HEAD)" = "$API_SHA"
+          test "$(git -C web rev-parse HEAD)" = "$WEB_SHA"
+          git -C api merge-base --is-ancestor "$API_SHA" refs/remotes/origin/main
+          git -C web merge-base --is-ancestor "$WEB_SHA" refs/remotes/origin/main
+          test -z "$(git -C api status --porcelain)"
+          test -z "$(git -C web status --porcelain)"
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: '10.34.5'
+          run_install: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.3'
+      - name: Build API once with exact Web companion
+        env:
+          COMPANION_SHA: ${{ inputs.web_sha }}
+        run: node api/scripts/release-ecs.mjs
+      - name: Build Web once with exact API companion
+        env:
+          COMPANION_SHA: ${{ inputs.api_sha }}
+        run: node web/scripts/release-ecs.mjs
+      - name: Verify package pair and explicit migration checksums
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+          MIGRATION_SET: ${{ inputs.migration_set }}
+        run: |
+          node controller/deploy/release/release-plan.mjs \
+            api/build/release web/build/release "$API_SHA" "$WEB_SHA" \
+            "$MIGRATION_SET" api/src/lib/db/migrations release-plan.json
+          printf '%s\n' '## Planning only — no deployment' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'Payload hashes verified locally. Signature, durable private delivery, source checks and ALL target gates remain pending.' >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```json\n' >> "$GITHUB_STEP_SUMMARY"
+          cat release-plan.json >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
+      # No artifact upload: previous quota failure has not been resolved.
+      # No id-token/attestations permissions, cloud secret, SSH, ECS command or deploy job.
+      # Without approved private retention, outputs expire with this runner; do not run
+      # this draft expecting reusable deployable artifacts or spend build minutes yet.
+  release-summary:
+    name: Release / Deploy result
+    needs: [administrator, build-plan, production-gate]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - env:
+          ADMIN_RESULT: ${{ needs.administrator.result }}
+          BUILD_RESULT: ${{ needs.build-plan.result }}
+          DEPLOY_RESULT: ${{ needs.production-gate.result }}
+        run: |
+          {
+            echo '## Release / Deploy'
+            printf 'Administrator: %s\n\nBuild/plan: %s\n\nProduction gate: %s\n' "$ADMIN_RESULT" "$BUILD_RESULT" "$DEPLOY_RESULT"
+            echo 'Production executed: no. Backup/migration/switch/acceptance/rollback: not executed.'
+          } >> "$GITHUB_STEP_SUMMARY"
