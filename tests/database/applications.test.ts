@@ -1883,6 +1883,22 @@ async function awardResolutionFixture(drafts: Record<string, unknown>[] = [{ off
   return { ...base, batchId: created.batchId, preview, registration, pointer, ready, application };
 }
 
+test('official resolution restores a custom-mapped CSV after refresh and matches the full student number', async () => {
+  const f = await awardResolutionFixture();
+  const input = awardImportInput.parse({ competitionId: f.f.competitionId, sourceKind: 'csv', sourceLabel: '合成自定义学号列', rowLayout: 'award_per_row', hasHeader: false,
+    columnMapping: [{ column: 0, field: 'student_no' }, { column: 1, field: 'official_name' }], defaults: { awardKind: 'individual', levelRaw: '二等奖', subTrack: 'A' } });
+  const bytes = Buffer.from(`${f.f.studentId},账号姓名`);
+  const created = await persistOfficialAwardImport({ actor: f.actor, input, sourceBytes: bytes, sourceSha256: awardSourceHash(bytes), requestSha256: awardSourceHash(JSON.stringify(input)), idempotencyKey: randomUUID(), importRows: await parseOfficialAwardImport(input, bytes) });
+  const preview = await getOfficialAwardImportPreview(f.actor, created.batchId);
+  assert.ok(preview.rows[0].fields.studentNoMasked?.includes('*'));
+  const candidates = await getOfficialAwardCandidates(f.actor, created.batchId, preview.rows[0].rowId, {});
+  assert.equal(candidates.candidates.length, 1); assert.deepEqual(candidates.candidates[0].conflicts, []);
+  assert.equal(candidates.candidates[0].registrationId, f.pointer.registrationId);
+  await assert.rejects(patchOfficialAwardRow(f.actor, created.batchId, preview.rows[0].rowId, { expectedVersion: 1, decision: 'manual', fields: preview.rows[0].fields, advisors: [], note: '预览掩码不是输入' }));
+  const ready = await patchOfficialAwardRow(f.actor, created.batchId, preview.rows[0].rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: f.pointer, advisors: [], note: '刷新后核对完整学号' });
+  assert.equal(ready.rowStatus, 'ready');
+});
+
 test('official resolution: name-only is a suggestion, homonyms are ambiguous, student clues conflict and teachers/leader are excluded', async () => {
   const f = await awardResolutionFixture();
   const rowId = f.preview.rows[0].rowId;
