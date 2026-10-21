@@ -7,7 +7,7 @@ function load(path, names, mocks = {}) {
   const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
   return vm.runInNewContext(stripTypeScriptTypes(source) + `\n({${names}})`, {
     URL, Response, Request, Headers, ReadableStream, TextEncoder, AbortSignal, AbortController,
-    setTimeout, clearTimeout, EmailConfirmationUnconfirmedError: class extends Error {}, ...mocks,
+    setTimeout, clearTimeout, EmailQuotaExceededError: class extends Error {}, EmailConfirmationUnconfirmedError: class extends Error {}, ...mocks,
   });
 }
 const providerPath = 'src/lib/server/email/zeabur-email.ts';
@@ -61,7 +61,7 @@ test('failed old attempt cleanup targets only its own hash',async()=>{
  const db={delete:()=>({where:async x=>predicates.push(x)}),insert:()=>({values:async()=>{}})};
  const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
  getDb:()=>db,authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...parts)=>parts,
- sendZeaburEmail:async()=>{throw Error('mock failure')},
+ sendEmail:async()=>{throw Error('mock failure')},
  });
  await assert.rejects(persistAndSendEmailCode({identifier:'same-email',tokenHash:'old-hash',confirmation:{signal:new AbortController().signal,onStarted:()=>{}}}));
  assert.equal(JSON.stringify(predicates[1]),JSON.stringify([['identifier','same-email'],['token','old-hash']]));
@@ -69,7 +69,7 @@ test('failed old attempt cleanup targets only its own hash',async()=>{
 for (const confirmed of [false,true,"forbidden"]) test(`registration route emits ${confirmed?'confirmed success':'failure'} through actual delivery chain`,async()=>{
  const p=provider(confirmed==='forbidden'?[[200,{id:'mail-1',status:'pending'}],[403,{}]]:confirmed?[[200,{id:'mail-1',status:'pending'}],[200,{id:'mail-1',status:'sent'}]]:[[401,{}]]);
  const db={delete:()=>({where:async()=>{}}),insert:()=>({values:async()=>{}}),query:{users:{findFirst:async()=>null}}};
- const delivery=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{getDb:()=>db,authVerificationTokens:{},eq:()=>{},and:()=>{},...p});
+ const delivery=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{getDb:()=>db,authVerificationTokens:{},eq:()=>{},and:()=>{},...p, sendEmail:p.sendZeaburEmail});
  const chain={trim(){return this},toLowerCase(){return this},email(){return this}};
  const helper=load('src/lib/auth/email-code-response.ts','emailCodeResponse');
  const {applyHeaderPolicy}=load('src/lib/security/header-policy.ts','applyHeaderPolicy');
@@ -95,7 +95,7 @@ test('insert finishing after abort never sends and cleans only this token',async
  const controller=new AbortController();let finishInsert;let sends=0;const predicates=[];
  const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
  getDb:()=>({delete:()=>({where:async x=>predicates.push(x)}),insert:()=>({values:()=>new Promise(r=>finishInsert=r)})}),
- authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...parts)=>parts,sendZeaburEmail:async()=>{sends++},
+ authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...parts)=>parts,sendEmail:async()=>{sends++},
  });
  const work=persistAndSendEmailCode({identifier:'email',tokenHash:'hash',confirmation:{signal:controller.signal,onStarted:()=>assert.fail('must not start')}});
  await new Promise(r=>setImmediate(r));controller.abort();finishInsert();await assert.rejects(work);
@@ -104,7 +104,7 @@ test('insert finishing after abort never sends and cleans only this token',async
 for(const succeeds of [true,false]) test(`reset-style delivery without confirmation retains ${succeeds?'acceptance':'failure'} semantics`,async()=>{
  const p=provider(succeeds?[[200,{id:'mail-1',status:'pending'}]]:[[401,{}]]);let deletes=0;
  const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
- getDb:()=>({delete:()=>({where:async()=>deletes++}),insert:()=>({values:async()=>{}})}),authVerificationTokens:{},eq:()=>{},and:()=>{},...p});
+ getDb:()=>({delete:()=>({where:async()=>deletes++}),insert:()=>({values:async()=>{}})}),authVerificationTokens:{},eq:()=>{},and:()=>{},...p, sendEmail:p.sendZeaburEmail});
  const work=persistAndSendEmailCode({identifier:'reset:synthetic',tokenHash:'hash'});
  if(succeeds)await work;else await assert.rejects(work);
  assert.equal(p.calls.length,1);assert.equal(deletes,succeeds?1:2);
@@ -152,7 +152,7 @@ for (const outcome of ['403','404','429','500','network','json','unknown','missi
   });
   const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
    getDb:()=>({delete:()=>({where:async x=>predicates.push(x)}),insert:()=>({values:async x=>inserts.push(x)})}),
-   authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...x)=>x,...p,
+   authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...x)=>x,...p,sendEmail:p.sendZeaburEmail,
   });
   const expiresAt=new Date('2026-10-18T10:10:00Z');
   const work=persistAndSendEmailCode({identifier:'signup:synthetic',tokenHash:'hash',expiresAt,confirmation:{signal:controller.signal,onStarted:()=>{}}});
