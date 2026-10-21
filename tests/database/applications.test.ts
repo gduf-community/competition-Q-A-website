@@ -1940,6 +1940,60 @@ test('official resolution: selected student does not imply whole team; teachers 
   assert.equal(decryptAwardSource(stored[0].student_no_ciphertext), '20260001');
 });
 
+test('official resolution maps student originals explicitly after deleting, reordering and correcting homonyms', async () => {
+  for (const scenario of ['delete-first', 'reverse', 'homonyms']) {
+    const originals = [{ officialName: scenario === 'homonyms' ? '同名' : '张甲', college: '甲学院' }, { officialName: scenario === 'homonyms' ? '同名' : '李乙', college: '乙学院' }];
+    const order = scenario === 'delete-first' ? [1] : [1, 0];
+    const recipients = order.map((index, position) => ({ ...originals[index], officialName: `核对后${position}`, major: '人工专业' }));
+    const f = await awardResolutionFixture([{ awardKind: 'team', levelRaw: '二等奖', recipients: originals }]);
+    const rowId = f.preview.rows[0].rowId;
+    const patch = { expectedVersion: 1, decision: 'resolve', fields: { recipients }, recipients: order.map((_, recipientIndex) => ({ recipientIndex, decision: 'manual' })), advisors: [], note: '逐个核对原始条目，不能按位置或同名猜测' };
+    await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, patch), { code: 'RECIPIENT_SOURCE_REQUIRED' });
+    await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { ...patch, recipients: order.map((_, recipientIndex) => ({ recipientIndex, sourceRecipientIndex: 99, decision: 'manual' })) }), { code: 'INVALID_RECIPIENT_SOURCE' });
+    if (order.length > 1) await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { ...patch, recipients: order.map((_, recipientIndex) => ({ recipientIndex, sourceRecipientIndex: 0, decision: 'manual' })) }), { code: 'INVALID_RECIPIENT_SOURCE' });
+    const ready = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { ...patch, recipients: order.map((sourceRecipientIndex, recipientIndex) => ({ recipientIndex, sourceRecipientIndex, decision: 'manual' })) });
+    const restored = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, { recipientIndex: 0 });
+    assert.equal(restored.sourceRecipientIndex, 1); assert.equal(restored.official?.college, '乙学院'); assert.equal(restored.corrected.officialName, '核对后0');
+    const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: ready.batchVersion, selectedRowIds: [rowId], grouping: [{ kind: 'team', rowIds: [rowId], levelRaw: '二等奖' }] });
+    const stored = (await query('SELECT * FROM official_award_member WHERE award_id=$1 ORDER BY sort_order', [awardId])).rows;
+    assert.deepEqual(stored.map(v => v.official_name), order.map(index => originals[index].officialName));
+    assert.deepEqual(stored.map(v => v.college_snapshot), order.map(index => originals[index].college));
+    for (const member of stored) assert.deepEqual(member.snapshot_sources_json, { school: 'unknown', college: 'official', major: 'manual', grade: 'unknown' });
+  }
+});
+
+test('official resolution never borrows a student original for a new manual recipient', async () => {
+  const f = await awardResolutionFixture([{ officialName: '原始学生', college: '共同学院', awardKind: 'individual', levelRaw: '二等奖' }]);
+  const rowId = f.preview.rows[0].rowId;
+  const ready = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'manual', sourceRecipientIndex: null, fields: { officialName: '新增学生' }, advisors: [], note: '新增人工学生，无原始条目' });
+  assert.equal((await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {})).official, null);
+  const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: ready.batchVersion, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] });
+  const stored = (await query('SELECT * FROM official_award_member WHERE award_id=$1', [awardId])).rows[0];
+  assert.equal(stored.official_name, '新增学生'); assert.equal(stored.snapshot_sources_json.college, 'manual');
+});
+
+test('official resolution maps advisor originals independently of decision order for manual and registration choices', async () => {
+  for (const decision of ['manual', 'choose_candidate'] as const) for (const order of [[1], [1, 0]]) {
+    const f = await awardResolutionFixture([{ officialName: '账号姓名', awardKind: 'individual', levelRaw: '二等奖', advisorNames: ['王老师原文', '李老师原文'] }], 'award_per_row', { advisors: [{ name: '同名老师', college: '甲学院', major: '甲专业', phone: '13800000003', email: 'teacher-a@example.invalid' }, { name: '同名老师', college: '乙学院', major: '乙专业', phone: '13800000004', email: 'teacher-b@example.invalid' }] });
+    const rowId = f.preview.rows[0].rowId;
+    const teachers = order.map(index => decision === 'manual' ? { decision, sourceAdvisorIndex: index, displayName: '同名老师', college: index ? '乙学院' : '甲学院' } : { decision, sourceAdvisorIndex: index, candidate: { ...f.pointer, memberPosition: index } });
+    const patch = { expectedVersion: 1, decision: 'choose_candidate', candidate: f.pointer, advisors: teachers, note: '逐个指定老师原文，仅确认第二位或反序' };
+    await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { ...patch, advisors: teachers.map(t => ({ ...t, sourceAdvisorIndex: 19 })) }), { code: 'INVALID_ADVISOR_SOURCE' });
+    if (teachers.length > 1) await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { ...patch, advisors: teachers.map(t => ({ ...t, sourceAdvisorIndex: 1 })) }), { code: 'INVALID_ADVISOR_SOURCE' });
+    const ready = await patchOfficialAwardRow(f.actor, f.batchId, rowId, patch);
+    assert.deepEqual((await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {})).advisorSelections.map(t => t.sourceAdvisorIndex), order);
+    const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: ready.batchVersion, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] });
+    const stored = (await query('SELECT * FROM official_award_advisor WHERE award_id=$1 ORDER BY sort_order', [awardId])).rows;
+    assert.deepEqual(stored.map(t => t.official_name), order.map(index => index ? '李老师原文' : '王老师原文'));
+    assert.deepEqual(stored.map(t => t.college_snapshot), order.map(index => index ? '乙学院' : '甲学院'));
+  }
+  const f = await awardResolutionFixture([{ officialName: '账号姓名', awardKind: 'individual', levelRaw: '二等奖', advisorNames: ['不能冒领的原文'] }]);
+  const rowId = f.preview.rows[0].rowId;
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'manual', advisors: [{ decision: 'manual', displayName: '新增老师' }], note: '无来源索引不继承官方原文' });
+  const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 2, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] });
+  assert.equal((await query('SELECT official_name FROM official_award_advisor WHERE award_id=$1', [awardId])).rows[0].official_name, null);
+});
+
 test('official resolution: missing fields, unregistered people and homonyms stay unverified; explicit school/student evidence uses HMAC', async () => {
   const f = await awardResolutionFixture([{ awardKind: 'team', levelRaw: '二等奖', recipients: [{ officialName: '同名' }, { officialName: '同名' }, { officialName: '未注册学生', studentNo: '000099', school: '合成学校' }] }]);
   const rowId = f.preview.rows[0].rowId;
@@ -2041,7 +2095,7 @@ test('official resolution requires explicit teachers and correction preserves st
   assert.equal(pending.rowStatus, 'pending');
   const preview = await getOfficialAwardImportPreview(f.actor, f.batchId);
   assert.ok(preview.rows[0].warnings.includes('ADVISOR_REVIEW_REQUIRED'));
-  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'manual', advisors: [{ decision: 'manual', displayName: '同名老师' }, { decision: 'manual', displayName: '同名老师' }, { decision: 'manual', displayName: '第三老师' }], note: '逐个明确老师' });
+  await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 2, decision: 'manual', advisors: [{ decision: 'manual', sourceAdvisorIndex: 0, displayName: '同名老师' }, { decision: 'manual', sourceAdvisorIndex: 1, displayName: '同名老师' }, { decision: 'manual', sourceAdvisorIndex: 2, displayName: '第三老师' }], note: '逐个明确老师' });
   const retained = await patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 3, decision: 'manual', note: '保留既有明确老师决议' });
   assert.equal(retained.rowStatus, 'ready');
   const { createdAwardIds: [awardId] } = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: retained.batchVersion, selectedRowIds: [rowId], grouping: [{ kind: 'individual', rowIds: [rowId], levelRaw: '二等奖' }] });
