@@ -50,3 +50,42 @@ test('CLI refuses existing output and does not leak malformed manifest content',
   assert.equal(r.status, 1); assert.equal(r.stderr.trim(), 'ReleasePlanRejected');
   assert.equal(r.stdout, '');
 }));
+
+test('pair delivery uploads unchanged four files then plan, resumes without overwrite', () => fixture(async o => {
+  const { uploadPair } = await import('./upload-pair.mjs');
+  const { Readable } = await import('node:stream');
+  o.requestId = 'd'.repeat(32); o.planPath = path.join(o.sqlDir, 'plan.json');
+  await writeFile(o.planPath, JSON.stringify(await plan(o)));
+  const remote = new Map(), puts = [];
+  const client = {
+    getStream: async key => { if (!remote.has(key)) throw Object.assign(new Error(), {code:'NoSuchKey',status:404}); return {stream:Readable.from(remote.get(key))}; },
+    put: async (key, file, options) => { assert.equal(options.headers['x-oss-forbid-overwrite'], 'true'); assert.ok(!remote.has(key)); remote.set(key, await readFile(file)); puts.push(key); },
+  };
+  const result = await uploadPair(client, o);
+  assert.equal(result.productionExecutionAllowed, false);
+  assert.equal(result.releaseDigest, hash(await readFile(o.planPath)));
+  assert.equal(puts.length, 5); assert.ok(puts[4].endsWith('/plan.json'));
+  assert.deepEqual(await uploadPair(client, o), result); assert.equal(puts.length, 5);
+  remote.set(puts[0], Buffer.from('different'));
+  await assert.rejects(uploadPair(client, o), /ObjectTransferStopped/);
+  assert.equal(puts.length, 5);
+}));
+test('pair delivery rejects a changed persisted plan before any upload', () => fixture(async o => {
+  const { uploadPair } = await import('./upload-pair.mjs');
+  o.requestId = 'd'.repeat(32); o.planPath = path.join(o.sqlDir, 'plan.json');
+  await writeFile(o.planPath, JSON.stringify({...await plan(o), executionEnabled:true}));
+  await assert.rejects(uploadPair({getStream:()=>assert.fail('network before validation')},o), /PairDeliveryRejected/);
+}));
+test('third payload failure stops before publishing plan', () => fixture(async o => {
+  const { uploadPair } = await import('./upload-pair.mjs');
+  const { Readable } = await import('node:stream');
+  o.requestId = 'd'.repeat(32); o.planPath = path.join(o.sqlDir, 'plan.json');
+  await writeFile(o.planPath, JSON.stringify(await plan(o)));
+  const remote = new Map(), puts = [];
+  const client = {
+    getStream: async key => { if (!remote.has(key)) throw Object.assign(new Error(),{code:'NoSuchKey',status:404});return {stream:Readable.from(remote.get(key))}; },
+    put: async (key, file) => { puts.push(key); if(puts.length===3)throw new Error('synthetic failure');remote.set(key,await readFile(file)); },
+  };
+  await assert.rejects(uploadPair(client,o), /ObjectTransferStopped/);
+  assert.equal(puts.length,3); assert.ok(puts.every(key=>!key.endsWith('/plan.json')));
+}));
