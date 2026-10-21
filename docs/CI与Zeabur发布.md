@@ -1,6 +1,6 @@
-# API CI 与 Zeabur 运行边界
+# API CI 与 ECS 发布边界
 
-2026-10-21 新增[阿里云迁移候选方案](阿里云迁移部署.md)：离线构建及独立 ECS 模板，未部署；原平台运行事实不变。
+2026-10-21 现网已迁至ECS，精确版本、资源事故和更新边界见[部署记录](阿里云迁移部署.md)；源码整合不等于生产发布。
 
 2026-10-07：API 检查保持现状，仅移除 CD；Web CI 默认对所有分支 push 和 PR 自动运行。两仓没有 deploy 输入、promote job、写权限或 production 分支晋级。
 
@@ -25,9 +25,9 @@ gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <bran
 
 ## 停止 CD 与生产边界
 
-GitHub Actions 不再修改 production ref、调用部署平台或执行生产迁移。本次未改变既有 production 分支、Zeabur source/自动部署配置、线上服务、数据库或存储；平台自己的自动部署必须另核对，不能从工作流删除推断其已关闭。[API #95](https://github.com/gduf-community/competition-Q-A-website/issues/95)承接原 Web #106 的平台操作与证据。
+GitHub Actions 不修改 production ref、调用部署平台或执行生产迁移。现网已迁至ECS；旧production ref与Zeabur平台订阅属于独立边界，不能从工作流无deploy推断平台订阅已关闭。[API #95](https://github.com/gduf-community/competition-Q-A-website/issues/95)承接原 Web #106 的平台操作与证据。
 
-若另行批准发布，由维护者核对精确源码/产物、备份、运行环境与入口，按[迁移手册](./生产数据库迁移与回滚手册.md)由单一 runner 显式执行 `pnpm db:migrate`，再启动并冒烟。`pnpm start` 不迁移；Web 启动与回退均不写 API Schema/存储。代码回退可经目标仓库 revert PR 和检查，平台实际回部署与数据库恢复是独立操作。
+若另行批准发布，由维护者核对精确源码/产物、备份、运行环境与入口，按[迁移手册](./生产数据库迁移与回滚手册.md)核对目标schema，仅由单一 runner 显式执行本次已审查的新增SQL，禁止对恢复库直接重放全目录；随后验证并启动冒烟。`pnpm start` 不迁移；Web 启动与回退均不写 API Schema/存储。代码回退可经目标仓库 revert PR 和检查，平台实际回部署与数据库恢复是独立操作。
 
 旧手动晋级设计只作为[历史快照](./archive/records/CI与Zeabur发布-物理拆分前.md)。物理拆分的旧部署回执、未取得的 provider digest/入口/演练材料见[运行拆分](./Web与API运行拆分.md)。源码、本地检查、远程 CI 与生产证据分别记录。
 

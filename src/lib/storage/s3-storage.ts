@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
@@ -12,16 +12,17 @@ import {
 import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
 
 import { resolveS3Config } from "./s3-config";
+import { bufferedS3Integrity } from "./s3-integrity";
 
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
 
 let cachedClient: S3Client | null = null;
 
-function getS3Config() {
+export function getS3Config() {
   return { ...resolveS3Config(), objectPrefix: getS3ObjectPrefix() };
 }
 
-function getS3Client() {
+export function getS3Client() {
   if (cachedClient) {
     return cachedClient;
   }
@@ -81,8 +82,7 @@ export async function saveS3File(
       Key: storageKey,
       Body: bytes,
       ContentType: input.mimeType || input.file.type || "application/octet-stream",
-      ContentLength: bytes.byteLength,
-      ...(config.provider === "oss" ? { ContentMD5: createHash("md5").update(bytes).digest("base64") } : {}),
+      ...bufferedS3Integrity(bytes, config.provider),
     }),
     { abortSignal: input.signal },
   );

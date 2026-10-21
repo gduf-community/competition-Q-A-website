@@ -29,7 +29,8 @@
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
     "tests/ci/oss-probe.test.mjs",
-    "tests/ci/runtime-pair.test.mjs"
+    "tests/ci/runtime-pair.test.mjs",
+    "tests/ci/certbot-renew.test.mjs"
   ],
   "modules": {
     "core": {
@@ -46,6 +47,7 @@
       ],
       "dependsOn": [
         "security",
+        "registrations",
         "competitions",
         "profiles",
         "clubs",
@@ -55,6 +57,7 @@
         "tests/unit/data-mode.test.ts",
         "tests/unit/search.test.ts",
         "tests/unit/schema.test.ts",
+        "tests/unit/official-awards.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/ci/module-ci.test.mjs",
         "tests/ci/api-runtime.test.mjs",

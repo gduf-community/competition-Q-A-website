@@ -1,0 +1,41 @@
+#!/bin/bash
+# Template only: replace Certbot with the existing verified absolute executable.
+# Install root-owned in the existing private renewal directory; do not execute placeholders.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+renewal=/opt/competition-acme-20261021/http01-renewal
+certificate=/opt/competition-acme-20261021/config/live/competition-main-20261021/fullchain.pem
+exec >"$renewal/last-renewal.log" 2>&1
+run=$(mktemp -d "$renewal/run.XXXXXXXX")
+trap 'rm -rf -- "$run"' EXIT
+# Public certificate bytes only; never read the private key.
+before=$(sha256sum "$certificate")
+cat >"$run/deploy.sh" <<'HOOK'
+#!/bin/bash
+set -euo pipefail
+run=$(dirname -- "$0")
+touch "$run/attempted"
+trap 'touch "$run/failed"' ERR
+/usr/sbin/nginx -t
+/usr/bin/systemctl reload nginx
+touch "$run/succeeded"
+HOOK
+chmod 0700 "$run/deploy.sh"
+status=0
+@VERIFIED_CERTBOT_ABSOLUTE_PATH@ renew \
+  --config "$renewal/cli.ini" \
+  --config-dir /opt/competition-acme-20261021/config \
+  --work-dir /opt/competition-acme-20261021/work \
+  --logs-dir /opt/competition-acme-20261021/logs \
+  --cert-name competition-main-20261021 \
+  --non-interactive --no-directory-hooks --max-log-backups 10 \
+  --deploy-hook "$run/deploy.sh" || status=$?
+after=$(sha256sum "$certificate")
+if (( status != 0 )); then echo CERTBOT_FAILED; exit "$status"; fi
+if [[ -e "$run/failed" ]] || { [[ -e "$run/attempted" || "$before" != "$after" ]] && [[ ! -e "$run/succeeded" ]]; }; then
+  echo CERTIFICATE_DEPLOY_FAILED
+  exit 1
+fi
+if [[ -e "$run/succeeded" ]]; then echo CERTIFICATE_DEPLOY_SUCCEEDED; else echo CERTIFICATE_RENEWAL_NOT_NEEDED; fi
+# No reusable deploy.ok: only markers from this invocation are accepted.

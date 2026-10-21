@@ -1,0 +1,4 @@
+# Equivalent budget drop-in; current target persists these properties in system.control.
+[Slice]
+MemoryHigh=896M
+MemoryMax=1024M
