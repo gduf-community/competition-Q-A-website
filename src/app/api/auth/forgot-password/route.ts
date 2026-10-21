@@ -10,6 +10,7 @@ import {
   resolveForgotPasswordDailyLimitTimezone,
 } from "@/lib/auth/password-reset";
 import { persistAndSendEmailCode } from "@/lib/auth/email-code-delivery";
+import { EmailConfirmationUnconfirmedError } from "@/lib/server/email/zeabur-email";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { users } from "@/lib/db/schema";
@@ -25,6 +26,8 @@ import { hashSecurityIdentifier, resolveClientIp } from "@/lib/security/security
 const forgotPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email("请输入有效邮箱"),
 });
+
+const RESET_REQUEST_MESSAGE = "如果该邮箱已注册，请留意查收重置验证码；邮件可能延迟，请勿立即重发。";
 
 const FORGOT_PASSWORD_IP_WINDOW_MS = 60 * 60 * 1000;
 const FORGOT_PASSWORD_EMAIL_COOLDOWN_MS = 60 * 1000;
@@ -141,7 +144,7 @@ export async function POST(request: Request) {
         // 防止账号枚举：无论用户是否存在，统一返回成功。
         if (!user || !user.passwordHash || user.status !== "active") {
           return NextResponse.json(
-            { message: "如果该邮箱已注册，我们已发送重置验证码，请注意查收。" },
+            { message: RESET_REQUEST_MESSAGE },
             { status: 200 },
           );
         }
@@ -152,6 +155,7 @@ export async function POST(request: Request) {
 
         try {
           await persistAndSendEmailCode({
+            signal: guardedRequest.signal,
             email,
             identifier,
             tokenHash,
@@ -163,6 +167,12 @@ export async function POST(request: Request) {
             expireMinutes,
           });
         } catch (error) {
+          if (error instanceof EmailConfirmationUnconfirmedError) {
+            // Same response as unknown accounts and accepted requests; no account-existence oracle.
+            // The delivery helper retains this attempt's hash and original expiry.
+            console.error("[auth/forgot-password] email confirmation unavailable");
+            return NextResponse.json({ message: RESET_REQUEST_MESSAGE }, { status: 200 });
+          }
           console.error("[auth/forgot-password] email delivery failed:", error);
           await logForgotPasswordEvent({
             request: guardedRequest,
@@ -182,7 +192,7 @@ export async function POST(request: Request) {
         });
 
         return NextResponse.json(
-          { message: "如果该邮箱已注册，我们已发送重置验证码，请注意查收。" },
+          { message: RESET_REQUEST_MESSAGE },
           { status: 200 },
         );
       } catch (error) {

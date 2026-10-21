@@ -2,7 +2,8 @@ import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { authVerificationTokens } from "@/lib/db/schema";
-import { EmailConfirmationUnconfirmedError, sendZeaburEmail } from "@/lib/server/email/zeabur-email";
+import { EmailConfirmationUnconfirmedError } from "@/lib/server/email/zeabur-email";
+import { sendEmail } from "@/lib/server/email/email-provider";
 
 interface EmailCodeMessageInput {
   title: string;
@@ -17,6 +18,7 @@ interface PersistAndSendEmailCodeInput extends EmailCodeMessageInput {
   tokenHash: string;
   expiresAt: Date;
   subject: string;
+  signal?: AbortSignal;
   confirmation?: { signal: AbortSignal; onStarted: () => void };
 }
 
@@ -45,12 +47,12 @@ export async function persistAndSendEmailCode(
 ) {
   const db = getDb();
 
-  input.confirmation?.signal.throwIfAborted();
+  (input.confirmation?.signal ?? input.signal)?.throwIfAborted();
   await db
     .delete(authVerificationTokens)
     .where(eq(authVerificationTokens.identifier, input.identifier));
 
-  input.confirmation?.signal.throwIfAborted();
+  (input.confirmation?.signal ?? input.signal)?.throwIfAborted();
   await db.insert(authVerificationTokens).values({
     identifier: input.identifier,
     token: input.tokenHash,
@@ -58,14 +60,14 @@ export async function persistAndSendEmailCode(
   });
 
   try {
-    input.confirmation?.signal.throwIfAborted();
+    (input.confirmation?.signal ?? input.signal)?.throwIfAborted();
     input.confirmation?.onStarted();
-    await sendZeaburEmail({
+    await sendEmail({
       to: [input.email],
       subject: input.subject,
       html: buildEmailCodeHtml(input),
       text: buildEmailCodeText(input),
-    }, input.confirmation);
+    }, input.confirmation, input.signal);
   } catch (error) {
     // Uncertain confirmation is not a rejection; preserve the accepted code and original expiry.
     if (error instanceof EmailConfirmationUnconfirmedError) throw error;
