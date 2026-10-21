@@ -1,3 +1,4 @@
+import { EmailQuotaExceededError } from "@/lib/server/email/resend-email";
 import { EmailConfirmationUnconfirmedError } from "@/lib/server/email/zeabur-email";
 import { secureResponse } from "@/lib/security/response-headers";
 import { emailCodeResponse } from "@/lib/auth/email-code-response";
@@ -146,6 +147,10 @@ export async function POST(request: Request) {
           { status: 200 },
         );
       } catch (error) {
+        if (error instanceof EmailQuotaExceededError) {
+          return NextResponse.json({ state: "failed", reason: "email_quota_exceeded",
+            message: "邮件服务免费额度已用完，暂时无法发送验证码，请稍后再试；请勿连续重发。" }, { status: 503 });
+        }
         if (error instanceof EmailConfirmationUnconfirmedError) {
           console.error("[register/send-code] confirmation unavailable after provider acceptance");
           return NextResponse.json({ state: "unconfirmed", reason: "provider_confirmation_unavailable",
