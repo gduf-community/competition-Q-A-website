@@ -249,6 +249,7 @@ test("changing an approved roster reverts the certificate to pending review and 
 
   // 新成员为 pending：成果页无感知，也不可读取成员名单；审核视图完整可见。
   assert.deepEqual(await listMyAwards(newMemberId), []);
+  assert.deepEqual(await listMyAwards(memberIds[0]), []); // 复审中不计入已核验成员成果
   assert.equal(await listAwardMembersForUser(id, newMemberId, false), null);
   const reviewView = await getAwardForReviewById(id);
   assert.equal(reviewView?.status, "pending");
