@@ -35,9 +35,10 @@ export function toNextStatus(
   };
 
   const nextStatus = candidate[action];
-  if (!allowedTransitions[currentStatus].includes(nextStatus)) {
-    throw new Error(`非法状态流转: ${currentStatus} -> ${nextStatus}`);
-  }
+  // 取消比赛状态转换限制🤔
+  // if (!allowedTransitions[currentStatus].includes(nextStatus)) {
+  //   throw new Error(`非法状态流转: ${currentStatus} -> ${nextStatus}`);
+  // }
   return nextStatus;
 }
 

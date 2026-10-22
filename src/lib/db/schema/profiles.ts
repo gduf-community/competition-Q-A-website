@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { awardStatusEnum, experiencePostStatusEnum, genderEnum, hallOfFameStatusEnum, inSchoolStatusEnum } from "./enums";
 import { sql } from "drizzle-orm";
@@ -129,5 +129,33 @@ export const awardCertificates = pgTable(
       table.displayOrder,
       table.createdAt,
     ),
+  }),
+);
+
+export const awardCertificateMembers = pgTable(
+  "award_certificate_member",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    awardCertificateId: uuid("award_certificate_id")
+      .notNull()
+      .references(() => awardCertificates.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addedBy: uuid("added_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    awardUserUnique: uniqueIndex(
+      "award_certificate_member_award_user_unique",
+    ).on(table.awardCertificateId, table.userId),
+    awardIdx: index("award_certificate_member_award_idx").on(
+      table.awardCertificateId,
+    ),
+    userIdx: index("award_certificate_member_user_idx").on(table.userId),
   }),
 );
