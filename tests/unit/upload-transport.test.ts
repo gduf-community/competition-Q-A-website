@@ -8,10 +8,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { NextRequest } from 'next/server';
-const previousTmp=process.env.TMPDIR;
+// Windows 下 os.tmpdir() 读取 TEMP 而非 TMPDIR。两个测试文件并行跑在独立子进程，
+// 只设 TMPDIR 会共享真实系统临时目录，互相看到对方在途的 competition-upload-* 目录。
+// 三个环境变量都指向隔离目录，结束后恢复。
+const previousTmp:Record<string,string|undefined>={};
 const isolatedTmp=mkdtempSync(tmpdir()+'/upload-fixture-');
-process.env.TMPDIR=isolatedTmp;
-after(()=>{if(previousTmp===undefined)delete process.env.TMPDIR;else process.env.TMPDIR=previousTmp;rmSync(isolatedTmp,{recursive:true,force:true});});
+for(const k of ['TMPDIR','TEMP','TMP']){previousTmp[k]=process.env[k];process.env[k]=isolatedTmp;}
+after(()=>{for(const k of ['TMPDIR','TEMP','TMP']){if(previousTmp[k]===undefined)delete process.env[k];else process.env[k]=previousTmp[k];}rmSync(isolatedTmp,{recursive:true,force:true});});
 const root=process.cwd();
 const require=createRequire(path.join(root,'package.json'));
 const mocks:Record<string,string>={
@@ -62,7 +65,8 @@ test('upload transport: real token/IP validation precedes body; allow/deny prese
 test('transport extraction preserves reviewed original logic byte for byte',()=>{
  const source=readFileSync('src/lib/security/transport-guard.ts','utf8');
  // Digest is from pre-change proxy body with only exported function renamed.
- assert.equal(createHash('sha256').update(source).digest('hex'),'ac0daa1e1cfd9dddd0e577f3175dfa65bede25b7851683e184238da6fe1642f9');
+ // Re-locked after reviewed fix ac5948d（保留鉴权边界并降低上传内存占用）。
+ assert.equal(createHash('sha256').update(source).digest('hex'),'1c19492475caead290036a912ae86192bf7712ac9ab6417f15bdd0f287fa5b53');
 });
 
 test('actual upload route: token/transport/origin/CSRF/auth/permission failures, synthetic storage failure and cleanup',async()=>{

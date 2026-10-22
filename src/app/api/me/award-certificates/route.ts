@@ -1,19 +1,22 @@
-import { listMyAwards } from "@/server/repositories/award-showcase-repository";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/db/config";
-import { awardCertificates } from "@/lib/db/schema";
+import { isMissingRelationError } from "@/lib/db/errors";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
+import {
+  createAwardWithMembers,
+  listMyAwards,
+} from "@/server/repositories/award-showcase-repository";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 import { saveAwardImageVariants } from "@/server/services/award-image-service";
 
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
+const MAX_MEMBERS = 20;
 
 const awardUploadSchema = z.object({
   competitionId: z.string().min(1, "请提供比赛 ID。"),
@@ -23,6 +26,13 @@ const awardUploadSchema = z.object({
 function mapUploadError(error: unknown) {
   if (error instanceof z.ZodError) {
     return { status: 400, message: "奖状参数不合法，请检查后重试。" };
+  }
+
+  if (isMissingRelationError(error)) {
+    return {
+      status: 503,
+      message: "奖状功能尚未就绪，请联系管理员执行数据库迁移。",
+    };
   }
 
   if (error instanceof Error) {
@@ -40,6 +50,9 @@ function mapUploadError(error: unknown) {
         status: 404,
         message: "比赛不存在，请确认比赛 ID 是否正确。",
       };
+    }
+    if (error.message.includes("成员账号") || error.message.includes("不能超过") || error.message.includes("成员参数")) {
+      return { status: 400, message: error.message };
     }
   }
 
@@ -102,23 +115,37 @@ export async function POST(request: Request) {
         fileName: file.name,
       });
 
-      const db = getDb();
-      const [row] = await db
-        .insert(awardCertificates)
-        .values({
-          userId: sessionUser.id!,
-          competitionId: body.competitionId,
-          competitionTitle: competition.title,
-          awardLevel:
-            sanitizeOptionalText(body.awardLevel, {
-              allowNewline: false,
-              emptyToNull: true,
-            }) ?? null,
-          imageUrl: variants.imageUrl,
-          imageThumbUrl: variants.imageThumbUrl,
-          imageLargeUrl: variants.imageLargeUrl,
-        })
-        .returning({ id: awardCertificates.id });
+      // 严格校验成员参数：超限或非法 UUID 直接 400，不再静默忽略。
+      const memberIds = [
+        ...new Set(
+          formData
+            .getAll("memberIds")
+            .map((value) => String(value).trim())
+            .filter((value) => value.length > 0 && value !== sessionUser.id),
+        ),
+      ];
+      if (memberIds.length > MAX_MEMBERS) {
+        throw new Error(`获奖成员不能超过 ${MAX_MEMBERS} 人。`);
+      }
+      if (memberIds.some((value) => !z.string().uuid().safeParse(value).success)) {
+        throw new Error("成员参数不合法。");
+      }
+
+      // 奖状与成员名单在同一事务内创建：成员校验失败整体回滚，不留孤儿记录。
+      const row = await createAwardWithMembers({
+        userId: sessionUser.id!,
+        competitionId: body.competitionId,
+        competitionTitle: competition.title,
+        awardLevel:
+          sanitizeOptionalText(body.awardLevel, {
+            allowNewline: false,
+            emptyToNull: true,
+          }) ?? null,
+        imageUrl: variants.imageUrl,
+        imageThumbUrl: variants.imageThumbUrl,
+        imageLargeUrl: variants.imageLargeUrl,
+        memberIds,
+      });
 
       await reportEvent({
         userId: sessionUser.id!,

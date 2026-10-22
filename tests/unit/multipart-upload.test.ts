@@ -6,10 +6,13 @@ import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { parsePrivateMultipart, acquireUploadSlot, MultipartUploadError } from '../../src/lib/storage/multipart-upload';
 import { assertFileContentMatchesExtension } from '../../src/lib/storage/file-security';
-const previousTmp=process.env.TMPDIR;
+// Windows 下 os.tmpdir() 读取 TEMP 而非 TMPDIR。两个测试文件并行跑在独立子进程，
+// 只设 TMPDIR 会共享真实系统临时目录，互相看到对方在途的 competition-upload-* 目录。
+// 三个环境变量都指向隔离目录，结束后恢复。
+const previousTmp:Record<string,string|undefined>={};
 const isolatedTmp=mkdtempSync(tmpdir()+'/upload-fixture-');
-process.env.TMPDIR=isolatedTmp;
-after(()=>{if(previousTmp===undefined)delete process.env.TMPDIR;else process.env.TMPDIR=previousTmp;rmSync(isolatedTmp,{recursive:true,force:true});});
+for(const k of ['TMPDIR','TEMP','TMP']){previousTmp[k]=process.env[k];process.env[k]=isolatedTmp;}
+after(()=>{for(const k of ['TMPDIR','TEMP','TMP']){if(previousTmp[k]===undefined)delete process.env[k];else process.env[k]=previousTmp[k];}rmSync(isolatedTmp,{recursive:true,force:true});});
 const dirs=async()=> (await readdir(tmpdir())).filter(n=>n.startsWith('competition-upload-')).sort();
 function request(sizes:number[], signal?:AbortSignal, malformed=false) {
  const boundary='fixture-boundary';
@@ -22,7 +25,10 @@ function request(sizes:number[], signal?:AbortSignal, malformed=false) {
 test('private spool: exact single/total boundaries, no path trust, mode and cleanup',async()=>{
  const before=await dirs();
  const parsed=await parsePrivateMultipart(request(Array(5).fill(20*1024*1024)),new AbortController().signal);
- try{assert.deepEqual(parsed.files.map(f=>f.size),Array(5).fill(20*1024*1024));const added=(await dirs()).filter(n=>!before.includes(n));assert.equal(added.length,1);assert.equal((await stat(tmpdir()+'/'+added[0])).mode&511,448);assert.equal((await stat(tmpdir()+'/'+added[0]+'/0')).mode&511,384);assertFileContentMatchesExtension(parsed.files[0].name,new Uint8Array(await parsed.files[0].arrayBuffer()));}finally{await parsed.cleanup();}
+ try{assert.deepEqual(parsed.files.map(f=>f.size),Array(5).fill(20*1024*1024));const added=(await dirs()).filter(n=>!before.includes(n));assert.equal(added.length,1);
+ // NTFS 不暴露 POSIX 权限位（恒报 0o666），仅在有权限位的平台断言目录 0o700 / 文件 0o600。
+ if(process.platform!=='win32'){assert.equal((await stat(tmpdir()+'/'+added[0])).mode&511,448);assert.equal((await stat(tmpdir()+'/'+added[0]+'/0')).mode&511,384);}
+ assertFileContentMatchesExtension(parsed.files[0].name,new Uint8Array(await parsed.files[0].arrayBuffer()));}finally{await parsed.cleanup();}
  assert.deepEqual(await dirs(),before);
 });
 test('over single, total, count and malformed multipart all clean up',async()=>{

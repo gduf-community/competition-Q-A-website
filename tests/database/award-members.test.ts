@@ -1,0 +1,374 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { Pool } from "pg";
+import {
+  addAwardMembers,
+  createAwardWithMembers,
+  getAwardForReviewById,
+  getVisibleAwardById,
+  listApprovedAwardsForGallery,
+  listAwardMembers,
+  listAwardMembersForUser,
+  listMyAwards,
+  listVisibleAwards,
+  removeAwardMember,
+  reviewAward,
+} from "@/server/repositories/award-showcase-repository";
+
+// Never read .env files or accept the application's DATABASE_URL as a fallback.
+const rawUrl = process.env.TEST_DATABASE_URL;
+if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; use a disposable local PostgreSQL *_test database.");
+const url = new URL(rawUrl);
+if (!["postgres:", "postgresql:"].includes(url.protocol) ||
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    !/^\/[a-z0-9_]+_test$/.test(url.pathname) || url.search) {
+  throw new Error("Database tests require a loopback PostgreSQL *_test database without URL options.");
+}
+
+const databaseName = `regression_${randomUUID().replaceAll("-", "")}_test`;
+const setupPool = new Pool({ connectionString: rawUrl, connectionTimeoutMillis: 5000 });
+url.pathname = `/${databaseName}`;
+const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
+let databaseCreated = false;
+
+before(async () => {
+  await setupPool.query(`CREATE DATABASE "${databaseName}"`);
+  databaseCreated = true;
+  process.env.DATABASE_URL = url.toString();
+  process.env.PG_SSL = "false";
+  const client = await testPool.connect();
+  try {
+    const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
+    const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+    // The production runner replays every file on startup; verify both fresh and repeat runs.
+    for (const file of [...files, ...files]) {
+      await client.query("BEGIN");
+      try {
+        await client.query(await readFile(new URL(file, directory), "utf8"));
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw new Error(`Test migration failed: ${file}`, { cause: error });
+      }
+    }
+  } finally {
+    client.release();
+  }
+});
+
+after(async () => {
+  const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
+  await globals.__competitionPool?.end();
+  delete globals.__competitionPool;
+  delete globals.__competitionDb;
+  await testPool.end();
+  try {
+    if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`);
+  } finally {
+    await setupPool.end();
+  }
+});
+
+async function query(text: string, values: unknown[] = []) {
+  return testPool.query(text, values);
+}
+
+async function createUser(name: string, college: string, status = "active") {
+  const id = randomUUID();
+  await query('INSERT INTO "user" (id, name, email, college, status) VALUES ($1,$2,$3,$4,$5)',
+    [id, name, `${id}@example.invalid`, college, status]);
+  return id;
+}
+
+async function createCompetition() {
+  const id = randomUUID();
+  await query("INSERT INTO competition (id,slug,title,category,summary,department,status) VALUES ($1,$2,'奖状回归比赛','数学','测试','学院','registration_open')",
+    [id, id]);
+  return id;
+}
+
+async function createReviewer() {
+  return createUser("审核管理员", "教务处");
+}
+
+async function awardFixture(memberCount = 2) {
+  const ownerId = await createUser("奖状上传者", "金融学院");
+  const memberIds: string[] = [];
+  for (let index = 1; index <= memberCount; index += 1) {
+    memberIds.push(await createUser(`获奖成员${index}`, "会计学院"));
+  }
+  const competitionId = await createCompetition();
+  const { id } = await createAwardWithMembers({
+    userId: ownerId,
+    competitionId,
+    competitionTitle: "回归测试奖状",
+    awardLevel: "一等奖",
+    imageUrl: "uploads/awards/fixture.png",
+    imageThumbUrl: "uploads/awards/fixture-thumb.png",
+    imageLargeUrl: "uploads/awards/fixture-large.png",
+    memberIds,
+  });
+  return { id, ownerId, memberIds, competitionId };
+}
+
+async function memberRows(awardId: string) {
+  const { rows } = await query(
+    "SELECT id, user_id, status, source, added_by, verified_by, verified_at, removed_at FROM award_certificate_member WHERE award_certificate_id=$1",
+    [awardId]);
+  return rows as Array<{
+    id: string; user_id: string; status: string; source: string; added_by: string | null;
+    verified_by: string | null; verified_at: Date | null; removed_at: Date | null;
+  }>;
+}
+
+async function certRow(awardId: string) {
+  const { rows } = await query(
+    "SELECT user_id, status, show_on_homepage, reviewer_id, review_comment, reviewed_at FROM award_certificate WHERE id=$1",
+    [awardId]);
+  return rows[0] as {
+    user_id: string; status: string; show_on_homepage: boolean; reviewer_id: string | null;
+    review_comment: string | null; reviewed_at: Date | null;
+  };
+}
+
+function sortedNames(rows: Array<{ name: string }>) {
+  return rows.map((row) => row.name).sort();
+}
+
+test("award upload validates every member inside the transaction and rolls back the certificate", async () => {
+  const ownerId = await createUser("事务上传者", "金融学院");
+  const competitionId = await createCompetition();
+  const input = {
+    userId: ownerId,
+    competitionId,
+    competitionTitle: "事务回滚奖状",
+    awardLevel: "一等奖",
+    imageUrl: "uploads/awards/tx.png",
+    imageThumbUrl: "uploads/awards/tx-thumb.png",
+    imageLargeUrl: "uploads/awards/tx-large.png",
+  };
+  const countByCompetition = () => query(
+    "SELECT count(*)::int AS n FROM award_certificate WHERE competition_id=$1", [competitionId]);
+
+  // 不存在的成员 → 整单回滚，不留孤儿奖状。
+  await assert.rejects(createAwardWithMembers({ ...input, memberIds: [randomUUID()] }), /部分成员账号不存在或已停用/);
+  assert.equal((await countByCompetition()).rows[0].n, 0);
+
+  // 已停用账号同样被拒绝。
+  const disabledId = await createUser("已停用成员", "金融学院", "disabled");
+  await assert.rejects(createAwardWithMembers({ ...input, memberIds: [disabledId] }), /部分成员账号不存在或已停用/);
+  assert.equal((await countByCompetition()).rows[0].n, 0);
+
+  // 后续添加成员沿用同一校验：失败不产生任何名单变化。
+  const created = await createAwardWithMembers({ ...input, memberIds: [] });
+  const rosterBefore = await listAwardMembers(created.id);
+  assert.equal(rosterBefore.length, 1);
+  await assert.rejects(addAwardMembers(created.id, [randomUUID(), disabledId], ownerId), /部分成员账号不存在或已停用/);
+  assert.deepEqual(await listAwardMembers(created.id), rosterBefore);
+});
+
+test("upload success records owner as upload source and collaborators as owner_added, all pending", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(2);
+  const rows = await memberRows(id);
+  assert.equal(rows.length, 3);
+  const byUser = new Map(rows.map((row) => [row.user_id, row]));
+  assert.deepEqual(
+    { source: byUser.get(ownerId)?.source, addedBy: byUser.get(ownerId)?.added_by },
+    { source: "upload", addedBy: ownerId });
+  for (const memberId of memberIds) {
+    assert.equal(byUser.get(memberId)?.source, "owner_added");
+    assert.equal(byUser.get(memberId)?.added_by, ownerId);
+  }
+  for (const row of rows) {
+    assert.equal(row.status, "pending");
+    assert.equal(row.verified_by, null);
+    assert.equal(row.verified_at, null);
+    assert.equal(row.removed_at, null);
+  }
+});
+
+test("approval verifies the whole roster with reviewer stamps; rejection keeps members pending", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(2);
+  const reviewerId = await createReviewer();
+  await reviewAward(id, "approve", reviewerId, "名单核验通过");
+
+  const approved = await certRow(id);
+  assert.equal(approved.status, "approved");
+  assert.equal(approved.reviewer_id, reviewerId);
+  assert.equal(approved.review_comment, "名单核验通过");
+  assert.ok(approved.reviewed_at);
+
+  const rows = await memberRows(id);
+  for (const row of rows) {
+    assert.equal(row.status, "verified");
+    assert.equal(row.verified_by, reviewerId);
+    assert.ok(row.verified_at);
+  }
+  assert.deepEqual(rows.map((row) => row.user_id).sort(), [ownerId, ...memberIds].sort());
+
+  const rejected = await awardFixture(1);
+  await reviewAward(rejected.id, "reject", reviewerId, "材料不实");
+  const rejectedCert = await certRow(rejected.id);
+  assert.equal(rejectedCert.status, "rejected");
+  assert.equal(rejectedCert.show_on_homepage, false);
+  for (const row of await memberRows(rejected.id)) {
+    assert.equal(row.status, "pending");
+    assert.equal(row.verified_by, null);
+    assert.equal(row.verified_at, null);
+  }
+});
+
+test("changing an approved roster reverts the certificate to pending review and hides it publicly", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(2);
+  const reviewerId = await createReviewer();
+  await reviewAward(id, "approve", reviewerId, "首次通过");
+  await query("UPDATE award_certificate SET show_on_homepage=true WHERE id=$1", [id]);
+
+  assert.equal((await getVisibleAwardById(id))?.memberNames.length, 3);
+  assert.ok((await listVisibleAwards()).some((award) => award.id === id));
+  assert.ok((await listApprovedAwardsForGallery()).some((award) => award.id === id));
+
+  const reviewedAtBefore = (await certRow(id)).reviewed_at;
+  const newMemberId = await createUser("新获奖成员", "法学院");
+  const roster = await addAwardMembers(id, [newMemberId], ownerId);
+  assert.equal(roster.length, 4);
+
+  // 奖状退回待审核并下墙，但保留上一次审核痕迹。
+  const reverted = await certRow(id);
+  assert.equal(reverted.status, "pending");
+  assert.equal(reverted.show_on_homepage, false);
+  assert.equal(reverted.reviewer_id, reviewerId);
+  assert.equal(reverted.review_comment, "首次通过");
+  assert.equal(reverted.reviewed_at?.getTime(), reviewedAtBefore?.getTime());
+
+  assert.equal(await getVisibleAwardById(id), null);
+  assert.ok(!(await listVisibleAwards()).some((award) => award.id === id));
+  assert.ok(!(await listApprovedAwardsForGallery()).some((award) => award.id === id));
+
+  // 新成员为 pending：成果页无感知，也不可读取成员名单；审核视图完整可见。
+  assert.deepEqual(await listMyAwards(newMemberId), []);
+  assert.deepEqual(await listMyAwards(memberIds[0]), []); // 复审中不计入已核验成员成果
+  assert.equal(await listAwardMembersForUser(id, newMemberId, false), null);
+  const reviewView = await getAwardForReviewById(id);
+  assert.equal(reviewView?.status, "pending");
+  assert.deepEqual([...(reviewView?.memberNames ?? [])].sort(),
+    ["奖状上传者", "获奖成员1", "获奖成员2", "新获奖成员"].sort());
+  // 已核验过的旧成员行保持 verified，等待下一次整体核验。
+  const oldRow = (await memberRows(id)).find((row) => row.user_id === memberIds[0]);
+  assert.equal(oldRow?.status, "verified");
+});
+
+test("removing a member soft-deletes and reverts; re-adding reactivates the same row", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(2);
+  const reviewerId = await createReviewer();
+  await reviewAward(id, "approve", reviewerId, "首次通过");
+
+  const before = (await memberRows(id)).find((row) => row.user_id === memberIds[0]);
+  const roster = await removeAwardMember(id, memberIds[0], ownerId);
+  assert.deepEqual(roster.map((row) => row.userId).sort(), [ownerId, memberIds[1]].sort());
+
+  const removed = (await memberRows(id)).find((row) => row.user_id === memberIds[0]);
+  assert.equal(removed?.id, before?.id);
+  assert.equal(removed?.status, "removed");
+  assert.ok(removed?.removed_at);
+
+  const reverted = await certRow(id);
+  assert.equal(reverted.status, "pending");
+  assert.equal(reverted.show_on_homepage, false);
+
+  // 再次添加同一人：reactivate 同一行而不是新增一行。
+  await addAwardMembers(id, [memberIds[0]], ownerId);
+  const sameUserRows = (await memberRows(id)).filter((row) => row.user_id === memberIds[0]);
+  assert.equal(sameUserRows.length, 1);
+  assert.equal(sameUserRows[0].id, before?.id);
+  assert.equal(sameUserRows[0].status, "pending");
+  assert.equal(sameUserRows[0].removed_at, null);
+
+  // 移除不在名单上的人不影响奖状状态（没有行被软删除就不退回审核）。
+  await reviewAward(id, "approve", reviewerId, "复审通过");
+  await removeAwardMember(id, await createUser("名单外成员", "法学院"), ownerId);
+  assert.equal((await certRow(id)).status, "approved");
+
+  // 复审通过后整份名单再次可见（可见即代表 approved 状态）。
+  const visible = await getVisibleAwardById(id);
+  assert.deepEqual([...(visible?.memberNames ?? [])].sort(), ["奖状上传者", "获奖成员1", "获奖成员2"].sort());
+});
+
+test("owner row is unremovable and non-owners cannot mutate the roster", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(1);
+  const strangerId = await createUser("陌生人", "法学院");
+
+  await assert.rejects(removeAwardMember(id, ownerId, ownerId), /上传者作为奖状成员不可移除/);
+  await assert.rejects(addAwardMembers(id, [strangerId], strangerId), /无权操作该奖状记录/);
+  await assert.rejects(removeAwardMember(id, memberIds[0], strangerId), /无权操作该奖状记录/);
+  await assert.rejects(addAwardMembers(randomUUID(), [strangerId], ownerId), /奖状记录不存在/);
+  await assert.rejects(removeAwardMember(randomUUID(), memberIds[0], ownerId), /奖状记录不存在/);
+
+  const rows = await memberRows(id);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((row) => row.status === "pending"));
+});
+
+test("listMyAwards shows members only after verification and hides removed members", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(2);
+  const reviewerId = await createReviewer();
+
+  // 待核验成员端完全无感知；上传者本人可见（含管理弹窗所需的 pending 名单）。
+  assert.deepEqual(await listMyAwards(memberIds[0]), []);
+  assert.deepEqual(await listMyAwards(memberIds[1]), []);
+  const ownerPending = await listMyAwards(ownerId);
+  assert.equal(ownerPending.length, 1);
+  assert.equal(ownerPending[0].role, "owner");
+  assert.deepEqual(sortedNames(ownerPending[0].members.map((member) => ({ name: member.name }))), ["奖状上传者", "获奖成员1", "获奖成员2"].sort());
+
+  await reviewAward(id, "approve", reviewerId, "通过");
+  const memberView = await listMyAwards(memberIds[0]);
+  assert.equal(memberView.length, 1);
+  assert.equal(memberView[0].role, "member");
+  assert.equal(memberView[0].id, id);
+  assert.deepEqual(sortedNames(memberView[0].members.map((member) => ({ name: member.name }))), ["奖状上传者", "获奖成员1", "获奖成员2"].sort());
+
+  // 移除成员2并复审后，成员2彻底不可见，成员1名单同步收窄。
+  await removeAwardMember(id, memberIds[1], ownerId);
+  await reviewAward(id, "approve", reviewerId, "复审通过");
+  assert.deepEqual(await listMyAwards(memberIds[1]), []);
+  const memberViewAfter = await listMyAwards(memberIds[0]);
+  assert.deepEqual(sortedNames(memberViewAfter[0].members.map((member) => ({ name: member.name }))), ["奖状上传者", "获奖成员1"].sort());
+});
+
+test("reviewing a non-pending certificate throws and leaves member rows untouched", async () => {
+  const { id } = await awardFixture(2);
+  const reviewerId = await createReviewer();
+  await reviewAward(id, "approve", reviewerId, "首次通过");
+  const before = (await memberRows(id)).map((row) => ({ ...row, verified_at: row.verified_at?.toISOString() ?? null }));
+
+  await assert.rejects(reviewAward(id, "approve", await createReviewer(), "重复审核"), /Award certificate is not pending/);
+  await assert.rejects(reviewAward(id, "reject", await createReviewer(), "重复驳回"), /Award certificate is not pending/);
+
+  const cert = await certRow(id);
+  assert.equal(cert.status, "approved");
+  assert.equal(cert.reviewer_id, reviewerId);
+  assert.equal(cert.review_comment, "首次通过");
+  const afterRows = (await memberRows(id)).map((row) => ({ ...row, verified_at: row.verified_at?.toISOString() ?? null }));
+  assert.deepEqual(afterRows, before);
+});
+
+test("listAwardMembersForUser exposes the roster only to owner, verified members and admins", async () => {
+  const { id, ownerId, memberIds } = await awardFixture(2);
+  const strangerId = await createUser("陌生人", "法学院");
+
+  assert.equal(await listAwardMembersForUser(randomUUID(), ownerId, false), null);
+  assert.equal(await listAwardMembersForUser(randomUUID(), ownerId, true), null);
+  assert.equal(await listAwardMembersForUser(id, strangerId, false), null);
+  assert.equal(await listAwardMembersForUser(id, memberIds[0], false), null);
+  assert.equal((await listAwardMembersForUser(id, ownerId, false))?.length, 3);
+  assert.equal((await listAwardMembersForUser(id, strangerId, true))?.length, 3);
+
+  const reviewerId = await createReviewer();
+  await reviewAward(id, "approve", reviewerId, "通过");
+  assert.equal((await listAwardMembersForUser(id, memberIds[0], false))?.length, 3);
+  assert.equal(await listAwardMembersForUser(id, strangerId, false), null);
+  assert.equal((await listAwardMembersForUser(id, strangerId, true))?.length, 3);
+});

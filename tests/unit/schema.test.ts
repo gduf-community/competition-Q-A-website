@@ -14,7 +14,7 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   delete snapshot.id;
   delete snapshot.prevId;
   const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean }> }>;
-  assert.equal(Object.keys(tables).length, 46);
+  assert.equal(Object.keys(tables).length, 47);
   for (const name of Object.keys(tables).filter(name => name.startsWith("public.official_award"))) delete tables[name];
   assert.equal(tables["public.ip_geo_mapping"].columns.ip.type, "inet");
   assert.equal(tables["public.ip_geo_mapping"].columns.local_result.type, "jsonb");
@@ -29,9 +29,9 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.question"].columns.search_text.notNull, false);
   delete tables["public.question"].columns.search_text;
   // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.
-  assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "ea9c947e4316c51e2e65547098afc7f65a9e1a570f2bac64c74cd8e6c04b8bf8");
-  assert.equal(Object.keys(snapshot.tables as object).length, 37);
-  assert.equal(Object.keys(snapshot.enums as object).length, 27);
+  assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "cfa85962fc7300865f8896e34bedd6bca76d8e8f656113f23fa09786a5e138c6");
+  assert.equal(Object.keys(snapshot.tables as object).length, 38);
+  assert.equal(Object.keys(snapshot.enums as object).length, 28);
   assert.equal(schema.users, usersDomain.users);
   assert.equal(schema.competitions, competitionDomain.competitions);
   assert.equal(schema.registrations, registrationDomain.registrations);
