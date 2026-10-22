@@ -1,4 +1,3 @@
-import { listMyAwards } from "@/server/repositories/award-showcase-repository";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -9,6 +8,10 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
+import {
+  addAwardMembers,
+  listMyAwards,
+} from "@/server/repositories/award-showcase-repository";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
 import { saveAwardImageVariants } from "@/server/services/award-image-service";
 
@@ -119,6 +122,23 @@ export async function POST(request: Request) {
           imageLargeUrl: variants.imageLargeUrl,
         })
         .returning({ id: awardCertificates.id });
+
+      const memberIds = [
+        ...new Set(
+          formData
+            .getAll("memberIds")
+            .map((value) => String(value).trim())
+            .filter(
+              (value) =>
+                value.length > 0 &&
+                value !== sessionUser.id &&
+                z.string().uuid().safeParse(value).success,
+            ),
+        ),
+      ];
+      // 获奖成员始终包含上传者本人；addAwardMembers 会连同 memberIds 一起
+      // 写入 owner 成员行，因此即使没有协作成员也必须调用。
+      await addAwardMembers(row.id, memberIds, sessionUser.id!);
 
       await reportEvent({
         userId: sessionUser.id!,
