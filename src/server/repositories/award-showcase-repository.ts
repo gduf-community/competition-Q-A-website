@@ -489,6 +489,7 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
       where: and(
         inArray(awardCertificates.id, memberAwardIds),
         ne(awardCertificates.userId, userId),
+        eq(awardCertificates.status, "approved"),
       ),
       orderBy: desc(awardCertificates.createdAt),
     });
