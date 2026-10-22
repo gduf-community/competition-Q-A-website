@@ -10,8 +10,19 @@ loadEnv({ path: ".env" });
 async function main() {
   const db = getDb();
   const inserted = await db.execute(sql`
-    INSERT INTO award_certificate_member (award_certificate_id, user_id, added_by)
-    SELECT ac.id, ac.user_id, ac.user_id
+    INSERT INTO award_certificate_member
+      (award_certificate_id, user_id, added_by, source, status, verified_by, verified_at)
+    SELECT
+      ac.id,
+      ac.user_id,
+      ac.user_id,
+      'upload',
+      CASE WHEN ac.status = 'approved'
+        THEN 'verified'::award_member_status
+        ELSE 'pending'::award_member_status
+      END,
+      CASE WHEN ac.status = 'approved' THEN ac.reviewer_id END,
+      CASE WHEN ac.status = 'approved' THEN COALESCE(ac.reviewed_at, now()) END
     FROM award_certificate ac
     WHERE NOT EXISTS (
       SELECT 1 FROM award_certificate_member m

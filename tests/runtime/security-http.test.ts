@@ -983,6 +983,144 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
 });
 
+test("award member endpoints enforce object-level authorization and strict member validation", async () => {
+  const ownerId = randomUUID(), strangerId = randomUUID(), freshId = randomUUID();
+  for (const [id, name] of [[ownerId, "HTTP第三人"], [strangerId, "HTTP陌生人"], [freshId, "HTTP新成员"]] as const) {
+    await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [id, name, `${id}@example.invalid`]);
+  }
+  const cookie = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  const ownerCookie = await cookie(ownerId);
+  const strangerCookie = await cookie(strangerId);
+  const awardId = randomUUID();
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url) VALUES($1,$2,$3,'HTTP成员授权奖状','/images/static.png','/images/static.png','/images/static.png')", [awardId, ownerId, randomUUID()]);
+  await pool.query("INSERT INTO award_certificate_member(award_certificate_id,user_id,added_by,source,status) VALUES($1,$2,$2,'upload','pending'),($1,$3,$2,'owner_added','verified')", [awardId, ownerId, studentId]);
+
+  const membersPath = `/api/me/award-certificates/${awardId}/members`;
+  // 对象级授权：陌生人（无任何关联）与不存在的奖状统一 404，不泄漏存在性。
+  const strangerView = await apiRequest(membersPath, { headers: { cookie: strangerCookie } });
+  assert.equal(strangerView.status, 404);
+  assert.equal(((await strangerView.json()) as { message: string }).message, "奖状记录不存在。");
+  assert.equal((await apiRequest(`/api/me/award-certificates/${randomUUID()}/members`, { headers: { cookie: ownerCookie } })).status, 404);
+  // 上传者、已核验成员、管理员可读。
+  const ownerView = await (await apiRequest(membersPath, { headers: { cookie: ownerCookie } })).json();
+  assert.deepEqual((ownerView.members as Array<{ userId: string }>).map((row) => row.userId).sort(), [ownerId, studentId].sort());
+  assert.equal((await apiRequest(membersPath, { headers: { cookie: studentCookie } })).status, 200);
+  assert.equal((await apiRequest(membersPath, { headers: { cookie: adminCookie } })).status, 200);
+
+  // 严格校验：超限、非法 UUID、不存在账号全部 400 且名单不变。
+  const postHeaders = { origin, cookie: ownerCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const rejectedBodies = [
+    JSON.stringify({ memberIds: Array.from({ length: 21 }, () => randomUUID()) }),
+    JSON.stringify({ memberIds: ["not-a-uuid"] }),
+    JSON.stringify({ memberIds: [randomUUID()] }),
+  ];
+  const expectedMessages = ["成员参数不合法。", "成员参数不合法。", "部分成员账号不存在或已停用。"];
+  for (const [index, body] of rejectedBodies.entries()) {
+    const response = await apiRequest(membersPath, { method: "POST", headers: postHeaders, body });
+    assert.equal(response.status, 400);
+    assert.equal(((await response.json()) as { message: string }).message, expectedMessages[index]);
+  }
+  const afterRejects = (await (await apiRequest(membersPath, { headers: { cookie: ownerCookie } })).json()).members as Array<{ userId: string }>;
+  assert.deepEqual(afterRejects.map((row) => row.userId).sort(), [ownerId, studentId].sort());
+
+  // 合法成员添加成功进入在册名单；上传者本人不可移除。
+  const added = await apiRequest(membersPath, { method: "POST", headers: postHeaders, body: JSON.stringify({ memberIds: [freshId] }) });
+  assert.equal(added.status, 200);
+  const roster = (await (await apiRequest(membersPath, { headers: { cookie: ownerCookie } })).json()).members as Array<{ userId: string }>;
+  assert.ok(roster.some((row) => row.userId === freshId));
+  const removeOwner = await apiRequest(`${membersPath}/${ownerId}`, { method: "DELETE", headers: { origin, cookie: ownerCookie, "x-csrf-token": csrf } });
+  assert.equal(removeOwner.status, 400);
+  assert.equal(((await removeOwner.json()) as { message: string }).message, "上传者作为奖状成员不可移除。");
+});
+
+test("award upload validates members transactionally and leaves no orphan certificate", async () => {
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'HTTP上传合成比赛','合成','摘要','学院','registration_open')", [competitionId]);
+  const bytes = await sharp({ create: { width: 64, height: 32, channels: 3, background: "#2860a0" } }).png().toBuffer();
+  const listing = async () => (await (await apiRequest("/api/me/award-certificates", { headers: { cookie: studentCookie } })).json()).awards as Array<{ id: string; status: string; members: unknown[] }>;
+  const uploadForm = () => {
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(bytes)], "certificate.png", { type: "image/png" }));
+    form.set("competitionId", competitionId);
+    form.set("awardLevel", "一等奖");
+    return form;
+  };
+  const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf };
+  const before = await listing();
+
+  // 合法 UUID 但账号不存在 → 400，奖状与成员行整体回滚。
+  const invalid = uploadForm();
+  invalid.append("memberIds", randomUUID());
+  const failed = await apiRequest("/api/me/award-certificates", { method: "POST", headers, body: invalid });
+  assert.equal(failed.status, 400);
+  assert.equal(((await failed.json()) as { message: string }).message, "部分成员账号不存在或已停用。");
+  assert.equal((await listing()).length, before.length);
+
+  // 正常上传成功后进入成果列表，仅含上传者本人成员行。
+  const created = await apiRequest("/api/me/award-certificates", { method: "POST", headers, body: uploadForm() });
+  assert.equal(created.status, 200);
+  const { id } = (await created.json()) as { id: string; url: string };
+  const row = (await listing()).find((award) => award.id === id);
+  assert.equal(row?.status, "pending");
+  assert.equal(row?.members.length, 1);
+});
+
+test("changing an approved roster reverts the certificate to review and hides it publicly", async () => {
+  const helperId = randomUUID(), newMemberId = randomUUID();
+  for (const [id, name] of [[helperId, "HTTP既有成员"], [newMemberId, "HTTP增补成员"]] as const) {
+    await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [id, name, `${id}@example.invalid`]);
+  }
+  const awardId = randomUUID();
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'HTTP已批准合成比赛','合成','摘要','学院','registration_open')", [competitionId]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url,status,show_on_homepage,reviewer_id,review_comment,reviewed_at) VALUES($1,$2,$3,'HTTP已批准奖状','/images/static.png','/images/static.png','/images/static.png','approved',true,$4,'HTTP首次通过',now())", [awardId, studentId, competitionId, adminId]);
+  await pool.query("INSERT INTO award_certificate_member(award_certificate_id,user_id,added_by,source,status,verified_by,verified_at) VALUES($1,$2,$2,'upload','verified',$3,now()),($1,$4,$2,'owner_added','verified',$3,now())", [awardId, studentId, adminId, helperId]);
+
+  assert.equal((await apiRequest("/api/awards/" + awardId)).status, 200);
+  assert.ok((await (await apiRequest("/api/awards")).json()).awards.some((row: { id: string }) => row.id === awardId));
+
+  const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const changed = await apiRequest(`/api/me/award-certificates/${awardId}/members`, { method: "POST", headers, body: JSON.stringify({ memberIds: [newMemberId] }) });
+  assert.equal(changed.status, 200);
+
+  // 变更已批准名单 → 退回待审核并从公开墙隐藏；管理视图可见增补成员与审核痕迹。
+  assert.equal((await apiRequest("/api/awards/" + awardId)).status, 404);
+  assert.ok(!(await (await apiRequest("/api/awards")).json()).awards.some((row: { id: string }) => row.id === awardId));
+  const mine = (await (await apiRequest("/api/me/award-certificates", { headers: { cookie: studentCookie } })).json()).awards as Array<{ id: string; status: string; showOnHomepage: boolean; reviewComment: string | null; members: Array<{ userId: string }> }>;
+  const row = mine.find((award) => award.id === awardId);
+  assert.equal(row?.status, "pending");
+  assert.equal(row?.showOnHomepage, false);
+  assert.equal(row?.reviewComment, "HTTP首次通过");
+  assert.ok(row?.members.some((member) => member.userId === newMemberId));
+});
+
+test("member removal reverts approved certificates and the 31st call hits the rate limit", async () => {
+  const victimId = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [victimId, "HTTP被移除成员", `${victimId}@example.invalid`]);
+  const awardId = randomUUID();
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'HTTP移除限流合成比赛','合成','摘要','学院','registration_open')", [competitionId]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,image_thumb_url,image_large_url,status,show_on_homepage,reviewer_id,reviewed_at) VALUES($1,$2,$3,'HTTP移除限流奖状','/images/static.png','/images/static.png','/images/static.png','approved',true,$4,now())", [awardId, studentId, competitionId, adminId]);
+  await pool.query("INSERT INTO award_certificate_member(award_certificate_id,user_id,added_by,source,status,verified_by,verified_at) VALUES($1,$2,$2,'upload','verified',$3,now()),($1,$4,$2,'owner_added','verified',$3,now())", [awardId, studentId, adminId, victimId]);
+
+  assert.ok((await (await apiRequest("/api/awards")).json()).awards.some((row: { id: string }) => row.id === awardId));
+  const path = `/api/me/award-certificates/${awardId}/members/${victimId}`;
+  const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf };
+  const first = await apiRequest(path, { method: "DELETE", headers });
+  assert.equal(first.status, 200);
+  assert.ok(!(await (await apiRequest("/api/awards")).json()).awards.some((row: { id: string }) => row.id === awardId));
+
+  let limited: Response | undefined;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await apiRequest(path, { method: "DELETE", headers });
+    if (response.status === 429) { limited = response; break; }
+    assert.equal(response.status, 200);
+  }
+  assert.ok(limited, "expected the 31st removal to hit the rate limit");
+  assert.ok(limited.headers.get("retry-after"));
+  assert.equal(((await limited.json()) as { message: string }).message, "移除成员过于频繁，请稍后再试。");
+});
+
 test("homepage featured dates beat titles and hot cache drops expired competitions without state writes", async () => {
   const prefix = `featured-http-${randomUUID()}`;
   const ids: string[] = Array.from({ length: 4 }, () => randomUUID());

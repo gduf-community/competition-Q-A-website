@@ -25,6 +25,7 @@
   "globalTests": [
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
+    "tests/database/award-members.test.ts",
     "tests/runtime/security-http.test.ts",
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
