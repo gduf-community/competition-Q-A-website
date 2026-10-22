@@ -1,4 +1,5 @@
 import process from "node:process";
+import { createHash } from "node:crypto";
 
 import { config as loadEnv } from "dotenv";
 import pg from "pg";
@@ -83,9 +84,14 @@ async function main() {
     await client.query("BEGIN");
 
     const passwordHash = await hash(password, 10);
+    // 与 src/lib/security/personal-data.ts 的 createSensitiveHash("email", ...) 保持一致。
+    // 用户邮箱在个人敏感信息回填后不再以明文存于 email 列，因此必须按哈希列查找。
+    const emailHash = createHash("sha256")
+      .update(`email:${email.trim().toLowerCase()}`)
+      .digest("hex");
     const existing = await client.query(
-      `SELECT id FROM "user" WHERE email = $1 LIMIT 1`,
-      [email],
+      `SELECT id FROM "user" WHERE email_hash = $1 LIMIT 1`,
+      [emailHash],
     );
 
     let userId;
@@ -93,16 +99,16 @@ async function main() {
       userId = existing.rows[0].id;
       await client.query(
         `UPDATE "user"
-         SET name = $1, status = 'active'::user_status, password_hash = $2, updated_at = now()
-         WHERE id = $3`,
-        [name, passwordHash, userId],
+         SET name = $1, status = 'active'::user_status, password_hash = $2, email_hash = $3, updated_at = now()
+         WHERE id = $4`,
+        [name, passwordHash, emailHash, userId],
       );
     } else {
       const inserted = await client.query(
-        `INSERT INTO "user" (name, email, status, password_hash)
-         VALUES ($1, $2, 'active'::user_status, $3)
+        `INSERT INTO "user" (name, email, email_hash, status, password_hash)
+         VALUES ($1, $2, $3, 'active'::user_status, $4)
          RETURNING id`,
-        [name, email, passwordHash],
+        [name, email, emailHash, passwordHash],
       );
       userId = inserted.rows[0]?.id;
     }

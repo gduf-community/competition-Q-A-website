@@ -1,6 +1,6 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { users } from "./users";
-import { awardStatusEnum, experiencePostStatusEnum, genderEnum, hallOfFameStatusEnum, inSchoolStatusEnum } from "./enums";
+import { awardMemberStatusEnum, awardStatusEnum, experiencePostStatusEnum, genderEnum, hallOfFameStatusEnum, inSchoolStatusEnum } from "./enums";
 import { sql } from "drizzle-orm";
 
 export const userProfiles = pgTable("user_profile", {
@@ -129,5 +129,52 @@ export const awardCertificates = pgTable(
       table.displayOrder,
       table.createdAt,
     ),
+  }),
+);
+
+export const awardCertificateMembers = pgTable(
+  "award_certificate_member",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    awardCertificateId: uuid("award_certificate_id")
+      .notNull()
+      .references(() => awardCertificates.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addedBy: uuid("added_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    // 成员核验状态：上传/添加时为 pending；管理员批准奖状时整体转为 verified；
+    // 移除采用软删除（removed），保留审计且允许之后重新关联。
+    status: awardMemberStatusEnum("status").notNull().default("pending"),
+    // 关联来源：upload = 上传者本人行，owner_added = 上传者添加的协作成员。
+    source: varchar("source", { length: 32 })
+      .notNull()
+      .default("upload")
+      .$type<"upload" | "owner_added">(),
+    verifiedBy: uuid("verified_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    // 部分唯一索引：removed 行不占位，同一成员被移除后可重新关联（reactivate）。
+    awardUserUnique: uniqueIndex(
+      "award_certificate_member_award_user_unique",
+    )
+      .on(table.awardCertificateId, table.userId)
+      .where(sql`${table.status} <> 'removed'`),
+    awardIdx: index("award_certificate_member_award_idx").on(
+      table.awardCertificateId,
+    ),
+    userIdx: index("award_certificate_member_user_idx").on(table.userId),
   }),
 );

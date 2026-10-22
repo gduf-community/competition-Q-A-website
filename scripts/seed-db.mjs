@@ -1,10 +1,19 @@
 import process from "node:process";
+import { createHash } from "node:crypto";
 
 import { config as loadEnv } from "dotenv";
 import pg from "pg";
 import { hash } from "bcryptjs";
 
 const { Client } = pg;
+
+// 与 src/lib/security/personal-data.ts 的 createSensitiveHash("email", ...) 保持一致：
+// sha256("email:" + 去空格并小写后的邮箱)。成员查找依赖该哈希列。
+function emailLookupHash(email) {
+  return createHash("sha256")
+    .update(`email:${email.trim().toLowerCase()}`)
+    .digest("hex");
+}
 
 loadEnv({ path: ".env.local" });
 loadEnv({ path: ".env" });
@@ -429,23 +438,32 @@ async function main() {
     const userIdByName = new Map();
     for (const user of userSeeds) {
       const result = await client.query(
-        `INSERT INTO "user" (name, email, college, status, password_hash)
-         VALUES ($1, $2, $3, $4::user_status, $5)
+        `INSERT INTO "user" (name, email, email_hash, college, status, password_hash)
+         VALUES ($1, $2, $3, $4, $5::user_status, $6)
          RETURNING id`,
-        [user.name, user.email, user.college, user.status, passwordHash],
+        [
+          user.name,
+          user.email,
+          emailLookupHash(user.email),
+          user.college,
+          user.status,
+          passwordHash,
+        ],
       );
       userIdByName.set(user.name, result.rows[0].id);
     }
 
     for (const app of applicationSeeds) {
       if (!userIdByName.has(app.applicantName)) {
+        const email = `${app.applicantName}-${Date.now()}@stu.example`;
         const result = await client.query(
-          `INSERT INTO "user" (name, email, college, major, grade, status, password_hash)
-           VALUES ($1, $2, $3, $4, $5, 'active'::user_status, $6)
+          `INSERT INTO "user" (name, email, email_hash, college, major, grade, status, password_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active'::user_status, $7)
            RETURNING id`,
           [
             app.applicantName,
-            `${app.applicantName}-${Date.now()}@stu.example`,
+            email,
+            emailLookupHash(email),
             app.college,
             app.major,
             app.grade,
