@@ -35,10 +35,8 @@ export function toNextStatus(
   };
 
   const nextStatus = candidate[action];
-  // 取消比赛状态转换限制🤔
-  // if (!allowedTransitions[currentStatus].includes(nextStatus)) {
-  //   throw new Error(`非法状态流转: ${currentStatus} -> ${nextStatus}`);
-  // }
+  // 报名状态流转必须遵守矩阵（approved 不允许 resubmit 等），防止绕过审核。
+  assertRegistrationTransition(currentStatus, nextStatus);
   return nextStatus;
 }
 

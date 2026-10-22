@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { isAdminRole } from "@/lib/auth/authorization";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
   addAwardMembers,
-  listAwardMembers,
+  listAwardMembersForUser,
 } from "@/server/repositories/award-showcase-repository";
 
 const addMembersSchema = z.object({
@@ -34,6 +35,9 @@ function mapMembersError(error: unknown) {
   }
 
   const message = error instanceof Error ? error.message : "操作失败。";
+  if (message.includes("成员账号")) {
+    return { status: 400, message };
+  }
   const status =
     message.includes("不存在") ? 404 : message.includes("无权") ? 403 : 500;
   return { status, message };
@@ -53,9 +57,20 @@ export async function GET(request: Request, ctx: RouteContext) {
         );
       },
     },
-    async () => {
+    async ({ sessionUser }) => {
       const { id } = await ctx.params;
-      const members = await listAwardMembers(id);
+      // 对象级授权：仅上传者、已核验成员或管理员可读；未授权返回 404 不泄漏存在性。
+      const members = await listAwardMembersForUser(
+        id,
+        sessionUser.id!,
+        isAdminRole(sessionUser),
+      );
+      if (members === null) {
+        return NextResponse.json(
+          { message: "奖状记录不存在。" },
+          { status: 404 },
+        );
+      }
       return NextResponse.json({ members });
     },
   );

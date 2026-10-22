@@ -33,6 +33,12 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:remove-member",
       auth: true,
+      rateLimit: {
+        namespace: "api:me:award-certificates:remove-member",
+        limit: 30,
+        windowMs: 60_000,
+        message: "移除成员过于频繁，请稍后再试。",
+      },
       onError(error) {
         const mapped = mapRemoveError(error);
         return NextResponse.json(

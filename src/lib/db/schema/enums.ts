@@ -155,6 +155,12 @@ export const awardStatusEnum = pgEnum("award_status", [
   "rejected",
 ]);
 
+export const awardMemberStatusEnum = pgEnum("award_member_status", [
+  "pending",
+  "verified",
+  "removed",
+]);
+
 // ---------------------------------------------------------------------------
 // 社团模块
 // 社团基础信息继续由 src/lib/data/clubs.ts 静态配置提供，不迁入数据库。
