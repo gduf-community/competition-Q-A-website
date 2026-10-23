@@ -31,7 +31,7 @@
 
 ### Production adapter 集成协议（离线实现，尚未连接现场 helper）
 
-`production-adapters.mjs` 增加固定进程调用器、严格阶段回执和失败补偿状态机；并非把生产执行永久简化成一个抛错函数。当前 receiver 及 `executeProduction` 尚不导入它，因为现场执行器源码缺失、既有快照拒绝尚未独立解决。拟安装的 `/opt/competition-release-controller/production-helper.mjs` 是**新协议目标路径，不是已存在或已验证的现场文件**，不能直接安装后宣称现有工具兼容。
+`production-adapters.mjs` 增加固定进程调用器、严格阶段回执和失败补偿状态机；并非把生产执行永久简化成一个抛错函数。当前 receiver 及 `executeProduction` 尚不导入它，因为既有快照拒绝尚未独立解决（现场执行器源码已于 2026-10-23 定位并核对，见下「现场源码已核对」）。拟安装的 `/opt/competition-release-controller/production-helper.mjs` 是**新协议目标路径，不是已存在或已验证的现场文件**，不能直接安装后宣称现有工具兼容。
 
 固定调用协议为 `/usr/bin/node <固定 helper> --operation <枚举>`，无 shell、无任意参数、无工件内脚本；stdin 仅 version/operation/requestId/releaseDigest/target/显式 migrations JSON。helper 根据 root 私有登记解析配置和已批准暂存目录，不接受请求指定数据库、文件路径、unit、SQL、环境变量或命令。helper 本身必须 root 所有、无可写父目录/符号链接、单硬链接，SHA256 与独立安装批准一致；入口清空继承环境。部署包中的 `ecs-start.mjs` 只能由已审核 unit 以应用身份启动，不能作为 root 迁移脚本执行。
 
@@ -53,7 +53,20 @@
 
 **接通所缺的精确交付**：目标操作员现有首次更新 helper（含 `--preflight-backup`）的完整无秘密源码、准确路径/SHA256、CLI 输入与回执格式；它调用的0033/0034增量与基线验证 helper、维护排空/unit/nginx切换及300秒验收 helper 的相同信息。当前工作区只有 `deploy/ecs/stage-release.py`（仅暂存）和 `scripts/apply-migration.mjs`（遍历整个目录，禁止用于本次增量），没有上述现场脚本。不要传环境文件、dump、私钥或用户数据。得到源码后才能编写新协议 shim 的实际操作，校准退出状态/部分完成判断并继续演练；不能从交接摘要推断不存在的 flag。
 
-父任务随后提供的源码消息被传输截断（正文明确出现 `…11086 tokens truncated…`），因此不把它计为完整源码交付。`first-update-contract.mjs` 记录可信八文件清单及固定配对，已实际核对本仓0033/0034的11989/1021字节与SHA；另外三份执行器源码尚不能核对。已知还依赖 `/opt/competition-ops/snapshot-validation-20261021.cjs`，摘要379e1dd23a44071c17db7d7c0eced79661ff4c08bd425b635cce2f790a89f21c，需同时交付并审查。既有执行器仅对应6b1b9624/23348060及原payload，未来任意SHA不能直接复用；更换版本须重新准备受审绑定，不绕过单次标记。
+### 现场源码已核对（2026-10-23）
+
+四个执行器已在 ECS 定位，SHA256 与 `first-update-contract.mjs` 的 pin 完全一致，真实 CLI 已确认（不是 `production-adapters.mjs` 拟安装协议，二者仍需新 shim 桥接）：
+
+| 现场文件 | 字节 | SHA256（与 pin 一致） | 实际 CLI |
+| --- | --- | --- | --- |
+| `production-incremental.cjs` | 35388 | `3a14c353…df3b88` | `--preflight`（只读）/ `--backup`（冻结快照）/ `--migrate --backup-sha256 X --receipt-sha256 Y`（单事务 0033→0034）/ `--self-test` |
+| `snapshot-validation-20261021.cjs` | 25203 | `379e1dd2…89f21c` | `--backup` / `--restore`（排练库 competition_validate）/ `--self-test`；也是 production-incremental 的 `require(HELPER)` 模块 |
+| `switch-first-update.py` | 19746 | `08ea2a33…b767f7` | `--preflight-backup` / `--maintenance` / `--stop`（1320s 排空）/ `--activate` / `--resume` / `--rollback-code`，各带 `--approval-ref` 等参数 |
+| `verify-first-update.py` | 7326 | `f4a2dbc1…5b4c9c` | `--run`（300s 只读验收 + `QA_PROOF_SHA256`）；依赖 `competition-mail-release-canary-v2-20261021.py` |
+
+桥接 shim 的九阶段映射与回执字段翻译、以及「生产执行时间窗（900s 批准 vs 1320s 排空 + 300s 验收 + 780s QA）」「PSI 观测（现场 verify 不测 PSI）」「restore 排练并入 frozenBackup」等语义差异，仍需在后续生产 PR 中校准并独立审查；本条仅记录源码已核对，不宣称已接通。
+
+父任务随后提供的源码消息被传输截断（正文明确出现 `…11086 tokens truncated…`），因此当时不把它计为完整源码交付。`first-update-contract.mjs` 记录可信八文件清单及固定配对，已实际核对本仓0033/0034的11989/1021字节与SHA。2026-10-23 已在 ECS `/opt/competition-ops/` 定位其余三份执行器源码及 `/opt/competition-ops/snapshot-validation-20261021.cjs`（摘要379e1dd23a44071c17db7d7c0eced79661ff4c08bd425b635cce2f790a89f21c），逐一核对 SHA256 与 pin 一致（见上「现场源码已核对」）。既有执行器仅对应6b1b9624/23348060及原payload，未来任意SHA不能直接复用；更换版本须重新准备受审绑定，不绕过单次标记。
 
 现场计划的排空可达1320秒、QA总期限780秒，维护通常15–25分钟加排空。当前900秒请求批准窗口与1200秒CloudAssistant调用适用于记录事件，不能直接承载这次完整更新。生产接入前必须明确区分事件接收时效与绑定digest的执行授权期限，并审核总时限/取消/恢复；不得静默把现有批准延期，也不能让外层先杀执行器再盲重试。
 
