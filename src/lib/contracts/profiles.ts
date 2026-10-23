@@ -11,6 +11,7 @@ export interface AwardShowcaseRow {
   awardScope: string | null;
   awardLevel: string | null;
   awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
 }
 
@@ -24,6 +25,7 @@ export interface PublicAwardDetail {
   awardScope: string | null;
   awardLevel: string | null;
   awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
@@ -40,6 +42,7 @@ export interface AwardGalleryRow {
   awardScope: string | null;
   awardLevel: string | null;
   awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
@@ -55,6 +58,7 @@ export interface AwardForReviewRow {
   awardScope: string | null;
   awardLevel: string | null;
   awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
@@ -87,6 +91,7 @@ export interface MyAwardRow {
   awardScope: string | null;
   awardLevel: string | null;
   awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
