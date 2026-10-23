@@ -1,11 +1,88 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { deleteMyAward } from "@/server/repositories/award-showcase-repository";
+import { sanitizeOptionalText } from "@/lib/security/text-sanitize";
+import {
+  deleteMyAward,
+  updateMyAwardLevel,
+} from "@/server/repositories/award-showcase-repository";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
+}
+
+const AWARD_SCOPES = ["亚洲级", "世界级", "国家级", "省级", "校级", "其他"] as const;
+const AWARD_LEVELS = ["一等奖", "二等奖", "三等奖", "其他"] as const;
+
+const updateAwardLevelSchema = z.object({
+  awardScope: z.enum(AWARD_SCOPES),
+  awardLevel: z.enum(AWARD_LEVELS),
+  awardLevelText: z.string().optional(),
+});
+
+function mapUpdateError(error: unknown) {
+  if (error instanceof z.ZodError) {
+    return { status: 400, message: "获奖等级参数不合法。" };
+  }
+
+  if (error instanceof SyntaxError) {
+    return { status: 400, message: "请求体格式不正确。" };
+  }
+
+  if (isMissingRelationError(error)) {
+    return {
+      status: 503,
+      message: "奖状功能尚未就绪，请联系管理员执行数据库迁移。",
+    };
+  }
+
+  const message = error instanceof Error ? error.message : "保存失败。";
+  const status =
+    message.includes("不存在") ? 404 : message.includes("无权") ? 403 : 500;
+  return { status, message };
+}
+
+export async function PATCH(request: Request, ctx: RouteContext) {
+  return withApiGuard(
+    request,
+    {
+      scope: "api:me:award-certificates:update-level",
+      auth: true,
+      rateLimit: {
+        namespace: "api:me:award-certificates:update-level",
+        limit: 20,
+        windowMs: 60_000,
+        message: "修改奖状等级过于频繁，请稍后再试。",
+      },
+      onError(error) {
+        const mapped = mapUpdateError(error);
+        return NextResponse.json(
+          { message: mapped.message },
+          { status: mapped.status },
+        );
+      },
+    },
+    async ({ request: guardedRequest, sessionUser }) => {
+      const { id } = await ctx.params;
+      const body = updateAwardLevelSchema.parse(await guardedRequest.json());
+
+      const awardLevelText =
+        sanitizeOptionalText(body.awardLevelText ?? "", {
+          allowNewline: false,
+          emptyToNull: true,
+        }) ?? null;
+
+      await updateMyAwardLevel(id, sessionUser.id!, {
+        awardScope: body.awardScope,
+        awardLevel: body.awardLevel,
+        awardLevelText,
+      });
+
+      return NextResponse.json({ success: true });
+    },
+  );
 }
 
 export async function DELETE(request: Request, ctx: RouteContext) {
