@@ -25,6 +25,7 @@ const awardUploadSchema = z.object({
   competitionId: z.string().min(1, "请提供比赛 ID。"),
   awardScope: z.enum(AWARD_SCOPES),
   awardLevel: z.enum(AWARD_LEVELS),
+  awardYear: z.number().int().min(1900).max(2100),
 });
 
 function mapUploadError(error: unknown) {
@@ -45,6 +46,15 @@ function mapUploadError(error: unknown) {
     }
     if (error.message === "AWARD_SCOPE_REQUIRED") {
       return { status: 400, message: "请选择范围。" };
+    }
+    if (error.message === "AWARD_YEAR_REQUIRED") {
+      return { status: 400, message: "请选择获奖年份。" };
+    }
+    if (error.message === "AWARD_YEAR_INVALID") {
+      return { status: 400, message: "获奖年份不合法。" };
+    }
+    if (error.message === "AWARD_LEVEL_TEXT_TOO_LONG") {
+      return { status: 400, message: "显示奖项等级不能超过 20 字。" };
     }
     if (error.message === "AWARD_FILE_REQUIRED") {
       return { status: 400, message: "请选择奖状图片。" };
@@ -120,10 +130,22 @@ export async function POST(request: Request) {
         throw new Error("AWARD_LEVEL_REQUIRED");
       }
 
+      const awardYearRaw = formData.get("awardYear");
+      const awardYearText =
+        typeof awardYearRaw === "string" ? awardYearRaw.trim() : "";
+      if (!awardYearText) {
+        throw new Error("AWARD_YEAR_REQUIRED");
+      }
+      const awardYear = Number(awardYearText);
+      if (!Number.isInteger(awardYear) || awardYear < 1900 || awardYear > 2100) {
+        throw new Error("AWARD_YEAR_INVALID");
+      }
+
       const body = awardUploadSchema.parse({
         competitionId: String(formData.get("competitionId") ?? ""),
         awardScope,
         awardLevel,
+        awardYear,
       });
 
       const awardLevelTextRaw = formData.get("awardLevelText");
@@ -131,6 +153,9 @@ export async function POST(request: Request) {
         typeof awardLevelTextRaw === "string" ? awardLevelTextRaw : "",
         { allowNewline: false, emptyToNull: true },
       );
+      if (awardLevelText != null && awardLevelText.length > 20) {
+        throw new Error("AWARD_LEVEL_TEXT_TOO_LONG");
+      }
 
       const competition = await getCompetitionById(body.competitionId);
       if (!competition) {
@@ -166,6 +191,7 @@ export async function POST(request: Request) {
         competitionTitle: competition.title,
         awardScope: body.awardScope,
         awardLevel: body.awardLevel,
+        awardYear: body.awardYear,
         awardLevelText,
         imageUrl: variants.imageUrl,
         imageThumbUrl: variants.imageThumbUrl,

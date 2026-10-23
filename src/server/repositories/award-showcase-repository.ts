@@ -93,6 +93,7 @@ function toAwardForReviewRow(
     awardScope: string | null;
     awardLevel: string | null;
     awardLevelText: string | null;
+    awardYear: number | null;
     imageUrl: string;
     imageLargeUrl: string | null;
     status: string;
@@ -113,6 +114,7 @@ function toAwardForReviewRow(
     awardScope: row.awardScope,
     awardLevel: row.awardLevel,
     awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -143,6 +145,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
         awardScope: awardCertificates.awardScope,
         awardLevel: awardCertificates.awardLevel,
         awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
       })
@@ -176,6 +179,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
         awardScope: row.awardScope,
         awardLevel: row.awardLevel,
         awardLevelText: row.awardLevelText,
+        awardYear: row.awardYear,
         imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
       }))
       .filter((row) => row.imageUrl);
@@ -203,6 +207,7 @@ export async function getVisibleAwardById(
         awardScope: awardCertificates.awardScope,
         awardLevel: awardCertificates.awardLevel,
         awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
         imageLargeUrl: awardCertificates.imageLargeUrl,
@@ -245,6 +250,7 @@ export async function getVisibleAwardById(
       awardScope: row.awardScope,
       awardLevel: row.awardLevel,
       awardLevelText: row.awardLevelText,
+      awardYear: row.awardYear,
       imageUrl,
       imageLargeUrl: row.imageLargeUrl
         ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -276,6 +282,7 @@ export async function listApprovedAwardsForGallery(): Promise<
         awardScope: awardCertificates.awardScope,
         awardLevel: awardCertificates.awardLevel,
         awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
         imageLargeUrl: awardCertificates.imageLargeUrl,
@@ -311,6 +318,7 @@ export async function listApprovedAwardsForGallery(): Promise<
       awardScope: row.awardScope,
       awardLevel: row.awardLevel,
       awardLevelText: row.awardLevelText,
+      awardYear: row.awardYear,
       imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
       imageLargeUrl: row.imageLargeUrl
         ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -359,6 +367,7 @@ export async function listAwardsForReview(
       awardScope: awardCertificates.awardScope,
       awardLevel: awardCertificates.awardLevel,
       awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
       imageUrl: awardCertificates.imageUrl,
       imageLargeUrl: awardCertificates.imageLargeUrl,
       status: awardCertificates.status,
@@ -396,6 +405,7 @@ export async function getAwardForReviewById(
       awardScope: awardCertificates.awardScope,
       awardLevel: awardCertificates.awardLevel,
       awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
       imageUrl: awardCertificates.imageUrl,
       imageLargeUrl: awardCertificates.imageLargeUrl,
       status: awardCertificates.status,
@@ -487,6 +497,7 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
     awardScope: awardCertificates.awardScope,
     awardLevel: awardCertificates.awardLevel,
     awardLevelText: awardCertificates.awardLevelText,
+    awardYear: awardCertificates.awardYear,
     imageUrl: awardCertificates.imageUrl,
     imageLargeUrl: awardCertificates.imageLargeUrl,
     status: awardCertificates.status,
@@ -587,6 +598,7 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
     awardScope: row.awardScope,
     awardLevel: row.awardLevel,
     awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -723,6 +735,7 @@ export async function createAwardWithMembers(input: {
   awardScope: string;
   awardLevel: string;
   awardLevelText?: string | null;
+  awardYear: number;
   imageUrl: string;
   imageThumbUrl: string;
   imageLargeUrl: string;
@@ -739,6 +752,7 @@ export async function createAwardWithMembers(input: {
         awardScope: input.awardScope,
         awardLevel: input.awardLevel,
         awardLevelText: input.awardLevelText ?? null,
+        awardYear: input.awardYear,
         imageUrl: input.imageUrl,
         imageThumbUrl: input.imageThumbUrl,
         imageLargeUrl: input.imageLargeUrl,
@@ -784,7 +798,7 @@ export async function createAwardWithMembers(input: {
 }
 
 /**
- * 更新个人奖状等级（范围/等级/展示文案）：仅上传者可改。
+ * 更新个人奖状（范围/等级/年份/展示文案）：仅上传者可改。
  * 已批准奖状变更等级 → 退回待审核并隐藏首页展示，保留上次审核痕迹。
  */
 export async function updateMyAwardLevel(
@@ -794,6 +808,7 @@ export async function updateMyAwardLevel(
     awardScope: string;
     awardLevel: string;
     awardLevelText: string | null;
+    awardYear: number;
   },
 ): Promise<void> {
   const db = assertDb();
@@ -823,6 +838,7 @@ export async function updateMyAwardLevel(
         awardScope: input.awardScope,
         awardLevel: input.awardLevel,
         awardLevelText: input.awardLevelText,
+        awardYear: input.awardYear,
         updatedAt: new Date(),
       })
       .where(eq(awardCertificates.id, awardId));

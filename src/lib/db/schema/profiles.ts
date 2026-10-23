@@ -108,6 +108,8 @@ export const awardCertificates = pgTable(
       .default("其他"),
     // 获奖等级展示文案（选填）：填写后优先用于展示，留空则回退到「范围+等级」组合结果。
     awardLevelText: varchar("award_level_text", { length: 120 }),
+    // 获奖年份（整形，选填）：历史上传的奖状为 NULL。
+    awardYear: integer("award_year"),
     imageUrl: text("image_url").notNull(),
     imageThumbUrl: text("image_thumb_url"),
     imageLargeUrl: text("image_large_url"),

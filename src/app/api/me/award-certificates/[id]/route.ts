@@ -19,6 +19,7 @@ const AWARD_LEVELS = ["一等奖", "二等奖", "三等奖", "其他"] as const;
 const updateAwardLevelSchema = z.object({
   awardScope: z.enum(AWARD_SCOPES),
   awardLevel: z.enum(AWARD_LEVELS),
+  awardYear: z.number().int().min(1900).max(2100),
   awardLevelText: z.string().optional(),
 });
 
@@ -36,6 +37,10 @@ function mapUpdateError(error: unknown) {
       status: 503,
       message: "奖状功能尚未就绪，请联系管理员执行数据库迁移。",
     };
+  }
+
+  if (error instanceof Error && error.message === "AWARD_LEVEL_TEXT_TOO_LONG") {
+    return { status: 400, message: "显示奖项等级不能超过 20 字。" };
   }
 
   const message = error instanceof Error ? error.message : "保存失败。";
@@ -73,10 +78,14 @@ export async function PATCH(request: Request, ctx: RouteContext) {
           allowNewline: false,
           emptyToNull: true,
         }) ?? null;
+      if (awardLevelText != null && awardLevelText.length > 20) {
+        throw new Error("AWARD_LEVEL_TEXT_TOO_LONG");
+      }
 
       await updateMyAwardLevel(id, sessionUser.id!, {
         awardScope: body.awardScope,
         awardLevel: body.awardLevel,
+        awardYear: body.awardYear,
         awardLevelText,
       });
 
