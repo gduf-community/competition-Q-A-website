@@ -18,9 +18,13 @@ const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
 const MAX_MEMBERS = 20;
 
+const AWARD_SCOPES = ["亚洲级", "世界级", "国家级", "省级", "校级", "其他"] as const;
+const AWARD_LEVELS = ["一等奖", "二等奖", "三等奖", "其他"] as const;
+
 const awardUploadSchema = z.object({
   competitionId: z.string().min(1, "请提供比赛 ID。"),
-  awardLevel: z.string().trim().max(120).optional(),
+  awardScope: z.enum(AWARD_SCOPES),
+  awardLevel: z.enum(AWARD_LEVELS),
 });
 
 function mapUploadError(error: unknown) {
@@ -36,6 +40,12 @@ function mapUploadError(error: unknown) {
   }
 
   if (error instanceof Error) {
+    if (error.message === "AWARD_LEVEL_REQUIRED") {
+      return { status: 400, message: "请选择获奖等级。" };
+    }
+    if (error.message === "AWARD_SCOPE_REQUIRED") {
+      return { status: 400, message: "请选择范围。" };
+    }
     if (error.message === "AWARD_FILE_REQUIRED") {
       return { status: 400, message: "请选择奖状图片。" };
     }
@@ -96,13 +106,31 @@ export async function POST(request: Request) {
         throw new Error("AWARD_FILE_TOO_LARGE");
       }
 
+      const awardScopeRaw = formData.get("awardScope");
+      const awardScope =
+        typeof awardScopeRaw === "string" ? awardScopeRaw.trim() : "";
+      if (!awardScope) {
+        throw new Error("AWARD_SCOPE_REQUIRED");
+      }
+
+      const awardLevelRaw = formData.get("awardLevel");
+      const awardLevel =
+        typeof awardLevelRaw === "string" ? awardLevelRaw.trim() : "";
+      if (!awardLevel) {
+        throw new Error("AWARD_LEVEL_REQUIRED");
+      }
+
       const body = awardUploadSchema.parse({
         competitionId: String(formData.get("competitionId") ?? ""),
-        awardLevel:
-          typeof formData.get("awardLevel") === "string"
-            ? formData.get("awardLevel")
-            : undefined,
+        awardScope,
+        awardLevel,
       });
+
+      const awardLevelTextRaw = formData.get("awardLevelText");
+      const awardLevelText = sanitizeOptionalText(
+        typeof awardLevelTextRaw === "string" ? awardLevelTextRaw : "",
+        { allowNewline: false, emptyToNull: true },
+      );
 
       const competition = await getCompetitionById(body.competitionId);
       if (!competition) {
@@ -136,11 +164,9 @@ export async function POST(request: Request) {
         userId: sessionUser.id!,
         competitionId: body.competitionId,
         competitionTitle: competition.title,
-        awardLevel:
-          sanitizeOptionalText(body.awardLevel, {
-            allowNewline: false,
-            emptyToNull: true,
-          }) ?? null,
+        awardScope: body.awardScope,
+        awardLevel: body.awardLevel,
+        awardLevelText,
         imageUrl: variants.imageUrl,
         imageThumbUrl: variants.imageThumbUrl,
         imageLargeUrl: variants.imageLargeUrl,

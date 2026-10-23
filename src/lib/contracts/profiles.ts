@@ -8,7 +8,9 @@ export interface AwardShowcaseRow {
   memberNames: string[];
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
   imageUrl: string;
 }
 
@@ -19,7 +21,9 @@ export interface PublicAwardDetail {
   memberNames: string[];
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
@@ -33,7 +37,9 @@ export interface AwardGalleryRow {
   competitionId: string;
   competitionTitle: string;
   competitionYear: number;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
@@ -46,7 +52,9 @@ export interface AwardForReviewRow {
   userImage: string | null;
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
@@ -76,7 +84,9 @@ export interface MyAwardRow {
   userId: string;
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
