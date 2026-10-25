@@ -75,7 +75,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       operation: ${{ inputs.operation }}
       request_id: ${{ inputs.request_id }}
@@ -92,7 +92,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       api_sha: ${{ inputs.api_sha }}
       web_sha: ${{ inputs.web_sha }}
@@ -108,7 +108,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       operation: initiate
       request_id: ${{ needs.isolated-delivery.outputs.request_id }}
@@ -125,7 +125,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       request_id: ${{ needs.isolated-delivery.outputs.request_id }}
     secrets:
@@ -139,7 +139,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       request_id: ${{ inputs.request_id }}
     secrets:
