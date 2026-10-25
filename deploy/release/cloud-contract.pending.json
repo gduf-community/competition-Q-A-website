@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "status": "pending-verification-do-not-apply",
+  "generator": "deploy/release/cloud-contract.mjs#cloudContract",
+  "inputs": {
+    "accountId": "1908878677479450",
+    "instanceId": "i-f8zahg7wd8kz6t2rl25d",
+    "commandId": null,
+    "controllerSha": "3f7857d5840c363c16b1e690f822f94e2acf3862",
+    "repositoryId": null,
+    "ownerId": null
+  },
+  "knownRegion": "cn-heyuan",
+  "knownBucket": "aicompetitions",
+  "cloudReadOnlyVerifiedUtc": "2026-10-21T15:02:00Z",
+  "existingOidcProvider": "owner-read-only-complete-list-empty",
+  "existingRoles": "owner-read-only-complete-list-five-service-linked-roles-no-release-role",
+  "existingCommands": "owner-read-only-cn-heyuan-complete-list-empty",
+  "repositoryMetadataLookup": "2026-10-21 gh-api Forbidden; not retried",
+  "executionEnabled": false,
+  "stagingEnabled": false,
+  "snapshotGate": "blocked",
+  "transportEnabled": false,
+  "invokeEnabled": false,
+  "cloudConfigurationPerformed": false
+}
