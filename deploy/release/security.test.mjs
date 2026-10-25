@@ -2,6 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, createHash } from 'node:crypto';
 import { checkAdmin, REPOSITORY, WEB_REPOSITORY } from './admin-gate.mjs';
+const { privateKey: appPrivateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const appPrivateKeyPem = appPrivateKey.export({ type: 'pkcs8', format: 'pem' });
+const installationUrl = 'https://api.github.com/app/installations/12345678/access_tokens';
+function withInstallation(respond) {
+  return async (url, options) => {
+    if (url === installationUrl) {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.redirect, 'error');
+      return new Response(JSON.stringify({ token: 'synthetic-installation-token' }), { status: 201 });
+    }
+    return respond(url, options);
+  };
+}
 import { verifyRequest, verifyApproval } from './verify-request.mjs';
 import { recordVerifiedEvent } from './ledger.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,20 +23,23 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { receiveQueue } from './receive-queue.mjs';
 const context = { GITHUB_REPOSITORY: REPOSITORY, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main',
-  GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '456', GITHUB_ACTOR: 'synthetic-admin', GITHUB_TRIGGERING_ACTOR: 'synthetic-admin', GITHUB_ACTOR_ID: '204656371', GH_TOKEN: 'synthetic-only' };
+  GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '456', GITHUB_ACTOR: 'synthetic-admin', GITHUB_TRIGGERING_ACTOR: 'synthetic-admin', GITHUB_ACTOR_ID: '204656371',
+  RELEASE_ADMIN_APP_ID: '5464547', RELEASE_ADMIN_APP_PRIVATE_KEY: appPrivateKeyPem, RELEASE_ADMIN_INSTALLATION_ID: '12345678' };
 const admin = { permission: 'admin', role_name: 'admin', user: { id: 204656371, login: 'synthetic-admin' } };
 test('actual permission endpoint shape accepts admin; token sent only to fixed API', async () => {
-  const result = await checkAdmin(context, async (url, options) => {
+  const result = await checkAdmin(context, withInstallation(async (url, options) => {
     assert.ok([REPOSITORY,WEB_REPOSITORY].some(r=>url===`https://api.github.com/repos/${r}/collaborators/synthetic-admin/permission`));
-    assert.equal(options.redirect, 'error'); return new Response(JSON.stringify(admin));
-  });
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.headers.Authorization, 'Bearer synthetic-installation-token');
+    return new Response(JSON.stringify(admin));
+  }));
   assert.equal(result.adminVerified, true);
 });
 for (const permission of ['write', 'maintain', 'read', 'none', undefined]) test(`reject role ${permission}`, async () => {
-  await assert.rejects(checkAdmin(context, async () => new Response(JSON.stringify({ ...admin, permission }))), /Rejected/);
+  await assert.rejects(checkAdmin(context, withInstallation(async () => new Response(JSON.stringify({ ...admin, permission })))), /Rejected/);
 });
 for (const status of [401, 403, 404, 429, 500]) test(`admin lookup ${status} fails closed`, async () => {
-  await assert.rejects(checkAdmin(context, async () => new Response('synthetic-secret', { status })), /Rejected/);
+  await assert.rejects(checkAdmin(context, withInstallation(async () => new Response('synthetic-secret', { status }))), /Rejected/);
 });
 for (const override of [{ GITHUB_RUN_ATTEMPT: '2' }, { GITHUB_TRIGGERING_ACTOR: 'other-admin' },
   { GITHUB_EVENT_NAME: 'push' }, { GITHUB_REF: 'refs/heads/feature' }, { GITHUB_REPOSITORY: 'other/repo' }]) {
@@ -32,7 +48,7 @@ for (const override of [{ GITHUB_RUN_ATTEMPT: '2' }, { GITHUB_TRIGGERING_ACTOR: 
   });
 }
 test('admin user id must match signed run identity', async () => {
-  await assert.rejects(checkAdmin(context, async () => new Response(JSON.stringify({ ...admin, user: { ...admin.user, id: 999 } }))), /Rejected/);
+  await assert.rejects(checkAdmin(context, withInstallation(async () => new Response(JSON.stringify({ ...admin, user: { ...admin.user, id: 999 } })))), /Rejected/);
 });
 
 // Ephemeral synthetic test key only: never written to disk or used with production.
@@ -125,10 +141,10 @@ test('caller SHA may differ from pinned reusable controller; wrong reusable cont
 });
 
 test('Web permission inaccessible or downgraded rejects even API admin', async()=> {
-  for (const mode of ['403','write']) await assert.rejects(checkAdmin(context, async url => {
+  for (const mode of ['403','write']) await assert.rejects(checkAdmin(context, withInstallation(async url => {
     if(url.includes(WEB_REPOSITORY)) return mode==='403'?new Response('',{status:403}):new Response(JSON.stringify({...admin,permission:'write'}));
     return new Response(JSON.stringify(admin));
-  }), /AdminCheckRejected/);
+  })), /AdminCheckRejected/);
 });
 test('source signature is verified before peer ledger; persisted provenance survives JWT expiry',async()=>{
  const {mkdir}=await import('node:fs/promises');
