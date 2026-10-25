@@ -9,7 +9,7 @@ test('contract resources and trust exact, no deployed state or wildcard reposito
 });
 test('unknown IDs and branch refs cannot render a deployable trust policy',()=>{assert.throws(()=>cloudContract({accountId:'unknown',controllerSha:'main'}),/Required/);});
 test('unbound proposal contains no fabricated ID or invoke wildcard permission',()=>{
- const input={accountId:'1908878677479450',instanceId:'i-f8zahg7wd8kz6t2rl25d',commandId:null,controllerSha:'3f7857d5840c363c16b1e690f822f94e2acf3862',repositoryId:null,ownerId:null};
+ const input={accountId:'1908878677479450',instanceId:'i-f8zahg7wd8kz6t2rl25d',commandId:null,controllerSha:'074588c7aa5c41a26f5dae84afc55551bbf8d08d',repositoryId:null,ownerId:null};
  const c=cloudProposal(input);assert.equal(c.command.commandId,null);assert.equal(c.invokeRole.permissions,null);
  assert.equal(c.receiver.policy.repositoryId,null);assert.equal(c.productionExecutionEnabled,false);assert.equal(c.github.variables.RELEASE_COMMAND_ID,null);
  assert.throws(()=>cloudContract(input),/Required/);

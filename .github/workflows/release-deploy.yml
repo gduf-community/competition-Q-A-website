@@ -52,7 +52,9 @@ jobs:
           node-version: '22.23.3'
       - name: Require current repository admin and reject reruns
         env:
-          GH_TOKEN: ${{ github.token }}
+          RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+          RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+          RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node deploy/release/admin-gate.mjs
       - name: Cloud operations require both configured gates before work starts
@@ -73,12 +75,16 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       operation: ${{ inputs.operation }}
       request_id: ${{ inputs.request_id }}
       release_digest: ${{ inputs.release_digest }}
       request_expires: ${{ inputs.request_expires }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
   isolated-delivery:
     name: Isolated private pair delivery
     needs: [administrator, build-plan]
@@ -86,11 +92,15 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       api_sha: ${{ inputs.api_sha }}
       web_sha: ${{ inputs.web_sha }}
       migration_set: ${{ inputs.migration_set }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
   initiate-prepared:
     name: Initiate approval for the delivered digest
     needs: isolated-delivery
@@ -98,12 +108,16 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       operation: initiate
       request_id: ${{ needs.isolated-delivery.outputs.request_id }}
       release_digest: ${{ needs.isolated-delivery.outputs.release_digest }}
       request_expires: ${{ needs.isolated-delivery.outputs.request_expires }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
   receive-prepared:
     name: Record source and initiation on the fixed receiver
     needs: [isolated-delivery, initiate-prepared]
@@ -111,9 +125,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       request_id: ${{ needs.isolated-delivery.outputs.request_id }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
   receive-event:
     name: Record peer approval or revocation on the fixed receiver
     needs: approval-event
@@ -121,9 +139,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
     with:
       request_id: ${{ inputs.request_id }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
   production-gate:
     name: Production execution remains blocked
     needs: administrator
@@ -160,7 +182,9 @@ jobs:
           node-version: '22.23.3'
       - name: Recheck admin and rerun context in this job
         env:
-          GH_TOKEN: ${{ github.token }}
+          RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+          RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+          RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node controller/deploy/release/admin-gate.mjs
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
