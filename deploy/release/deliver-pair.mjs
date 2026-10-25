@@ -27,4 +27,4 @@ export async function deliver(env=process.env){
  return {...result,sourceAssertionDelivered:true,requestExpiresAt:Math.floor(Date.now()/1000)+900};
  }finally{if(temporary)await rm(temporary,{recursive:true,force:true});}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){try{const result=await deliver();if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,`request_id=${result.requestId}\nrelease_digest=${result.releaseDigest}\nrequest_expires=${result.requestExpiresAt}\n`);console.log(JSON.stringify(result));}catch{console.error('PairDeliveryStopped');process.exitCode=1;}}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){try{const result=await deliver();if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,`request_id=${result.requestId}\nrelease_digest=${result.releaseDigest}\nrequest_expires=${result.requestExpiresAt}\n`);console.log(JSON.stringify(result));}catch(e){console.error('PairDeliveryStopped:',e?.message||e);process.exitCode=1;}}
