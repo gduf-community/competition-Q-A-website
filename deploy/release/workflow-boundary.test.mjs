@@ -25,6 +25,6 @@ test('prepare handoff has a separate runner/job and only exact private artifacts
  const build=workflow.split('  build-plan:')[1].split('  release-summary:')[0];
  assert.doesNotMatch(build,/RELEASE_UPLOAD_ROLE|RELEASE_INVOKE_ROLE|RELEASE_OIDC_PROVIDER|id-token: write/);
  assert.match(build,/retention-days: 1/);assert.match(build,/overwrite: false/);
- assert.match(workflow,/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d/);
+ assert.match(workflow,/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51/);
  assert.match(workflow,/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d/);
 });
