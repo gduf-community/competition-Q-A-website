@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { getInstallationToken } from './github-app.mjs';
 export const REPOSITORY = 'gduf-community/competition-Q-A-website';
 export const WEB_REPOSITORY = 'gduf-community/ai-data-competitions-ui';
 export const ADMIN_ACTOR_IDS = Object.freeze(['204656371', '243102818']);
@@ -12,12 +13,12 @@ export function assertContext(env) {
 }
 export async function checkAdmin(env, fetcher = fetch) {
   assertContext(env);
-  if (!env.GH_TOKEN) throw new Error('AdminCheckUnavailable');
+  const token = await getInstallationToken(env, fetcher);
   let response;
   try {
     for (const repository of [REPOSITORY, WEB_REPOSITORY]) {
     response = await fetcher(`https://api.github.com/repos/${repository}/collaborators/${encodeURIComponent(env.GITHUB_ACTOR)}/permission`, {
-      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
       redirect: 'error', signal: AbortSignal.timeout(10000),
     });
     if (response.status !== 200) throw new Error();
@@ -33,5 +34,5 @@ export async function checkAdmin(env, fetcher = fetch) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { await checkAdmin(process.env); console.log('RepositoryAdminVerified'); }
-  catch { console.error('ReleaseAdminGateRejected'); process.exitCode = 1; }
+  catch (e) { console.error(e?.message || 'ReleaseAdminGateRejected'); process.exitCode = 1; }
 }

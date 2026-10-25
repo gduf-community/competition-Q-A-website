@@ -11,7 +11,7 @@
 - 固定完整 SHA 的 `release-deliver.yml` 在新的 runner 上独立复核两 SHA 是 main 祖先，再检验四文件集合、来源声明、双向 manifest 和哈希；不导入、执行或解包构建物。只有该 job 获得上传角色。依赖安装使用受审控制器锁文件、`--ignore-scripts`。
 - 交付控制器上传原字节至私有 OSS，再申请绑定 source JSON 摘要的 GitHub OIDC JWT。它证明受信 job 校验并声明了这些字节，不是独立可复现构建证明，也不能证明所选源码本身无恶意。
 - 受信 `release-event.yml` 再签发发起/批准/撤销事件；固定两人 proffitteoy（204656371）与 AnApple02（243102818）互批，发起者不能自批。绑定 requestId、releaseDigest、target、nonce、run，拒绝 rerun 与过期事件。
-- `admin-gate.mjs` 现在必须同时确认 API/Web 两仓当前 admin。现有 GITHUB_TOKEN 跨仓 permission API 能否成功未实测；403/404/429 一律停止。若不足，需单独确认可读取两仓 Metadata 的 GitHub App 安装身份，不能自动生成长期 PAT 或扩大角色。
+- `admin-gate.mjs` 与 `deliver-pair.mjs` 的跨仓检查（collaborator permission 与 commit ancestry）现在通过 `github-app.mjs` 用 GitHub App 安装令牌完成——`GITHUB_TOKEN` 无法跨仓读取，故 `generateAppJwt` 现场签发 RS256 JWT 换取安装令牌，不落盘、不扩权。App 凭据由三个仓库 secret 注入（`RELEASE_ADMIN_APP_ID` / `RELEASE_ADMIN_APP_PRIVATE_KEY` / `RELEASE_ADMIN_INSTALLATION_ID`）；App 须对两仓具备 `Members: read`（permission）与 `Contents: read`（compare 祖先）权限。非 201/403/404/429 一律停止，不生成长期 PAT。
 - `release-invoke.yml` 只唤醒固定 CommandId。云助手成功仅表示命令完成，不能作为发布成功回执。
 
 三个 reusable 工作流都必须调用固定完整 SHA，并在 checkout 前从 GitHub 认证 HTTPS OIDC 响应核对自身 `job_workflow_sha/ref`。RAM 与 root 策略也必须固定相同提交；可修改的调用方 if 条件、仓库变量、分支名都不是生产安全边界。

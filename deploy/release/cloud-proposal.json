@@ -57,8 +57,8 @@
               "oidc:iss": "https://token.actions.githubusercontent.com",
               "oidc:aud": "sts.aliyuncs.com",
               "oidc:sub": [
-                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@3f7857d5840c363c16b1e690f822f94e2acf3862",
-                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862"
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d"
               ]
             }
           }
@@ -98,7 +98,7 @@
               "oidc:iss": "https://token.actions.githubusercontent.com",
               "oidc:aud": "sts.aliyuncs.com",
               "oidc:sub": [
-                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@3f7857d5840c363c16b1e690f822f94e2acf3862"
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d"
               ]
             }
           }
@@ -124,9 +124,9 @@
     "policy": {
       "repositoryId": null,
       "ownerId": null,
-      "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862",
-      "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@3f7857d5840c363c16b1e690f822f94e2acf3862",
-      "controllerSha": "3f7857d5840c363c16b1e690f822f94e2acf3862",
+      "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+      "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+      "controllerSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
       "adminActorIds": [
         "204656371",
         "243102818"
@@ -135,9 +135,9 @@
       "buildSourcePolicy": {
         "repositoryId": null,
         "ownerId": null,
-        "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@3f7857d5840c363c16b1e690f822f94e2acf3862",
-        "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@3f7857d5840c363c16b1e690f822f94e2acf3862",
-        "controllerSha": "3f7857d5840c363c16b1e690f822f94e2acf3862",
+        "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+        "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+        "controllerSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
         "adminActorIds": [
           "204656371",
           "243102818"
