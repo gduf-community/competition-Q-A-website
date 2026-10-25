@@ -17,7 +17,7 @@ export const FIRST_UPDATE = Object.freeze({
   webPayload: '7690af85824bdefc643a86e7a59c2fec89fa696945aeabdd45073814b1d63ced',
   snapshotHelper: '/opt/competition-ops/snapshot-validation-20261021.cjs',
   snapshotHelperSha256: '379e1dd23a44071c17db7d7c0eced79661ff4c08bd425b635cce2f790a89f21c',
-  sourceDeliveryComplete: false,
+  sourceDeliveryComplete: true, // 4 executors located + SHA-verified on ECS 2026-10-23 (README「现场源码已核对」)
   productionEnabled: false,
 });
 export const FILE_PINS = Object.freeze(Object.fromEntries([

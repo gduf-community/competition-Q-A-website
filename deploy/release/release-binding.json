@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "target": "i-f8zahg7wd8kz6t2rl25d",
+  "apiSha": "6b1b962458f9dfd2b845918d53fdb984651b7431",
+  "webSha": "23348060151996d10518de377c6b096daa006dad",
+  "formalSha": "4d3c846f94820c1af76e57f5e5966b37e04ae182057a26b2090e669075a91823",
+  "migrations": [
+    { "name": "0033_official_awards.sql", "sha256": "adf835481a129bc85f52f32b2ec58875db8d3190358774e64a1827a5db7a95d8" },
+    { "name": "0034_official_award_resolution.sql", "sha256": "1087076e55ef0efa0d4077b3aee7dd7fcccd1a923f3dfcf2c764bd5a4c410b87" }
+  ],
+  "executors": {
+    "incremental": { "path": "/opt/competition-ops/first-update-20261021/production-incremental.cjs", "sha256": "3a14c35382cbca1d8df22cdf133ce2a6bb9afc423a649e3d9352c01477df3b88", "runtime": "/usr/bin/node" },
+    "switch": { "path": "/opt/competition-ops/first-update-20261021/switch-first-update.py", "sha256": "08ea2a339d988a7496a43117473198138f34a8b9c0fececa1bc0875bb1b767f7", "runtime": "/usr/bin/python3" },
+    "verify": { "path": "/opt/competition-ops/first-update-20261021/verify-first-update.py", "sha256": "f4a2dbc107e09c5ead998b17b520c054179db1e8869d85f8adfb9274115b4c9c", "runtime": "/usr/bin/python3" },
+    "snapshot": { "path": "/opt/competition-ops/snapshot-validation-20261021.cjs", "sha256": "379e1dd23a44071c17db7d7c0eced79661ff4c08bd425b635cce2f790a89f21c", "runtime": "/usr/bin/node" }
+  },
+  "state": {
+    "incrementalDir": "/opt/competition-staging/first-update-20261021",
+    "switchState": "/opt/competition-staging/first-update-switch-6b1b9624-20261021"
+  },
+  "rehearsal": {
+    "dir": "/opt/competition-staging/awards-rehearsal-20261021",
+    "source": "competition_migrate_20261021",
+    "target": "competition_validate_20261021"
+  }
+}
