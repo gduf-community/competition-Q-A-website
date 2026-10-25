@@ -1,6 +1,6 @@
 // Trusted isolated job only. Never import, execute or extract build artifacts.
 import {randomBytes,createHash}from'node:crypto';import {readdir,lstat,mkdtemp,writeFile,appendFile,rm}from'node:fs/promises';import path from'node:path';import{tmpdir}from'node:os';import{pathToFileURL}from'node:url';
-import{verifySourceAncestry}from'./source-ancestry.mjs';
+import{verifySourceAncestry}from'./source-ancestry.mjs';import{getInstallationToken}from'./github-app.mjs';
 import{checkAdmin}from'./admin-gate.mjs';import{plan}from'./release-plan.mjs';import{uploadPair}from'./upload-pair.mjs';import{oidc,sts,ossClient,objectKey,putVerifiedFile}from'./transport.mjs';
 export async function artifactBoundary(root){
  const expected=['api','web'];if(JSON.stringify((await readdir(root)).sort())!==JSON.stringify(expected))throw new Error('ArtifactRejected');
@@ -12,7 +12,7 @@ export async function deliver(env=process.env){
  if(env.RELEASE_TRANSPORT_ENABLED!=='true')throw new Error('DeliveryDisabled');
  let temporary;
  try{
- const admin=await checkAdmin(env);await verifySourceAncestry(env.RELEASE_API_SHA,env.RELEASE_WEB_SHA,env.GH_TOKEN);await artifactBoundary('untrusted-pair');
+ const admin=await checkAdmin(env);await verifySourceAncestry(env.RELEASE_API_SHA,env.RELEASE_WEB_SHA,await getInstallationToken(env));await artifactBoundary('untrusted-pair');
  temporary=await mkdtemp(path.join(tmpdir(),'release-deliver-'));
  const options={apiDir:'untrusted-pair/api',webDir:'untrusted-pair/web',apiSha:env.RELEASE_API_SHA,webSha:env.RELEASE_WEB_SHA,
  migrationSet:env.RELEASE_MIGRATION_SET,sqlDir:'src/lib/db/migrations',requestId:randomBytes(16).toString('hex'),planPath:path.join(temporary,'plan.json')};
