@@ -125,7 +125,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@8e560b7999e39233cea1569a9e54a8ae38615c8b
     with:
       request_id: ${{ needs.isolated-delivery.outputs.request_id }}
     secrets:
@@ -139,7 +139,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@8e560b7999e39233cea1569a9e54a8ae38615c8b
     with:
       request_id: ${{ inputs.request_id }}
     secrets:
