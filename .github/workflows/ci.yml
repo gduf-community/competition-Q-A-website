@@ -15,7 +15,7 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用合并后的 Web main"
         required: true
         type: string
-        default: "53902b7992765080d030e4e4fcf91a5cfefe93d0"
+        default: "94527ad3e8e789132031da2882b4af740a3b08bd"
 
 permissions:
   contents: read
@@ -166,7 +166,7 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '53902b7992765080d030e4e4fcf91a5cfefe93d0' }}
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '94527ad3e8e789132031da2882b4af740a3b08bd' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -229,7 +229,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: ${{ inputs.companion_web_sha || '53902b7992765080d030e4e4fcf91a5cfefe93d0' }}
+          ref: ${{ inputs.companion_web_sha || '94527ad3e8e789132031da2882b4af740a3b08bd' }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
