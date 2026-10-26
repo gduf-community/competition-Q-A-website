@@ -12,7 +12,7 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用合并后的 Web main"
         required: true
         type: string
-        default: "0b0d594952897ea1d90c39b7afb5b7430571f078"
+        default: "471788643f652362881da44441bd0114ee8c22b3"
 
 permissions:
   contents: read

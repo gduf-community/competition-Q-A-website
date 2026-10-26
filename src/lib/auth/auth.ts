@@ -265,7 +265,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email,
         });
 
-        const context = await resolveCurrentSessionUser(user.id);
+        // Bind to the version read alongside the password hash; a concurrent reset
+        // must not turn an old-password login into a session at the new version.
+        const context = await resolveCurrentSessionUser(user.id, user.sessionVersion);
         if (!context) return null;
         const { role, roles, scopedCompetitionIds, scopedClubSlugs } = context;
         return {
@@ -276,6 +278,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           roles,
           scopedCompetitionIds,
           scopedClubSlugs,
+          sessionVersion: user.sessionVersion,
         };
       },
     }),
@@ -291,9 +294,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       };
       const userId = user?.id ?? mutableToken.uid ?? mutableToken.sub;
       if (!userId) return null;
-      const current = await resolveCurrentSessionUser(userId);
+      const current = await resolveCurrentSessionUser(userId, user?.sessionVersion ?? token.sessionVersion ?? 0);
       if (!current) return null;
       mutableToken.uid = current.id;
+      mutableToken.sessionVersion = current.sessionVersion;
       mutableToken.name = current.name;
       mutableToken.email = current.email;
       mutableToken.role = current.role;
@@ -341,6 +345,7 @@ declare module "next-auth" {
   }
 
   interface User {
+    sessionVersion?: number;
     role?: AuthUserRole;
     roles?: AuthUserRole[];
     scopedCompetitionIds?: string[];

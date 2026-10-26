@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { reportApiError, reportEvent } from "@/lib/server/observability";
-import { getSessionUser } from "@/lib/auth/session";
-import { markNoticeIdsRead } from "@/server/repositories/notice-read-repository";
+import { reportApiError } from "@/lib/server/observability";
+import { secureResponse } from "@/lib/security/response-headers";
 import { getNoticeById } from "@/server/repositories/notice-repository";
 
 export async function GET(
@@ -23,26 +22,9 @@ export async function GET(
     const destination = notice.competitionId
       ? `/competitions/${notice.competitionId}`
       : "/notifications";
-    const sessionUser = await getSessionUser();
-    if (sessionUser.id) {
-      await markNoticeIdsRead(sessionUser.id, [notice.id]);
-    }
-
-    await reportEvent({
-      eventType: "click_notification_competition",
-      userId: sessionUser.id ?? null,
-      targetType: "notice",
-      targetId: notice.id,
-      sourcePage: "/api/notices/[id]/open",
-      referrer: request.headers.get("referer"),
-      metadata: {
-        competitionId: notice.competitionId,
-        deliveryScope: notice.deliveryScope,
-        priority: notice.priority,
-      },
-    });
-
-    return NextResponse.redirect(new URL(destination, request.url));
+    // Navigation/prefetch never writes read state or click events. Explicit
+    // read actions use the existing CSRF-protected POST /api/me/notices/read.
+    return secureResponse(NextResponse.redirect(new URL(destination, request.url)), "privateNoStore");
   } catch (error) {
     await reportApiError(error, {
       scope: "api:notices:open",

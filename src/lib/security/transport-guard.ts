@@ -74,9 +74,10 @@ export async function transportGuard(request: NextRequest) {
   const ip = detectedIp ?? fallbackIp;
   const geo = resolveSituationGeo({ ip, headers: request.headers, includeIsp: false });
 
+  const cookieName = process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token";
   const [policy, token] = await Promise.all([
     getAccessPolicy(),
-    getToken({ req: request, secret: process.env.AUTH_SECRET }).catch(() => null),
+    getToken({ req: request, secret: process.env.AUTH_SECRET, cookieName, salt: cookieName }).catch(() => null),
   ]);
 
   const userId =
@@ -85,7 +86,7 @@ export async function transportGuard(request: NextRequest) {
       : typeof token?.sub === "string"
         ? token.sub
         : null;
-  const currentUser = userId ? await resolveCurrentSessionUser(userId).catch(() => undefined) : undefined;
+  const currentUser = userId ? await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0).catch(() => undefined) : undefined;
   const role = currentUser?.role ?? null;
   const isAdmin = currentUser ? canAccessDashboard(currentUser) : false;
   const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
