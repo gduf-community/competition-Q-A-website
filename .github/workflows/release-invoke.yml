@@ -71,6 +71,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+          RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+          RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
           RELEASE_INVOKE_ENABLED: ${{ vars.RELEASE_INVOKE_ENABLED }}
           RELEASE_OIDC_PROVIDER_ARN: ${{ vars.RELEASE_OIDC_PROVIDER_ARN }}
           RELEASE_INVOKE_ROLE_ARN: ${{ vars.RELEASE_INVOKE_ROLE_ARN }}
