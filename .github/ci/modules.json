@@ -31,7 +31,8 @@
     "tests/ci/ecs-release.test.mjs",
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
-    "tests/ci/certbot-renew.test.mjs"
+    "tests/ci/certbot-renew.test.mjs",
+    "tests/ci/security.test.mjs"
   ],
   "modules": {
     "core": {

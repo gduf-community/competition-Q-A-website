@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "unit": "api",
+  "baseline": {
+    "deploy/ecs/start-runtime.mjs": "25d4b3b5df230e5239a0a2f4ffdf8ae3a7b4a472bbb1b0c892992ad25abe8573",
+    "deploy/release/admin-gate.mjs": "14e401242193371538fd5e562ecd97ad3d5a7f0d7d10b938190b79ca596c9a24",
+    "deploy/release/approval-gate.mjs": "e8553f5254ada0e95d3776c35fb02dabe44e9c88e9e37cd45ef821dadd767a91",
+    "deploy/release/approval-gate.test.mjs": "50f2139ccddca5c0e323d4021b96939f5e7263d6633484083ec4ea787bac814b",
+    "deploy/release/cloud-command.mjs": "a8101fd97558566607d9089544fd182cbb5fd6ffc30ba813f46cf293c4e93451",
+    "deploy/release/cloud-command.test.mjs": "758faa54e1a0e1a876b608f2e919726bd8e0ec44f888ec02b8cee6a8bc803a3b",
+    "deploy/release/cloud-contract.mjs": "037f1d0fcf41f6e59936eb3f1bb84210afbd6813d038760b1211185a49f8ca7a",
+    "deploy/release/cloud-contract.test.mjs": "e27a7bfa6426e115c67fcaba910f14f4e72c824daf950d70f7131965be84eb33",
+    "deploy/release/deliver-pair.mjs": "10763a8d6cc21900474f0dada97ffdbbd82a96ff92263cabe58a366585edc39f",
+    "deploy/release/execution-contract.mjs": "5d654b9cad7e4f251faeabe522e5244a53210329f11e113b6612c9633968daf4",
+    "deploy/release/execution-contract.test.mjs": "a17a94b8ac9798fc17ef2cb2ceac6db23ff8c5014540ea90b33780da118888f7",
+    "deploy/release/first-update-contract.mjs": "16e4ecbbee1246ebe647c5de07ab82d79d1aca0c88006ac04d406776d38eaf63",
+    "deploy/release/first-update-contract.test.mjs": "fb775975d07154de323b5edb3b79717350e39ffa99c3601e455e158760c94997",
+    "deploy/release/github-app.mjs": "f172cbf15c83d70b0db9b5734582ab66d1823414f11813c0ff899c36f7c0bb6c",
+    "deploy/release/github-app.test.mjs": "080672fa683ce4e52d165839586e0c0b749d63663bfe551c28418564f14cd211",
+    "deploy/release/invoke-receiver.mjs": "19f8d78abe533e0d6de1f2564fd6ef2bfdded347a4e50f56466041ea2b58c889",
+    "deploy/release/isolation.test.mjs": "b5ad5c015aacae7896f985c6e7494b1879e01ffab6dcdffe823327ca75455889",
+    "deploy/release/ledger.mjs": "05432a403d0647041f4771ddd2f2ff43f663c127d9fe5eae78d4c3809eae5a46",
+    "deploy/release/ledger.test.mjs": "8f60cf8bc9ac015404f20e6a18dac1c4fa6eff406ec49d89ca9f76470de52468",
+    "deploy/release/offline-flow.test.mjs": "1a1c38273bf8b2e0805c5e74fc8f062aa5ea570a04d2cee8fab3e66f809516ce",
+    "deploy/release/production-adapters.mjs": "6a872b09f41c25dc0fd10dc666349839a8887657712995739a31928d6a5a81ac",
+    "deploy/release/production-adapters.test.mjs": "b0564d8820339ea800a4480702f20a4066c7d727caa5698b7d7ed2b667995b3b",
+    "deploy/release/production-helper.mjs": "bf38f12ac972de09a606b91c8cc28abddf85059e869b9b042e1a6ecf20ba3f27",
+    "deploy/release/production-helper.test.mjs": "c513c1da116dc81635e9d91791b20ffce29843a6d75a2937d8f1f45078b3362b",
+    "deploy/release/publish-event.mjs": "4e90f0f7b7ffa39cc22a0fe7188edc10800e10f53f1a494e567f400280b5fa81",
+    "deploy/release/receive-queue.mjs": "6f48368852eb6d8fb9ff0cf9bd0bb370ac7f587a2e61326b454dc0916a2f92c4",
+    "deploy/release/receiver.mjs": "81c5afe0b21e1bb6376af732f786bded97e5ba1163fbfe8d2c76d3dc401fdb0f",
+    "deploy/release/release-plan.mjs": "32e041f1d5dc81942312e786132798137c8656112dd27c34aefe4018a3e895cc",
+    "deploy/release/release-plan.test.mjs": "483168604def6eed99b5bdfe4dcc54ff289c301bc02f95cc92a6a233f99a394f",
+    "deploy/release/security.test.mjs": "53963e2a6d2e7a0c3ba37229f22933bbb1549430c5db252a86a1382cdbeb639a",
+    "deploy/release/source-ancestry.mjs": "298281d7d00402ae250b8095affac8692f3cb8a44c190a129d3b8de4a2964120",
+    "deploy/release/source-ancestry.test.mjs": "7975c21f47702a3988a31d05459e855f1c595c5d43d7020a2254ae3d7184d690",
+    "deploy/release/source-receipt.mjs": "687edb1c7bb428e06b1c14a3655cf2f5bb7478c18d1ccf84547ef3978226aa09",
+    "deploy/release/source-receipt.test.mjs": "363d7f122bf7c8b5e3e1d00121682c28cb899095446b8eba131e94213080d83c",
+    "deploy/release/stage-approved.mjs": "8ce22ce18986e7cdb93f715cb25cec70944a85200fb33b2653360e5a3c0a5d57",
+    "deploy/release/stage-approved.test.mjs": "c9b12a15538984431c566359aca552d0bfdb38ec68e10aaf418436fd1b1f6b3e",
+    "deploy/release/transport.mjs": "8d1e7cb5e9b303c88227b06c68856a9f14abf676d7d43bfdc608e0b636d0bd61",
+    "deploy/release/transport.test.mjs": "580c368555f4a903b000e8bc6201c6e3583842eb8e8622f5b7d8b507b1bc0568",
+    "deploy/release/upload-pair.mjs": "a39730a7aac9bb3794a09e95e46daa0366a2e08dd774cbba0ded64c8d047b2ec",
+    "deploy/release/verify-request.mjs": "280acd4d9a1d3059ed10552493b1bfd341fb45a16f3c7a3eaba68a372a476a1e",
+    "deploy/release/workflow-boundary.test.mjs": "3538114a56b0837c516dcb852141eb64061c82fa78ead9515fe8f3e3f40c44fe",
+    "drizzle.config.ts": "b28e7a196125a839ec024cb653eced5ebf74d26638a19e4ed0f9161c4c1fc579",
+    "eslint.config.mjs": "759e00114513a1d791513f3e2add0d0666974d0bc59fcdb96fe399e9b62dfe28",
+    "next.config.ts": "95e5b8733c28747dbfa3b443a8cd99b2f3f6a53dfe110e6cee3ffb917c969129",
+    "scripts/api-runtime-env.mjs": "3c911f9c745fba256e84d90e8520bf2050ca9af74ab3443776bcbafd8628b6b5",
+    "scripts/apply-migration.mjs": "bde08b60835c8be4309982d19ba78b551194af22938f5d85d170211ff58658de",
+    "scripts/backfill-award-images.ts": "1f2a4908fac3cf491f8b94717449886768c081ee189ebbe7d033eb5092dfa8c5",
+    "scripts/backfill-award-owner-members.ts": "76c814304b03bc902fe547aeb7a986437a01841de2f25df1d0c305f9dca80e61",
+    "scripts/backfill-personal-data.ts": "283b066de3e09680e952f87173e2d6250d2395e060c733fdb1fd2947c598cc22",
+    "scripts/backfill-search.ts": "23a3290f178a796f96d33b633ceaa4bf4baca7e775f600257aa35918907e9ee1",
+    "scripts/build-api.mjs": "5a32200f4ac19dd56c4cb13404d6cf7e8e9cf4553553f51a814041fb2511d637",
+    "scripts/check-boundaries.mjs": "39e24b70948272440599438bf3960728712364e6f125f17c8a3d568c274892e9",
+    "scripts/check-docs.mjs": "6069b4971b3aaa439403acdac87453077921e3bd69edab28728c896b597467fd",
+    "scripts/check-framework.mjs": "a439f355bed7713b8ea8557fbc245896d04b22c333f966f70f4ed77cc6292882",
+    "scripts/cleanup-official-award-sources.ts": "e94df86b1e3a48b9c02269dbddb8ab5272dc28749d195c559d8a7b4acc24b05a",
+    "scripts/create-debug-admin.mjs": "ccb9b92ffac2e1aba0669485985d97fec2beff77c590257afd60467ded10cbce",
+    "scripts/homepage-performance.mjs": "63b718e2ac653e714312dcb63e418541d6a2b3fc6f2d4d3cf02a69abab809716",
+    "scripts/merge-competitions-into-tracks.mjs": "a4f72a95135be277f0c5ec68b2d48b2b26afad51075296ab51b28e28c40b7295",
+    "scripts/migrate-club-workflow.ts": "c409e0899257cd8b9ca84ecbaee01fb0f5a45231cadb7389efbbeb032427a2e1",
+    "scripts/module-ci.mjs": "b3b85c34d1bbc09da7250bb5a876ca16d0bb076d1a298c12348596883c0950ae",
+    "scripts/package-runtime.mjs": "8e6f2a2d310868bfb6811e0ad9a06b27448ffdae0a73432200cfd9525a878613",
+    "scripts/performance-sampler.mjs": "b1839670970468d4e21384ecaa80fca2f82f0df33f1f7b0738c6baef9bccb265",
+    "scripts/permission-regression.mjs": "d28210a6e2c66b9ff8957020e65c97d63316cb63a054a9b0810bf81fd7ae5d30",
+    "scripts/probe-oss.mjs": "137f0ac65ea6a20047d33eb39a440db59d2ceb843c03a0f272fdb0cde2326cdd",
+    "scripts/release-ecs.mjs": "c27524b8925cef5c5172b627bfff14de695db00c52fd66a7a13d10227dc87422",
+    "scripts/seed-clubs.mjs": "f94be7b12205f325d023934ed3426e5bb5104849a582cd2b9175c8a578eec11a",
+    "scripts/seed-db.mjs": "320dcff152b08af140f0afceb3fdb214fec525c185fd97897b51363b571b9a63",
+    "scripts/source-imports.mjs": "4c444be9022356eb5aef6a833f9b8952c6365955102511d01cd07ff1d19310be",
+    "scripts/start-api.mjs": "93353c8ee44fa4055320fb196f6fb0c94320d2046c979bbb0f6c81e052f75173",
+    "scripts/verify-runtime-pair.mjs": "9cdcc8a2188fecb7dafd5498a9c53bd1022e9caccd76d5bb856333d5c22bbe1d",
+    "src/app/api/admin/analytics/route.ts": "24a890dd824314e9823633575a7b421a2bd39a163d7041ed5d8c396d505ed782",
+    "src/app/api/admin/applications/[id]/review/route.ts": "7f813201a4e6b53246f5418a96fb8b12609fb1bf9b4e0daaf16c08e9480e87c1",
+    "src/app/api/admin/applications/[id]/route.ts": "515e4145e7cef173c4f664f582c958c66f1a976691d0d82a4a7074d9b7cec26d",
+    "src/app/api/admin/applications/export/route.ts": "698acca5ced29284e1ad6323000126bd63ed93139bcbb1dd235675d291155c52",
+    "src/app/api/admin/applications/route.ts": "886fea627df0cb8c553bbedefdc56693cb2fb87b70636abcc12639911541eb97",
+    "src/app/api/admin/award-certificates/[id]/review/route.ts": "24ace1117865404fe135d833075461c370401b8fec3c7ebf8a983c7aa878a4ca",
+    "src/app/api/admin/award-certificates/[id]/route.ts": "accec6e1316e822b79d8b1d25a5ed518d5a1859cebbef2decdbec37a519dcc65",
+    "src/app/api/admin/award-certificates/route.ts": "5f042389032ab3c24c168d16c2dadf84945f0df3a7820aa99489248a00e5123b",
+    "src/app/api/admin/clubs/[clubSlug]/admins/[userId]/route.ts": "0e877fbd2b6ccb3c61a6ffec16ebd722a200555f279259714ed81b7f2e0f84e4",
+    "src/app/api/admin/clubs/[clubSlug]/admins/route.ts": "cf5f1084825a73d4020188656e9a07e91e67420db7997d9d39ea8c14b5408301",
+    "src/app/api/admin/clubs/[clubSlug]/contacts/route.ts": "592af7a70074fdf3dc18cda381ac51e4ed40a99cf327583afc9485c52e77a4ee",
+    "src/app/api/admin/clubs/[clubSlug]/contents/[id]/archive/route.ts": "3e9f385caf13583f794773a0ee4fce73d59bcf15a009cc12c68fd3e2a2b4e812",
+    "src/app/api/admin/clubs/[clubSlug]/contents/[id]/offline/route.ts": "30ee1364278f21762a50f4f37da962efa9f00cfd3c4dc9c2721dd3231cd7d723",
+    "src/app/api/admin/clubs/[clubSlug]/contents/[id]/publish/route.ts": "0d3f9ec17ee585545530b71d7a040d0d5f8ca89f6ac3ca87cafc64841de8616e",
+    "src/app/api/admin/clubs/[clubSlug]/contents/[id]/route.ts": "8aae368d819d84c28f07cd7c5d3f7d4f8fcdc6c419ced1cb72a52c3886376956",
+    "src/app/api/admin/clubs/[clubSlug]/contents/route.ts": "007c6480281915effb9906c89724647766d8226dfeafc50c9335afa7b3d64281",
+    "src/app/api/admin/clubs/contents/[id]/archive/route.ts": "dcc108ad01b32815a1790cd389453ec0af95e42ed2d317ce7dae0ab01e588f5f",
+    "src/app/api/admin/clubs/contents/[id]/offline/route.ts": "666e5b10312ca462655248dd6a7805e7aee936651232845c6a968bf1ef7b5cfe",
+    "src/app/api/admin/clubs/contents/[id]/review/route.ts": "662a7b7836787156ceef40d3adf1a634b2ce16fd66d908d6f8aaa14a541f6f6b",
+    "src/app/api/admin/clubs/contents/route.ts": "cf9a7a49e479c36db9ac132afb9a6052499faaf455a271e3061c162cf37c25fc",
+    "src/app/api/admin/clubs/route.ts": "bef85498b5ebe68d2d56e5f5a1dce65370559ef9f6dd64003439b27c12472962",
+    "src/app/api/admin/competitions/[id]/route.ts": "3e8dabe0991dc6c08ea789d26b2363723f77a8879198b4a29c5ec7c6415b0e70",
+    "src/app/api/admin/competitions/route.ts": "30c61e415b273fc9a5113c2d12146db72bbcef55ca4640b1df8f8b922f733e5f",
+    "src/app/api/admin/dashboard/route.ts": "73da4140a97342031feceb8187b6e601d54e075932a4f07a28c6219810412af4",
+    "src/app/api/admin/experience-posts/[id]/review/route.ts": "5f7276f06a437c4c3c71c42c4481e269dd30990a9d170ef567c9edb35aaa76d0",
+    "src/app/api/admin/experience-posts/invite/route.ts": "b653ce53992499085c2b1491ebd16b037d8083240ca4fa370a915ad05bfd9729",
+    "src/app/api/admin/experience-posts/route.ts": "7db6ffe98854b92c10270f61ebb9b0517da7e2aa826527bee3f80cb7c5d6cbfd",
+    "src/app/api/admin/hall-of-fame/[id]/route.ts": "48c543d487d4152ef7893c1e573d364116aadc85cf6eb201a028422e83195f16",
+    "src/app/api/admin/hall-of-fame/route.ts": "41321564bee34e900fd427d15822714226e8733144dd04ebf812d75a11d1786b",
+    "src/app/api/admin/notices/[id]/route.ts": "f76678fbe2c757f6ec9cb4dd236f499f59fbf8d875c3e666e947cfa702a455c1",
+    "src/app/api/admin/notices/route.ts": "e05af6db09de151867fe58c244b243885bd4117c2448cf68680b614f2504c229",
+    "src/app/api/admin/official-awards/[awardId]/route.ts": "4db2dda9b8fb02b9383c7d114522b3c3fae97607a326f4e983eea1fa1a1c7484",
+    "src/app/api/admin/official-awards/[awardId]/void/route.ts": "d97bbc4a285ab5c7f4df71da69833ec97bcb4ebc884bdeef916d37122ff4519b",
+    "src/app/api/admin/official-awards/competitions/[competitionId]/export/route.ts": "f7d924de10e1264e088876f2dc4e5a6cdd196bd2a28deb533330435b7261c6dd",
+    "src/app/api/admin/official-awards/competitions/[competitionId]/route.ts": "09aa4ea9a9f130e5ff011d81a2f6b3673acf30674b891e905c031d89aed44a3b",
+    "src/app/api/admin/official-awards/imports/[batchId]/commit/route.ts": "2da3a45236ac40ecbb9151b90e455af90fd3adb8158fca4b432bcefa20acf57a",
+    "src/app/api/admin/official-awards/imports/[batchId]/route.ts": "250eec1b1aead049af6739209db4514d89ec490b556242449e9ed374b4b8a8bf",
+    "src/app/api/admin/official-awards/imports/[batchId]/rows/[rowId]/candidates/route.ts": "31d1c29ccb48c1410ac49163bde7b912b34985b840ed63a58239137a3ad65f42",
+    "src/app/api/admin/official-awards/imports/[batchId]/rows/[rowId]/route.ts": "852e40cd07ae78114cfa6f9ae7666f1592adaeb42b2af11d3c21b6db25181f18",
+    "src/app/api/admin/official-awards/imports/route.ts": "7f8397942a5f300037b325c8ec2160d8fce3a96760014ba3379cf2f31614a3b1",
+    "src/app/api/admin/official-awards/persons/[personId]/route.ts": "ad792c83d0b390cf6600257e48e71c7b55846e838212e1bc50e7d2fd81124152",
+    "src/app/api/admin/official-awards/summary/export/route.ts": "f716bf74ff38a9491577ae55e1ea325929d667e1edffe0af60bdbc802f37afd0",
+    "src/app/api/admin/official-awards/summary/route.ts": "3525d392731421b69f9b84caa9977433ba07f0f66257a7452351e08768a6697f",
+    "src/app/api/admin/search/route.ts": "9f578e4d25c848805c48779e83fc930ae5a8b46381952fe0c880675ee8c24290",
+    "src/app/api/admin/security/access-policy/route.ts": "cde2d54e336c804ea9fd5ce26a9d8b8404c2e5c547154155ece8116041f55eb6",
+    "src/app/api/admin/security/actions/[id]/execute/route.ts": "5a9e045f34f7831b2f101616883219dfac7cd2f75ec28bf7e10cba4d658b3f55",
+    "src/app/api/admin/security/actions/[id]/rollback/route.ts": "65977c7a254d5035b5a77e7423724f02b96cd5ce43968978f28f3038f8547405",
+    "src/app/api/admin/security/actions/[id]/route.ts": "e491a55caf443a300acbfb7853fd0f5237340f8170c430e7c6ef2389dc73e11d",
+    "src/app/api/admin/security/actions/route.ts": "1a32a60dfc67e9c6ca9cfb28b8bf21d211d334b493392d5696a3a3f82594c9b0",
+    "src/app/api/admin/security/alerts/[id]/ack/route.ts": "8cd79d39fc1c605c36b1a6badf47839148227c24cc10b80874ad8718e0a89fb6",
+    "src/app/api/admin/security/alerts/[id]/ignore/route.ts": "0894fd0e0b07936b4caabd59c063263766b1fb3e88eac2ac52b2fc9e0d31f56d",
+    "src/app/api/admin/security/alerts/[id]/resolve/route.ts": "1afa599682d38931cd8a60dfe5190aae8937507691620de1450dc9b2b4751fa4",
+    "src/app/api/admin/security/alerts/[id]/route.ts": "92d722f8c600ca4bb12522ccbca58220db747857f6d6ab327be48953dc48de5b",
+    "src/app/api/admin/security/alerts/route.ts": "99d33fb897d358efb934ff49c3c9b6af877847d36113df7f06b364366e6eb698",
+    "src/app/api/admin/security/events/[id]/route.ts": "5a747b2d8e999f8496673e1a68e4a0b047cb70676f4d1ba642eca273254f6c4e",
+    "src/app/api/admin/security/events/route.ts": "295f214ca2ce26c49851f0921b109a6ff463e3c388d8f585069852f9dd3d5a36",
+    "src/app/api/admin/security/ip-whitelist/[id]/route.ts": "0398bc3c3f9050cbdbdd11556791497fe445069acc974d37dfa72199b5648850",
+    "src/app/api/admin/security/ip-whitelist/route.ts": "a168050dd7f65d37b53702e010074bfc4545a8a0afdf2b1677dc55d60773453c",
+    "src/app/api/admin/security/situation/events/route.ts": "f4540b47b43a627c00324962346fd195c6ae6cf3a8b5cedadfba2d390cad450c",
+    "src/app/api/admin/security/situation/live/route.ts": "2b1b6305b454d4b4a486559a8a662d0c1778c43df97e9e7256e7879e6ece48a1",
+    "src/app/api/admin/security/situation/map/route.ts": "4e78b8b61a511fedead6a45698f4e9dad6a62398583343016f75d4152b0ac43e",
+    "src/app/api/admin/security/situation/overview/route.ts": "c4c2de3ad6beedb7a9a6df8cbfa17b4f0fd147e93cd62f65a78f5ad1ef16c980",
+    "src/app/api/admin/users/[id]/route.ts": "b0d0514f0aa9a3a4186d644764f81b5154abc069b2fe0c1c8d8c0c3bb9f742ab",
+    "src/app/api/admin/users/route.ts": "d2f05973045b0495dd03d3b1b80bc9e1f8096f273baa7cb590588e4f7b10a59b",
+    "src/app/api/applications/[id]/route.ts": "0d5c92e26aee5d9535a648309d96e76f3a2ee6996b0441868bea18b8b05df3d7",
+    "src/app/api/applications/[id]/withdraw/route.ts": "32d4fd2e0d948355a62489c683990c1c2b269dc15a9ad319090cb36f81b1352a",
+    "src/app/api/applications/route.ts": "701e1065f387510b5a4ff36c9558241e4cd1e72c080626076e60648bc2c0ed3a",
+    "src/app/api/auth/[...nextauth]/route.ts": "d678fedd77c83e0364e8e73bdceaff29ab5cf7d11bd972fb9424ec793f75fe22",
+    "src/app/api/auth/forgot-password/route.ts": "8a9f9a5c255ba3f20c8ff35e42a4bcef7ea5bacb43a9c829d6842ac87e58a381",
+    "src/app/api/auth/register/route.ts": "1cd8bf3127560988c07e342e00ce5a7f35e5a9f5ac47dadee206cabc0572196b",
+    "src/app/api/auth/register/send-code/route.ts": "2f92041f026fddc5bc4759a5f1b1a3c90db25153c1f6e1aa0f79507003484343",
+    "src/app/api/auth/register/teacher/route.ts": "bd9857bcd65e1c5f726d4e6fd3ff0ddc346495aab6d53cf3353521c2535d743f",
+    "src/app/api/auth/reset-password/route.ts": "0639c7892b775423179ad296f13e40922ca276655544d536d5c2f3b288543dc8",
+    "src/app/api/awards/[id]/route.ts": "d558df9381dcd9268c007ce056b8d9e5c612ee72d8598da7b145b11604016d67",
+    "src/app/api/awards/route.ts": "ee4fe3e49234160d0a1c73a2accd60e7101a1105cf19d3023f7e9e82253fee1f",
+    "src/app/api/clubs/[slug]/contents/[id]/route.ts": "f51d10ebb8905e9735a03bc47194c76ca8db94ae0e15f9bfe6b1e956f0db622c",
+    "src/app/api/clubs/[slug]/contents/route.ts": "5ddf8bd657844dce1002c5807abd24269177050d9a33a12e0ce1b3432df2dd36",
+    "src/app/api/clubs/[slug]/route.ts": "1d29d2ccbe33c96e9078b35e6fc7dc7b8bb88669a2f26b07db825e160dd80b4e",
+    "src/app/api/clubs/route.ts": "ad90d05863434b80a3a9f75341fd8332c8406af3fdc8048164d489907f26d6ac",
+    "src/app/api/competitions/[id]/official-link/route.ts": "ff1e6d63456796184babfabfd8a632098e01a8002e74e2f73efc27a7ef27615c",
+    "src/app/api/competitions/[id]/route.ts": "5b3e09b4fabf43cecf8929f001457320e7509c79dfa6dcc924b216dc7b8533b2",
+    "src/app/api/competitions/[id]/showcase/route.ts": "ed648b7293a6a5834696f3989ac5337205c128017cc4360c10c5a11a8a72520e",
+    "src/app/api/competitions/route.ts": "6bf95678c3af38801acc199215fc5fe0d5b9bf74028e2f87f5a505561ae8f8f4",
+    "src/app/api/hall-of-fame/route.ts": "461a9c4153eb2c8dfb98a46edef994e80ed3f67da0b1db8fed5ca9238f31387a",
+    "src/app/api/health/route.ts": "d692dd05346feac7e90f48b2bf4ed2e53e1fddeb6cd7704bfd8e813c5eab787e",
+    "src/app/api/homepage/route.ts": "fab4c06b2719c1036f8f912d047b7b7289160a7a2f4859c8e181c3414911ecc3",
+    "src/app/api/me/applications/[id]/route.ts": "366587226a92529db2d936706dd5610d9d2f206c9d33a788aa8c40ac6515cb70",
+    "src/app/api/me/applications/route.ts": "f0db58593ca7f01420071a96e6b1f8a3a2b6f555c018d7e2bac26fe70aa7518a",
+    "src/app/api/me/avatar/route.ts": "a6ddc4a368012759ab5fc13cf66663a59bc22f1199f3b099a0421fbf5d759709",
+    "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts": "860f249fec58d7a2a7247dd5fa9d16f69b7a45ea989935855a9f574697f6575a",
+    "src/app/api/me/award-certificates/[id]/members/route.ts": "f5f4c4fc998ba097bc26904f08fd75304041b004193c80072822a7b28b540998",
+    "src/app/api/me/award-certificates/[id]/route.ts": "91ea5ca2ad12be896cdcde12ccb05b7d869336e1e300fa51a7d3ca6e52c7adbf",
+    "src/app/api/me/award-certificates/member-search/route.ts": "ed6cc3e86703b27873cb5ed5f29c1aeda48383cd07c465414b42231c5b5eabc3",
+    "src/app/api/me/award-certificates/route.ts": "4ef6bd12f2ecf1c6a295b1ce67f42f4a134e7e0acbacba3c2ff97de27cae0288",
+    "src/app/api/me/clubs/[clubSlug]/contents/[id]/offline/route.ts": "79d0395d27e4651b571196294b46c090c39689d21944f563421998284b854fd9",
+    "src/app/api/me/clubs/[clubSlug]/contents/[id]/publish/route.ts": "44c9ba8b4a2a2c83ae8447989b689e120f6713248b299fe2f1e27173727c45fc",
+    "src/app/api/me/clubs/[clubSlug]/contents/[id]/route.ts": "24a0f587af18ddff911769131d54843380df494e2fca2cce747c2712c75f6fbc",
+    "src/app/api/me/clubs/[clubSlug]/contents/[id]/submit/route.ts": "65aa87d9d28d12bc93fa02068c1ba317e23a03afb2c59314b52d9b311f8a5267",
+    "src/app/api/me/clubs/[clubSlug]/contents/[id]/withdraw/route.ts": "b44bf3338d1931d09e51849762b746a9e9877184d475cea2d98218a02510091f",
+    "src/app/api/me/clubs/[clubSlug]/contents/route.ts": "6e7222f60207b1bdc80ab183a4af48ea03c10c9d5cef9b56109bea20f0fe0432",
+    "src/app/api/me/clubs/route.ts": "ac88e9dbdbdfe8c5d6a8297871a06f3cff2055c344c14b991791f212a62e17e0",
+    "src/app/api/me/competition-options/route.ts": "3f0b4ae33e755ad53ea16a9230b9c609fee51c72a14d33c42430616be33000b6",
+    "src/app/api/me/experience-posts/[id]/offline/route.ts": "342d3fe2de31577f0a26373d4bb444453ed79269efff864b1fbc80db392b4ed5",
+    "src/app/api/me/experience-posts/[id]/route.ts": "6dfed7ee026ab286f9d4e7de6ac195e56dfe5bf471285875bd0f12c17139876a",
+    "src/app/api/me/experience-posts/[id]/submit/route.ts": "03d03becdad831bf15e8df8e09262e98be99ee9af55ae2e887340d78d1c34005",
+    "src/app/api/me/experience-posts/[id]/withdraw/route.ts": "01666fa39a0afc36062739aba74a123f03e6e5d67d93b4fef2a20b79a23d29cb",
+    "src/app/api/me/experience-posts/route.ts": "7e9a82c2da4a6416a8fc427c03a4fa3e051fe3798bb7c84ff2e6bdf010787a68",
+    "src/app/api/me/hall-of-fame/route.ts": "ed4d1f418cc87d8fcd1537e072e92894455445fad18e27d93516d64a5782a6b8",
+    "src/app/api/me/notices/read/route.ts": "d5af45dad0d98ad5476ab0e36229dbfeee2da1363c4517b1dd0e3fd70db439b0",
+    "src/app/api/me/official-awards/export/route.ts": "14702c608f2d3156180110c50f2d0d805baf7a9b330619435743d7907729d4f1",
+    "src/app/api/me/official-awards/route.ts": "1b76dee8ceafd43eadddcc9a368319a9daa68bc9549ee7515bad1d2636016181",
+    "src/app/api/me/profile/route.ts": "5167f90fab47bb509fb29d58b4ea1987d4268ed4ae9f663e3f26522798f76f63",
+    "src/app/api/me/session/route.ts": "fc46a41d52e235a78c15fad3cf42c6da710d50ce2b9da0dbb3c036e610800f02",
+    "src/app/api/notices/[id]/open/route.ts": "7b44db774a0a08bb0700d5ce902032b02f5ce0cbd4572513d5e9737558e01540",
+    "src/app/api/notices/published/route.ts": "4c371afded9a7a15269191043a7e0fcbe5608cc0ac716d95cf2921207df8a3e5",
+    "src/app/api/portal/assets/route.ts": "757549b6665d2c3617d76f20693ddcb1ee2bf8553836d083bb898d2e1385ecbb",
+    "src/app/api/portal/competitions/[id]/route.ts": "c61768a98d42a8de0412b1205562085aca1f23b28bdb91c0688f8e00c62ebe04",
+    "src/app/api/profiles/[id]/experiences/[postId]/route.ts": "1d3d5c9bf567ba65c2a3e2b72cfab0269a04570bb978079c7847a4b4c0414fd6",
+    "src/app/api/profiles/[id]/route.ts": "f2d40c28110684712ad2001b9ccee9a1d69a5b084062bc6ade506cb766765285",
+    "src/app/api/questions/[id]/route.ts": "9dc22d809e23bef32b5ae932c4f7ac97d0b5345f8d27af4f76fe22c56aa80f50",
+    "src/app/api/questions/commands/route.ts": "6e0884fe05acf20193c7af6b99e8775747cb4c74bb9e3da87764e9675f91946e",
+    "src/app/api/questions/route.ts": "b71346018613c7d88f7307f0e7d6049d5f202e154720a0af4acdbb47fc567455",
+    "src/app/api/security/events/client/route.ts": "141b562b646f6f14c9b39bf1f55448d4e3fbf0f9fb05ee2090100a71dd6d5d94",
+    "src/app/api/security/events/server/route.ts": "513850bfe0d58a53024e27962eb921d4f76c8227570231910564d7e7791cc755",
+    "src/app/api/uploads/route.ts": "22357076f71aad2ece22f96fc54796842eca1516293171479cc25dc40c61f694",
+    "src/app/api/web/access/route.ts": "e139563585a008d71a6c407e8243ca1423740b39c88fdc5a6f84d648188e389f",
+    "src/proxy.ts": "0216a60e83450680a5a9819cd60382e5ef31876c5e500b5cb5556ed9418098bc"
+  },
+  "regressionMatrix": {
+    "anonymous": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web"
+      }
+    ],
+    "ordinary-user": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+      }
+    ],
+    "revoked-expired": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request"
+      }
+    ],
+    "competition-scope": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "admin search HTTP: strict aliases, scoped exact filters, current roles, masks and parallel routes"
+      }
+    ],
+    "club-scope": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+      }
+    ],
+    "other-object": [
+      {
+        "file": "tests/database/applications.test.ts",
+        "name": "resource download requires a referenced key and owner or competition read scope"
+      }
+    ],
+    "invalid-state": [
+      {
+        "file": "tests/unit/security-boundaries.test.ts",
+        "name": "reviewed and withdrawn records reject illegal review transitions"
+      }
+    ],
+    "replay-concurrency": [
+      {
+        "file": "tests/database/applications.test.ts",
+        "name": "same-track concurrent submissions have one winner; a different track remains available"
+      }
+    ],
+    "large-body": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "phase one: legacy and command question POSTs reject chunked/declared oversized bodies and retain valid writes"
+      }
+    ],
+    "upload-download": [
+      {
+        "file": "tests/unit/security-boundaries.test.ts",
+        "name": "upload policies enforce scope and size instead of the global extension list alone"
+      }
+    ],
+    "sensitive-export": [
+      {
+        "file": "tests/runtime/security-http.test.ts",
+        "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+      }
+    ]
+  },
+  "reviews": [
+    {
+      "entry": "scripts/check-security.mjs",
+      "sha256": "8b011c3ff961b71a6c50248d5f66077bd6a243515c5cd57ca71b3db12245e527",
+      "controls": {
+        "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
+        "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
+        "currentPermissions": "not-applicable: No persisted business grants are consumed; workflow permissions are independently constrained and tested.",
+        "origin": "not-applicable: No HTTP entry or browser cookies are accepted; the input is a local checkout on an isolated runner.",
+        "rateLimit": "not-applicable: No public request endpoint exists; the workflow uses an explicit ten-minute execution timeout and bounded subprocess output.",
+        "schema": "scripts/check-security.mjs#checkInheritance",
+        "bodyLimit": "not-applicable: No HTTP body is consumed; git source reads use a 32 MiB subprocess output limit and only repository-tracked source paths.",
+        "responseLimit": "not-applicable: No business response or export is emitted; the gate prints finding identifiers and status without source snippets.",
+        "cache": "not-applicable: The scanner has no shared data cache; PR checkout does not persist repository credentials or production data.",
+        "sensitiveData": "scripts/check-security.mjs#checkAudit",
+        "audit": "scripts/check-security.mjs#main",
+        "stateMachine": "not-applicable: Read-only checks do not mutate business state, user grants, migrations or production services."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "security inheritance rejects uncovered entries and self-approved baselines"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "security inheritance rejects commented guards, unused functions and auth false"
+        }
+      ]
+    }
+  ],
+  "auditExceptions": [],
+  "sastExceptions": []
+}
