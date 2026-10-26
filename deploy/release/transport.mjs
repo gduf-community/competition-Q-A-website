@@ -22,6 +22,7 @@ export async function oidc(audience, env = process.env, fetcher = fetch) {
   } catch { throw new Error('OidcUnavailable'); }
 }
 export async function sts({ providerArn, roleArn, token, runId, roleKind = 'upload' }, fetcher = fetch) {
+  const diagnostic = { reason: 'InvalidParameters' };
   try {
     const provider = /^acs:ram::([0-9]+):oidc-provider\/[a-zA-Z0-9._-]+$/.exec(providerArn);
     if (!['upload','invoke'].includes(roleKind)) throw new Error();
@@ -30,13 +31,38 @@ export async function sts({ providerArn, roleArn, token, runId, roleKind = 'uplo
     const body = new URLSearchParams({ Action: 'AssumeRoleWithOIDC', Version: '2015-04-01', Format: 'JSON',
       RoleArn: roleArn, OIDCProviderArn: providerArn, OIDCToken: token,
       RoleSessionName: 'release-' + runId, DurationSeconds: '900' });
-    const data = await json(await fetcher('https://sts.aliyuncs.com/', { method: 'POST', body,
-      redirect: 'error', signal: AbortSignal.timeout(10000) }));
+    diagnostic.reason = 'NetworkError';
+    const response = await fetcher('https://sts.aliyuncs.com/', { method: 'POST', body,
+      redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (Number.isInteger(response.status) && response.status >= 100 && response.status <= 599) diagnostic.httpStatus = response.status;
+    const text = await response.text();
+    diagnostic.reason = 'InvalidResponse';
+    if (text.length > 65536) throw new Error();
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
+    // Never forward response messages, headers, raw exceptions or credential material.
+    const secrets = [token, data.Credentials?.AccessKeyId, data.Credentials?.AccessKeySecret, data.Credentials?.SecurityToken]
+      .filter(value => typeof value === 'string' && value.length > 0);
+    for (const [field, key, pattern] of [
+      ['Code', 'stsCode', /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/],
+      ['RequestId', 'requestId', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i],
+    ]) {
+      if (data[field] !== undefined) diagnostic[key] = typeof data[field] === 'string' && data[field].length <= 128
+        && pattern.test(data[field]) && !secrets.some(secret => data[field].includes(secret)) ? data[field] : 'redacted';
+    }
+    if (!response.ok || data.Code !== undefined) {
+      diagnostic.reason = response.ok ? 'StsError' : 'HttpError'; throw new Error();
+    }
     const c = data.Credentials;
     if (!c || !['AccessKeyId','AccessKeySecret','SecurityToken','Expiration'].every(k => typeof c[k] === 'string' && c[k])
       || !Number.isFinite(Date.parse(c.Expiration)) || Date.parse(c.Expiration) <= Date.now() + 60000) throw new Error();
     return { accessKeyId: c.AccessKeyId, accessKeySecret: c.AccessKeySecret, stsToken: c.SecurityToken };
-  } catch { throw new Error('StsUnavailable'); }
+  } catch (error) {
+    if (diagnostic.reason === 'NetworkError' && (['TimeoutError', 'AbortError'].includes(error?.name)
+      || [error?.code, error?.cause?.code].some(code => ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)))) diagnostic.reason = 'Timeout';
+    console.error('StsUnavailable:', JSON.stringify(diagnostic));
+    throw new Error('StsUnavailable');
+  }
 }
 export async function ossClient(credentials) {
   // Official native SDK: STS token is an OSS stsToken, not an assumed S3 session-token contract.

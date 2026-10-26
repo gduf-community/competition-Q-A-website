@@ -14,7 +14,7 @@
 - `admin-gate.mjs` 与 `deliver-pair.mjs` 的跨仓检查（collaborator permission 与 commit ancestry）现在通过 `github-app.mjs` 用 GitHub App 安装令牌完成——`GITHUB_TOKEN` 无法跨仓读取，故 `generateAppJwt` 现场签发 RS256 JWT 换取安装令牌，不落盘、不扩权。App 凭据由三个仓库 secret 注入（`RELEASE_ADMIN_APP_ID` / `RELEASE_ADMIN_APP_PRIVATE_KEY` / `RELEASE_ADMIN_INSTALLATION_ID`）；App 须对两仓具备 `Members: read`（permission）与 `Contents: read`（compare 祖先）权限。非 201/403/404/429 一律停止，不生成长期 PAT。
 - `release-invoke.yml` 只唤醒固定 CommandId。云助手成功仅表示命令完成，不能作为发布成功回执。
 
-三个 reusable 工作流都必须调用固定完整 SHA，并在 checkout 前从 GitHub 认证 HTTPS OIDC 响应核对自身 `job_workflow_sha/ref`。RAM 与 root 策略也必须固定相同提交；可修改的调用方 if 条件、仓库变量、分支名都不是生产安全边界。
+三个 reusable 工作流都必须分别调用固定完整 SHA，并在 checkout 前从 GitHub 认证 HTTPS OIDC 响应核对自身 `job_workflow_sha/ref`。RAM 与 root 策略必须匹配各自工作流的固定提交；不同工作流可以使用不同版本。可修改的调用方 if 条件、仓库变量、分支名都不是生产安全边界。
 
 ## 目标接收、暂存与恢复
 
@@ -79,6 +79,10 @@
 ## 精确云配置合同
 
 完整纯 JSON 生成器：`cloud-contract.mjs`。待绑定输入见 `cloud-contract.pending.json`，当前具体提案见 `cloud-proposal.json`。部署合同拒绝缺失 ID/浮动 SHA；单独proposal模式允许null但不生成Invoke权限，不创建资源。父操作员2026-10-21 15:02UTC只读完整列表确认：账号1908878677479450、cn-heyuan / i-f8zahg7wd8kz6t2rl25d Running，OIDC provider为空、五个角色均服务关联角色、固定命令列表为空。桶为广州aicompetitions。CommandId必须经授权创建后读回再绑定；不能用占位ID或通配command授权。开发环境一次GitHub仓库metadata查询返回Forbidden，未重试，repositoryId/ownerId仍为null。
+
+生成器必填 `deliverSha`、`eventSha`、`invokeSha` 三个完整 SHA，不再接受单一 `controllerSha` 作为输入。当前分别固定为 `ff71c96aabb7b839a9ea5f65a1d5494703160c51`、`074588c7aa5c41a26f5dae84afc55551bbf8d08d`、`074588c7aa5c41a26f5dae84afc55551bbf8d08d`，与 `release-deploy.yml` 的调用一致；不能为统一版本把 deliver 回退到旧版。接收端策略保留 `controllerSha` 字段，事件策略取 `eventSha`，`buildSourcePolicy` 取 `deliverSha`。RAM 信任策略的 Action 是 `sts:AssumeRole`；STS HTTP 请求的 Action 仍是 `AssumeRoleWithOIDC`。
+
+`transport.mjs` 在 STS 层输出 `StsUnavailable:` 加安全 JSON，再抛出原有 `StsUnavailable`，因此即使上层只记录固定失败提示也能保留诊断。`reason` 区分 `InvalidParameters`、`NetworkError`、`Timeout`、`InvalidResponse`、`HttpError` 与 `StsError`；收到响应时保留 `httpStatus`。JSON 响应中的 `Code` 和 `RequestId` 分别映射为 `stsCode`、`requestId`，仅允许最长 128 字符的错误码格式和 UUID 格式请求 ID，非法值及回显的 OIDC token/临时凭证统一替换为 `redacted`。不输出响应正文、Message、响应头或原始异常/cause；错误页面、无效 JSON、超限响应、缺失或过期凭证归为 `InvalidResponse`，仍可通过状态码识别 HTTP 故障。不自动重试。
 
 1. GitHub issuer `https://token.actions.githubusercontent.com`；STS audience `sts.aliyuncs.com`。仓库 OIDC subject 使用 `[repo,context,job_workflow_ref]`，仅信任 API/main/指定 reusable 完整 SHA。JSON 中的 subject 必须与实际签名 claims 对照，不能凭模板宣布已接通。
    拟建provider名competition-github；CA指纹仍需从实际受信任证书链核实，提案保留null、不猜历史指纹。IssuanceLimitTime拟1小时，不代替JWT自身过期校验。依据[CreateOIDCProvider官方参数](https://www.alibabacloud.com/help/en/ram/developer-reference/api-ims-2019-08-15-createoidcprovider)。
