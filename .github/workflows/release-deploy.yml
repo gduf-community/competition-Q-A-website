@@ -92,7 +92,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@bfd60d902beb0281f943d549ec8bf9b242fa62f5
     with:
       api_sha: ${{ inputs.api_sha }}
       web_sha: ${{ inputs.web_sha }}
