@@ -4,14 +4,15 @@ export function cloudContract(p){return render(p,false);}
 export function cloudProposal(p){return render(p,true);}
 function render(p,proposal){
  const optional=(value,pattern)=>proposal&&value===null||pattern.test(value||'');
+ const workflowShas={'release-deliver':p.deliverSha,'release-event':p.eventSha,'release-invoke':p.invokeSha};
  if(!/^[0-9]+$/.test(p.accountId||'')||!/^i-[a-zA-Z0-9]+$/.test(p.instanceId||'')||!optional(p.commandId,/^c-[a-zA-Z0-9]+$/)
- ||!/^[a-f0-9]{40}$/.test(p.controllerSha||'')||!optional(p.repositoryId,/^[0-9]+$/)||!optional(p.ownerId,/^[0-9]+$/))throw new Error('ContractParametersRequired');
+ ||!Object.values(workflowShas).every(sha=>typeof sha==='string'&&/^[a-f0-9]{40}$/.test(sha))||!optional(p.repositoryId,/^[0-9]+$/)||!optional(p.ownerId,/^[0-9]+$/))throw new Error('ContractParametersRequired');
  const issuer='https://token.actions.githubusercontent.com',aud='sts.aliyuncs.com',provider=`acs:ram::${p.accountId}:oidc-provider/competition-github`;
- const workflow=name=>`${API}/.github/workflows/${name}.yml@${p.controllerSha}`;
+ const workflow=name=>`${API}/.github/workflows/${name}.yml@${workflowShas[name]}`;
  const sub=name=>`repo:${API}:ref:refs/heads/main:job_workflow_ref:${workflow(name)}`;
- const trust=names=>({Version:'1',Statement:[{Effect:'Allow',Action:'sts:AssumeRoleWithOIDC',Principal:{Federated:provider},Condition:{StringEquals:{'oidc:iss':issuer,'oidc:aud':aud,'oidc:sub':names.map(sub)}}}]});
+ const trust=names=>({Version:'1',Statement:[{Effect:'Allow',Action:'sts:AssumeRole',Principal:{Federated:provider},Condition:{StringEquals:{'oidc:iss':issuer,'oidc:aud':aud,'oidc:sub':names.map(sub)}}}]});
  const resources=p.commandId===null?null:[`acs:ecs:cn-heyuan:${p.accountId}:command/${p.commandId}`,`acs:ecs:cn-heyuan:${p.accountId}:instance/${p.instanceId}`];
- const policy=name=>({repositoryId:p.repositoryId,ownerId:p.ownerId,subject:sub(name),jobWorkflowRef:workflow(name),controllerSha:p.controllerSha,
+ const policy=name=>({repositoryId:p.repositoryId,ownerId:p.ownerId,subject:sub(name),jobWorkflowRef:workflow(name),controllerSha:workflowShas[name],
  adminActorIds:['204656371','243102818'],target:p.instanceId});
  return {
  version:1,proposalOnly:proposal,configured:false,productionExecutionEnabled:false,subjectMustMatchRealSignedClaims:true,
