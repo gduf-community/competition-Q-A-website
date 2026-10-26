@@ -75,7 +75,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@e3886f75903d3db183543450c834ec9f8e0bfc5e
     with:
       operation: ${{ inputs.operation }}
       request_id: ${{ inputs.request_id }}
@@ -108,7 +108,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@e3886f75903d3db183543450c834ec9f8e0bfc5e
     with:
       operation: initiate
       request_id: ${{ needs.isolated-delivery.outputs.request_id }}
