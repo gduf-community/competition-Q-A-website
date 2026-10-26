@@ -74,7 +74,8 @@
         ],
         "src/server/repositories/observability-repository.ts": [
           "listApiErrorLogs",
-          "listEventLogs"
+          "listEventLogs",
+          "getAdminAnalyticsData"
         ]
       }
     },

@@ -27,6 +27,9 @@ export interface SessionUser {
   source: "authjs" | "env_fallback" | "anonymous";
   // Server-only raw assignments; never copied to the JWT or public session DTO.
   registrationGrants?: RegistrationDataGrant[];
+  // Server-only claims for revalidating long-lived requests.
+  sessionVersion?: number;
+  sessionExpiresAt?: number;
 }
 
 const validRoles: UserRole[] = [
@@ -42,11 +45,12 @@ const validRoles: UserRole[] = [
 ];
 
 /** Rebuild authorization from persisted active assignments, never from client/JWT role claims. */
-export async function resolveCurrentSessionUser(userId: string): Promise<SessionUser | undefined> {
+export async function resolveCurrentSessionUser(userId: string, sessionVersion?: unknown): Promise<SessionUser | undefined> {
   if (isDemoDataEnabled() || !isDatabaseConfigured()) return undefined;
   const db = getDb();
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user || user.status !== "active") return undefined;
+  if (sessionVersion !== undefined && (!Number.isSafeInteger(sessionVersion) || sessionVersion !== user.sessionVersion)) return undefined;
   const records = await db.select().from(roleAssignments).where(and(
     eq(roleAssignments.userId, userId),
     isNull(roleAssignments.revokedAt),
@@ -64,6 +68,7 @@ export async function resolveCurrentSessionUser(userId: string): Promise<Session
     scopedCompetitionIds: [...new Set(validAssignments.filter((item) => item.scopeType === "competition").map((item) => item.competitionId!))],
     scopedClubSlugs: [...new Set(validAssignments.filter((item) => item.scopeType === "club").map((item) => item.clubSlug!))],
     source: "authjs",
+    sessionVersion: user.sessionVersion,
     registrationGrants: records,
   };
 }
@@ -117,7 +122,8 @@ export async function getSessionUser(options: { requireCurrentAuthorization?: bo
     const userId = token?.uid ?? token?.sub;
     if (typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return getAnonymousSessionUser();
     if (!isDatabaseConfigured() || isDemoDataEnabled()) throw new Error("Authorization store unavailable.");
-    return await resolveCurrentSessionUser(userId) ?? getAnonymousSessionUser();
+    const current = await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0);
+    return current ? { ...current, sessionExpiresAt: typeof token?.exp === "number" ? token.exp * 1000 : 0 } : getAnonymousSessionUser();
   }
   if (isDemoDataEnabled()) return getAnonymousSessionUser();
   try {
