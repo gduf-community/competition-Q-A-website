@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 export const PREFIX = '_competition-releases/v1/';
@@ -21,46 +21,207 @@ export async function oidc(audience, env = process.env, fetcher = fetch) {
     return data.value;
   } catch { throw new Error('OidcUnavailable'); }
 }
-export async function sts({ providerArn, roleArn, token, runId, roleKind = 'upload' }, fetcher = fetch) {
+export async function sts(
+  { providerArn, roleArn, token, runId, roleKind = 'upload' },
+  fetcher = fetch
+) {
   const diagnostic = { reason: 'InvalidParameters' };
+
   try {
-    const provider = /^acs:ram::([0-9]+):oidc-provider\/[a-zA-Z0-9._-]+$/.exec(providerArn);
-    if (!['upload','invoke'].includes(roleKind)) throw new Error();
-    const role = new RegExp('^acs:ram::([0-9]+):role/competition-release-' + roleKind + '$').exec(roleArn);
-    if (!provider || !role || provider[1] !== role[1] || !/^[1-9][0-9]*$/.test(runId) || typeof token !== 'string') throw new Error();
-    const body = new URLSearchParams({ Action: 'AssumeRoleWithOIDC', Version: '2015-04-01', Format: 'JSON',
-      RoleArn: roleArn, OIDCProviderArn: providerArn, OIDCToken: token,
-      RoleSessionName: 'release-' + runId, DurationSeconds: '900' });
+    // 1. Validate OIDC provider and RAM role
+    const provider =
+      /^acs:ram::([0-9]+):oidc-provider\/[a-zA-Z0-9._-]+$/.exec(providerArn);
+
+    if (!['upload', 'invoke'].includes(roleKind)) {
+      throw new Error();
+    }
+
+    const role = new RegExp(
+      '^acs:ram::([0-9]+):role/competition-release-' + roleKind + '$'
+    ).exec(roleArn);
+
+    if (
+      !provider ||
+      !role ||
+      provider[1] !== role[1] ||
+      !/^[1-9][0-9]*$/.test(runId) ||
+      typeof token !== 'string' ||
+      token.length === 0
+    ) {
+      throw new Error();
+    }
+
+    // 2. Construct Alibaba Cloud STS RPC request
+    const timestamp = new Date()
+      .toISOString()
+      .replace(/\.\d{3}Z$/, 'Z');
+
+    const signatureNonce = randomUUID();
+
+    const body = new URLSearchParams({
+      Action: 'AssumeRoleWithOIDC',
+      Version: '2015-04-01',
+      Format: 'JSON',
+
+      // Required RPC common parameters
+      Timestamp: timestamp,
+      SignatureNonce: signatureNonce,
+
+      // OIDC role assumption parameters
+      RoleArn: roleArn,
+      OIDCProviderArn: providerArn,
+      OIDCToken: token,
+      RoleSessionName: 'release-' + runId,
+      DurationSeconds: '900'
+    });
+
+    // 3. Request temporary STS credentials
     diagnostic.reason = 'NetworkError';
-    const response = await fetcher('https://sts.aliyuncs.com/', { method: 'POST', body,
-      redirect: 'error', signal: AbortSignal.timeout(10000) });
-    if (Number.isInteger(response.status) && response.status >= 100 && response.status <= 599) diagnostic.httpStatus = response.status;
+
+    const response = await fetcher(
+      'https://sts.aliyuncs.com/',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000)
+      }
+    );
+
+    if (
+      Number.isInteger(response.status) &&
+      response.status >= 100 &&
+      response.status <= 599
+    ) {
+      diagnostic.httpStatus = response.status;
+    }
+
+    // 4. Parse bounded response
     const text = await response.text();
+
     diagnostic.reason = 'InvalidResponse';
-    if (text.length > 65536) throw new Error();
+
+    if (text.length > 65536) {
+      throw new Error();
+    }
+
     const data = JSON.parse(text);
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
-    // Never forward response messages, headers, raw exceptions or credential material.
-    const secrets = [token, data.Credentials?.AccessKeyId, data.Credentials?.AccessKeySecret, data.Credentials?.SecurityToken]
-      .filter(value => typeof value === 'string' && value.length > 0);
-    for (const [field, key, pattern] of [
-      ['Code', 'stsCode', /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/],
-      ['RequestId', 'requestId', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i],
-    ]) {
-      if (data[field] !== undefined) diagnostic[key] = typeof data[field] === 'string' && data[field].length <= 128
-        && pattern.test(data[field]) && !secrets.some(secret => data[field].includes(secret)) ? data[field] : 'redacted';
+
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      Array.isArray(data)
+    ) {
+      throw new Error();
     }
+
+    // 5. Extract only safe diagnostic fields
+    // Never log raw responses, tokens, keys or credentials.
+    const secrets = [
+      token,
+      data.Credentials?.AccessKeyId,
+      data.Credentials?.AccessKeySecret,
+      data.Credentials?.SecurityToken
+    ].filter(
+      value => typeof value === 'string' && value.length > 0
+    );
+
+    const diagnosticFields = [
+      [
+        'Code',
+        'stsCode',
+        /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/
+      ],
+      [
+        'RequestId',
+        'requestId',
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+      ]
+    ];
+
+    for (const [field, key, pattern] of diagnosticFields) {
+      if (data[field] !== undefined) {
+        const value = data[field];
+
+        diagnostic[key] =
+          typeof value === 'string' &&
+          value.length <= 128 &&
+          pattern.test(value) &&
+          !secrets.some(secret => value.includes(secret))
+            ? value
+            : 'redacted';
+      }
+    }
+
+    // 6. Reject STS API errors
     if (!response.ok || data.Code !== undefined) {
-      diagnostic.reason = response.ok ? 'StsError' : 'HttpError'; throw new Error();
+      diagnostic.reason = response.ok
+        ? 'StsError'
+        : 'HttpError';
+
+      throw new Error();
     }
-    const c = data.Credentials;
-    if (!c || !['AccessKeyId','AccessKeySecret','SecurityToken','Expiration'].every(k => typeof c[k] === 'string' && c[k])
-      || !Number.isFinite(Date.parse(c.Expiration)) || Date.parse(c.Expiration) <= Date.now() + 60000) throw new Error();
-    return { accessKeyId: c.AccessKeyId, accessKeySecret: c.AccessKeySecret, stsToken: c.SecurityToken };
+
+    // 7. Validate returned temporary credentials
+    const credentials = data.Credentials;
+
+    const requiredFields = [
+      'AccessKeyId',
+      'AccessKeySecret',
+      'SecurityToken',
+      'Expiration'
+    ];
+
+    if (
+      !credentials ||
+      !requiredFields.every(
+        key =>
+          typeof credentials[key] === 'string' &&
+          credentials[key].length > 0
+      ) ||
+      !Number.isFinite(Date.parse(credentials.Expiration)) ||
+      Date.parse(credentials.Expiration) <= Date.now() + 60000
+    ) {
+      throw new Error();
+    }
+
+    // 8. Return credentials for the existing OSS client
+    return {
+      accessKeyId: credentials.AccessKeyId,
+      accessKeySecret: credentials.AccessKeySecret,
+      stsToken: credentials.SecurityToken
+    };
+
   } catch (error) {
-    if (diagnostic.reason === 'NetworkError' && (['TimeoutError', 'AbortError'].includes(error?.name)
-      || [error?.code, error?.cause?.code].some(code => ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)))) diagnostic.reason = 'Timeout';
-    console.error('StsUnavailable:', JSON.stringify(diagnostic));
+    // 9. Classify timeouts without exposing sensitive data
+    if (
+      diagnostic.reason === 'NetworkError' &&
+      (
+        ['TimeoutError', 'AbortError'].includes(error?.name) ||
+        [
+          error?.code,
+          error?.cause?.code
+        ].some(code =>
+          [
+            'ETIMEDOUT',
+            'UND_ERR_CONNECT_TIMEOUT',
+            'UND_ERR_HEADERS_TIMEOUT',
+            'UND_ERR_BODY_TIMEOUT'
+          ].includes(code)
+        )
+      )
+    ) {
+      diagnostic.reason = 'Timeout';
+    }
+
+    console.error(
+      'StsUnavailable:',
+      JSON.stringify(diagnostic)
+    );
+
     throw new Error('StsUnavailable');
   }
 }
