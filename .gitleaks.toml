@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Source closure SHA256 entries verified by check-security, not credentials"
+condition = "AND"
+paths = ['''^\.github/security-policy\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"(?:src|scripts|deploy)/[A-Za-z0-9_./\[\]-]+\.(?:[cm]?[jt]sx?|sh|ps1)": "[a-f0-9]{64}",?$''']

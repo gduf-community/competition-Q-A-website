@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       base_sha:
@@ -12,7 +15,7 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用合并后的 Web main"
         required: true
         type: string
-        default: "471788643f652362881da44441bd0114ee8c22b3"
+        default: "53902b7992765080d030e4e4fcf91a5cfefe93d0"
 
 permissions:
   contents: read
@@ -60,7 +63,7 @@ jobs:
       - name: Resolve affected modules from base and head
         id: modules
         env:
-          CI_BASE_SHA: ${{ inputs.base_sha }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.sha }}
         run: pnpm run ci:plan
 
@@ -163,7 +166,7 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha }}
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '53902b7992765080d030e4e4fcf91a5cfefe93d0' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -226,7 +229,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: ${{ inputs.companion_web_sha }}
+          ref: ${{ inputs.companion_web_sha || '53902b7992765080d030e4e4fcf91a5cfefe93d0' }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -248,10 +251,93 @@ jobs:
           TEST_SEARCH_REGEX_ENABLED: "true"
         run: node --import tsx --test tests/runtime/security-http.test.ts
 
+  security:
+    name: Security inheritance and supply chain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SECURITY_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha || github.event.before || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: "10.34.5"
+          run_install: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - name: Require inherited controls and executable negative evidence
+        run: pnpm run security:check
+      - name: Audit all locked dependencies (scanner errors also fail)
+        run: |
+          mkdir -p build/security
+          pnpm audit --json > build/security/audit.json || audit_status=$?
+          node scripts/check-security.mjs audit build/security/audit.json
+      - name: Install digest-verified Gitleaks
+        run: |
+          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Prove secret rejection without logging the synthetic token
+        run: |
+          probe=$(mktemp -d)
+          trap 'rm -rf "$probe"' EXIT
+          printf '%s%s\n' 'ghp_' "$(openssl rand -hex 18)" > "$probe/token.txt"
+          status=0
+          "$RUNNER_TEMP/gitleaks" dir "$probe" --redact --no-banner > /dev/null 2>&1 || status=$?
+          test "$status" = 1
+      - name: Scan the candidate commit range with redacted output
+        run: |
+          [[ "$SECURITY_BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$SECURITY_BASE_SHA" = "$(git rev-parse HEAD)" ]]; then
+            range="-1 HEAD"
+          else
+            range="$SECURITY_BASE_SHA..HEAD"
+          fi
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner
+
+  sast:
+    name: CodeQL security analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config-file: ./.github/codeql.yml
+      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          output: build/security/codeql
+          # Gate local SARIF on every PR, including forks without upload permission.
+          upload: never
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: "10.34.5"
+          run_install: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - name: Fail on unaccepted high severity SAST findings
+        run: node scripts/check-security.mjs sarif build/security/codeql
+
   required:
     name: CI required
     if: ${{ always() }}
-    needs: [plan, modules, quality, build, database]
+    needs: [plan, modules, quality, build, database, security, sast]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -263,9 +349,11 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
+          SECURITY_RESULT: ${{ needs.security.result }}
+          SAST_RESULT: ${{ needs.sast.result }}
         run: |
           echo "plan=${PLAN_RESULT}, modules=${MODULES_RESULT}, quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
-          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" ]]; then
+          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" || "${SECURITY_RESULT}" != "success" || "${SAST_RESULT}" != "success" ]]; then
             echo "A required check failed, was cancelled, or was skipped." >&2
             exit 1
           fi
