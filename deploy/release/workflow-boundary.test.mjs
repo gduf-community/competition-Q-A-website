@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const workflow = await readFile(new URL('../../.github/workflows/release-deploy.yml', import.meta.url), 'utf8');
+const workflow = (await readFile(new URL('../../.github/workflows/release-deploy.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
 test('only explicit manual release entrypoint, no automatic production event or build cloud permission', () => {
   assert.match(workflow, /^name: Release \/ Deploy$/m);
   assert.match(workflow, /^  workflow_dispatch:/m);
