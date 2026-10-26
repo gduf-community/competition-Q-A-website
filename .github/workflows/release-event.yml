@@ -80,14 +80,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+
+          RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+          RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+          RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+
           RELEASE_TRANSPORT_ENABLED: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
           RELEASE_OIDC_PROVIDER_ARN: ${{ vars.RELEASE_OIDC_PROVIDER_ARN }}
           RELEASE_UPLOAD_ROLE_ARN: ${{ vars.RELEASE_UPLOAD_ROLE_ARN }}
           RELEASE_TARGET: ${{ vars.RELEASE_TARGET_INSTANCE_ID }}
+
           RELEASE_OPERATION: ${{ inputs.operation }}
           RELEASE_REQUEST_ID: ${{ inputs.request_id }}
           RELEASE_DIGEST: ${{ inputs.release_digest }}
           RELEASE_REQUEST_EXPIRES: ${{ inputs.request_expires }}
+
         run: node deploy/release/publish-event.mjs
       # No invocation/SSH/receiver installation or production execution in this revision.
       # RAM and root policy MUST pin this reusable workflow to the same reviewed commit
