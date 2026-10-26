@@ -6,7 +6,9 @@
     "accountId": "1908878677479450",
     "instanceId": "i-f8zahg7wd8kz6t2rl25d",
     "commandId": null,
-    "controllerSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+    "deliverSha": "ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+    "eventSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+    "invokeSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
     "repositoryId": null,
     "ownerId": null
   },

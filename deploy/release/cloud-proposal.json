@@ -48,7 +48,7 @@
       "Statement": [
         {
           "Effect": "Allow",
-          "Action": "sts:AssumeRoleWithOIDC",
+          "Action": "sts:AssumeRole",
           "Principal": {
             "Federated": "acs:ram::1908878677479450:oidc-provider/competition-github"
           },
@@ -57,7 +57,7 @@
               "oidc:iss": "https://token.actions.githubusercontent.com",
               "oidc:aud": "sts.aliyuncs.com",
               "oidc:sub": [
-                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51",
                 "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d"
               ]
             }
@@ -89,7 +89,7 @@
       "Statement": [
         {
           "Effect": "Allow",
-          "Action": "sts:AssumeRoleWithOIDC",
+          "Action": "sts:AssumeRole",
           "Principal": {
             "Federated": "acs:ram::1908878677479450:oidc-provider/competition-github"
           },
@@ -135,9 +135,9 @@
       "buildSourcePolicy": {
         "repositoryId": null,
         "ownerId": null,
-        "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
-        "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
-        "controllerSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+        "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+        "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+        "controllerSha": "ff71c96aabb7b839a9ea5f65a1d5494703160c51",
         "adminActorIds": [
           "204656371",
           "243102818"
