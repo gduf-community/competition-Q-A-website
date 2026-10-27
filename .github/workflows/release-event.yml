@@ -35,7 +35,7 @@ jobs:
         env:
           ENABLED: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
         run: test "$ENABLED" = true
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.23.3'
       - name: Resolve this reusable controller from GitHub authenticated OIDC response
@@ -65,7 +65,7 @@ jobs:
         with:
           version: '10.34.5'
           run_install: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.23.3'
       - name: Reject nonadmin or rerun before installing dependencies
