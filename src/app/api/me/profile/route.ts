@@ -29,7 +29,7 @@ export async function GET() {
 
 const updateSchema = z.object({
   name: z.string().min(1, "姓名不能为空").max(100).optional(),
-  studentNo: z.string().max(64).optional(),
+  studentNo: z.union([z.literal(""), z.string().length(9, "学号须为恰好9位字母或数字").regex(/^[A-Za-z0-9]{9}$/, "学号须为恰好9位字母或数字")]).optional(),
   college: z.string().max(120).optional(),
   major: z.string().max(120).optional(),
   grade: z.string().max(64).optional(),

@@ -371,15 +371,15 @@ async function fixture(): Promise<SubmitApplicationInput> {
   const competitionId = randomUUID();
   const email = `${userId}@example.invalid`;
   await query('INSERT INTO "user" (id,name,email,student_no,college,major,grade,phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-    [userId, "账号姓名", email, "20260001", "金融学院", "金融学", "2026", "13800000000"]);
+    [userId, "账号姓名", email, "202600001", "金融学院", "金融学", "2026", "13800000000"]);
   await query(`INSERT INTO competition (id,slug,title,category,status,summary,department,registration_mode,max_team_size,sub_tracks_json)
     VALUES ($1,$2,'回归测试比赛','数学','registration_open','测试','学院','team',3,'["A","B"]')`,
     [competitionId, competitionId]);
   return {
-    competitionId, applicantUserId: userId, applicantName: "请求姓名", email, studentId: "20260001",
+    competitionId, applicantUserId: userId, applicantName: "请求姓名", email, studentId: "202600001",
     college: "请求学院", major: "金融学", grade: "2026", phone: "13800000000",
     mode: "team", teamName: "回归队伍", selectedSubTrack: "A",
-    teamMembers: [{ name: "队员", studentId: "20260002", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000001", email: "member@example.invalid" }],
+    teamMembers: [{ name: "队员", studentId: "202600002", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000001", email: "member@example.invalid" }],
     advisors: [{ name: "指导老师", college: "金融学院", major: "金融学", phone: "13800000002", email: "advisor@example.invalid" }],
   };
 }
@@ -1905,17 +1905,17 @@ test('official resolution: name-only is a suggestion, homonyms are ambiguous, st
   const rowId = f.preview.rows[0].rowId;
   const first = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {});
   assert.equal(first.rowStatus, 'suggested'); assert.equal(first.candidates.length, 1); assert.equal(first.advisorCandidates.length, 0);
-  assert.ok(!JSON.stringify(first).includes('20260001'));
+  assert.ok(!JSON.stringify(first).includes('202600001'));
   assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0].rowStatus, 'pending');
-  const input = await fixture(); input.competitionId = f.f.competitionId; input.studentId = '20269999';
-  await query("UPDATE \"user\" SET student_no='20269999' WHERE id=$1", [input.applicantUserId]);
+  const input = await fixture(); input.competitionId = f.f.competitionId; input.studentId = '202699999';
+  await query("UPDATE \"user\" SET student_no='202699999' WHERE id=$1", [input.applicantUserId]);
   await submitApplicationService(input, { id: input.applicantUserId });
   assert.equal((await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {})).rowStatus, 'ambiguous');
   const explicit = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, { registrationId: f.registration.id });
   assert.deepEqual(explicit.candidates.map(c => c.memberPosition), [0, 1]);
   assert.ok(!explicit.candidates.some(c => c.name === '指导老师'));
   await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: { ...f.pointer, memberKind: 'team_member', memberPosition: 0 }, advisors: [], note: '不能把队长当成第二个人' }), { code: 'INVALID_CANDIDATE' });
-  const conflict = await awardResolutionFixture([{ officialName: '队员', studentNo: '20260001', awardKind: 'individual', levelRaw: '二等奖' }]);
+  const conflict = await awardResolutionFixture([{ officialName: '队员', studentNo: '202600001', awardKind: 'individual', levelRaw: '二等奖' }]);
   const candidates = await getOfficialAwardCandidates(conflict.actor, conflict.batchId, conflict.preview.rows[0].rowId, {});
   assert.equal(candidates.rowStatus, 'conflict');
   await assert.rejects(patchOfficialAwardRow(conflict.actor, conflict.batchId, conflict.preview.rows[0].rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: conflict.pointer, advisors: [], note: '冲突不能直接采用' }), { code: 'CANDIDATE_CONFLICT' });
@@ -1940,7 +1940,7 @@ test('official resolution: selected student does not imply whole team; teachers 
   assert.deepEqual(stored[0].snapshot_sources_json, { school: 'unknown', college: 'official', major: 'registration', grade: 'registration' });
   assert.equal((await query('SELECT count(*)::int n FROM official_award_advisor WHERE award_id=$1', [awardId])).rows[0].n, 3);
   assert.equal((await query('SELECT level_code FROM official_award WHERE id=$1', [awardId])).rows[0].level_code, 'unclassified');
-  assert.equal(decryptAwardSource(stored[0].student_no_ciphertext), '20260001');
+  assert.equal(decryptAwardSource(stored[0].student_no_ciphertext), '202600001');
 });
 
 test('official resolution maps student originals explicitly after deleting, reordering and correcting homonyms', async () => {
@@ -2431,4 +2431,58 @@ test('official reports export every group at the 5000-member boundary and aggreg
   assert.ok(elapsedMs < 10000, `report query took ${elapsedMs}ms`);
   console.log(JSON.stringify({ evidence: 'official-report-bounded-fingerprint', awards: 12002, members: 17000, elapsedMs }));
   await assert.rejects(readOfficialAwardReport(local.actor, 'summary', { ...input, format: 'csv' }, undefined, true), { status: 413 });
+});
+
+
+test("password reset increments session version atomically and rejects old Auth.js cookies", async () => {
+  const f = await passwordResetFixture();
+  const { encode } = await import("next-auth/jwt");
+  const { NextRequest } = await import("next/server");
+  const { handlers } = await import("@/lib/auth/auth");
+  const old = await encode({ token: { uid: f.userId }, secret: process.env.AUTH_SECRET!, salt: "authjs.session-token" });
+  const session = async (jwt: string) => (await handlers.GET(new NextRequest("http://localhost:3000/api/auth/session", { headers: { cookie: `authjs.session-token=${jwt}` } }))).json();
+  assert.equal((await session(old)).user.id, f.userId);
+  assert.equal((await resetPassword(f, "synthetic-version-password-18")).status, 200);
+  assert.equal((await query('SELECT session_version FROM "user" WHERE id=$1', [f.userId])).rows[0].session_version, 1);
+  assert.equal(await session(old), null);
+  assert.equal(await resolveCurrentSessionUser(f.userId, 0), undefined);
+  for (const version of [-1, "1", 1.1, NaN]) assert.equal(await resolveCurrentSessionUser(f.userId, version), undefined);
+  const fresh = await encode({ token: { uid: f.userId, sessionVersion: 1 }, secret: process.env.AUTH_SECRET!, salt: "authjs.session-token" });
+  assert.equal((await session(fresh)).user.id, f.userId);
+  assert.equal((await resetPassword(f, "synthetic-replay-password-18")).status, 400);
+  assert.equal((await query('SELECT session_version FROM "user" WHERE id=$1', [f.userId])).rows[0].session_version, 1);
+});
+
+test("analytics SQL isolates scopes, aggregates events, excludes raw PII and fails on size/lock budgets", async () => {
+  const { getAdminAnalyticsData } = await import("@/server/repositories/observability-repository");
+  const f = await fixture();
+  const app = await submitApplicationService(f, { id: f.applicantUserId });
+  const other = await fixture();
+  await submitApplicationService(other, { id: other.applicantUserId });
+  const notice = randomUUID();
+  await query("INSERT INTO competition_notice(id,competition_id,title,content,status) VALUES($1,$2,'范围通知','PII-BODY','published')", [notice, f.competitionId]);
+  for (const [targetType, targetId] of [["competition", f.competitionId], ["competition", other.competitionId], ["notice", notice], ["page", "published"]]) {
+    await query("INSERT INTO event_log(event_type,target_type,target_id,metadata_json) SELECT 'view_competition_detail',$1,$2,'{\"email\":\"PII-EMAIL\"}' FROM generate_series(1,3)", [targetType, targetId]);
+  }
+  const data = await getAdminAnalyticsData([f.competitionId]);
+  assert.deepEqual(data.competitions.map(row => row.id), [f.competitionId]);
+  assert.deepEqual(data.applications.map(row => row.competitionId), [f.competitionId]);
+  assert.deepEqual(data.notices.map(row => row.id), [notice]);
+  assert.deepEqual(data.eventLogs.map(row => row.count).sort(), [3, 3]);
+  assert.ok(data.eventLogs.every(row => row.targetId === f.competitionId || row.targetId === notice));
+  for (const pii of ["账号姓名", f.email, f.studentId, f.phone, "PII-BODY", "PII-EMAIL"]) assert.ok(!JSON.stringify(data).includes(pii));
+  assert.equal((await getAdminAnalyticsData([])).competitions.length, 0);
+  assert.deepEqual((await getAdminAnalyticsData([])).eventLogs, []);
+  const { form_version_id } = (await query("SELECT form_version_id FROM registration WHERE registration_no=$1", [app.id])).rows[0];
+  const bulk = await query("INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status) SELECT replace(gen_random_uuid()::text,'-',''),$1,$2,$3,'individual','cancelled' FROM generate_series(1,10000) RETURNING id", [f.competitionId, form_version_id, f.applicantUserId]);
+  try { await assert.rejects(getAdminAnalyticsData([f.competitionId]), /resource limit/); }
+  finally { await query("DELETE FROM registration WHERE id=ANY($1::uuid[])", [bulk.rows.map(row => row.id)]); }
+  const lock = await testPool.connect();
+  try {
+    await lock.query("BEGIN"); await lock.query("LOCK competition IN ACCESS EXCLUSIVE MODE");
+    const started = performance.now();
+    await assert.rejects(getAdminAnalyticsData([f.competitionId]), (error: unknown) => (error as { cause?: { code?: string } }).cause?.code === "55P03");
+    assert.ok(performance.now() - started < 3000);
+  } finally { await lock.query("ROLLBACK"); lock.release(); }
+  assert.equal((await getAdminAnalyticsData([f.competitionId])).applications.length, 1);
 });

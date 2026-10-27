@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { integer, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { userStatusEnum } from "./enums";
 
 export const users = pgTable(
@@ -12,6 +12,7 @@ export const users = pgTable(
     emailVerified: timestamp("email_verified", { withTimezone: true }),
     image: text("image"),
     passwordHash: text("password_hash"),
+    sessionVersion: integer("session_version").default(0).notNull(),
     studentNo: varchar("student_no", { length: 64 }),
     studentNoHash: varchar("student_no_hash", { length: 64 }),
     studentNoCiphertext: text("student_no_ciphertext"),

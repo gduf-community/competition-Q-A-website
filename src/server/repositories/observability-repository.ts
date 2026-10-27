@@ -1,8 +1,58 @@
-import { and, asc, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { apiErrorLogs, eventLogs } from "@/lib/db/schema";
+import { apiErrorLogs, competitionNotices, competitions, eventLogs, registrations, users } from "@/lib/db/schema";
+
+/** Minimal, scoped inputs for the existing analytics DTO. Oversize datasets fail
+ * closed rather than returning silently truncated statistics (#154 owns scaling).
+ */
+export async function getAdminAnalyticsData(competitionIds: string[] | null) {
+  return getDb().transaction(async tx => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '2s'`);
+    await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
+    const scoped = <T extends typeof competitions.id | typeof registrations.competitionId | typeof competitionNotices.competitionId>(column: T) =>
+      competitionIds === null ? undefined : competitionIds.length ? inArray(column, competitionIds) : sql`false`;
+    const competitionRows = await tx.select({ id: competitions.id, title: competitions.title,
+      category: competitions.category, status: competitions.status, registrationMode: competitions.registrationMode,
+      registrationEndAt: competitions.registrationEndAt }).from(competitions).where(scoped(competitions.id)).limit(501);
+    // Keep the legacy name-grouped counts without loading names, contact fields,
+    // encrypted snapshots, member lists, review comments or other PII into Node.
+    const applicationRows = await tx.select({ competitionId: registrations.competitionId,
+      applicantKey: sql<string>`dense_rank() over (order by ${users.name})::text`,
+      college: sql<string>`coalesce(${users.college}, '-')`, major: sql<string>`coalesce(${users.major}, '-')`,
+      grade: sql<string>`coalesce(${users.grade}, '-')`, status: registrations.status,
+      submittedAt: registrations.submittedAt }).from(registrations)
+      .innerJoin(users, eq(users.id, registrations.applicantUserId)).where(scoped(registrations.competitionId)).limit(10001);
+    const noticeRows = await tx.select({ id: competitionNotices.id, title: competitionNotices.title,
+      competitionId: competitionNotices.competitionId, competition: competitions.title,
+      status: competitionNotices.status, publishedAt: competitionNotices.publishedAt }).from(competitionNotices)
+      .leftJoin(competitions, eq(competitions.id, competitionNotices.competitionId))
+      .where(scoped(competitionNotices.competitionId)).limit(1001);
+    const eventScope = competitionIds === null ? undefined : competitionIds.length ? or(
+      and(eq(eventLogs.targetType, "competition"), inArray(eventLogs.targetId, competitionIds)),
+      and(eq(eventLogs.targetType, "notice"), sql`${eventLogs.targetId} in
+        (select ${competitionNotices.id}::text from ${competitionNotices} where ${inArray(competitionNotices.competitionId, competitionIds)})`),
+    ) : sql`false`;
+    const eventRows = await tx.select({ eventType: eventLogs.eventType, targetId: eventLogs.targetId,
+      count: count() }).from(eventLogs).where(and(eventScope,
+      gte(eventLogs.createdAt, new Date(Date.now() - 90 * 86400000)),
+      inArray(eventLogs.eventType, ["view_home", "view_competition_list", "view_competition_detail", "click_register_button",
+        "click_competition_register", "submit_registration", "registration_approved", "click_official_link",
+        "view_notification", "click_notification_competition"]),
+    )).groupBy(eventLogs.eventType, eventLogs.targetId).limit(5001);
+    const totalUsers = competitionIds === null ? (await tx.select({ value: count() }).from(users))[0].value : 0;
+    if (competitionRows.length > 500 || applicationRows.length > 10000 || noticeRows.length > 1000 || eventRows.length > 5000) {
+      throw new Error("Analytics resource limit exceeded");
+    }
+    return {
+      competitions: competitionRows.map(row => ({ ...row, registrationEndAt: row.registrationEndAt?.toISOString() })),
+      applications: applicationRows.map(row => ({ ...row, submittedAt: row.submittedAt?.toISOString() })),
+      notices: noticeRows.map(row => ({ ...row, publishedAt: row.publishedAt?.toISOString() })),
+      eventLogs: eventRows, totalUsers,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
 
 export interface EventLogInput {
   userId?: string | null;

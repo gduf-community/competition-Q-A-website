@@ -13,6 +13,7 @@ const permissionErrors = new Set(["只有提问者或管理员可以采纳回答
 
 export async function POST(request: Request) {
   return withApiGuard(request, { scope: "api:questions:commands", auth: true,
+    rateLimit: { namespace: "api:questions:commands", limit: 60, windowMs: 60_000 },
     onError(error) {
       if (error instanceof RateLimitExceededError) return NextResponse.json({ message: error.message },
         { status: 429, headers: { "Retry-After": String(error.retryAfterSeconds) } });
@@ -23,7 +24,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "问答操作失败，请稍后再试。" }, { status: 500 });
     },
   }, async ({ request: guardedRequest, sessionUser }) => {
-    const payload = questionCommandSchema.parse(await guardedRequest.json());
+    // Read only after authentication/CSRF/rate limiting, including the legacy adapter.
+    const maxBytes = 256 * 1024;
+    const tooLarge = () => NextResponse.json({ message: "请求正文超出限额。" }, { status: 413 });
+    if (Number(guardedRequest.headers.get("content-length")) > maxBytes) return tooLarge();
+    const reader = guardedRequest.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      if (reader) for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) { await reader.cancel(); return tooLarge(); }
+        chunks.push(value);
+      }
+    } finally { reader?.releaseLock(); }
+    let raw: string;
+    try { raw = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)); }
+    catch { throw new SyntaxError("Invalid UTF-8 JSON"); }
+    const body = JSON.parse(raw);
+    const legacy = new URL(guardedRequest.url).pathname === "/api/questions";
+    const payload = questionCommandSchema.parse(legacy ? { ...body, operation: "ask" } : body);
     const result = await executeQuestionCommand(payload, { userId: sessionUser.id!, role: sessionUser.role,
       roles: sessionUser.roles, scopedCompetitionIds: sessionUser.scopedCompetitionIds });
     return NextResponse.json({ result }, { status: ["ask", "answer", "comment"].includes(payload.operation) ? 201 : 200 });
