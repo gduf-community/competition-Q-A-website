@@ -1,3 +1,5 @@
+import { readOfficialAwardJson } from "@/app/api/official-awards-command";
+import { OfficialAwardError } from "@/lib/contracts/official-awards";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -24,6 +26,7 @@ interface RouteContext {
 }
 
 function mapReviewError(error: unknown) {
+  if (error instanceof OfficialAwardError) return { status: error.status, message: error.message };
   if (error instanceof z.ZodError) {
     return { status: 400, message: "审核参数不合法。" };
   }
@@ -62,6 +65,7 @@ export async function POST(request: Request, ctx: RouteContext) {
     {
       scope: "api:admin:award-certificates:review",
       auth: true,
+      requireCurrentAuthorization: true,
       permission(sessionUser) {
         if (!isAdminRole(sessionUser)) {
           throw new Error("Forbidden.");
@@ -105,7 +109,7 @@ export async function POST(request: Request, ctx: RouteContext) {
         );
       }
 
-      const body = reviewSchema.parse(await guardedRequest.json());
+      const body = reviewSchema.parse(await readOfficialAwardJson(guardedRequest));
       const sanitizedComment =
         sanitizeOptionalText(body.comment, {
           allowNewline: false,

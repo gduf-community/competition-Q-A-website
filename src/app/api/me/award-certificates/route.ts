@@ -18,12 +18,28 @@ const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
 const MAX_MEMBERS = 20;
 
+async function readAwardFormData(request: Request) {
+  if (!request.body) throw new Error("AWARD_FILE_REQUIRED");
+  let bytes = 0;
+  const limit = MAX_SIZE + 64 * 1024;
+  const body = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes > limit) throw new Error("AWARD_REQUEST_TOO_LARGE");
+      controller.enqueue(chunk);
+    },
+  }));
+  try { return await new Response(body, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData(); }
+  catch (error) { if (bytes > limit) throw new Error("AWARD_REQUEST_TOO_LARGE"); throw error; }
+}
+
 const awardUploadSchema = z.object({
   competitionId: z.string().min(1, "请提供比赛 ID。"),
   awardLevel: z.string().trim().max(120).optional(),
 });
 
 function mapUploadError(error: unknown) {
+  if (error instanceof Error && error.message === "AWARD_REQUEST_TOO_LARGE") return { status: 413, message: "奖状请求正文超出限额。" };
   if (error instanceof z.ZodError) {
     return { status: 400, message: "奖状参数不合法，请检查后重试。" };
   }
@@ -65,6 +81,7 @@ export async function POST(request: Request) {
     {
       scope: "api:me:award-certificates:create",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:create",
         limit: 5,
@@ -84,7 +101,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
       }
 
-      const formData = await guardedRequest.formData();
+      const formData = await readAwardFormData(guardedRequest);
       const file = formData.get("file");
       if (!(file instanceof File)) {
         throw new Error("AWARD_FILE_REQUIRED");
@@ -167,6 +184,6 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  return withApiGuard(request, { scope: "api:me:award-certificates:list", auth: true }, async ({ sessionUser }) =>
+  return withApiGuard(request, { scope: "api:me:award-certificates:list", auth: true, requireCurrentAuthorization: true }, async ({ sessionUser }) =>
     NextResponse.json({ awards: await listMyAwards(sessionUser.id!) }));
 }

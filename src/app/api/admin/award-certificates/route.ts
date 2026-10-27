@@ -13,7 +13,7 @@ import { listAwardsForReview } from "@/server/repositories/award-showcase-reposi
 
 export async function GET(request: Request) {
   try {
-    const sessionUser = await getSessionUser();
+    const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
     if (!sessionUser.id || !canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "无权访问。" }, { status: 403 });
     }

@@ -1,3 +1,5 @@
+import { readOfficialAwardJson } from "@/app/api/official-awards-command";
+import { OfficialAwardError } from "@/lib/contracts/official-awards";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -24,6 +26,7 @@ interface RouteContext {
 }
 
 function mapUpdateError(error: unknown) {
+  if (error instanceof OfficialAwardError) return { status: error.status, message: error.message };
   if (error instanceof z.ZodError) {
     return { status: 400, message: "首页展示参数不合法。" };
   }
@@ -52,6 +55,7 @@ function mapUpdateError(error: unknown) {
 }
 
 function mapDeleteError(error: unknown) {
+  if (error instanceof OfficialAwardError) return { status: error.status, message: error.message };
   if (error instanceof Error && error.message === "Award certificate not found.") {
     return { status: 404, message: "奖状记录不存在。" };
   }
@@ -72,6 +76,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
     {
       scope: "api:admin:award-certificates:update",
       auth: true,
+      requireCurrentAuthorization: true,
       permission(sessionUser) {
         if (!isAdminRole(sessionUser)) {
           throw new Error("Forbidden.");
@@ -103,7 +108,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
         );
       }
 
-      const body = updateAwardShowcaseSchema.parse(await guardedRequest.json());
+      const body = updateAwardShowcaseSchema.parse(await readOfficialAwardJson(guardedRequest));
 
       await updateAwardHomepageShowcase(id, body);
       await reportEvent({
@@ -130,6 +135,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:admin:award-certificates:delete",
       auth: true,
+      requireCurrentAuthorization: true,
       permission(sessionUser) {
         if (!isAdminRole(sessionUser)) {
           throw new Error("Forbidden.");

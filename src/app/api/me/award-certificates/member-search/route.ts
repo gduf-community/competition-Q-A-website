@@ -10,6 +10,7 @@ export async function GET(request: Request) {
     {
       scope: "api:me:award-certificates:member-search",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:member-search",
         limit: 30,
