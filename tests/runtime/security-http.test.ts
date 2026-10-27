@@ -111,7 +111,7 @@ before(async () => {
   const serverArgs = [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
   child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit empty strings also prevent Next dotenv from restoring external credentials.
       UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
@@ -1198,7 +1198,7 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
 });
 
 
-test("awards bulk HTTP stays available with five pool connections and reports database failures", async (t) => {
+test("awards bulk HTTP stays available under concurrent reads and reports database failures", async (t) => {
   const competition = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'批量奖状HTTP','合成','摘要','学院','upcoming')", [competition]);
   try {
@@ -1217,12 +1217,12 @@ test("awards bulk HTTP stays available with five pool connections and reports da
       assert.equal(own.length, 300);
       assert.ok(own.every((row: { imageUrl: string; imageLargeUrl: string }) => row.imageUrl.startsWith('/api/portal/assets?') && row.imageLargeUrl.startsWith('/api/portal/assets?')));
     }
-    t.diagnostic(JSON.stringify({ evidence: "awards-concurrent-http", certificates: 300, concurrentRequests: 12, durationMs: performance.now() - started, poolMax: process.env.PG_POOL_MAX }));
+    t.diagnostic(JSON.stringify({ evidence: "awards-concurrent-http", certificates: 300, concurrentRequests: 12, durationMs: performance.now() - started, poolMax: process.env.PG_POOL_MAX ?? "5" }));
     const timing = serverOutput.split(/\r?\n/).filter(line => line.includes('[api:awards:public:timing]')).at(-1);
     assert.ok(timing);
     const metric = JSON.parse(timing.slice(timing.indexOf('{')));
     assert.equal(metric.status, 200);
-    assert.equal(metric.pool.max, Number(process.env.PG_POOL_MAX ?? 10));
+    assert.equal(metric.pool.max, Number(process.env.PG_POOL_MAX ?? 5));
     assert.ok(metric.durationMs >= 0);
     assert.equal(metric.pool.acquisition.errors, 0);
     await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_gallery_fixture');
