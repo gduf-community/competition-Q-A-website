@@ -1198,6 +1198,42 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
 });
 
 
+test("award gallery excludes metadata when withdrawal commits between certificate and member reads", async () => {
+  const competition = randomUUID(), award = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'并发撤回HTTP','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query(`INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url)
+    VALUES($1,$2,$3,'并发撤回HTTP','approved',$4)`, [award, studentId, competition, `uploads/public/award/${competition}/withdrawal.png`]);
+  await pool.query("INSERT INTO award_certificate_member(award_certificate_id,user_id,status) VALUES($1,$2,'verified')", [award, studentId]);
+  const blocker = await pool.connect();
+  let pending: Promise<Response> | undefined;
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query('LOCK TABLE award_certificate_member IN ACCESS EXCLUSIVE MODE');
+    pending = apiRequest('/api/awards');
+    let blocked = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const state = await pool.query(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+        AND wait_event_type='Lock' AND query LIKE '%from "award_certificate_member"%'`);
+      if (state.rowCount) { blocked = true; break; }
+      await delay(20);
+    }
+    assert.ok(blocked, 'the HTTP request must have loaded approved certificates and be waiting for members');
+    await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1", [award]);
+    await blocker.query('COMMIT');
+    const response = await pending;
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.ok(!data.awards.some((row: { id: string }) => row.id === award));
+    assert.ok(!JSON.stringify(data).includes('并发撤回HTTP'));
+  } finally {
+    await blocker.query('ROLLBACK');
+    blocker.release();
+    if (pending) await pending.catch(() => undefined);
+    await pool.query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
+  }
+});
+
 test("awards bulk HTTP stays available under concurrent reads and reports database failures", async (t) => {
   const competition = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'批量奖状HTTP','合成','摘要','学院','upcoming')", [competition]);

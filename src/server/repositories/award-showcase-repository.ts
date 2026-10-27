@@ -302,6 +302,15 @@ export async function listApprovedAwardsForGallery(): Promise<
   }));
 }
 
+/** Run after member and asset reads; a revoked certificate must not retain public metadata. */
+export async function filterCurrentlyApprovedAwards(rows: AwardGalleryRow[]): Promise<AwardGalleryRow[]> {
+  if (!rows.length || isDemoDataEnabled()) return [];
+  const current = await getDb().execute<{ id: string }>(sql`SELECT id::text FROM award_certificate
+    WHERE id = ANY(${sql.param(rows.map(row => row.id))}::uuid[]) AND status='approved'`);
+  const approved = new Set(current.rows.map(row => row.id));
+  return rows.filter(row => approved.has(row.id));
+}
+
 export async function listAwardsForReview(
   filters: AwardReviewFilters = {},
 ): Promise<AwardForReviewRow[]> {
