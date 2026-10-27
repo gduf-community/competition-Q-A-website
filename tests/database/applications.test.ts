@@ -1,5 +1,5 @@
 import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
-import { listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
+import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 import { getDatabasePoolMetrics } from "@/lib/db/client";
 import { generateDrizzleJson } from "drizzle-kit/api";
 import * as awardSchema from "@/lib/db/schema/official-awards";
@@ -1451,10 +1451,11 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
       statements.length = 0;
       const started = performance.now();
       const result = await resolvePublicAssetUrls({ awards: await listApprovedAwardsForGallery() });
+      result.awards = await filterCurrentlyApprovedAwards(result.awards);
       const own = result.awards.filter(row => row.competitionId === competition);
       assert.equal(own.length, size);
       assert.ok(own.every(row => row.imageUrl.startsWith("/api/portal/assets?") && row.imageLargeUrl?.startsWith("/api/portal/assets?")));
-      assert.equal(statements.length, 3); // Gallery, verified members, one asset batch (not 2 * size queries).
+      assert.equal(statements.length, 4); // Gallery, members, asset batch and final current approval check.
       assert.ok(statements.every(statement => !/jsonb_agg|md5\(/i.test(statement)));
       t.diagnostic(JSON.stringify({ evidence: "award-gallery-bulk", certificates: size, queries: statements.length, durationMs: performance.now() - started, pool: getDatabasePoolMetrics() }));
       for (const variant of ["thumb", "large"]) {
@@ -1495,6 +1496,48 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
     await query("DELETE FROM award_certificate WHERE competition_id=$1", [competition]);
     await query("DELETE FROM competition WHERE id=$1", [competition]);
     await query('DELETE FROM "user" WHERE id=$1', [user]);
+  }
+});
+
+test("award gallery final approval check drops all metadata after concurrent withdrawal or deletion", async () => {
+  const input = await fixture();
+  const award = randomUUID();
+  const key = `uploads/public/award/${input.competitionId}/withdrawal.png`;
+  await query(`INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url)
+    VALUES($1,$2,$3,'撤回时序奖状','approved',$4)`, [award, input.applicantUserId, input.competitionId, key]);
+  await query(`INSERT INTO award_certificate_member(award_certificate_id,user_id,status)
+    VALUES($1,$2,'verified')`, [award, input.applicantUserId]);
+  try {
+    // The route reads gallery and members, resolves assets, then performs its final eligibility read.
+    for (const phase of ['before-assets', 'after-assets']) {
+      for (const status of ['pending', 'rejected']) {
+        await query("UPDATE award_certificate SET status='approved' WHERE id=$1", [award]);
+        const stale = (await listApprovedAwardsForGallery()).filter(row => row.id === award);
+        assert.equal(stale.length, 1);
+        assert.ok(stale[0].memberNames.length);
+        if (phase === 'before-assets') await query('UPDATE award_certificate SET status=$2 WHERE id=$1', [award, status]);
+        const resolved = await resolvePublicAssetUrls({ awards: stale });
+        assert.equal(Boolean(resolved.awards[0].imageUrl), phase === 'after-assets');
+        if (phase === 'after-assets') await query('UPDATE award_certificate SET status=$2 WHERE id=$1', [award, status]);
+        assert.deepEqual(await filterCurrentlyApprovedAwards(resolved.awards), []);
+      }
+    }
+    await query("UPDATE award_certificate SET status='approved' WHERE id=$1", [award]);
+    const visible = (await listApprovedAwardsForGallery()).filter(row => row.id === award);
+    assert.deepEqual(await filterCurrentlyApprovedAwards(visible), visible);
+    await query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    assert.deepEqual(await filterCurrentlyApprovedAwards(visible), []);
+    assert.deepEqual(await filterCurrentlyApprovedAwards([]), []);
+    getDb();
+    const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+    const original = appPool.query;
+    appPool.query = (() => Promise.reject(new Error('synthetic final eligibility failure'))) as typeof appPool.query;
+    try { await assert.rejects(filterCurrentlyApprovedAwards(visible)); }
+    finally { appPool.query = original; }
+  } finally {
+    await query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    await query('DELETE FROM competition WHERE id=$1', [input.competitionId]);
+    await query('DELETE FROM "user" WHERE id=$1', [input.applicantUserId]);
   }
 });
 
