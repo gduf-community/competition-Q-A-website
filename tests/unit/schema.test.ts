@@ -14,6 +14,9 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   delete snapshot.id;
   delete snapshot.prevId;
   const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean }> }>;
+  assert.equal(tables["public.user"].columns.session_version.type, "integer");
+  assert.equal(tables["public.user"].columns.session_version.notNull, true);
+  delete tables["public.user"].columns.session_version;
   assert.equal(Object.keys(tables).length, 47);
   for (const name of Object.keys(tables).filter(name => name.startsWith("public.official_award"))) delete tables[name];
   assert.equal(tables["public.ip_geo_mapping"].columns.ip.type, "inet");

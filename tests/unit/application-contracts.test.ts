@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applicationFieldsSchema, applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
+import { applicationFieldsSchema, applicationTeamMemberSchema, applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications, canReadCompetitionApplications } from "@/server/permissions/competition-permissions";
 import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import { canAccessDashboard, canReadPrivateUserUploads } from "@/lib/auth/authorization";
@@ -46,7 +46,7 @@ test("registration PII uses raw, current capability/scope pairs and deny-by-defa
   assert.deepEqual(getRegistrationDataScope(actor([])).allowedCompetitionIds, []);
 });
 
-const fields = { applicantName: "学生", studentId: "20260001", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", email: "student@example.invalid" };
+const fields = { applicantName: "学生", studentId: "202600001", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000000", email: "student@example.invalid" };
 const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
 
 test("competition policy exposes safe typed failures for both submission and resubmission", () => {
@@ -127,4 +127,16 @@ test("export mapping preserves legacy nulls, whitespace and member order", async
   assert.equal(extractSelectedSubTrack({ selectedSubTrack: " A " }), "A");
   assert.equal(extractTeamMemberNames({ teamMembers: [{ name: " 甲 " }, null, { name: 3 }, { name: " " }, { name: "乙" }] }), "甲、乙");
   assert.equal(extractTeamMemberNames({ teamMembers: [] }), null);
+});
+
+
+test("student numbers accept exactly nine ASCII letters/digits without whitespace normalization", () => {
+  for (const studentId of ["123456789", "AbCdEfGhI", "Ab123xy09"]) {
+    assert.equal(applicationFieldsSchema.safeParse({ ...fields, studentId }).success, true);
+    assert.equal(applicationTeamMemberSchema.safeParse({ ...fields, name: "队员", studentId }).success, true);
+  }
+  for (const studentId of ["12345678", "1234567890", "1234 6789", " 123456789", "123456789 ", "12345678!", "１２３４５６７８９", "123456789\n", ""]) {
+    assert.equal(applicationFieldsSchema.safeParse({ ...fields, studentId }).success, false, JSON.stringify(studentId));
+    assert.equal(applicationTeamMemberSchema.safeParse({ ...fields, name: "队员", studentId }).success, false);
+  }
 });
