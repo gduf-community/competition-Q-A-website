@@ -31,13 +31,15 @@ test("local CI requires every phase and preserves the permission regression", ()
   assert.doesNotMatch(workflow, /run:.*(?:pnpm (?:run )?start|seed|db:push)/);
 });
 
-test("API CI remains manual and read-only, with all required checks and no CD", () => {
+test("API CI checks PRs and main automatically with read-only business access and no CD", () => {
   const trigger = workflow.split("\npermissions:")[0];
   assert.match(trigger, /workflow_dispatch:/);
   assert.match(trigger, /base_sha:/);
-  assert.doesNotMatch(trigger, /pull_request|push:|merge_group|workflow_run|deploy:/);
+  assert.match(trigger, /pull_request:/);
+  assert.match(trigger, /push:\n    branches: \[main\]/);
+  assert.doesNotMatch(trigger, /pull_request_target|workflow_run|deploy:/);
   const required = workflow.split("\n  required:\n")[1];
-  for (const job of ["plan", "modules", "quality", "build", "database"]) {
+  for (const job of ["plan", "modules", "quality", "build", "database", "security", "sast"]) {
     assert.match(required, new RegExp(`needs\\.${job}\\.result`));
     assert.ok(required.includes(`"${'${'}${job.toUpperCase()}_RESULT}" != "success"`));
   }
