@@ -12,7 +12,7 @@ on:
         type: string
         default: ""
       companion_web_sha:
-        description: "跨仓联调的 Web 完整 SHA；默认使用合并后的 Web main"
+        description: "跨仓联调的 Web 完整 SHA；默认使用本阶段固定的配套提交"
         required: true
         type: string
         default: "94527ad3e8e789132031da2882b4af740a3b08bd"
