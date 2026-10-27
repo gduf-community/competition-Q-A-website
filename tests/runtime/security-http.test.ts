@@ -1198,6 +1198,47 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
 });
 
 
+test("awards bulk HTTP stays available with five pool connections and reports database failures", async (t) => {
+  const competition = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'批量奖状HTTP','合成','摘要','学院','upcoming')", [competition]);
+  try {
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url,image_thumb_url,image_large_url)
+      SELECT $1::uuid,$2::text,'批量奖状HTTP','approved',
+        'uploads/public/award/'||$2||'/'||n||'-original.png',
+        'uploads/public/award/'||$2||'/'||n||'-thumb.png',
+        'uploads/public/award/'||$2||'/'||n||'-large.png' FROM generate_series(1,300) n`, [studentId, competition]);
+    const started = performance.now();
+    const responses = await Promise.all(Array.from({ length: 12 }, () => apiRequest("/api/awards")));
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      assertSecurity(response, true);
+      const body = await response.json();
+      const own = body.awards.filter((row: { competitionId: string }) => row.competitionId === competition);
+      assert.equal(own.length, 300);
+      assert.ok(own.every((row: { imageUrl: string; imageLargeUrl: string }) => row.imageUrl.startsWith('/api/portal/assets?') && row.imageLargeUrl.startsWith('/api/portal/assets?')));
+    }
+    t.diagnostic(JSON.stringify({ evidence: "awards-concurrent-http", certificates: 300, concurrentRequests: 12, durationMs: performance.now() - started, poolMax: process.env.PG_POOL_MAX }));
+    const timing = serverOutput.split(/\r?\n/).filter(line => line.includes('[api:awards:public:timing]')).at(-1);
+    assert.ok(timing);
+    const metric = JSON.parse(timing.slice(timing.indexOf('{')));
+    assert.equal(metric.status, 200);
+    assert.equal(metric.pool.max, Number(process.env.PG_POOL_MAX ?? 10));
+    assert.ok(metric.durationMs >= 0);
+    assert.equal(metric.pool.acquisition.errors, 0);
+    await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_gallery_fixture');
+    try {
+      const failed = await apiRequest('/api/awards');
+      assert.equal(failed.status, 500);
+      assertSecurity(failed, true);
+      assert.deepEqual(await failed.json(), { message: 'Internal server error.' });
+    } finally { await pool.query('ALTER TABLE unavailable_gallery_fixture RENAME TO award_certificate'); }
+    assert.equal((await apiRequest('/api/awards')).status, 200);
+  } finally {
+    await pool.query('DELETE FROM award_certificate WHERE competition_id=$1', [competition]);
+    await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
+  }
+});
+
 async function registrationPIIFixture() {
   const owner = randomUUID();
   const a = randomUUID(), b = randomUUID();
