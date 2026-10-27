@@ -45,7 +45,8 @@
         "src/server/services/rich-text-content-service.ts",
         "src/server/repositories/user-repository.ts",
         "src/server/repositories/observability-repository.ts",
-        "src/server/services/public-portal-service.ts"
+        "src/server/services/public-portal-service.ts",
+        "src/app/api/official-awards-command.ts"
       ],
       "dependsOn": [
         "security",
@@ -77,6 +78,9 @@
           "listApiErrorLogs",
           "listEventLogs",
           "getAdminAnalyticsData"
+        ],
+        "src/app/api/official-awards-command.ts": [
+          "readOfficialAwardJson"
         ]
       }
     },

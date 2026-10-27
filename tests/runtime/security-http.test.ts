@@ -46,6 +46,7 @@ let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
 let serverOutput = "";
+let collectedPoolTimings: string[] | undefined;
 let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
@@ -136,7 +137,7 @@ before(async () => {
   const serverArgs = [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
   child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
@@ -169,7 +170,15 @@ before(async () => {
       await new Promise<void>((resolve,reject)=>{ingress.once("error",reject);ingress.listen(ingressPort,"127.0.0.1",resolve);}); webIngresses.push(ingress);
     }
   }
-  for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
+  for (const stream of [child.stdout, child.stderr]) {
+    let pendingLine = "";
+    stream?.on("data", data => {
+      serverOutput = (serverOutput + String(data)).slice(-6000);
+      const lines = (pendingLine + String(data)).split(/\r?\n/);
+      pendingLine = lines.pop()!;
+      for (const line of lines) if (line.includes('[api:awards:public:timing]') && collectedPoolTimings && collectedPoolTimings.length < 1000) collectedPoolTimings.push(line);
+    });
+  }
   let spawnError: Error | undefined;
   child.on("error", error => { spawnError = error; });
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -297,13 +306,29 @@ test("API service identity precedes business access, and Web overrides browser c
 
 test("browser BFF denies JSON exports, SQL and unknown methods while competition pages stay bounded", async t => {
   if (!webDirectory) { t.skip("Requires the paired Web runtime"); return; }
-  const paths = ["/api/competitions", "/api/homepage", "/api/portal/competitions/id", "/api/awards", "/api/hall-of-fame", "/api/profiles/id", "/api/clubs/id", "/api/questions", "/api/questions/id", "/api/admin/analytics/schema", "/api/admin/analytics/sql/run", "/api/admin/analytics/sql/validate", "/api/admin/unknown", "/api/auth/unknown"];
+  const paths = ["/api/competitions", "/api/homepage", "/api/portal/competitions/id", "/api/awards", "/api/hall-of-fame", "/api/profiles/id", "/api/clubs/id", "/api/questions", "/api/questions/id", "/api/notices", "/api/notices/draft", "/api/notices/published/1", "/api/notices/published-extra", "/api/admin/analytics/schema", "/api/admin/analytics/sql/run", "/api/admin/analytics/sql/validate", "/api/admin/unknown", "/api/auth/unknown"];
   for (const path of paths) for (const browserOrigin of [origin, previewOrigin]) {
     const denied=await fetch(browserOrigin+path,{headers:{cookie:adminCookie}});
     assert.equal(denied.status,404,path); assertSecurity(denied,true);
   }
-  // Current Web explicitly exposes only the published-notice read capability.
-  for (const browserOrigin of [origin, previewOrigin]) assert.equal((await fetch(browserOrigin + "/api/notices/published")).status, 200);
+  // The paired Web explicitly exposes only published notices to its client-side notification UI.
+  const published = randomUUID(), draft = randomUUID();
+  await pool.query(`INSERT INTO competition_notice(id,title,content,status,created_by)
+    VALUES($1::uuid,$1::text,'公开通知正文','published',$3),($2::uuid,$2::text,'私有草稿正文','draft',$3)`, [published, draft, adminId]);
+  try {
+    for (const browserOrigin of [origin, previewOrigin]) {
+      const response = await fetch(browserOrigin + '/api/notices/published?limit=20', { headers: { cookie: adminCookie } });
+      assert.equal(response.status, 200);
+      assertSecurity(response);
+      assert.equal(response.headers.get('set-cookie'), null);
+      const data = await response.json();
+      assert.ok(data.notices.some((row: { id: string }) => row.id === published));
+      assert.ok(!JSON.stringify(data).includes(draft));
+      for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
+        assert.equal((await fetch(browserOrigin + '/api/notices/published', { method })).status, 404);
+      }
+    }
+  } finally { await pool.query('DELETE FROM competition_notice WHERE id IN ($1,$2)', [published, draft]); }
   assert.equal((await request("/api/applications")).status,404);
   assert.equal((await request("/api/admin/security/situation/live",{method:"OPTIONS"})).status,404);
   const prefix="ssr-bounded-"+randomUUID();
@@ -418,6 +443,32 @@ test("actual authenticated download preserves private caching and MIME", async (
   assert.equal(response.headers.get("content-type"), "image/png");
   assert.ok(response.headers.get("content-disposition")?.includes("http.png"));
   assert.ok((await response.arrayBuffer()).byteLength > 0);
+});
+
+test("award review list and private downloads reject anonymous, foreign and revoked sessions", async () => {
+  const foreign = await piiOperator([]);
+  const reviewer = await piiOperator([{ role: "super_admin" }]);
+  const download = `/api/uploads?key=${encodeURIComponent(avatarKey)}`;
+  try {
+    assert.equal((await apiRequest('/api/admin/award-certificates')).status, 401);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: foreign.cookie } })).status, 403);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: reviewer.cookie } })).status, 200);
+    assert.equal((await apiRequest(download, { headers: { cookie: reviewer.cookie } })).status, 200);
+    await pool.query('DELETE FROM role_assignment WHERE user_id=$1', [reviewer.id]);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: reviewer.cookie } })).status, 403);
+    for (const method of ['GET', 'HEAD']) {
+      for (const [cookie, expected] of [[undefined, 401], [foreign.cookie, 403], [reviewer.cookie, 403]] as const) {
+        const response = await apiRequest(download, { method, headers: cookie ? { cookie } : {} });
+        assert.equal(response.status, expected);
+        assertSecurity(response, true);
+      }
+    }
+    await pool.query("UPDATE \"user\" SET status='disabled' WHERE id=$1", [reviewer.id]);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: reviewer.cookie } })).status, 401);
+    assert.equal((await apiRequest(download, { headers: { cookie: reviewer.cookie } })).status, 401);
+  } finally {
+    await pool.query('DELETE FROM "user" WHERE id=ANY($1::uuid[])', [[foreign.id, reviewer.id]]);
+  }
 });
 
 test("actual guarded rate-limit response retains Retry-After and private headers", async () => {
@@ -535,7 +586,7 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   }
 });
 
-test("homepage public SSR keeps navigation without embedding identity before client session bootstrap", {skip: !webDirectory}, async () => {
+test("public homepage HTML isolates identity while current session and personal pages retain authenticated access", {skip: !webDirectory}, async () => {
   const anonymous = await request("/");
   const signedIn = await request("/", { headers: { cookie: adminCookie } });
   assert.equal(anonymous.status, 200);
@@ -543,14 +594,23 @@ test("homepage public SSR keeps navigation without embedding identity before cli
   const anonymousHtml = await anonymous.text();
   const signedInHtml = await signedIn.text();
   assert.ok(anonymousHtml.includes('/sign-in'));
-  // NewNavbar resolves the current user in its client bootstrap, not public SSR.
+  // Current Web loads the navbar/hero identity from /api/me/session after hydration.
   assert.ok(signedInHtml.includes('/sign-in'));
   assert.equal(signedInHtml.includes("HTTP管理员"), false);
-  const current = await request("/api/me/session", { headers: { cookie: adminCookie } });
-  assert.equal((await current.json()).user.id, adminId);
   assert.equal(anonymousHtml.includes("HTTP管理员"), false);
   assert.ok(anonymousHtml.includes('/competitions'));
   assert.ok(signedInHtml.includes('/competitions'));
+  assert.equal((await request('/api/me/session')).status, 401);
+  const session = await request('/api/me/session', { headers: { cookie: adminCookie } });
+  assert.equal(session.status, 200);
+  assertSecurity(session, true);
+  const { user } = await session.json();
+  assert.equal(user.id, adminId);
+  assert.equal(user.name, 'HTTP管理员');
+  const personal = await request('/me/applications', { headers: { cookie: adminCookie } });
+  assert.equal(personal.status, 200);
+  const personalHtml = await personal.text();
+  assert.ok(personalHtml.includes('我的报名') && personalHtml.includes('HTTP管理员'));
 });
 
 
@@ -1228,6 +1288,129 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   finally { await pool.query('ALTER TABLE unavailable_cache_fixture RENAME TO club_content'); }
 });
 
+
+test("award mutations reject oversized JSON and multipart without changing certificate or roster", async () => {
+  const competition = randomUUID(), award = randomUUID();
+  const owner = await piiOperator([]), administrator = await piiOperator([{ role: "super_admin" }]);
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'JSON上界奖状','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query(`INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url)
+    VALUES($1,$2,$3,'JSON上界奖状','pending',$4)`, [award, owner.id, competition, `uploads/public/award/${competition}/bounded.png`]);
+  try {
+    for (const [path, method, cookie] of [
+      [`/api/admin/award-certificates/${award}/review`, 'POST', administrator.cookie],
+      [`/api/admin/award-certificates/${award}`, 'PATCH', administrator.cookie],
+      [`/api/me/award-certificates/${award}/members`, 'POST', owner.cookie],
+    ]) {
+      const response = await apiRequest(path, { method, headers: { cookie, origin, 'x-csrf-token': csrf, 'content-type': 'application/json' }, body: JSON.stringify({ comment: 'x'.repeat(256 * 1024) }) });
+      assert.equal(response.status, 413, path);
+      assertSecurity(response, true);
+    }
+    assert.equal((await pool.query('SELECT status FROM award_certificate WHERE id=$1', [award])).rows[0].status, 'pending');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM award_certificate_member WHERE award_certificate_id=$1', [award])).rows[0].n, 0);
+    const before = Number((await pool.query('SELECT count(*) AS n FROM award_certificate WHERE user_id=$1', [owner.id])).rows[0].n);
+    const oversizedForm = new FormData();
+    oversizedForm.set('competitionId', competition);
+    oversizedForm.set('file', new File([new Uint8Array(5 * 1024 * 1024 + 64 * 1024)], 'oversized.png', { type: 'image/png' }));
+    const oversizedUpload = await apiRequest('/api/me/award-certificates', { method: 'POST', headers: { cookie: owner.cookie, origin, 'x-csrf-token': csrf }, body: oversizedForm });
+    assert.equal(oversizedUpload.status, 413);
+    assertSecurity(oversizedUpload, true);
+    assert.equal(Number((await pool.query('SELECT count(*) AS n FROM award_certificate WHERE user_id=$1', [owner.id])).rows[0].n), before);
+  } finally {
+    await pool.query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
+  }
+});
+
+test("award gallery excludes metadata when withdrawal commits between certificate and member reads", async () => {
+  const competition = randomUUID(), award = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'并发撤回HTTP','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query(`INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url)
+    VALUES($1,$2,$3,'并发撤回HTTP','approved',$4)`, [award, studentId, competition, `uploads/public/award/${competition}/withdrawal.png`]);
+  await pool.query("INSERT INTO award_certificate_member(award_certificate_id,user_id,status) VALUES($1,$2,'verified')", [award, studentId]);
+  const blocker = await pool.connect();
+  let pending: Promise<Response> | undefined;
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query('LOCK TABLE award_certificate_member IN ACCESS EXCLUSIVE MODE');
+    pending = apiRequest('/api/awards');
+    let blocked = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const state = await pool.query(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+        AND wait_event_type='Lock' AND query LIKE '%from "award_certificate_member"%'`);
+      if (state.rowCount) { blocked = true; break; }
+      await delay(20);
+    }
+    assert.ok(blocked, 'the HTTP request must have loaded approved certificates and be waiting for members');
+    await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1", [award]);
+    await blocker.query('COMMIT');
+    const response = await pending;
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.ok(!data.awards.some((row: { id: string }) => row.id === award));
+    assert.ok(!JSON.stringify(data).includes('并发撤回HTTP'));
+  } finally {
+    await blocker.query('ROLLBACK');
+    blocker.release();
+    if (pending) await pending.catch(() => undefined);
+    await pool.query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
+  }
+});
+
+test("awards bulk HTTP stays available under concurrent reads and reports database failures", async (t) => {
+  const competition = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'批量奖状HTTP','合成','摘要','学院','upcoming')", [competition]);
+  try {
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url,image_thumb_url,image_large_url)
+      SELECT $1::uuid,$2::text,'批量奖状HTTP','approved',
+        'uploads/public/award/'||$2||'/'||n||'-original.png',
+        'uploads/public/award/'||$2||'/'||n||'-thumb.png',
+        'uploads/public/award/'||$2||'/'||n||'-large.png' FROM generate_series(1,1000) n`, [studentId, competition]);
+    collectedPoolTimings = [];
+    const durations: number[] = [];
+    const started = performance.now();
+    for (let wave = 0; wave < 5; wave++) await Promise.all(Array.from({ length: 12 }, async () => {
+      const requestStarted = performance.now();
+      const response = await apiRequest("/api/awards");
+      assert.equal(response.status, 200);
+      assertSecurity(response, true);
+      const body = await response.json();
+      const own = body.awards.filter((row: { competitionId: string }) => row.competitionId === competition);
+      assert.equal(own.length, 1000);
+      assert.ok(own.every((row: { imageUrl: string; imageLargeUrl: string }) => row.imageUrl.startsWith('/api/portal/assets?') && row.imageLargeUrl.startsWith('/api/portal/assets?')));
+      durations.push(performance.now() - requestStarted); // Includes the complete JSON body.
+    }));
+    for (let attempt = 0; collectedPoolTimings.length < 60 && attempt < 100; attempt++) await delay(10);
+    assert.equal(collectedPoolTimings.length, 60);
+    const metrics = collectedPoolTimings.map(line => JSON.parse(line.slice(line.indexOf('{'))));
+    const sorted = [...durations].sort((a, b) => a - b);
+    const percentile = (p: number) => sorted[Math.ceil(sorted.length * p) - 1];
+    t.diagnostic(JSON.stringify({ evidence: "awards-concurrent-http", certificates: 1000, waves: 5, concurrentRequests: 12, requests: durations.length, errors: 0,
+      durationMs: performance.now() - started, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+      poolMax: process.env.PG_POOL_MAX ?? "5", processPeakActive: metrics.at(-1).pool.peak.active, processPeakWaiting: metrics.at(-1).pool.peak.waiting,
+      acquisitionErrors: metrics.at(-1).pool.acquisition.errors,
+    }));
+    const timing = serverOutput.split(/\r?\n/).filter(line => line.includes('[api:awards:public:timing]')).at(-1);
+    assert.ok(timing);
+    const metric = JSON.parse(timing.slice(timing.indexOf('{')));
+    assert.equal(metric.status, 200);
+    assert.equal(metric.pool.max, Number(process.env.PG_POOL_MAX ?? 5));
+    assert.ok(metric.durationMs >= 0);
+    assert.equal(metric.pool.acquisition.errors, 0);
+    await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_gallery_fixture');
+    try {
+      const failed = await apiRequest('/api/awards');
+      assert.equal(failed.status, 500);
+      assertSecurity(failed, true);
+      assert.deepEqual(await failed.json(), { message: 'Internal server error.' });
+    } finally { await pool.query('ALTER TABLE unavailable_gallery_fixture RENAME TO award_certificate'); }
+    assert.equal((await apiRequest('/api/awards')).status, 200);
+  } finally {
+    collectedPoolTimings = undefined;
+    await pool.query('DELETE FROM award_certificate WHERE competition_id=$1', [competition]);
+    await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
+  }
+});
 
 async function registrationPIIFixture() {
   const owner = randomUUID();

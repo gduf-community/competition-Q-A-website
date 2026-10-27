@@ -251,59 +251,64 @@ export async function listApprovedAwardsForGallery(): Promise<
     return [];
   }
 
-  try {
-    const db = getDb();
-    const rows = await db
-      .select({
-        id: awardCertificates.id,
-        userId: awardCertificates.userId,
-        userName: users.name,
-        competitionId: awardCertificates.competitionId,
-        competitionTitle: awardCertificates.competitionTitle,
-        competitionYear: competitions.competitionYear,
-        awardLevel: awardCertificates.awardLevel,
-        imageThumbUrl: awardCertificates.imageThumbUrl,
-        imageUrl: awardCertificates.imageUrl,
-        imageLargeUrl: awardCertificates.imageLargeUrl,
-        createdAt: awardCertificates.createdAt,
-      })
-      .from(awardCertificates)
-      .innerJoin(users, eq(users.id, awardCertificates.userId))
-      .innerJoin(
-        competitions,
-        sql`${competitions.id}::text = ${awardCertificates.competitionId}`,
-      )
-      .where(eq(awardCertificates.status, "approved"))
-      .orderBy(
-        desc(competitions.competitionYear),
-        asc(awardCertificates.competitionTitle),
-        asc(awardCertificates.displayOrder),
-        desc(awardCertificates.createdAt),
-      );
-
-    const memberNamesByAward = await listMemberNamesByAwardIds(
-      rows.map((row) => row.id),
-      { onlyVerified: true },
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: awardCertificates.id,
+      userId: awardCertificates.userId,
+      userName: users.name,
+      competitionId: awardCertificates.competitionId,
+      competitionTitle: awardCertificates.competitionTitle,
+      competitionYear: competitions.competitionYear,
+      awardLevel: awardCertificates.awardLevel,
+      imageThumbUrl: awardCertificates.imageThumbUrl,
+      imageUrl: awardCertificates.imageUrl,
+      imageLargeUrl: awardCertificates.imageLargeUrl,
+      createdAt: awardCertificates.createdAt,
+    })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId))
+    .innerJoin(
+      competitions,
+      sql`${competitions.id}::text = ${awardCertificates.competitionId}`,
+    )
+    .where(eq(awardCertificates.status, "approved"))
+    .orderBy(
+      desc(competitions.competitionYear),
+      asc(awardCertificates.competitionTitle),
+      asc(awardCertificates.displayOrder),
+      desc(awardCertificates.createdAt),
     );
 
-    return rows.map((row) => ({
-      id: row.id,
-      userId: row.userId,
-      userName: row.userName ?? "匿名",
-      memberNames: memberNamesByAward.get(row.id) ?? [],
-      competitionId: row.competitionId,
-      competitionTitle: row.competitionTitle,
-      competitionYear: row.competitionYear,
-      awardLevel: row.awardLevel,
-      imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
-      imageLargeUrl: row.imageLargeUrl
-        ? normalizeAwardImageUrl(row.imageLargeUrl)
-        : null,
-      createdAt: row.createdAt.toISOString(),
-    }));
-  } catch {
-    return [];
-  }
+  const memberNamesByAward = await listMemberNamesByAwardIds(
+    rows.map((row) => row.id),
+    { onlyVerified: true },
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName ?? "匿名",
+    memberNames: memberNamesByAward.get(row.id) ?? [],
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    competitionYear: row.competitionYear,
+    awardLevel: row.awardLevel,
+    imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
+    imageLargeUrl: row.imageLargeUrl
+      ? normalizeAwardImageUrl(row.imageLargeUrl)
+      : null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+/** Run after member and asset reads; a revoked certificate must not retain public metadata. */
+export async function filterCurrentlyApprovedAwards(rows: AwardGalleryRow[]): Promise<AwardGalleryRow[]> {
+  if (!rows.length || isDemoDataEnabled()) return [];
+  const current = await getDb().execute<{ id: string }>(sql`SELECT id::text FROM award_certificate
+    WHERE id = ANY(${sql.param(rows.map(row => row.id))}::uuid[]) AND status='approved'`);
+  const approved = new Set(current.rows.map(row => row.id));
+  return rows.filter(row => approved.has(row.id));
 }
 
 export async function listAwardsForReview(
