@@ -1975,6 +1975,44 @@ test("phase one: notice navigation and prefetch stay read-only; explicit read PO
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM notice_read_state WHERE notice_id=$1 AND user_id=$2", [notice, studentId])).rows[0].n, 1);
 });
 
+test("phase one: explicit notice clicks require CSRF, stay separate from GET and feed analytics", async () => {
+  const competition = randomUUID(), notice = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department) VALUES($1,$2,'点击合成赛事','合成','registration_open','合成','合成')", [competition, competition]);
+  await pool.query("INSERT INTO competition_notice(id,competition_id,title,content,status,delivery_scope,published_at) VALUES($1,$2,'点击合成通知','合成正文','published','competition',now())", [notice, competition]);
+  const clickPath = `/api/notices/${notice}/open`;
+  const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf };
+  for (const extra of [{ purpose: "prefetch" }, { "sec-fetch-site": "cross-site" }, {}] as Record<string, string>[]) {
+    const response = await request(clickPath, { headers: { cookie: studentCookie, ...extra } });
+    assert.equal(response.status, 307);
+    assert.equal(new URL(response.headers.get("location")!).pathname, `/competitions/${competition}`);
+  }
+  for (const deniedHeaders of [
+    { ...headers, origin: "https://cross-site.invalid" },
+    { origin, cookie: studentCookie },
+  ]) assert.equal((await request(clickPath, { method: "POST", headers: deniedHeaders })).status, 403);
+  assert.equal((await request(clickPath, { method: "POST", headers, body: "{}" })).status, 400);
+  for (const condition of ["status='draft'", "status='withdrawn'", "status='published', expires_at=now()-interval '1 second'", "expires_at=null, competition_id=null"]) {
+    await pool.query(`UPDATE competition_notice SET ${condition} WHERE id=$1`, [notice]);
+    assert.equal((await request(clickPath, { method: "POST", headers })).status, 404);
+  }
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM event_log WHERE target_id=$1", [notice])).rows[0].n, 0);
+  await pool.query("UPDATE competition_notice SET competition_id=$2 WHERE id=$1", [notice, competition]);
+  const clicked = await request(clickPath, { method: "POST", headers });
+  assert.equal(clicked.status, 200);
+  assert.match(clicked.headers.get("cache-control") ?? "", /private.*no-store/);
+  const events = (await pool.query("SELECT event_type,target_type,user_id,metadata_json AS metadata FROM event_log WHERE target_id=$1", [notice])).rows;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].event_type, "click_notification_competition");
+  assert.equal(events[0].target_type, "notice");
+  assert.equal(events[0].user_id, studentId);
+  assert.deepEqual(events[0].metadata, { competitionId: competition });
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM notice_read_state WHERE notice_id=$1", [notice])).rows[0].n, 0);
+  const analytics = await request("/api/admin/analytics", { headers: { cookie: adminCookie } });
+  assert.equal(analytics.status, 200);
+  assert.ok((await analytics.json()).notifications.estimatedClicks >= 1);
+  if (webDirectory) assert.equal((await fetch(previewOrigin + clickPath, { method: "POST", headers: { origin: previewOrigin } })).status, 404);
+});
+
 test("phase one: legacy and command question POSTs reject chunked/declared oversized bodies and retain valid writes", async () => {
   const competitionId = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department) VALUES($1,$2,'边界问答','合成','registration_open','合成','合成')", [competitionId, competitionId]);
