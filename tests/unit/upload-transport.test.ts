@@ -62,11 +62,14 @@ test('upload transport: real token/IP validation precedes body; allow/deny prese
  }
  }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
 });
-test('transport extraction preserves reviewed original logic byte for byte',()=>{
- const source=readFileSync('src/lib/security/transport-guard.ts','utf8');
- // Digest is from pre-change proxy body with only exported function renamed.
- // Re-locked after reviewed fix ac5948d（保留鉴权边界并降低上传内存占用）。
- assert.equal(createHash('sha256').update(source).digest('hex'),'1c19492475caead290036a912ae86192bf7712ac9ab6417f15bdd0f287fa5b53');
+test('transport extraction preserves reviewed original logic with canonical LF line endings',()=>{
+ const source=readFileSync('src/lib/security/transport-guard.ts','utf8').replace(/\r\n/g,'\n');
+ // Reviewed ac5948d source is unchanged. Canonical LF avoids locking Windows checkout CRLF bytes.
+ // Only line endings are normalized; every other byte remains covered by the fixed digest.
+ const expected='ac0daa1e1cfd9dddd0e577f3175dfa65bede25b7851683e184238da6fe1642f9';
+ for(const checkout of [source,source.replace(/\n/g,'\r\n')]) {
+  assert.equal(createHash('sha256').update(checkout.replace(/\r\n/g,'\n')).digest('hex'),expected);
+ }
 });
 
 test('actual upload route: token/transport/origin/CSRF/auth/permission failures, synthetic storage failure and cleanup',async()=>{
