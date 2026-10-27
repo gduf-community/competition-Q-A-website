@@ -1,4 +1,6 @@
-import { getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
+import { listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
+import { getDatabasePoolMetrics } from "@/lib/db/client";
 import { generateDrizzleJson } from "drizzle-kit/api";
 import * as awardSchema from "@/lib/db/schema/official-awards";
 import { awardImportInput } from "@/lib/contracts/official-awards";
@@ -1423,6 +1425,163 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     await query("DELETE FROM hall_of_fame_entry WHERE id=$1",[orphan]);
     await query('DELETE FROM "user" WHERE email LIKE $1',[prefix+"%"]);
   }
+});
+
+test("award gallery resolves 1000 certificates in bulk and preserves object versions and revocation", async (t) => {
+  const input = await fixture();
+  const competition = input.competitionId, user = input.applicantUserId!;
+  const key = (n: number, variant = "thumb") => `uploads/public/award/${competition}/${n}-${variant}.png`;
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  const statements: string[] = [];
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text);
+    return Reflect.apply(original, this, args);
+  } as typeof appPool.query;
+  try {
+    for (const size of [1, 100, 1000]) {
+      await query("DELETE FROM award_certificate WHERE competition_id=$1", [competition]);
+      await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url,image_thumb_url,image_large_url)
+        SELECT $1::uuid,$2::text,'批量合成奖状','approved',
+          'uploads/public/award/'||$2||'/'||n||'-original.png',
+          'uploads/public/award/'||$2||'/'||n||'-thumb.png',
+          '/api/uploads?key=uploads%2Fpublic%2Faward%2F'||$2||'%2F'||n||'-large.png'
+        FROM generate_series(1,$3) n`, [user, competition, size]);
+      statements.length = 0;
+      const started = performance.now();
+      const result = await resolvePublicAssetUrls({ awards: await listApprovedAwardsForGallery() });
+      const own = result.awards.filter(row => row.competitionId === competition);
+      assert.equal(own.length, size);
+      assert.ok(own.every(row => row.imageUrl.startsWith("/api/portal/assets?") && row.imageLargeUrl?.startsWith("/api/portal/assets?")));
+      assert.equal(statements.length, 3); // Gallery, verified members, one asset batch (not 2 * size queries).
+      assert.ok(statements.every(statement => !/jsonb_agg|md5\(/i.test(statement)));
+      t.diagnostic(JSON.stringify({ evidence: "award-gallery-bulk", certificates: size, queries: statements.length, durationMs: performance.now() - started, pool: getDatabasePoolMetrics() }));
+      for (const variant of ["thumb", "large"]) {
+        const expected = await getPublicAssetVersion(key(1, variant));
+        assert.ok(expected);
+        const resolved = await resolvePublicAssetUrls({ imageUrl: key(1, variant) });
+        assert.equal(new URL(resolved.imageUrl, "http://localhost").searchParams.get("version"), expected);
+      }
+    }
+    const shared = key(1);
+    await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
+      VALUES($1,$2,'同对象第二个合法引用','approved',$3)`, [user, competition, shared]);
+    const before = await getPublicAssetVersion(shared);
+    const bulk = await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: `/api/uploads?key=${encodeURIComponent(shared)}` });
+    assert.equal(new URL(bulk.imageUrl, "http://localhost").searchParams.get("version"), before);
+    assert.equal(bulk.imageUrl, bulk.imageLargeUrl);
+    await query("DELETE FROM award_certificate WHERE competition_title='同对象第二个合法引用' AND competition_id=$1", [competition]);
+    assert.notEqual(await getPublicAssetVersion(shared), before);
+    await query("UPDATE award_certificate SET status='rejected' WHERE competition_id=$1", [competition]);
+    assert.deepEqual(await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: key(1, "large") }), { imageUrl: "", imageLargeUrl: "" });
+    await query("UPDATE award_certificate SET status='approved',image_thumb_url=$2 WHERE competition_id=$1", [competition, key(9999)]);
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: shared })).imageUrl, "");
+    const cross = `uploads/public/award/${randomUUID()}/cross.png`;
+    await query("UPDATE award_certificate SET image_url=$2 WHERE competition_id=$1", [competition, cross]);
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: cross })).imageUrl, "");
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: key(9998) })).imageUrl, "");
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: shared.replace('/public/', '/private/') })).imageUrl, "");
+    for (const table of ["award_certificate", "award_certificate_member"]) {
+      appPool.query = function(this: Pool, ...args: unknown[]) {
+        const statement = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+        if (statement.includes(`\"${table}\"`)) return Promise.reject(new Error("synthetic gallery database failure"));
+        return Reflect.apply(original, this, args);
+      } as typeof appPool.query;
+      await assert.rejects(listApprovedAwardsForGallery());
+    }
+  } finally {
+    appPool.query = original;
+    await query("DELETE FROM award_certificate WHERE competition_id=$1", [competition]);
+    await query("DELETE FROM competition WHERE id=$1", [competition]);
+    await query('DELETE FROM "user" WHERE id=$1', [user]);
+  }
+});
+
+test("award asset resolution splits more than 100 competition buckets without changing versions", async () => {
+  const input = await fixture();
+  const prefix = `batch-assets-${randomUUID()}`;
+  const competitions = (await query(`INSERT INTO competition(slug,title,category,summary,department,status)
+    SELECT $1||n,'批次比赛','合成','摘要','学院','upcoming' FROM generate_series(1,205) n RETURNING id`, [prefix])).rows;
+  const keys = competitions.map(row => `uploads/public/award/${row.id}/thumb.png`);
+  await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
+    SELECT $1,id::text,'批次奖状','approved','uploads/public/award/'||id||'/thumb.png'
+    FROM competition WHERE slug LIKE $2`, [input.applicantUserId, prefix + '%']);
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  let queries = 0;
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    queries++;
+    return Reflect.apply(original, this, args);
+  } as typeof appPool.query;
+  try {
+    const result = await resolvePublicAssetUrls(keys.map(imageUrl => ({ imageUrl })));
+    assert.equal(queries, 3);
+    assert.ok(result.every(row => row.imageUrl.startsWith('/api/portal/assets?')));
+    for (const index of [0, 100, 200, 204]) {
+      assert.equal(new URL(result[index].imageUrl, 'http://localhost').searchParams.get('version'), await getPublicAssetVersion(keys[index]));
+    }
+  } finally {
+    appPool.query = original;
+    await query('DELETE FROM award_certificate WHERE competition_id IN (SELECT id::text FROM competition WHERE slug LIKE $1)', [prefix + '%']);
+    await query('DELETE FROM competition WHERE slug LIKE $1 OR id=$2', [prefix + '%', input.competitionId]);
+    await query('DELETE FROM "user" WHERE id=$1', [input.applicantUserId]);
+  }
+});
+
+test("public asset resolution bounds other scopes to two database lookups", async () => {
+  const user = randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES($1,\'合成人物\',$2)', [user, `${user}@example.invalid`]);
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  let active = 0, peak = 0;
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    active++;
+    peak = Math.max(peak, active);
+    return Reflect.apply(original, this, args).finally(() => { active--; });
+  } as typeof appPool.query;
+  try {
+    const data = Array.from({ length: 80 }, (_, index) => ({ image: `uploads/private/avatar/user-${user}/${index}.png` }));
+    const result = await resolvePublicAssetUrls(data);
+    assert.ok(result.every(row => row.image === ""));
+    assert.equal(peak, 2);
+    assert.equal(active, 0);
+  } finally {
+    appPool.query = original;
+    await query('DELETE FROM "user" WHERE id=$1', [user]);
+  }
+});
+
+test("database pool metrics include queued acquisition time and preserve callback and transaction clients", async () => {
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const before = getDatabasePoolMetrics()!;
+  const clients = [];
+  try {
+    for (let index = 0; index < appPool.options.max!; index++) clients.push(await appPool.connect());
+    const waiting = appPool.query("SELECT 1");
+    assert.equal(getDatabasePoolMetrics()!.waiting, 1);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    clients.pop()!.release();
+    await waiting;
+    assert.ok(getDatabasePoolMetrics()!.acquisition.totalMs - before.acquisition.totalMs >= 30);
+    clients.push(await appPool.connect());
+    const timeout = appPool.options.connectionTimeoutMillis;
+    const errors = getDatabasePoolMetrics()!.acquisition.errors;
+    appPool.options.connectionTimeoutMillis = 40;
+    try {
+      await assert.rejects(appPool.connect(), /timeout/i);
+      assert.equal(getDatabasePoolMetrics()!.acquisition.errors, errors + 1);
+    } finally { appPool.options.connectionTimeoutMillis = timeout; }
+  } finally { for (const client of clients) client.release(); }
+  await new Promise<void>((resolve, reject) => appPool.connect((error, client, release) => {
+    if (error) return reject(error);
+    client!.query("SELECT 1").then(() => { release(); resolve(); }, error => { release(); reject(error); });
+  }));
+  await getDb().transaction(tx => tx.execute(sql`SELECT 1`));
+  assert.equal(getDatabasePoolMetrics()!.active, 0);
 });
 
 test("public cache generation changes when featured deadlines pass without database writes", async () => {
