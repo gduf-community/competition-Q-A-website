@@ -1137,7 +1137,7 @@
         "POST": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
+            "authorization": "src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent",
             "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
@@ -1153,7 +1153,7 @@
         "GET": {
           "controls": {
             "authentication": "not-applicable: This method intentionally permits currently published objects without a user session. Every private-object branch now runs withApiGuard(auth:true, requireCurrentAuthorization:true) before reading bytes; anonymous private access is rejected, not treated as authenticated.",
-            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
+            "authorization": "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
             "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
@@ -1169,7 +1169,7 @@
         "HEAD": {
           "controls": {
             "authentication": "not-applicable: This method intentionally permits currently published objects without a user session. Every private-object branch now runs withApiGuard(auth:true, requireCurrentAuthorization:true) before reading bytes; anonymous private access is rejected, not treated as authenticated.",
-            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
+            "authorization": "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
             "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",

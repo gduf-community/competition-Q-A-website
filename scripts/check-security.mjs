@@ -11,6 +11,34 @@ export const matrix = {
   web: ["anonymous", "origin", "public-trusted", "upload-download", "sensitive-data"],
 };
 const policyPath = ".github/security-policy.json";
+// Role predicates return booleans. Their result counts as authorization only
+// when a rejecting guard consumes it, never merely because the call is reachable.
+const guardedRolePredicates = new Set([
+  "src/lib/auth/authorization.ts#isAdminRole",
+  "src/lib/auth/authorization.ts#canAccessDashboard",
+  "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
+]);
+function rejectsUnauthorized(statement) {
+  const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
+  if (!last) return false;
+  if (ts.isThrowStatement(last)) return /Forbidden|Unauthorized|forbidden|unauthorized/.test(last.expression?.getText() ?? "");
+  return ts.isReturnStatement(last) && last.expression != null &&
+    /\bstatus\s*:\s*(?:401|403)\b/.test(last.expression.getText());
+}
+function isRejectingPredicateGuard(call) {
+  let node = call, negations = 0;
+  while (node.parent && !ts.isIfStatement(node.parent)) {
+    const parent = node.parent;
+    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) negations++;
+    else if (ts.isParenthesizedExpression(parent)) { /* grouping only */ }
+    else if (ts.isBinaryExpression(parent) &&
+      [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind)) { /* composed guard */ }
+    else return false;
+    node = parent;
+  }
+  return negations % 2 === 1 && node.parent && ts.isIfStatement(node.parent) &&
+    node.parent.expression === node && rejectsUnauthorized(node.parent.thenStatement);
+}
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
@@ -29,10 +57,6 @@ const mechanismControls = new Map([
   ["src/lib/storage/multipart-upload.ts#parsePrivateMultipart", ["bodyLimit"]],
   ["src/app/api/me/award-certificates/route.ts#readAwardFormData", ["bodyLimit"]],
   ["src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent", ["authorization"]],
-  ["src/lib/auth/authorization.ts#isAdminRole", ["authorization"]],
-  ["src/lib/auth/authorization.ts#hasGlobalDashboardScope", ["authorization"]],
-  ["src/lib/auth/authorization.ts#canAccessDashboard", ["authorization"]],
-  ["src/lib/auth/authorization.ts#canReadPrivateUserUploads", ["authorization"]],
   ["src/server/services/public-asset-service.ts#getPublicAssetVersion", ["authorization", "currentPermissions", "sensitiveData"]],
   ["src/server/repositories/award-showcase-repository.ts#filterCurrentlyApprovedAwards", ["authorization", "currentPermissions"]],
   ...["listAwardMembersForUser", "listMyAwards", "deleteMyAward"].map(symbol =>
@@ -222,7 +246,12 @@ export function sourceGraph(files) {
           if (name && !shadowed.has(name)) {
             const binding = sourceModule.imports.get(name);
             const target = binding ? canonical(binding.file, binding.symbol === "*" && ts.isPropertyAccessExpression(callee) ? callee.name.text : binding.symbol) : canonical(file, name);
-            if (target.file === "src/lib/security/api-guard.ts" && target.symbol === "withApiGuard") {
+            const predicateRef = `${target.file}#${target.symbol}`;
+            if (guardedRolePredicates.has(predicateRef)) {
+              const previous = found.get(predicateRef) ?? new Set();
+              if (isRejectingPredicateGuard(current)) previous.add("authorization");
+              found.set(predicateRef, previous);
+            } else if (target.file === "src/lib/security/api-guard.ts" && target.symbol === "withApiGuard") {
               // This wrapper's optional branches are evaluated from this call's
               // options. Do not traverse its implementation and credit disabled
               // auth/rate/origin branches as unconditional caller guarantees.

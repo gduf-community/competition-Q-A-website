@@ -99,6 +99,42 @@ test("a session reader cannot prove authentication or current permissions", () =
   }
 });
 
+test("boolean role predicates prove authorization only when the rejected branch denies access", () => {
+  for (const [name, body] of [
+    ["ignored result", "canAccessDashboard(sessionUser);"],
+    ["unused variable", "const allowed = canAccessDashboard(sessionUser);"],
+    ["unrelated condition", "if (canAccessDashboard(sessionUser)) return new Response('allowed');"],
+    ["non-denying negative branch", "if (!canAccessDashboard(sessionUser)) return new Response('allowed');"],
+  ]) {
+    const route = `import {withApiGuard} from "@/lib/security/api-guard";
+      import {canAccessDashboard} from "@/lib/auth/authorization";
+      export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+        ${body} return new Response("private");
+      });}`;
+    const { files, policy } = fixture(route);
+    files.set("src/lib/auth/authorization.ts", "export function canAccessDashboard(){return false;}");
+    policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+    policy.reviews[0].handlers.POST.controls.authorization = "src/lib/auth/authorization.ts#canAccessDashboard";
+    assert.ok(checkInheritance(files, policy, {}, "api").some(error => error.includes("authorization evidence")), name);
+  }
+  for (const [predicate, denial] of [
+    ["canAccessDashboard", 'return new Response("denied",{status:403});'],
+    ["isAdminRole", 'throw new Error("Forbidden.");'],
+  ]) {
+    const route = `import {withApiGuard} from "@/lib/security/api-guard";
+      import {${predicate}} from "@/lib/auth/authorization";
+      export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+        if (!${predicate}(sessionUser)) { ${denial} }
+        return new Response("private");
+      });}`;
+    const { files, policy } = fixture(route);
+    files.set("src/lib/auth/authorization.ts", `export function ${predicate}(){return false;}`);
+    policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+    policy.reviews[0].handlers.POST.controls.authorization = `src/lib/auth/authorization.ts#${predicate}`;
+    assert.deepEqual(checkInheritance(files, policy, {}, "api"), [], predicate);
+  }
+});
+
 test("guard options fail closed across aliases, overrides and mixed calls", () => {
   for (const options of ["{auth:false}", "{auth:true,...unknown}", "{auth:true,[key]:false}", "{auth:true,auth:false}"]) {
     const { files, policy } = fixture(`import {guarded} from "@/lib/security/barrel"; export function POST(request){return guarded(request,${options},()=>new Response("ok"));}`);
