@@ -9,10 +9,10 @@ on:
         type: string
         default: ""
       companion_web_sha:
-        description: "跨仓联调的 Web 完整 SHA；默认使用合并后的 Web main"
+        description: "跨仓联调的 Web 完整 SHA；默认使用本阶段固定的配套提交"
         required: true
         type: string
-        default: "471788643f652362881da44441bd0114ee8c22b3"
+        default: "134abc0094c2198a603a716c60289f2e08acb066"
 
 permissions:
   contents: read
