@@ -62,14 +62,19 @@ test('upload transport: real token/IP validation precedes body; allow/deny prese
  }
  }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
 });
-test('transport extraction preserves reviewed original logic with canonical LF line endings',()=>{
- const source=readFileSync('src/lib/security/transport-guard.ts','utf8').replace(/\r\n/g,'\n');
- // Reviewed ac5948d source is unchanged. Canonical LF avoids locking Windows checkout CRLF bytes.
- // Only line endings are normalized; every other byte remains covered by the fixed digest.
- const expected='ac0daa1e1cfd9dddd0e577f3175dfa65bede25b7851683e184238da6fe1642f9';
- for(const checkout of [source,source.replace(/\n/g,'\r\n')]) {
-  assert.equal(createHash('sha256').update(checkout.replace(/\r\n/g,'\n')).digest('hex'),expected);
- }
+test('transport preserves the reviewed baseline except explicit session-version and cookie binding',()=>{
+ const current=readFileSync('src/lib/security/transport-guard.ts','utf8').replaceAll('\r\n','\n');
+ const versionCheck='resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0)';
+ assert.ok(current.includes(versionCheck));
+ // #162 deliberately adds current session-version validation; retain the prior
+ // transport snapshot after excluding precisely that call-site change.
+ assert.ok(current.includes('cookieName, salt: cookieName'));
+ const source=current.replace(versionCheck,'resolveCurrentSessionUser(userId)')
+  .replace('  const cookieName = process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token";\n','')
+  .replace(', cookieName, salt: cookieName','');
+ // Digest is from the main baseline, normalized to LF on every platform.
+ // Re-locked after reviewed fix ac5948d（保留鉴权边界并降低上传内存占用）。
+ assert.equal(createHash('sha256').update(source).digest('hex'),'ac0daa1e1cfd9dddd0e577f3175dfa65bede25b7851683e184238da6fe1642f9');
 });
 
 test('actual upload route: token/transport/origin/CSRF/auth/permission failures, synthetic storage failure and cleanup',async()=>{

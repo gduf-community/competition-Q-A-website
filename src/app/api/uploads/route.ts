@@ -206,7 +206,7 @@ async function getUpload(request: Request) {
       !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope) &&
       Boolean(publicVersion);
     if (!isPublicScope) {
-      const sessionUser = await getSessionUser({ requireCurrentAuthorization: scope === "registration" });
+      const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
       if (!sessionUser.id) {
         return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
       }
@@ -244,7 +244,7 @@ async function getUpload(request: Request) {
     }
 
     if (!isPublicScope && (scope === "award" || scope === "club" || scope === "competition" || scope === "notice")) {
-      const user = await getSessionUser();
+      const user = await getSessionUser({ requireCurrentAuthorization: true });
       if (scope === "award" && !canReadPrivateUserUploads(user) &&
           !(await getAssetReferences(storageKey)).some(row => row.owner === user.id)) {
         return NextResponse.json({ message: "Forbidden." }, { status: 403 });
@@ -296,6 +296,7 @@ async function postUpload(request: Request) {
     {
       scope: "api:uploads:post",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:uploads:post",
         limit: 12,
