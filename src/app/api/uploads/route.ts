@@ -5,7 +5,6 @@ import { withSecurityHeaders, secureResponse } from "@/lib/security/response-hea
 import { z } from "zod";
 
 import { canReadPrivateUserUploads, isContentManagerRole } from "@/lib/auth/authorization";
-import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
@@ -205,12 +204,31 @@ async function getUpload(request: Request) {
     const isPublicScope =
       !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope) &&
       Boolean(publicVersion);
-    if (!isPublicScope) {
-      const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
-      if (!sessionUser.id) {
-        return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    const sendFile = async () => {
+      const file = await readUploadedFile(parsedStorageKey.storageKey);
+      if (isPublicScope && publicVersion !== await getPublicAssetVersion(storageKey)) {
+        return NextResponse.json({ message: "File not found." }, { status: 404 });
       }
+      const fileName = parsedStorageKey.fileName;
+      const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
+      const dispositionType = mimeType.startsWith("image/") ? "inline" : "attachment";
 
+      return new NextResponse(new Uint8Array(file), {
+        status: 200,
+        ...withSecurityHeaders({ headers: {
+          "Content-Type": mimeType,
+          "Content-Disposition": `${dispositionType}; filename="${encodeURIComponent(fileName)}"`,
+        } }, "privateDownload"),
+      });
+    };
+    if (isPublicScope) return await sendFile();
+    const response = await withApiGuard(request, {
+      scope: "api:uploads:get:private", auth: true, requireCurrentAuthorization: true,
+      onError(error) {
+        logUploadError("GET", error);
+        return NextResponse.json({ message: "File unavailable." }, { status: isUploadNotFoundError(error) ? 404 : 503 });
+      },
+    }, async ({ sessionUser }) => {
       if (
         scope === "avatar" &&
         parsedStorageKey.bucket.startsWith("user-") &&
@@ -241,37 +259,24 @@ async function getUpload(request: Request) {
           return NextResponse.json({ message: "Forbidden." }, { status: 403 });
         }
       }
-    }
 
-    if (!isPublicScope && (scope === "award" || scope === "club" || scope === "competition" || scope === "notice")) {
-      const user = await getSessionUser({ requireCurrentAuthorization: true });
-      if (scope === "award" && !canReadPrivateUserUploads(user) &&
-          !(await getAssetReferences(storageKey)).some(row => row.owner === user.id)) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+      if (scope === "award" || scope === "club" || scope === "competition" || scope === "notice") {
+        const user = sessionUser;
+        if (scope === "award" && !canReadPrivateUserUploads(user) &&
+            !(await getAssetReferences(storageKey)).some(row => row.owner === user.id)) {
+          return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+        }
+        if (scope === "club" && !isPlatformAdminRole(user) && !user.scopedClubSlugs.includes(parsedStorageKey.bucket)) {
+          return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+        }
+        if (scope === "notice" || scope === "competition") {
+          try { assertCanEditCompetitionContent(user, parsedStorageKey.bucket); }
+          catch { return NextResponse.json({ message: "Forbidden." }, { status: 403 }); }
+        }
       }
-      if (scope === "club" && !isPlatformAdminRole(user) && !user.scopedClubSlugs.includes(parsedStorageKey.bucket)) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-      }
-      if (scope === "notice" || scope === "competition") {
-        try { assertCanEditCompetitionContent(user, parsedStorageKey.bucket); }
-        catch { return NextResponse.json({ message: "Forbidden." }, { status: 403 }); }
-      }
-    }
-    const file = await readUploadedFile(parsedStorageKey.storageKey);
-    if (isPublicScope && publicVersion !== await getPublicAssetVersion(storageKey)) {
-      return NextResponse.json({ message: "File not found." }, { status: 404 });
-    }
-    const fileName = parsedStorageKey.fileName;
-    const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
-    const dispositionType = mimeType.startsWith("image/") ? "inline" : "attachment";
-
-    return new NextResponse(new Uint8Array(file), {
-      status: 200,
-      ...withSecurityHeaders({ headers: {
-        "Content-Type": mimeType,
-        "Content-Disposition": `${dispositionType}; filename="${encodeURIComponent(fileName)}"`,
-      } }, "privateDownload"),
+      return sendFile();
     });
+    return response.status === 200 ? secureResponse(response, "privateDownload") : response;
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
       return NextResponse.json(

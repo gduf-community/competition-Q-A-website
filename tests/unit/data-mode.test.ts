@@ -50,6 +50,9 @@ test("demo authentication ignores valid DATABASE_URL and PG parts without creati
   ]) {
     const result = spawnSync(process.execPath, ["--import", "tsx", "-e", `(async () => {
       const assert = require('node:assert/strict');
+      process.env.NEXT_RUNTIME = 'nodejs';
+      await require('./src/instrumentation.ts').register();
+      assert.equal(require('./src/lib/db/pool-metrics.ts').getDatabasePoolMetrics(), null);
       require('./src/lib/auth/auth.ts');
       const { resolveCurrentSessionUser, getSessionUser } = require('./src/lib/auth/session.ts');
       assert.equal(await resolveCurrentSessionUser('00000000-0000-0000-0000-000000000001'), undefined);
