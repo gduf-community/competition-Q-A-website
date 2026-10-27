@@ -271,7 +271,7 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "19dceadc6da19b4bd72d3cab82352d9b80e639062d67a87068c5787068029cbe",
+      "sha256": "ab726a3db4b34620b629dc33241f94f98e6f6f58a80f601a1233a0f49d62476e",
       "controls": {
         "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
         "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
@@ -1265,7 +1265,7 @@
     },
     {
       "entry": "src/instrumentation.ts",
-      "sha256": "61cb9e3cbf4f311e8b213369caacedfc81b583ec6825519eab148e504784a0fd",
+      "sha256": "493b0365a8a4e9b068f15918285409e45f456004a8e94922500b3c6503ca65a5",
       "scope": "API startup pool observation; no route safety capabilities are granted by this hook.",
       "controls": {
         "authentication": "not-applicable: Next invokes register during server startup, without a user session or HTTP request; it cannot authorize an endpoint.",

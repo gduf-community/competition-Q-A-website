@@ -53,7 +53,7 @@ test("API startup without database credentials preserves detached health startup
       const { getDb } = require('./src/lib/db/client.ts');
       assert.throws(() => getDb(), /数据库未配置|格式不合法/);
     })().catch(error => { console.error(error); process.exitCode = 1; });`;
-    const env = { ...process.env, NODE_ENV: "production", NEXT_RUNTIME: "nodejs", APP_DATA_MODE: "database" };
+    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production", NEXT_RUNTIME: "nodejs", APP_DATA_MODE: "database" };
     for (const key of ["DATABASE_URL", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD"]) delete env[key];
     if (url) env.DATABASE_URL = url;
     const result = spawnSync(process.execPath, ["--import", "tsx", "-e", script], {
