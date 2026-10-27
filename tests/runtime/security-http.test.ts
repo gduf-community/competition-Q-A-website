@@ -271,11 +271,29 @@ test("API service identity precedes business access, and Web overrides browser c
 
 test("browser BFF denies JSON exports, SQL and unknown methods while competition pages stay bounded", async t => {
   if (!webDirectory) { t.skip("Requires the paired Web runtime"); return; }
-  const paths = ["/api/competitions", "/api/homepage", "/api/notices/published", "/api/portal/competitions/id", "/api/awards", "/api/hall-of-fame", "/api/profiles/id", "/api/clubs/id", "/api/questions", "/api/questions/id", "/api/admin/analytics/schema", "/api/admin/analytics/sql/run", "/api/admin/analytics/sql/validate", "/api/admin/unknown", "/api/auth/unknown"];
+  const paths = ["/api/competitions", "/api/homepage", "/api/portal/competitions/id", "/api/awards", "/api/hall-of-fame", "/api/profiles/id", "/api/clubs/id", "/api/questions", "/api/questions/id", "/api/notices", "/api/notices/draft", "/api/notices/published/1", "/api/notices/published-extra", "/api/admin/analytics/schema", "/api/admin/analytics/sql/run", "/api/admin/analytics/sql/validate", "/api/admin/unknown", "/api/auth/unknown"];
   for (const path of paths) for (const browserOrigin of [origin, previewOrigin]) {
     const denied=await fetch(browserOrigin+path,{headers:{cookie:adminCookie}});
     assert.equal(denied.status,404,path); assertSecurity(denied,true);
   }
+  // The paired Web explicitly exposes only published notices to its client-side notification UI.
+  const published = randomUUID(), draft = randomUUID();
+  await pool.query(`INSERT INTO competition_notice(id,title,content,status,created_by)
+    VALUES($1::uuid,$1::text,'公开通知正文','published',$3),($2::uuid,$2::text,'私有草稿正文','draft',$3)`, [published, draft, adminId]);
+  try {
+    for (const browserOrigin of [origin, previewOrigin]) {
+      const response = await fetch(browserOrigin + '/api/notices/published?limit=20', { headers: { cookie: adminCookie } });
+      assert.equal(response.status, 200);
+      assertSecurity(response);
+      assert.equal(response.headers.get('set-cookie'), null);
+      const data = await response.json();
+      assert.ok(data.notices.some((row: { id: string }) => row.id === published));
+      assert.ok(!JSON.stringify(data).includes(draft));
+      for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
+        assert.equal((await fetch(browserOrigin + '/api/notices/published', { method })).status, 404);
+      }
+    }
+  } finally { await pool.query('DELETE FROM competition_notice WHERE id IN ($1,$2)', [published, draft]); }
   assert.equal((await request("/api/applications")).status,404);
   assert.equal((await request("/api/admin/security/situation/live",{method:"OPTIONS"})).status,404);
   const prefix="ssr-bounded-"+randomUUID();
@@ -507,7 +525,7 @@ test("public competition HTTP returns bounded summaries, excludes hidden totals 
   }
 });
 
-test("homepage summary migration retains anonymous and authenticated business links", {skip: !webDirectory}, async () => {
+test("public homepage HTML isolates identity while current session and personal pages retain authenticated access", {skip: !webDirectory}, async () => {
   const anonymous = await request("/");
   const signedIn = await request("/", { headers: { cookie: adminCookie } });
   assert.equal(anonymous.status, 200);
@@ -515,11 +533,23 @@ test("homepage summary migration retains anonymous and authenticated business li
   const anonymousHtml = await anonymous.text();
   const signedInHtml = await signedIn.text();
   assert.ok(anonymousHtml.includes('/sign-in'));
-  assert.ok(signedInHtml.includes('/me/applications'));
-  assert.ok(signedInHtml.includes("HTTP管理员"));
+  // Current Web loads the navbar/hero identity from /api/me/session after hydration.
+  assert.ok(signedInHtml.includes('/sign-in'));
+  assert.equal(signedInHtml.includes("HTTP管理员"), false);
   assert.equal(anonymousHtml.includes("HTTP管理员"), false);
   assert.ok(anonymousHtml.includes('/competitions'));
   assert.ok(signedInHtml.includes('/competitions'));
+  assert.equal((await request('/api/me/session')).status, 401);
+  const session = await request('/api/me/session', { headers: { cookie: adminCookie } });
+  assert.equal(session.status, 200);
+  assertSecurity(session, true);
+  const { user } = await session.json();
+  assert.equal(user.id, adminId);
+  assert.equal(user.name, 'HTTP管理员');
+  const personal = await request('/me/applications', { headers: { cookie: adminCookie } });
+  assert.equal(personal.status, 200);
+  const personalHtml = await personal.text();
+  assert.ok(personalHtml.includes('我的报名') && personalHtml.includes('HTTP管理员'));
 });
 
 

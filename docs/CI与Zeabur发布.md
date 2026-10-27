@@ -12,6 +12,8 @@
 
 PostgreSQL job 使用本次随机创建的 loopback 合成测试库，验证迁移、事务、身份、权限与对象边界；构建 API 和工作流内固定 companion Web SHA 后执行双进程 HTTP 回归。单独 API 的 Web 专项跳过须单列，不以单测替代 DB/HTTP 证据。CI 不读取生产密钥或连接。
 
+2026-10-27：默认 companion 更新为已包含官方获奖名单及受控下载 BFF 的 Web `fa8b948516fed1a6c43169af5ec0055d4503d4ee`，替换尚无这些路由的旧 `0b0d5949`，不以跳过下载检查处理 404。上传 transport 固定源码指纹仅将 CRLF 规范为 LF 后校验，覆盖 Windows 与 Linux checkout，仍拒绝其他源码字节变化。两项均为开发/CI 修复，不改变生产 Web/API 版本或授权规则。
+
 API standalone 打包保留环境文件/外部链接拒绝与解包探针。runtime manifest 记录 unit、仓库、精确 SHA、companion SHA、平台/架构、锁文件与 payload SHA256；只上传 runtime.tar.gz 和 manifest，保留 14 天。产物用于核验，上传不会部署。
 
 ## 手动检查
