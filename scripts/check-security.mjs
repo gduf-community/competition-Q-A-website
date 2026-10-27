@@ -23,7 +23,6 @@ const mechanismControls = new Map([
   ["src/lib/server/observability.ts#reportEvent", ["audit"]],
   // Concrete existing mechanisms reviewed for the awards/helper change. These are
   // explicit implementations, not blanket capabilities inferred from names or routes.
-  ["src/lib/auth/session.ts#getSessionUser", ["authentication", "currentPermissions"]],
   ["src/lib/security/response-headers.ts#secureResponse", ["cache"]],
   ["src/lib/security/upload-transport.ts#withUploadTransport", ["origin", "cache"]],
   ["src/lib/storage/storage-key.ts#parseUploadStorageKey", ["schema"]],
@@ -174,7 +173,7 @@ export function sourceGraph(files) {
   for (const [name, text] of files) {
     const sourceModule = modules.get(name);
     const http = [...(sourceModule?.exports.keys() ?? [])].filter(symbol => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|middleware|proxy)$/.test(symbol));
-    if (sourceModule?.serverAction || /^src\/app\/.*\/route\.[jt]s$/.test(name) || name === "src/proxy.ts" || !name.startsWith("src/") && !name.startsWith("tests/") && /\.(?:[cm]?[jt]sx?|sh|ps1)$/.test(name)) {
+    if (sourceModule?.serverAction || /^src\/app\/.*\/route\.[jt]s$/.test(name) || name === "src/proxy.ts" || name === "src/instrumentation.ts" || !name.startsWith("src/") && !name.startsWith("tests/") && /\.(?:[cm]?[jt]sx?|sh|ps1)$/.test(name)) {
       const dependencies = [...closure(name)].sort();
       entries.set(name, { methods: http, action: sourceModule?.serverAction ?? false,
         digest: sha256(dependencies.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text });

@@ -1,6 +1,7 @@
 import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
-import { getDatabasePoolMetrics, observeDatabasePool } from "@/lib/db/pool-metrics";
+import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
+import { register } from "@/instrumentation";
 import { generateDrizzleJson } from "drizzle-kit/api";
 import * as awardSchema from "@/lib/db/schema/official-awards";
 import { awardImportInput } from "@/lib/contracts/official-awards";
@@ -76,6 +77,28 @@ url.pathname = `/${databaseName}`;
 const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 let databaseCreated = false;
 let storageRoot: string | undefined;
+
+test("API startup observes the first non-awards query without opening a connection or double counting", async () => {
+  assert.equal(getDatabasePoolMetrics(), null);
+  const runtime = process.env.NEXT_RUNTIME;
+  process.env.NEXT_RUNTIME = "nodejs";
+  try {
+    await register();
+    assert.equal(getDatabasePoolMetrics()!.total, 0);
+    assert.equal(getDatabasePoolMetrics()!.acquisition.count, 0);
+    await countPublicCompetitions();
+    const first = getDatabasePoolMetrics()!;
+    assert.ok(first.acquisition.count > 0);
+    await register();
+    assert.deepEqual(getDatabasePoolMetrics(), first);
+    await countPublicCompetitions();
+    assert.equal(getDatabasePoolMetrics()!.acquisition.count, first.acquisition.count + 1);
+    assert.equal(getDatabasePoolMetrics()!.acquisition.errors, 0);
+  } finally {
+    if (runtime === undefined) delete process.env.NEXT_RUNTIME;
+    else process.env.NEXT_RUNTIME = runtime;
+  }
+});
 
 test("public search: full SQL ranking, Unicode parity, hidden facets, pagination and stale projection guard", async () => {
   const rows = Array.from({ length: 150 }, (_, index) => ({
@@ -1428,7 +1451,6 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
 });
 
 test("award gallery resolves 1000 certificates in bulk and preserves object versions and revocation", async (t) => {
-  observeDatabasePool();
   const input = await fixture();
   const competition = input.competitionId, user = input.applicantUserId!;
   const key = (n: number, variant = "thumb") => `uploads/public/award/${competition}/${n}-${variant}.png`;
@@ -1599,7 +1621,6 @@ test("public asset resolution bounds other scopes to two database lookups", asyn
 });
 
 test("database pool metrics include queued acquisition time and preserve callback and transaction clients", async () => {
-  observeDatabasePool();
   getDb();
   const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
   const before = getDatabasePoolMetrics()!;
@@ -1608,6 +1629,8 @@ test("database pool metrics include queued acquisition time and preserve callbac
     for (let index = 0; index < appPool.options.max!; index++) clients.push(await appPool.connect());
     const waiting = appPool.query("SELECT 1");
     assert.equal(getDatabasePoolMetrics()!.waiting, 1);
+    assert.equal(getDatabasePoolMetrics()!.peak.active, appPool.options.max);
+    assert.ok(getDatabasePoolMetrics()!.peak.waiting >= 1);
     await new Promise(resolve => setTimeout(resolve, 40));
     clients.pop()!.release();
     await waiting;

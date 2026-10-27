@@ -31,6 +31,17 @@ test("security inheritance rejects uncovered entries and self-approved baselines
   assert.ok(checkInheritance(files, policy, {}, "api").some(message => /needs current security evidence/.test(message)));
 });
 
+test("security inheritance covers API startup and its dynamic dependency closure", () => {
+  const { files, policy } = fixture();
+  const startup = "src/instrumentation.ts";
+  files.set(startup, 'export async function register(){await import("@/lib/db/pool-metrics");}');
+  files.set("src/lib/db/pool-metrics.ts", "export const observeDatabasePool = () => null;");
+  const digest = sourceGraph(files).entries.get(startup).digest;
+  assert.ok(checkInheritance(files, policy, {}, "api").some(message => message.startsWith(startup + ": new/affected")));
+  files.set("src/lib/db/pool-metrics.ts", "export const observeDatabasePool = () => {throw new Error('changed');};");
+  assert.notEqual(sourceGraph(files).entries.get(startup).digest, digest);
+});
+
 test("security inheritance resolves the real official award and club command guards", () => {
   const graph = sourceGraph(workingFiles(process.cwd()));
   for (const [entry, wrapper] of [
@@ -73,6 +84,19 @@ test("ordinary entry and helper symbols cannot prove any security control", () =
   const { files, policy } = fixture();
   policy.reviews[0].handlers.POST.controls.authorization = guard;
   assert.ok(checkInheritance(files, policy, {}, "api").some(message => /authorization evidence/.test(message)));
+});
+
+test("a session reader cannot prove authentication or current permissions", () => {
+  const { files, policy } = fixture('import {getSessionUser} from "@/lib/auth/session"; export async function POST(){await getSessionUser(); return new Response("unguarded");}');
+  files.set("src/lib/auth/session.ts", 'export async function getSessionUser(){return {source:"anonymous"};}');
+  policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+  for (const control of ["authentication", "currentPermissions"]) {
+    policy.reviews[0].handlers.POST.controls[control] = "src/lib/auth/session.ts#getSessionUser";
+  }
+  const errors = checkInheritance(files, policy, {}, "api");
+  for (const control of ["authentication", "currentPermissions"]) {
+    assert.ok(errors.some(message => message.includes(control + " evidence does not match")));
+  }
 });
 
 test("guard options fail closed across aliases, overrides and mixed calls", () => {

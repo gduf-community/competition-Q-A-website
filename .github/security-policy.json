@@ -271,7 +271,7 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "801f38b0dd473b0e4929f25f7d99469f06864da3c9ceaf4638b4ca75ef19bddb",
+      "sha256": "19dceadc6da19b4bd72d3cab82352d9b80e639062d67a87068c5787068029cbe",
       "controls": {
         "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
         "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
@@ -294,6 +294,10 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "security inheritance rejects commented guards, unused functions and auth false"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "a session reader cannot prove authentication or current permissions"
         }
       ]
     },
@@ -391,14 +395,14 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "6621ad3ddd74b22b1394fe5460a23f1b7b3e47dc30b8da89d144aa2333e82e13",
+      "sha256": "12694ba6753b22132d12f9c6154b7e60d80aa08fcecc316d9249d833558ad7c4",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.",
       "handlers": {
         "GET": {
           "controls": {
-            "authentication": "src/lib/auth/session.ts#getSessionUser",
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
             "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
-            "currentPermissions": "src/lib/auth/session.ts#getSessionUser",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "not-applicable: GET is a read-only public or bodyless capability; service identity/canonical ingress are enforced before the handler, and no cookie-authenticated mutation is performed",
             "rateLimit": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
             "schema": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
@@ -419,6 +423,10 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award review list and private downloads reject anonymous, foreign and revoked sessions"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
@@ -459,7 +467,7 @@
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "3c53e22710d0466af1faa2b4b42f4e8b8f9c934485494457f20a7dac8fd4b519",
+      "sha256": "b55cf76ef4909401d027ea7bf07f405eef2612111352939081f5af27e82b6cf8",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.",
       "handlers": {
         "GET": {
@@ -1123,7 +1131,7 @@
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "d46fc96b062cc267ed0d21e20f6058c4aff414c97372c557de8e162d24fc6954",
+      "sha256": "c126e63346999a89f05815ad0375853c3ae9a789699ed9514a0066a614c8580f",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.",
       "handlers": {
         "POST": {
@@ -1144,9 +1152,9 @@
         },
         "GET": {
           "controls": {
-            "authentication": "src/lib/auth/session.ts#getSessionUser",
+            "authentication": "not-applicable: This method intentionally permits currently published objects without a user session. Every private-object branch now runs withApiGuard(auth:true, requireCurrentAuthorization:true) before reading bytes; anonymous private access is rejected, not treated as authenticated.",
             "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
             "schema": "src/app/api/uploads/route.ts#storageKeySchema",
@@ -1160,9 +1168,9 @@
         },
         "HEAD": {
           "controls": {
-            "authentication": "src/lib/auth/session.ts#getSessionUser",
+            "authentication": "not-applicable: This method intentionally permits currently published objects without a user session. Every private-object branch now runs withApiGuard(auth:true, requireCurrentAuthorization:true) before reading bytes; anonymous private access is rejected, not treated as authenticated.",
             "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
             "schema": "src/app/api/uploads/route.ts#storageKeySchema",
@@ -1247,9 +1255,71 @@
         {
           "file": "tests/unit/upload-transport.test.ts",
           "name": "actual upload route: token/transport/origin/CSRF/auth/permission failures, synthetic storage failure and cleanup"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award review list and private downloads reject anonymous, foreign and revoked sessions"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"
+    },
+    {
+      "entry": "src/instrumentation.ts",
+      "sha256": "61cb9e3cbf4f311e8b213369caacedfc81b583ec6825519eab148e504784a0fd",
+      "scope": "API startup pool observation; no route safety capabilities are granted by this hook.",
+      "controls": {
+        "authentication": "not-applicable: Next invokes register during server startup, without a user session or HTTP request; it cannot authorize an endpoint.",
+        "authorization": "not-applicable: Startup only creates the existing lazy pool and installs numeric observations; no business data is selected or mutated.",
+        "currentPermissions": "not-applicable: No user grants or resource eligibility are consumed by this initialization; route guards remain responsible for them.",
+        "origin": "not-applicable: register is a server lifecycle hook with no browser or HTTP entry; it does not accept cookies or request headers.",
+        "rateLimit": "not-applicable: Next awaits startup once per process; repeated registration is idempotent for the existing pool and never issues SQL.",
+        "schema": "not-applicable: There is no request payload; database environment validation uses the existing assertDatabaseUrl path before pool creation.",
+        "bodyLimit": "not-applicable: This lifecycle hook consumes no request body, file, form data or caller-supplied binary stream.",
+        "responseLimit": "not-applicable: No HTTP response, business list or export is produced by pool initialization or observation.",
+        "cache": "not-applicable: Only process-local numeric counters are retained; no session, business DTO or publication eligibility is cached.",
+        "sensitiveData": "not-applicable: Observation emits only counts, durations and error types; no SQL, connection string, key or business identifier is logged.",
+        "audit": "not-applicable: No business state, permission or database row is changed; the hook only observes connection acquisition.",
+        "stateMachine": "not-applicable: Pool construction remains lazy and does not connect, migrate, seed or change publication/session state."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "API startup observes the first non-awards query without opening a connection or double counting"
+        },
+        {
+          "file": "tests/unit/data-mode.test.ts",
+          "name": "demo authentication ignores valid DATABASE_URL and PG parts without creating a Pool"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/build-api.mjs",
+      "sha256": "99afd38dba520aeec6759aff9df572ec7332a875642eebef0a010dd73c6e0e70",
+      "scope": "API startup pool observation; no route safety capabilities are granted by this hook.",
+      "controls": {
+        "authentication": "not-applicable: Build tooling executes locally or in CI, outside any user HTTP session, and never authenticates production users.",
+        "authorization": "not-applicable: The added startup source is copied only through the existing same-root API dependency closure; no business authority is granted.",
+        "currentPermissions": "not-applicable: No persisted user roles or grants are consumed; the build neither connects to a database nor runs migrations.",
+        "origin": "not-applicable: This CLI build process accepts no browser requests, cookies or Origin headers.",
+        "rateLimit": "not-applicable: The build is an explicit local or CI command, with no public request loop or per-user service endpoint.",
+        "schema": "not-applicable: The staging graph validates local source paths, forbids Web/Action/SQL-console imports and rejects unresolved dependencies.",
+        "bodyLimit": "not-applicable: No HTTP body or uploaded content is consumed; inputs are repository source files copied by the existing build.",
+        "responseLimit": "not-applicable: Only local ignored staging and standalone artifacts are emitted; no business API response is serialized.",
+        "cache": "not-applicable: No session or business response is cached; the fixed staging directory is cleared to prevent retaining obsolete inputs.",
+        "sensitiveData": "not-applicable: The artifact input graph excludes environment files; the build retains existing external-link and credential-file rejection.",
+        "audit": "not-applicable: No auditable business fact or production service is modified; command output and CI logs record the build result.",
+        "stateMachine": "not-applicable: This change does not start the API, deploy, migrate, seed or mutate any business state."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "API production staging refuses restored SQL routes and transitively imported console modules"
+        },
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "API staging rejects imports from another runtime or artifact"
+        }
+      ]
     }
   ],
   "auditExceptions": [],

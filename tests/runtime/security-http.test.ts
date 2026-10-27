@@ -46,6 +46,7 @@ let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
 let serverOutput = "";
+let collectedPoolTimings: string[] | undefined;
 let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
@@ -169,7 +170,15 @@ before(async () => {
       await new Promise<void>((resolve,reject)=>{ingress.once("error",reject);ingress.listen(ingressPort,"127.0.0.1",resolve);}); webIngresses.push(ingress);
     }
   }
-  for (const stream of [child.stdout, child.stderr]) stream?.on("data", data => { serverOutput = (serverOutput + String(data)).slice(-6000); });
+  for (const stream of [child.stdout, child.stderr]) {
+    let pendingLine = "";
+    stream?.on("data", data => {
+      serverOutput = (serverOutput + String(data)).slice(-6000);
+      const lines = (pendingLine + String(data)).split(/\r?\n/);
+      pendingLine = lines.pop()!;
+      for (const line of lines) if (line.includes('[api:awards:public:timing]') && collectedPoolTimings && collectedPoolTimings.length < 1000) collectedPoolTimings.push(line);
+    });
+  }
   let spawnError: Error | undefined;
   child.on("error", error => { spawnError = error; });
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -434,6 +443,32 @@ test("actual authenticated download preserves private caching and MIME", async (
   assert.equal(response.headers.get("content-type"), "image/png");
   assert.ok(response.headers.get("content-disposition")?.includes("http.png"));
   assert.ok((await response.arrayBuffer()).byteLength > 0);
+});
+
+test("award review list and private downloads reject anonymous, foreign and revoked sessions", async () => {
+  const foreign = await piiOperator([]);
+  const reviewer = await piiOperator([{ role: "super_admin" }]);
+  const download = `/api/uploads?key=${encodeURIComponent(avatarKey)}`;
+  try {
+    assert.equal((await apiRequest('/api/admin/award-certificates')).status, 401);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: foreign.cookie } })).status, 403);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: reviewer.cookie } })).status, 200);
+    assert.equal((await apiRequest(download, { headers: { cookie: reviewer.cookie } })).status, 200);
+    await pool.query('DELETE FROM role_assignment WHERE user_id=$1', [reviewer.id]);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: reviewer.cookie } })).status, 403);
+    for (const method of ['GET', 'HEAD']) {
+      for (const [cookie, expected] of [[undefined, 401], [foreign.cookie, 403], [reviewer.cookie, 403]] as const) {
+        const response = await apiRequest(download, { method, headers: cookie ? { cookie } : {} });
+        assert.equal(response.status, expected);
+        assertSecurity(response, true);
+      }
+    }
+    await pool.query("UPDATE \"user\" SET status='disabled' WHERE id=$1", [reviewer.id]);
+    assert.equal((await apiRequest('/api/admin/award-certificates', { headers: { cookie: reviewer.cookie } })).status, 401);
+    assert.equal((await apiRequest(download, { headers: { cookie: reviewer.cookie } })).status, 401);
+  } finally {
+    await pool.query('DELETE FROM "user" WHERE id=ANY($1::uuid[])', [[foreign.id, reviewer.id]]);
+  }
 });
 
 test("actual guarded rate-limit response retains Retry-After and private headers", async () => {
@@ -1330,18 +1365,31 @@ test("awards bulk HTTP stays available under concurrent reads and reports databa
       SELECT $1::uuid,$2::text,'批量奖状HTTP','approved',
         'uploads/public/award/'||$2||'/'||n||'-original.png',
         'uploads/public/award/'||$2||'/'||n||'-thumb.png',
-        'uploads/public/award/'||$2||'/'||n||'-large.png' FROM generate_series(1,300) n`, [studentId, competition]);
+        'uploads/public/award/'||$2||'/'||n||'-large.png' FROM generate_series(1,1000) n`, [studentId, competition]);
+    collectedPoolTimings = [];
+    const durations: number[] = [];
     const started = performance.now();
-    const responses = await Promise.all(Array.from({ length: 12 }, () => apiRequest("/api/awards")));
-    for (const response of responses) {
+    for (let wave = 0; wave < 5; wave++) await Promise.all(Array.from({ length: 12 }, async () => {
+      const requestStarted = performance.now();
+      const response = await apiRequest("/api/awards");
       assert.equal(response.status, 200);
       assertSecurity(response, true);
       const body = await response.json();
       const own = body.awards.filter((row: { competitionId: string }) => row.competitionId === competition);
-      assert.equal(own.length, 300);
+      assert.equal(own.length, 1000);
       assert.ok(own.every((row: { imageUrl: string; imageLargeUrl: string }) => row.imageUrl.startsWith('/api/portal/assets?') && row.imageLargeUrl.startsWith('/api/portal/assets?')));
-    }
-    t.diagnostic(JSON.stringify({ evidence: "awards-concurrent-http", certificates: 300, concurrentRequests: 12, durationMs: performance.now() - started, poolMax: process.env.PG_POOL_MAX ?? "5" }));
+      durations.push(performance.now() - requestStarted); // Includes the complete JSON body.
+    }));
+    for (let attempt = 0; collectedPoolTimings.length < 60 && attempt < 100; attempt++) await delay(10);
+    assert.equal(collectedPoolTimings.length, 60);
+    const metrics = collectedPoolTimings.map(line => JSON.parse(line.slice(line.indexOf('{'))));
+    const sorted = [...durations].sort((a, b) => a - b);
+    const percentile = (p: number) => sorted[Math.ceil(sorted.length * p) - 1];
+    t.diagnostic(JSON.stringify({ evidence: "awards-concurrent-http", certificates: 1000, waves: 5, concurrentRequests: 12, requests: durations.length, errors: 0,
+      durationMs: performance.now() - started, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99),
+      poolMax: process.env.PG_POOL_MAX ?? "5", processPeakActive: metrics.at(-1).pool.peak.active, processPeakWaiting: metrics.at(-1).pool.peak.waiting,
+      acquisitionErrors: metrics.at(-1).pool.acquisition.errors,
+    }));
     const timing = serverOutput.split(/\r?\n/).filter(line => line.includes('[api:awards:public:timing]')).at(-1);
     assert.ok(timing);
     const metric = JSON.parse(timing.slice(timing.indexOf('{')));
@@ -1358,6 +1406,7 @@ test("awards bulk HTTP stays available under concurrent reads and reports databa
     } finally { await pool.query('ALTER TABLE unavailable_gallery_fixture RENAME TO award_certificate'); }
     assert.equal((await apiRequest('/api/awards')).status, 200);
   } finally {
+    collectedPoolTimings = undefined;
     await pool.query('DELETE FROM award_certificate WHERE competition_id=$1', [competition]);
     await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
   }
