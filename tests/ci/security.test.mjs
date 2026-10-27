@@ -31,6 +31,17 @@ test("security inheritance rejects uncovered entries and self-approved baselines
   assert.ok(checkInheritance(files, policy, {}, "api").some(message => /needs current security evidence/.test(message)));
 });
 
+test("security inheritance covers API startup and its dynamic dependency closure", () => {
+  const { files, policy } = fixture();
+  const startup = "src/instrumentation.ts";
+  files.set(startup, 'export async function register(){await import("@/lib/db/pool-metrics");}');
+  files.set("src/lib/db/pool-metrics.ts", "export const observeDatabasePool = () => null;");
+  const digest = sourceGraph(files).entries.get(startup).digest;
+  assert.ok(checkInheritance(files, policy, {}, "api").some(message => message.startsWith(startup + ": new/affected")));
+  files.set("src/lib/db/pool-metrics.ts", "export const observeDatabasePool = () => {throw new Error('changed');};");
+  assert.notEqual(sourceGraph(files).entries.get(startup).digest, digest);
+});
+
 test("security inheritance resolves the real official award and club command guards", () => {
   const graph = sourceGraph(workingFiles(process.cwd()));
   for (const [entry, wrapper] of [
@@ -73,6 +84,55 @@ test("ordinary entry and helper symbols cannot prove any security control", () =
   const { files, policy } = fixture();
   policy.reviews[0].handlers.POST.controls.authorization = guard;
   assert.ok(checkInheritance(files, policy, {}, "api").some(message => /authorization evidence/.test(message)));
+});
+
+test("a session reader cannot prove authentication or current permissions", () => {
+  const { files, policy } = fixture('import {getSessionUser} from "@/lib/auth/session"; export async function POST(){await getSessionUser(); return new Response("unguarded");}');
+  files.set("src/lib/auth/session.ts", 'export async function getSessionUser(){return {source:"anonymous"};}');
+  policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+  for (const control of ["authentication", "currentPermissions"]) {
+    policy.reviews[0].handlers.POST.controls[control] = "src/lib/auth/session.ts#getSessionUser";
+  }
+  const errors = checkInheritance(files, policy, {}, "api");
+  for (const control of ["authentication", "currentPermissions"]) {
+    assert.ok(errors.some(message => message.includes(control + " evidence does not match")));
+  }
+});
+
+test("boolean role predicates prove authorization only when the rejected branch denies access", () => {
+  for (const [name, body] of [
+    ["ignored result", "canAccessDashboard(sessionUser);"],
+    ["unused variable", "const allowed = canAccessDashboard(sessionUser);"],
+    ["unrelated condition", "if (canAccessDashboard(sessionUser)) return new Response('allowed');"],
+    ["non-denying negative branch", "if (!canAccessDashboard(sessionUser)) return new Response('allowed');"],
+  ]) {
+    const route = `import {withApiGuard} from "@/lib/security/api-guard";
+      import {canAccessDashboard} from "@/lib/auth/authorization";
+      export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+        ${body} return new Response("private");
+      });}`;
+    const { files, policy } = fixture(route);
+    files.set("src/lib/auth/authorization.ts", "export function canAccessDashboard(){return false;}");
+    policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+    policy.reviews[0].handlers.POST.controls.authorization = "src/lib/auth/authorization.ts#canAccessDashboard";
+    assert.ok(checkInheritance(files, policy, {}, "api").some(error => error.includes("authorization evidence")), name);
+  }
+  for (const [predicate, denial] of [
+    ["canAccessDashboard", 'return new Response("denied",{status:403});'],
+    ["isAdminRole", 'throw new Error("Forbidden.");'],
+  ]) {
+    const route = `import {withApiGuard} from "@/lib/security/api-guard";
+      import {${predicate}} from "@/lib/auth/authorization";
+      export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+        if (!${predicate}(sessionUser)) { ${denial} }
+        return new Response("private");
+      });}`;
+    const { files, policy } = fixture(route);
+    files.set("src/lib/auth/authorization.ts", `export function ${predicate}(){return false;}`);
+    policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+    policy.reviews[0].handlers.POST.controls.authorization = `src/lib/auth/authorization.ts#${predicate}`;
+    assert.deepEqual(checkInheritance(files, policy, {}, "api"), [], predicate);
+  }
 });
 
 test("guard options fail closed across aliases, overrides and mixed calls", () => {

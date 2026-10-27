@@ -55,6 +55,8 @@ export function prepareApi(root = repository, outputName = "api") {
   };
   for (const route of routes) assertAllowedInput(route);
   const queue = [...routes, path.join(source, "proxy.ts"), path.join(source, "lib/security/header-policy.ts")];
+  const instrumentation = path.join(source, "instrumentation.ts");
+  if (fs.existsSync(instrumentation)) queue.push(instrumentation);
   const selected = new Set();
   for (let index = 0; index < queue.length; index++) {
     const file = queue[index];

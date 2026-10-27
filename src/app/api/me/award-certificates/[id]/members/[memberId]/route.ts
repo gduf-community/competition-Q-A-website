@@ -33,6 +33,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:remove-member",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:remove-member",
         limit: 30,

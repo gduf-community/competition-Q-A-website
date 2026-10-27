@@ -12,6 +12,8 @@ test("API staging retains every HTTP route and shared rule without Web or creden
   assert.ok(inventory.modules.includes("src/server/services/application-service.ts"));
   assert.ok(inventory.modules.includes("src/lib/auth/auth.ts"));
   assert.ok(inventory.modules.includes("src/lib/db/client.ts"));
+  assert.ok(inventory.modules.includes("src/instrumentation.ts"));
+  assert.ok(inventory.modules.includes("src/lib/db/pool-metrics.ts"));
   assert.ok(inventory.routes.some(route => route.path === "/api/health"));
   assert.ok(inventory.routes.every(route => !/\/admin\/analytics\/(?:sql|schema)(?:\/|$)/.test(route.path)));
   assert.ok(inventory.modules.every(file => !/sql-console/.test(file)));

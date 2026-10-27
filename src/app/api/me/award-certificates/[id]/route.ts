@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { deleteMyAward } from "@/server/repositories/award-showcase-repository";
+import { reportEvent } from "@/lib/server/observability";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -14,6 +15,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:delete",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:delete",
         limit: 10,
@@ -37,6 +39,8 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     async ({ sessionUser }) => {
       const { id } = await ctx.params;
       await deleteMyAward(sessionUser.id!, id);
+      await reportEvent({ userId: sessionUser.id!, eventType: "delete_award_certificate", targetType: "award_certificate",
+        targetId: id, sourcePage: `/me/achievements/${id}`, metadata: { action: "owner_delete" } });
       return NextResponse.json({ success: true });
     },
   );

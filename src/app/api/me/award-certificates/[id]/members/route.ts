@@ -1,3 +1,5 @@
+import { readOfficialAwardJson } from "@/app/api/official-awards-command";
+import { OfficialAwardError } from "@/lib/contracts/official-awards";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -19,6 +21,7 @@ interface RouteContext {
 }
 
 function mapMembersError(error: unknown) {
+  if (error instanceof OfficialAwardError) return { status: error.status, message: error.message };
   if (error instanceof z.ZodError) {
     return { status: 400, message: "成员参数不合法。" };
   }
@@ -49,6 +52,7 @@ export async function GET(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:list-members",
       auth: true,
+      requireCurrentAuthorization: true,
       onError(error) {
         const mapped = mapMembersError(error);
         return NextResponse.json(
@@ -82,6 +86,7 @@ export async function POST(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:add-members",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:add-members",
         limit: 20,
@@ -98,7 +103,7 @@ export async function POST(request: Request, ctx: RouteContext) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await ctx.params;
-      const body = addMembersSchema.parse(await guardedRequest.json());
+      const body = addMembersSchema.parse(await readOfficialAwardJson(guardedRequest));
       const members = await addAwardMembers(id, body.memberIds, sessionUser.id!);
 
       await reportEvent({

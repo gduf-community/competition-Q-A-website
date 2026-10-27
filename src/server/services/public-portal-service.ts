@@ -3,18 +3,18 @@ import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 
-type PublicResource = "homepage" | "competitions" | "hall-of-fame" | "awards" | "clubs";
+type PublicResource = "homepage" | "competitions" | "hall-of-fame" | "clubs";
 
 /** Current publication metadata only: session/identity/permissions are never cache inputs. */
 export async function getPublicPortalGeneration(resource: PublicResource) {
   if (isDemoDataEnabled()) return "demo";
   const parts: SQL[] = [];
-  if (["homepage", "competitions", "awards"].includes(resource)) parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(id,status,updated_at,title,summary,category,department,
+  if (["homepage", "competitions"].includes(resource)) parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(id,status,updated_at,title,summary,category,department,
     registration_mode,competition_year,recognition,max_team_size,max_advisors,registration_start_at,
     registration_end_at,event_start_at,event_end_at,official_url,wechat_article_url,cta_type,cta_label_override,
     registration_end_at > CURRENT_TIMESTAMP,event_end_at > CURRENT_TIMESTAMP)
     ORDER BY id)::text FROM competition WHERE status NOT IN ('draft','archived')), '[]')`);
-  if (["homepage", "awards"].includes(resource)) parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(a.id,a.updated_at,a.user_id,u.name,a.image_url,a.image_thumb_url,a.image_large_url,
+  if (resource === "homepage") parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(a.id,a.updated_at,a.user_id,u.name,a.image_url,a.image_thumb_url,a.image_large_url,
     a.competition_id,a.competition_title,a.award_level,a.display_order,a.show_on_homepage,a.created_at) ORDER BY a.id)::text
     FROM award_certificate a JOIN "user" u ON u.id=a.user_id WHERE a.status='approved'), '[]')`);
   if (["homepage", "hall-of-fame"].includes(resource)) parts.push(sql`coalesce((SELECT jsonb_agg(jsonb_build_array(h.id,h.updated_at,h.user_id,h.tag,h.bio,h.admin_bio,h.display_order,

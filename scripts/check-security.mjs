@@ -11,6 +11,34 @@ export const matrix = {
   web: ["anonymous", "origin", "public-trusted", "upload-download", "sensitive-data"],
 };
 const policyPath = ".github/security-policy.json";
+// Role predicates return booleans. Their result counts as authorization only
+// when a rejecting guard consumes it, never merely because the call is reachable.
+const guardedRolePredicates = new Set([
+  "src/lib/auth/authorization.ts#isAdminRole",
+  "src/lib/auth/authorization.ts#canAccessDashboard",
+  "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
+]);
+function rejectsUnauthorized(statement) {
+  const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
+  if (!last) return false;
+  if (ts.isThrowStatement(last)) return /Forbidden|Unauthorized|forbidden|unauthorized/.test(last.expression?.getText() ?? "");
+  return ts.isReturnStatement(last) && last.expression != null &&
+    /\bstatus\s*:\s*(?:401|403)\b/.test(last.expression.getText());
+}
+function isRejectingPredicateGuard(call) {
+  let node = call, negations = 0;
+  while (node.parent && !ts.isIfStatement(node.parent)) {
+    const parent = node.parent;
+    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) negations++;
+    else if (ts.isParenthesizedExpression(parent)) { /* grouping only */ }
+    else if (ts.isBinaryExpression(parent) &&
+      [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind)) { /* composed guard */ }
+    else return false;
+    node = parent;
+  }
+  return negations % 2 === 1 && node.parent && ts.isIfStatement(node.parent) &&
+    node.parent.expression === node && rejectsUnauthorized(node.parent.thenStatement);
+}
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
@@ -21,6 +49,35 @@ const mechanismControls = new Map([
   ["src/app/api/official-awards-command.ts#readOfficialAwardJson", ["bodyLimit"]],
   ["src/lib/registration-policy.ts#assertRegistrationTransition", ["stateMachine"]],
   ["src/lib/server/observability.ts#reportEvent", ["audit"]],
+  // Concrete existing mechanisms reviewed for the awards/helper change. These are
+  // explicit implementations, not blanket capabilities inferred from names or routes.
+  ["src/lib/security/response-headers.ts#secureResponse", ["cache"]],
+  ["src/lib/security/upload-transport.ts#withUploadTransport", ["origin", "cache"]],
+  ["src/lib/storage/storage-key.ts#parseUploadStorageKey", ["schema"]],
+  ["src/lib/storage/multipart-upload.ts#parsePrivateMultipart", ["bodyLimit"]],
+  ["src/app/api/me/award-certificates/route.ts#readAwardFormData", ["bodyLimit"]],
+  ["src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent", ["authorization"]],
+  ["src/server/services/public-asset-service.ts#getPublicAssetVersion", ["authorization", "currentPermissions", "sensitiveData"]],
+  ["src/server/repositories/award-showcase-repository.ts#filterCurrentlyApprovedAwards", ["authorization", "currentPermissions"]],
+  ...["listAwardMembersForUser", "listMyAwards", "deleteMyAward"].map(symbol =>
+    [`src/server/repositories/award-showcase-repository.ts#${symbol}`, ["authorization"]]),
+  ...["addAwardMembers", "removeAwardMember"].map(symbol =>
+    [`src/server/repositories/award-showcase-repository.ts#${symbol}`, ["authorization", "stateMachine", "audit"]]),
+  ["src/server/repositories/award-showcase-repository.ts#reviewAward", ["stateMachine"]],
+  ["src/server/repositories/award-showcase-repository.ts#createAwardWithMembers", ["authorization", "stateMachine"]],
+  ["src/server/repositories/award-showcase-repository.ts#updateAwardHomepageShowcase", ["stateMachine"]],
+  ["src/server/repositories/award-showcase-repository.ts#searchAwardMemberCandidates", ["responseLimit", "sensitiveData"]],
+  ...[
+    "src/app/api/admin/award-certificates/[id]/review/route.ts#reviewSchema",
+    "src/app/api/admin/award-certificates/[id]/route.ts#updateAwardShowcaseSchema",
+    "src/app/api/me/award-certificates/[id]/members/route.ts#addMembersSchema",
+    "src/app/api/me/award-certificates/route.ts#awardUploadSchema",
+    "src/app/api/clubs/[slug]/contents/route.ts#queryTypeSchema",
+    "src/app/api/competitions/route.ts#querySchema",
+    "src/app/api/portal/assets/route.ts#schema",
+    "src/app/api/uploads/route.ts#scopeSchema",
+    "src/app/api/uploads/route.ts#storageKeySchema",
+  ].map(ref => [ref, ["schema"]]),
   ...["assertCanReadOfficialAwards", "assertCanManageOfficialAwards", "assertCanExportOfficialAwards"]
     .map(symbol => [`src/server/permissions/official-awards-permissions.ts#${symbol}`, ["authorization"]]),
   ...["assertCanManageClubContent", "assertCanReviewClubContent", "assertCanArchiveClubContent", "assertCanManageClubAdmins", "assertCanEditContent"]
@@ -140,7 +197,7 @@ export function sourceGraph(files) {
   for (const [name, text] of files) {
     const sourceModule = modules.get(name);
     const http = [...(sourceModule?.exports.keys() ?? [])].filter(symbol => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|middleware|proxy)$/.test(symbol));
-    if (sourceModule?.serverAction || /^src\/app\/.*\/route\.[jt]s$/.test(name) || name === "src/proxy.ts" || !name.startsWith("src/") && !name.startsWith("tests/") && /\.(?:[cm]?[jt]sx?|sh|ps1)$/.test(name)) {
+    if (sourceModule?.serverAction || /^src\/app\/.*\/route\.[jt]s$/.test(name) || name === "src/proxy.ts" || name === "src/instrumentation.ts" || !name.startsWith("src/") && !name.startsWith("tests/") && /\.(?:[cm]?[jt]sx?|sh|ps1)$/.test(name)) {
       const dependencies = [...closure(name)].sort();
       entries.set(name, { methods: http, action: sourceModule?.serverAction ?? false,
         digest: sha256(dependencies.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text });
@@ -189,7 +246,12 @@ export function sourceGraph(files) {
           if (name && !shadowed.has(name)) {
             const binding = sourceModule.imports.get(name);
             const target = binding ? canonical(binding.file, binding.symbol === "*" && ts.isPropertyAccessExpression(callee) ? callee.name.text : binding.symbol) : canonical(file, name);
-            if (target.file === "src/lib/security/api-guard.ts" && target.symbol === "withApiGuard") {
+            const predicateRef = `${target.file}#${target.symbol}`;
+            if (guardedRolePredicates.has(predicateRef)) {
+              const previous = found.get(predicateRef) ?? new Set();
+              if (isRejectingPredicateGuard(current)) previous.add("authorization");
+              found.set(predicateRef, previous);
+            } else if (target.file === "src/lib/security/api-guard.ts" && target.symbol === "withApiGuard") {
               // This wrapper's optional branches are evaluated from this call's
               // options. Do not traverse its implementation and credit disabled
               // auth/rate/origin branches as unconditional caller guarantees.
