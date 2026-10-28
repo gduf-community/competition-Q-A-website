@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "proposalOnly": true,
+  "configured": false,
+  "productionExecutionEnabled": false,
+  "subjectMustMatchRealSignedClaims": true,
+  "github": {
+    "repository": "gduf-community/competition-Q-A-website",
+    "oidcSubject": {
+      "use_default": false,
+      "include_claim_keys": [
+        "repo",
+        "context",
+        "job_workflow_ref"
+      ]
+    },
+    "metadataReadRequiredIn": [
+      "gduf-community/competition-Q-A-website",
+      "gduf-community/ai-data-competitions-ui"
+    ],
+    "crossRepoTokenStatus": "not-created; verify existing token access first; 403 blocks",
+    "variables": {
+      "RELEASE_TRANSPORT_ENABLED": "false",
+      "RELEASE_OIDC_PROVIDER_ARN": "acs:ram::1908878677479450:oidc-provider/competition-github",
+      "RELEASE_UPLOAD_ROLE_ARN": "acs:ram::1908878677479450:role/competition-release-upload",
+      "RELEASE_TARGET_INSTANCE_ID": "i-f8zahg7wd8kz6t2rl25d",
+      "RELEASE_COMMAND_ID": null,
+      "RELEASE_INVOKE_ENABLED": "false",
+      "RELEASE_INVOKE_ROLE_ARN": "acs:ram::1908878677479450:role/competition-release-invoke"
+    }
+  },
+  "provider": {
+    "name": "competition-github",
+    "url": "https://token.actions.githubusercontent.com",
+    "clientIds": [
+      "sts.aliyuncs.com"
+    ],
+    "fingerprints": null,
+    "fingerprintStatus": "must-verify-current-issuer-HTTPS-CA-before-create",
+    "issuanceLimitTimeHours": 1,
+    "jwks": "https://token.actions.githubusercontent.com/.well-known/jwks"
+  },
+  "uploadRole": {
+    "name": "competition-release-upload",
+    "policyName": "competition-release-artifacts-v1",
+    "trust": {
+      "Version": "1",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": "sts:AssumeRole",
+          "Principal": {
+            "Federated": "acs:ram::1908878677479450:oidc-provider/competition-github"
+          },
+          "Condition": {
+            "StringEquals": {
+              "oidc:iss": "https://token.actions.githubusercontent.com",
+              "oidc:aud": "sts.aliyuncs.com",
+              "oidc:sub": [
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "permissions": {
+      "Version": "1",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "oss:PutObject",
+            "oss:GetObject"
+          ],
+          "Resource": [
+            "acs:oss:*:1908878677479450:aicompetitions/_competition-releases/v1/*"
+          ]
+        }
+      ]
+    }
+  },
+  "invokeRole": {
+    "name": "competition-release-invoke",
+    "policyName": "competition-release-fixed-command-v1",
+    "trust": {
+      "Version": "1",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": "sts:AssumeRole",
+          "Principal": {
+            "Federated": "acs:ram::1908878677479450:oidc-provider/competition-github"
+          },
+          "Condition": {
+            "StringEquals": {
+              "oidc:iss": "https://token.actions.githubusercontent.com",
+              "oidc:aud": "sts.aliyuncs.com",
+              "oidc:sub": [
+                "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "permissions": null
+  },
+  "command": {
+    "name": "competition-release-receiver-v1",
+    "type": "RunShellScript",
+    "commandId": null,
+    "instanceId": "i-f8zahg7wd8kz6t2rl25d",
+    "region": "cn-heyuan",
+    "cloudInvocationEnabled": false,
+    "enableParameter": false,
+    "content": "exec /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/node /opt/competition-release-controller/receiver.mjs",
+    "repeatMode": "Once",
+    "username": "root",
+    "timeout": 1200
+  },
+  "receiver": {
+    "policy": {
+      "repositoryId": null,
+      "ownerId": null,
+      "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+      "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+      "controllerSha": "074588c7aa5c41a26f5dae84afc55551bbf8d08d",
+      "adminActorIds": [
+        "204656371",
+        "243102818"
+      ],
+      "target": "i-f8zahg7wd8kz6t2rl25d",
+      "buildSourcePolicy": {
+        "repositoryId": null,
+        "ownerId": null,
+        "subject": "repo:gduf-community/competition-Q-A-website:ref:refs/heads/main:job_workflow_ref:gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+        "jobWorkflowRef": "gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+        "controllerSha": "ff71c96aabb7b839a9ea5f65a1d5494703160c51",
+        "adminActorIds": [
+          "204656371",
+          "243102818"
+        ],
+        "target": "i-f8zahg7wd8kz6t2rl25d"
+      },
+      "executionEnabled": false,
+      "stagingEnabled": false,
+      "snapshotGate": "blocked"
+    },
+    "code": "/opt/competition-release-controller",
+    "config": "/etc/competition-release/policy.json",
+    "state": "/var/lib/competition-release",
+    "privateDirectories": [
+      "sources",
+      "inbox",
+      "staged"
+    ],
+    "existingOssCredentials": "/etc/competition/handoff/oss.json",
+    "mode": "root-only-0700-files-0600"
+  },
+  "limits": {
+    "totalPayloadAndMetadataBytes": 104857600,
+    "expandedPairBytes": 786432000,
+    "archiveEntries": 80000,
+    "maxFileBytes": 134217728,
+    "approvalSeconds": 900
+  },
+  "approvalsStillRequired": [
+    "verify exact OIDC subject and install identities/policies",
+    "cross-repository metadata token if existing token is insufficient",
+    "install fixed receiver and root directories/CommandId",
+    "enable transport and observe actual signed provenance/peer approval",
+    "resolve existing denied snapshot independently",
+    "exact production adapter, backup/migrations/switch/rollback execution"
+  ]
+}

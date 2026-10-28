@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { AWARD_LEVEL_MAX_LENGTH, AWARD_LEVEL_TEXT_MAX_LENGTH } from "@/lib/contracts/profiles";
 
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { isMissingRelationError } from "@/lib/db/errors";
@@ -19,16 +20,31 @@ const MAX_SIZE = 5 * 1024 * 1024;
 const MAX_MEMBERS = 20;
 
 const AWARD_SCOPES = ["亚洲级", "世界级", "国家级", "省级", "校级", "其他"] as const;
-const AWARD_LEVELS = ["一等奖", "二等奖", "三等奖", "其他"] as const;
+async function readAwardFormData(request: Request) {
+  if (!request.body) throw new Error("AWARD_FILE_REQUIRED");
+  let bytes = 0;
+  const limit = MAX_SIZE + 64 * 1024;
+  const body = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes > limit) throw new Error("AWARD_REQUEST_TOO_LARGE");
+      controller.enqueue(chunk);
+    },
+  }));
+  try { return await new Response(body, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData(); }
+  catch (error) { if (bytes > limit) throw new Error("AWARD_REQUEST_TOO_LARGE"); throw error; }
+}
 
 const awardUploadSchema = z.object({
   competitionId: z.string().min(1, "请提供比赛 ID。"),
   awardScope: z.enum(AWARD_SCOPES),
-  awardLevel: z.enum(AWARD_LEVELS),
+  awardLevel: z.string().trim().min(1).max(AWARD_LEVEL_MAX_LENGTH),
   awardYear: z.number().int().min(1900).max(2100),
+  awardLevelText: z.string().optional(),
 });
 
 function mapUploadError(error: unknown) {
+  if (error instanceof Error && error.message === "AWARD_REQUEST_TOO_LARGE") return { status: 413, message: "奖状请求正文超出限额。" };
   if (error instanceof z.ZodError) {
     return { status: 400, message: "奖状参数不合法，请检查后重试。" };
   }
@@ -54,7 +70,7 @@ function mapUploadError(error: unknown) {
       return { status: 400, message: "获奖年份不合法。" };
     }
     if (error.message === "AWARD_LEVEL_TEXT_TOO_LONG") {
-      return { status: 400, message: "显示奖项等级不能超过 20 字。" };
+      return { status: 400, message: `显示奖项等级不能超过 ${AWARD_LEVEL_TEXT_MAX_LENGTH} 字符。` };
     }
     if (error.message === "AWARD_FILE_REQUIRED") {
       return { status: 400, message: "请选择奖状图片。" };
@@ -85,6 +101,7 @@ export async function POST(request: Request) {
     {
       scope: "api:me:award-certificates:create",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:create",
         limit: 5,
@@ -104,7 +121,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
       }
 
-      const formData = await guardedRequest.formData();
+      const formData = await readAwardFormData(guardedRequest);
       const file = formData.get("file");
       if (!(file instanceof File)) {
         throw new Error("AWARD_FILE_REQUIRED");
@@ -146,14 +163,14 @@ export async function POST(request: Request) {
         awardScope,
         awardLevel,
         awardYear,
+        awardLevelText: formData.get("awardLevelText") ?? undefined,
       });
 
-      const awardLevelTextRaw = formData.get("awardLevelText");
       const awardLevelText = sanitizeOptionalText(
-        typeof awardLevelTextRaw === "string" ? awardLevelTextRaw : "",
+        body.awardLevelText ?? "",
         { allowNewline: false, emptyToNull: true },
       );
-      if (awardLevelText != null && awardLevelText.length > 20) {
+      if (awardLevelText != null && awardLevelText.length > AWARD_LEVEL_TEXT_MAX_LENGTH) {
         throw new Error("AWARD_LEVEL_TEXT_TOO_LONG");
       }
 
@@ -219,6 +236,6 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  return withApiGuard(request, { scope: "api:me:award-certificates:list", auth: true }, async ({ sessionUser }) =>
+  return withApiGuard(request, { scope: "api:me:award-certificates:list", auth: true, requireCurrentAuthorization: true }, async ({ sessionUser }) =>
     NextResponse.json({ awards: await listMyAwards(sessionUser.id!) }));
 }

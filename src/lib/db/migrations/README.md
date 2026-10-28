@@ -1,11 +1,29 @@
 # 数据库迁移目录说明
 
+| 文件 | 个人奖状分类增量 |
+| --- | --- |
+| `0037_add_award_scope.sql` | 范围列及历史空奖级默认值 |
+| `0038_add_award_scope_required.sql` | 范围默认值与非空约束 |
+| `0039_add_award_level_text.sql` | 展示文案与明确前缀分类回填，保留原文 |
+| `0040_add_award_year.sql` | 获奖年份；历史NULL |
+
+2026-10-28 个人奖状分类（API #159 / Web #158，追踪 #170）：新增 `0037_add_award_scope.sql`、`0038_add_award_scope_required.sql`、`0039_add_award_level_text.sql`、`0040_add_award_year.sql`。按该顺序显式应用所需增量；0039拆分明确范围前缀并保留原奖级文案，未知奖级不折算；历史年份NULL。生产未执行；先数据库/API后Web，回退保留字段与数据。完整发布边界见[迁移说明](../../../../docs/服务器迁移说明.md)。
+
+2026-10-27 补录既有成员迁移，当前源码共 45 份 SQL。本轮仅同步文档，没有新增/修改 SQL 或执行生产迁移；生产应用状态须核验实际账本及 Schema。
+
+| 文件 | 既有个人奖状成员迁移 |
+| --- | --- |
+| `0035_add_award_certificate_members.sql` | [成员关联表、外键及索引](./0035_add_award_certificate_members.sql) |
+| `0036_add_award_certificate_member_status.sql` | [核验状态、来源、核验/移除时间及部分唯一索引](./0036_add_award_certificate_member_status.sql)；必须在0035后，包含历史 source/status/updated_at 回填，不能当作只读检查或无副作用重放 |
+
+发布仅按[生产迁移与回滚手册](../../../../docs/生产数据库迁移与回滚手册.md)核对目标后显式执行需要的文件，不重放历史全目录；回退保留成员表、状态、索引及数据。
+
 | 文件 | 2026-10-21 新增 |
 | --- | --- |
 | `0033_official_awards.sql` | [七张官方获奖表、复合外键、私有来源/不可变审计](./0033_official_awards.sql)；扩展迁移，可重放，生产未执行 |
 | `0034_official_award_resolution.sql` | [成员逐字段来源、正式奖项原文与软撤销保护](./0034_official_award_resolution.sql)；扩展迁移，可重放，生产未执行 |
 
-当前共 42 份 SQL。官方来源、已引用报名/revision 与事实使用 RESTRICT；来源不可覆盖/删除。回退只回退应用，保留七表、新列、保护触发器、数据和受控密钥，不删除历史。导入不写正式获奖表，人工确认后才写正式事实，操作与恢复见[导入文档](../../../../docs/官方获奖导入.md)。start 不迁移，单一 runner 显式 db:migrate。
+2026-10-21 阶段共 42 份 SQL。官方来源、已引用报名/revision 与事实使用 RESTRICT；来源不可覆盖/删除。回退只回退应用，保留七表、新列、保护触发器、数据和受控密钥，不删除历史。导入不写正式获奖表，人工确认后才写正式事实，操作与恢复见[导入文档](../../../../docs/官方获奖导入.md)。start 不迁移，单一 runner 显式 db:migrate。
 
 | 文件 | 2026-10-17 新增 |
 | --- | --- |
@@ -101,3 +119,15 @@
 | `0031_add_question_search_projection.sql` | 问答比较投影与source守卫，需search:backfill |
 
 当前start不迁移；单一release runner显式执行db:migrate。两表旧数据与SQL seed/import后须运行search:backfill，本轮未执行生产。
+
+
+## 0037 用户会话版本（2026-10-26）
+
+[0037_user_session_version.sql](./0037_user_session_version.sql) 仅增加非空、默认 0 的 `user.session_version`，可重复执行。密码重置原事务递增此值，旧 Cookie 在各入口失效。不迁移学号、教师身份或密钥。生产尚未执行；发布只对照实际 Schema 应用这一份增量，不重放恢复库全目录。回退保留列与递增值，应用仍须校验会话版本，参见[迁移手册](../../../../docs/生产数据库迁移与回滚手册.md)。
+
+
+| 增量迁移 | 作用与当前事实 |
+| --- | --- |
+| `0035_add_award_certificate_members.sql` | main 已有的奖状成员表；本次不新增业务行为，生产执行状态另核 |
+| `0036_add_award_certificate_member_status.sql` | main 已有的成员 pending/verified/removed 与核验审计；本次不变更 |
+| `0037_user_session_version.sql` | 本次新增用户会话版本；生产未执行 |

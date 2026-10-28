@@ -13,7 +13,25 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean }> }>;
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }> }>;
+  const awardColumns = tables["public.award_certificate"].columns;
+  assert.equal(awardColumns.award_scope.type, "varchar(120)");
+  assert.equal(awardColumns.award_scope.notNull, true);
+  assert.equal(awardColumns.award_level.notNull, true);
+  assert.equal(awardColumns.award_level_text.type, "varchar(120)");
+  assert.equal(awardColumns.award_year.type, "integer");
+  assert.equal(awardColumns.award_year.notNull, false);
+  assert.equal(awardColumns.award_scope.default, "'其他'");
+  assert.equal(awardColumns.award_level.default, "'其他'");
+  // #159 adds three fields and makes the original grade required; retain the older metadata baseline.
+  delete awardColumns.award_scope;
+  delete awardColumns.award_level_text;
+  delete awardColumns.award_year;
+  awardColumns.award_level.notNull = false;
+  delete awardColumns.award_level.default;
+  assert.equal(tables["public.user"].columns.session_version.type, "integer");
+  assert.equal(tables["public.user"].columns.session_version.notNull, true);
+  delete tables["public.user"].columns.session_version;
   assert.equal(Object.keys(tables).length, 47);
   for (const name of Object.keys(tables).filter(name => name.startsWith("public.official_award"))) delete tables[name];
   assert.equal(tables["public.ip_geo_mapping"].columns.ip.type, "inet");

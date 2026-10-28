@@ -1,0 +1,284 @@
+name: Release / Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Plan is local; prepare privately delivers and requests approval; deploy remains blocked
+        required: true
+        type: choice
+        options: [plan, prepare, initiate, approve, revoke, deploy]
+      api_sha:
+        description: Reviewed API full 40-character SHA reachable from main (plan/prepare only)
+        required: false
+        type: string
+      web_sha:
+        description: Reviewed Web full 40-character SHA reachable from main (plan/prepare only)
+        required: false
+        type: string
+      request_id:
+        description: Existing delivered pair request ID (32 hex); required for approval events
+        required: false
+        type: string
+      release_digest:
+        description: Exact delivered plan SHA256; required for approval events
+        required: false
+        type: string
+      request_expires:
+        description: Same request expiry Unix seconds, at most 15 minutes ahead
+        required: false
+        type: string
+      migration_set:
+        description: Explicit migration proposal, still requires target preconditions
+        required: true
+        type: choice
+        options: [none, awards-0033-0034]
+permissions:
+  contents: read
+concurrency:
+  group: competition-release-control
+  cancel-in-progress: false
+jobs:
+  administrator:
+    name: Release administrator authorization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.3'
+      - name: Require current repository admin and reject reruns
+        env:
+          RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+          RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+          RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node deploy/release/admin-gate.mjs
+      - name: Cloud operations require both configured gates before work starts
+        env:
+          OPERATION: ${{ inputs.operation }}
+          TRANSPORT: ${{ vars.RELEASE_TRANSPORT_ENABLED }}
+          INVOKE: ${{ vars.RELEASE_INVOKE_ENABLED }}
+        run: |
+          case "$OPERATION" in
+            prepare|initiate|approve|revoke)
+              test "$TRANSPORT" = true && test "$INVOKE" = true || exit 78
+              ;;
+          esac
+  approval-event:
+    name: Deliver peer approval event (no production execution)
+    needs: administrator
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["initiate","approve","revoke"]'), inputs.operation)
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@e3886f75903d3db183543450c834ec9f8e0bfc5e
+    with:
+      operation: ${{ inputs.operation }}
+      request_id: ${{ inputs.request_id }}
+      release_digest: ${{ inputs.release_digest }}
+      request_expires: ${{ inputs.request_expires }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+  isolated-delivery:
+    name: Isolated private pair delivery
+    needs: [administrator, build-plan]
+    if: inputs.operation == 'prepare' && vars.RELEASE_TRANSPORT_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-deliver.yml@a371476dfe4648b83d1fbf2871622e2d445b75a4
+    with:
+      api_sha: ${{ inputs.api_sha }}
+      web_sha: ${{ inputs.web_sha }}
+      migration_set: ${{ inputs.migration_set }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+  initiate-prepared:
+    name: Initiate approval for the delivered digest
+    needs: isolated-delivery
+    if: inputs.operation == 'prepare'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-event.yml@e3886f75903d3db183543450c834ec9f8e0bfc5e
+    with:
+      operation: initiate
+      request_id: ${{ needs.isolated-delivery.outputs.request_id }}
+      release_digest: ${{ needs.isolated-delivery.outputs.release_digest }}
+      request_expires: ${{ needs.isolated-delivery.outputs.request_expires }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+  receive-prepared:
+    name: Record source and initiation on the fixed receiver
+    needs: [isolated-delivery, initiate-prepared]
+    if: inputs.operation == 'prepare' && vars.RELEASE_INVOKE_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@8e560b7999e39233cea1569a9e54a8ae38615c8b
+    with:
+      request_id: ${{ needs.isolated-delivery.outputs.request_id }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+  receive-event:
+    name: Record peer approval or revocation on the fixed receiver
+    needs: approval-event
+    if: contains(fromJSON('["initiate","approve","revoke"]'), inputs.operation) && vars.RELEASE_INVOKE_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: gduf-community/competition-Q-A-website/.github/workflows/release-invoke.yml@8e560b7999e39233cea1569a9e54a8ae38615c8b
+    with:
+      request_id: ${{ inputs.request_id }}
+    secrets:
+      RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+      RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+      RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+  production-gate:
+    name: Production execution remains blocked
+    needs: administrator
+    if: inputs.operation == 'deploy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo 'Production blocked: snapshot operation denial and target installation/approval policy are unresolved.'
+          exit 78
+  build-plan:
+    name: Release pair build and plan (not CI)
+    needs: administrator
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["plan","prepare"]'), inputs.operation)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Validate inputs without shell interpolation
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+          MIGRATION_SET: ${{ inputs.migration_set }}
+        run: |
+          [[ "$API_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$WEB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$MIGRATION_SET" == none || "$MIGRATION_SET" == awards-0033-0034 ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.3'
+      - name: Recheck admin and rerun context in this job
+        env:
+          RELEASE_ADMIN_APP_ID: ${{ secrets.RELEASE_ADMIN_APP_ID }}
+          RELEASE_ADMIN_APP_PRIVATE_KEY: ${{ secrets.RELEASE_ADMIN_APP_PRIVATE_KEY }}
+          RELEASE_ADMIN_INSTALLATION_ID: ${{ secrets.RELEASE_ADMIN_INSTALLATION_ID }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node controller/deploy/release/admin-gate.mjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.api_sha }}
+          path: api
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: gduf-community/ai-data-competitions-ui
+          ref: ${{ inputs.web_sha }}
+          path: web
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and reviewed branch ancestry
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+        run: |
+          test "$(git -C api rev-parse HEAD)" = "$API_SHA"
+          test "$(git -C web rev-parse HEAD)" = "$WEB_SHA"
+          git -C api merge-base --is-ancestor "$API_SHA" refs/remotes/origin/main
+          git -C web merge-base --is-ancestor "$WEB_SHA" refs/remotes/origin/main
+          test -z "$(git -C api status --porcelain)"
+          test -z "$(git -C web status --porcelain)"
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: '10.34.5'
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.3'
+      - name: Build API once with exact Web companion
+        env:
+          COMPANION_SHA: ${{ inputs.web_sha }}
+        run: node api/scripts/release-ecs.mjs
+      - name: Build Web once with exact API companion
+        env:
+          COMPANION_SHA: ${{ inputs.api_sha }}
+        run: node web/scripts/release-ecs.mjs
+      - name: Verify package pair and explicit migration checksums
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+          MIGRATION_SET: ${{ inputs.migration_set }}
+        run: |
+          node controller/deploy/release/release-plan.mjs \
+            api/build/release web/build/release "$API_SHA" "$WEB_SHA" \
+            "$MIGRATION_SET" api/src/lib/db/migrations release-plan.json
+          printf '%s\n' '## Planning only — no deployment' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'Payload hashes verified locally. Signature, durable private delivery, source checks and ALL target gates remain pending.' >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```json\n' >> "$GITHUB_STEP_SUMMARY"
+          cat release-plan.json >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare exact four files for isolated delivery
+        if: inputs.operation == 'prepare' && vars.RELEASE_TRANSPORT_ENABLED == 'true'
+        run: |
+          mkdir -p handoff/api handoff/web
+          cp api/build/release/runtime.tar.gz api/build/release/runtime-manifest.json handoff/api/
+          cp web/build/release/runtime.tar.gz web/build/release/runtime-manifest.json handoff/web/
+      - name: Private single-run artifact handoff (quota failure stops)
+        if: inputs.operation == 'prepare' && vars.RELEASE_TRANSPORT_ENABLED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-pair-${{ github.run_id }}-${{ github.run_attempt }}
+          path: handoff/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: false
+      # No cloud identity or secrets in this build job. It never calls the receiver.
+  release-summary:
+    name: Release / Deploy result
+    needs: [administrator, build-plan, production-gate, approval-event, isolated-delivery, initiate-prepared, receive-prepared, receive-event]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - env:
+          ADMIN_RESULT: ${{ needs.administrator.result }}
+          BUILD_RESULT: ${{ needs.build-plan.result }}
+          DELIVERY_RESULT: ${{ needs.isolated-delivery.result }}
+          INITIATION_RESULT: ${{ needs.initiate-prepared.result }}
+          REQUEST_ID: ${{ needs.isolated-delivery.outputs.request_id }}
+          RELEASE_DIGEST: ${{ needs.isolated-delivery.outputs.release_digest }}
+          REQUEST_EXPIRES: ${{ needs.isolated-delivery.outputs.request_expires }}
+          EVENT_RESULT: ${{ needs.approval-event.result }}
+          DEPLOY_RESULT: ${{ needs.production-gate.result }}
+        run: |
+          {
+            echo '## Release / Deploy'
+            printf 'Administrator: %s\n\nBuild/plan: %s\n\nProduction gate: %s\n' "$ADMIN_RESULT" "$BUILD_RESULT" "$DEPLOY_RESULT"
+            printf 'Private delivery: %s\nInitiation: %s\nRequest ID: %s\nRelease digest: %s\nRequest expiry: %s\n' "$DELIVERY_RESULT" "$INITIATION_RESULT" "$REQUEST_ID" "$RELEASE_DIGEST" "$REQUEST_EXPIRES"
+            printf 'Approval event transport: %s\n' "$EVENT_RESULT"
+            echo 'Production executed: no. Backup/migration/switch/acceptance/rollback: not executed.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,4 +1,8 @@
 
+// 与 Web profiles 契约保持一致；按 JS/HTML 的 UTF-16 长度计数，不静默截断。
+export const AWARD_LEVEL_TEXT_MAX_LENGTH = 120;
+export const AWARD_LEVEL_MAX_LENGTH = 120;
+
 export type AwardStatus = "pending" | "approved" | "rejected";
 
 export interface AwardShowcaseRow {

@@ -43,6 +43,26 @@ test("featured demo competitions use recent dates before titles and exclude expi
   assert.ok((await listPublicCompetitionSummaries({ limit: 100 })).some(row => row.id === "event-expired"));
 });
 
+test("API startup without database credentials preserves detached health startup and denies database access", () => {
+  for (const url of [undefined, "malformed"]) {
+    const script = `(async () => {
+      const assert = require('node:assert/strict');
+      await require('./src/instrumentation.ts').register();
+      assert.equal(require('./src/lib/db/pool-metrics.ts').getDatabasePoolMetrics(), null);
+      assert.equal(globalThis.__competitionPool, undefined);
+      const { getDb } = require('./src/lib/db/client.ts');
+      assert.throws(() => getDb(), /数据库未配置|格式不合法/);
+    })().catch(error => { console.error(error); process.exitCode = 1; });`;
+    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production", NEXT_RUNTIME: "nodejs", APP_DATA_MODE: "database" };
+    for (const key of ["DATABASE_URL", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD"]) delete env[key];
+    if (url) env.DATABASE_URL = url;
+    const result = spawnSync(process.execPath, ["--import", "tsx", "-e", script], {
+      windowsHide: true, encoding: "utf8", timeout: 20_000, env,
+    });
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
 test("demo authentication ignores valid DATABASE_URL and PG parts without creating a Pool", () => {
   for (const configuration of [
     { DATABASE_URL: "postgresql://synthetic:synthetic@127.0.0.1:1/demo_test" },
@@ -50,6 +70,9 @@ test("demo authentication ignores valid DATABASE_URL and PG parts without creati
   ]) {
     const result = spawnSync(process.execPath, ["--import", "tsx", "-e", `(async () => {
       const assert = require('node:assert/strict');
+      process.env.NEXT_RUNTIME = 'nodejs';
+      await require('./src/instrumentation.ts').register();
+      assert.equal(require('./src/lib/db/pool-metrics.ts').getDatabasePoolMetrics(), null);
       require('./src/lib/auth/auth.ts');
       const { resolveCurrentSessionUser, getSessionUser } = require('./src/lib/auth/session.ts');
       assert.equal(await resolveCurrentSessionUser('00000000-0000-0000-0000-000000000001'), undefined);

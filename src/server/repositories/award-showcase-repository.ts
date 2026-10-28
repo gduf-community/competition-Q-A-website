@@ -269,65 +269,70 @@ export async function listApprovedAwardsForGallery(): Promise<
     return [];
   }
 
-  try {
-    const db = getDb();
-    const rows = await db
-      .select({
-        id: awardCertificates.id,
-        userId: awardCertificates.userId,
-        userName: users.name,
-        competitionId: awardCertificates.competitionId,
-        competitionTitle: awardCertificates.competitionTitle,
-        competitionYear: competitions.competitionYear,
-        awardScope: awardCertificates.awardScope,
-        awardLevel: awardCertificates.awardLevel,
-        awardLevelText: awardCertificates.awardLevelText,
-        awardYear: awardCertificates.awardYear,
-        imageThumbUrl: awardCertificates.imageThumbUrl,
-        imageUrl: awardCertificates.imageUrl,
-        imageLargeUrl: awardCertificates.imageLargeUrl,
-        createdAt: awardCertificates.createdAt,
-      })
-      .from(awardCertificates)
-      .innerJoin(users, eq(users.id, awardCertificates.userId))
-      .innerJoin(
-        competitions,
-        sql`${competitions.id}::text = ${awardCertificates.competitionId}`,
-      )
-      .where(eq(awardCertificates.status, "approved"))
-      .orderBy(
-        desc(competitions.competitionYear),
-        asc(awardCertificates.competitionTitle),
-        asc(awardCertificates.displayOrder),
-        desc(awardCertificates.createdAt),
-      );
-
-    const memberNamesByAward = await listMemberNamesByAwardIds(
-      rows.map((row) => row.id),
-      { onlyVerified: true },
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: awardCertificates.id,
+      userId: awardCertificates.userId,
+      userName: users.name,
+      competitionId: awardCertificates.competitionId,
+      competitionTitle: awardCertificates.competitionTitle,
+      competitionYear: competitions.competitionYear,
+      awardScope: awardCertificates.awardScope,
+      awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
+      imageThumbUrl: awardCertificates.imageThumbUrl,
+      imageUrl: awardCertificates.imageUrl,
+      imageLargeUrl: awardCertificates.imageLargeUrl,
+      createdAt: awardCertificates.createdAt,
+    })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId))
+    .innerJoin(
+      competitions,
+      sql`${competitions.id}::text = ${awardCertificates.competitionId}`,
+    )
+    .where(eq(awardCertificates.status, "approved"))
+    .orderBy(
+      desc(competitions.competitionYear),
+      asc(awardCertificates.competitionTitle),
+      asc(awardCertificates.displayOrder),
+      desc(awardCertificates.createdAt),
     );
 
-    return rows.map((row) => ({
-      id: row.id,
-      userId: row.userId,
-      userName: row.userName ?? "匿名",
-      memberNames: memberNamesByAward.get(row.id) ?? [],
-      competitionId: row.competitionId,
-      competitionTitle: row.competitionTitle,
-      competitionYear: row.competitionYear,
-      awardScope: row.awardScope,
-      awardLevel: row.awardLevel,
-      awardLevelText: row.awardLevelText,
-      awardYear: row.awardYear,
-      imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
-      imageLargeUrl: row.imageLargeUrl
-        ? normalizeAwardImageUrl(row.imageLargeUrl)
-        : null,
-      createdAt: row.createdAt.toISOString(),
-    }));
-  } catch {
-    return [];
-  }
+  const memberNamesByAward = await listMemberNamesByAwardIds(
+    rows.map((row) => row.id),
+    { onlyVerified: true },
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName ?? "匿名",
+    memberNames: memberNamesByAward.get(row.id) ?? [],
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    competitionYear: row.competitionYear,
+    awardScope: row.awardScope,
+    awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
+    imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
+    imageLargeUrl: row.imageLargeUrl
+      ? normalizeAwardImageUrl(row.imageLargeUrl)
+      : null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+/** Run after member and asset reads; a revoked certificate must not retain public metadata. */
+export async function filterCurrentlyApprovedAwards(rows: AwardGalleryRow[]): Promise<AwardGalleryRow[]> {
+  if (!rows.length || isDemoDataEnabled()) return [];
+  const current = await getDb().execute<{ id: string }>(sql`SELECT id::text FROM award_certificate
+    WHERE id = ANY(${sql.param(rows.map(row => row.id))}::uuid[]) AND status='approved'`);
+  const approved = new Set(current.rows.map(row => row.id));
+  return rows.filter(row => approved.has(row.id));
 }
 
 export async function listAwardsForReview(
@@ -799,7 +804,7 @@ export async function createAwardWithMembers(input: {
 
 /**
  * 更新个人奖状（范围/等级/年份/展示文案）：仅上传者可改。
- * 已批准奖状变更等级 → 退回待审核并隐藏首页展示，保留上次审核痕迹。
+ * 实际变更才退回待审核并隐藏首页展示，保留上次审核痕迹；重复保存不写入。
  */
 export async function updateMyAwardLevel(
   awardId: string,
@@ -810,15 +815,19 @@ export async function updateMyAwardLevel(
     awardLevelText: string | null;
     awardYear: number;
   },
-): Promise<void> {
+): Promise<boolean> {
   const db = assertDb();
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [award] = await tx
       .select({
         id: awardCertificates.id,
         userId: awardCertificates.userId,
         status: awardCertificates.status,
+        awardScope: awardCertificates.awardScope,
+        awardLevel: awardCertificates.awardLevel,
+        awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
       })
       .from(awardCertificates)
       .where(eq(awardCertificates.id, awardId))
@@ -830,6 +839,13 @@ export async function updateMyAwardLevel(
     }
     if (award.userId !== ownerId) {
       throw new Error("无权操作该奖状记录。");
+    }
+
+    if (award.awardScope === input.awardScope &&
+        award.awardLevel === input.awardLevel &&
+        award.awardLevelText === input.awardLevelText &&
+        award.awardYear === input.awardYear) {
+      return false;
     }
 
     await tx
@@ -854,6 +870,7 @@ export async function updateMyAwardLevel(
         })
         .where(eq(awardCertificates.id, awardId));
     }
+    return true;
   });
 }
 
