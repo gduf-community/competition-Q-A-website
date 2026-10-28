@@ -6,14 +6,15 @@ import { test } from 'node:test';
 
 class EmailConfirmationUnconfirmedError extends Error {}
 const payload = { to:['synthetic@example.invalid'], subject:'synthetic', html:'synthetic', text:'synthetic' };
+const CHANNEL = { id: 'resend-a', apiKey: 'synthetic-key', from: 'sender@example.invalid' };
 function load(path, names, mocks) {
-  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
+  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
   return vm.runInNewContext(stripTypeScriptTypes(source) + `\n({${names}})`, { AbortSignal, EmailConfirmationUnconfirmedError, ...mocks });
 }
 function provider(responses, overrides = {}) {
   const calls=[]; const deadlines=[];
   const mocks = {
-    process:{env:{RESEND_API_KEY:'synthetic-key',RESEND_EMAIL_FROM:'sender@example.invalid'}},
+    EmailMisconfiguredError: class extends Error {},
     AbortSignal:{any:AbortSignal.any.bind(AbortSignal),timeout:ms=>{deadlines.push(ms);return new AbortController().signal}},
     randomUUID:()=> 'synthetic-idempotency-key',
     delay:async(ms,unused,{signal})=>{assert.equal(ms,1000);signal.throwIfAborted()},
@@ -33,7 +34,7 @@ test('explicit provider selection preserves default Zeabur and never falls back'
   for(const name of [undefined,'zeabur','resend','typo']) {
     const calls=[];
     const {sendEmail}=load('src/lib/server/email/email-provider.ts','sendEmail',{
-      process:{env:{EMAIL_PROVIDER:name}}, sendZeaburEmail:async()=>{calls.push('zeabur')},sendResendEmail:async()=>{calls.push('resend');throw Error('quota')},
+      process:{env:{EMAIL_PROVIDER:name}}, sendZeaburEmail:async()=>{calls.push('zeabur')},sendResendEmailViaChannels:async()=>{calls.push('resend');throw Error('quota')},
     });
     if(name==='resend'||name==='typo')await assert.rejects(sendEmail(payload));else await sendEmail(payload);
     assert.deepEqual(calls,name==='typo'?[]:[name||'zeabur']);
@@ -41,7 +42,7 @@ test('explicit provider selection preserves default Zeabur and never falls back'
 });
 test('one POST receipt is acceptance only for reset flow; endpoint/body/headers fixed',async()=>{
   const p=provider([[200,{id:'mail-1'}]]);
-  await p.sendResendEmail(payload);
+  await p.sendResendEmail(payload,CHANNEL);
   assert.equal(p.calls.length,1);assert.deepEqual(p.deadlines,[25000]);
   const {url,options}=p.calls[0];assert.equal(url,'https://api.resend.com/emails');
   assert.equal(options.method,'POST');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');
@@ -50,12 +51,12 @@ test('one POST receipt is acceptance only for reset flow; endpoint/body/headers 
 });
 for(const state of ['sent','delivered','opened','clicked'])test(`registration requires matching-ID ${state} confirmation`,async()=>{
  const p=provider([[200,{id:'mail-1'}],[200,{id:'mail-1',last_event:state}]]);
- await p.sendResendEmail(payload,confirm());assert.equal(p.calls.length,2);assert.equal(p.calls[1].url,'https://api.resend.com/emails/mail-1');
+ await p.sendResendEmail(payload,CHANNEL,confirm());assert.equal(p.calls.length,2);assert.equal(p.calls[1].url,'https://api.resend.com/emails/mail-1');
  assert.equal(p.calls[1].options.redirect,'error');assert.equal(p.calls[1].options.signal,p.calls[0].options.signal);
 });
 for(const state of ['queued','delivery_delayed'])test(`${state} does not claim sent`,async()=>{
  const p=provider([[200,{id:'mail-1'}],[200,{id:'mail-1',last_event:state}],[200,{id:'mail-1',last_event:'sent'}]]);
- await p.sendResendEmail(payload,confirm());assert.equal(p.calls.length,3);
+ await p.sendResendEmail(payload,CHANNEL,confirm());assert.equal(p.calls.length,3);
 });
 const cases=[
  ['daily quota',[[429,{name:'daily_quota_exceeded',message:'SECRET'}]],false],
@@ -76,7 +77,7 @@ for(const [label,responses,uncertain] of cases)test(`${label}: preserve only unc
  const {persistAndSendEmailCode}=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
    getDb:()=>({delete:()=>({where:async x=>deletes.push(x)}),insert:()=>({values:async x=>inserts.push(x)})}),
    authVerificationTokens:{identifier:'identifier',token:'token'},eq:(a,b)=>[a,b],and:(...x)=>x,
-   sendEmail:p.sendResendEmail,
+   sendEmail:(p2,conf,sig)=>p.sendResendEmail(p2,CHANNEL,conf,sig),
  });
  const expiry=new Date('2026-10-21T12:10:00Z');
  await assert.rejects(persistAndSendEmailCode({...payload,email:payload.to[0],identifier:'synthetic',tokenHash:'hash',expiresAt:expiry,confirmation:{...confirm(),onStarted:()=>{}}}),error=>{
@@ -86,13 +87,13 @@ for(const [label,responses,uncertain] of cases)test(`${label}: preserve only unc
  if(!uncertain)assert.equal(JSON.stringify(deletes[1]),JSON.stringify([['identifier','synthetic'],['token','hash']]));
  assert.equal(p.calls.filter(c=>c.options.method==='POST').length,1);
 });
-for(const missing of ['RESEND_API_KEY','RESEND_EMAIL_FROM'])test(`missing ${missing} fails before sending`,async()=>{
- const env={RESEND_API_KEY:'synthetic',RESEND_EMAIL_FROM:'synthetic'};delete env[missing];const p=provider([],{process:{env}});
- await assert.rejects(p.sendResendEmail(payload));assert.equal(p.calls.length,0);
+for(const missing of ['apiKey','from'])test(`missing channel ${missing} fails before sending`,async()=>{
+ const channel={id:'resend-a',apiKey:'synthetic',from:'synthetic'};delete channel[missing];const p=provider([]);
+ await assert.rejects(p.sendResendEmail(payload,channel));assert.equal(p.calls.length,0);
 });
 test('already canceled request never sends',async()=>{
  const p=provider([]);const c=new AbortController();c.abort();
- await assert.rejects(p.sendResendEmail(payload,undefined,c.signal));assert.equal(p.calls.length,0);
+ await assert.rejects(p.sendResendEmail(payload,CHANNEL,undefined,c.signal));assert.equal(p.calls.length,0);
 });
 for(const phase of ['send','delay','query','late query'])test(`${phase} cancellation stays unconfirmed and stops further calls`,async()=>{
  const c=new AbortController();let delays=0;
@@ -100,7 +101,7 @@ for(const phase of ['send','delay','query','late query'])test(`${phase} cancella
    ...(phase==='send'?[()=>{c.abort();throw Error('SECRET')}]:[[200,{id:'mail-1'}]]),
    ...(phase==='query'?[()=>{c.abort();throw Error('SECRET')}]:phase==='late query'?[()=>{c.abort();return Response.json({id:'mail-1',last_event:'sent'})}]:[]),
  ],{delay:async()=>{delays++;if(phase==='delay')c.abort();c.signal.throwIfAborted()}});
- await assert.rejects(p.sendResendEmail(payload,{signal:c.signal}),EmailConfirmationUnconfirmedError);
+ await assert.rejects(p.sendResendEmail(payload,CHANNEL,{signal:c.signal}),EmailConfirmationUnconfirmedError);
  assert.equal(p.calls.length,['query','late query'].includes(phase)?2:1);assert.ok(delays<=1);
 });
 test('25 second internal deadline covers reset POST without caller signal',async()=>{
@@ -108,7 +109,7 @@ test('25 second internal deadline covers reset POST without caller signal',async
  const p=provider([({signal})=>new Promise((resolve,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});queueMicrotask(()=>c.abort())})],{
    AbortSignal:{any:AbortSignal.any.bind(AbortSignal),timeout:ms=>{assert.equal(ms,25000);return c.signal}},
  });
- await assert.rejects(p.sendResendEmail(payload),EmailConfirmationUnconfirmedError);assert.equal(p.calls.length,1);
+ await assert.rejects(p.sendResendEmail(payload,CHANNEL),EmailConfirmationUnconfirmedError);assert.equal(p.calls.length,1);
 });
 
 test('forgot-password unknown, accepted and uncertain accounts share response; guard and cooldown retained',async()=>{
@@ -140,7 +141,7 @@ test('forgot-password unknown, accepted and uncertain accounts share response; g
 for (const quota of ['daily_quota_exceeded','monthly_quota_exceeded']) test(`register ${quota} produces friendly terminal failure and retains transport headers`,async()=>{
  const p=provider([[429,{name:quota,message:'SECRET'}]]);let deletes=0;
  const delivery=load('src/lib/auth/email-code-delivery.ts','persistAndSendEmailCode',{
-   getDb:()=>({delete:()=>({where:async()=>deletes++}),insert:()=>({values:async()=>{}})}),authVerificationTokens:{},eq:()=>{},and:()=>{},sendEmail:p.sendResendEmail,
+   getDb:()=>({delete:()=>({where:async()=>deletes++}),insert:()=>({values:async()=>{}})}),authVerificationTokens:{},eq:()=>{},and:()=>{},sendEmail:(p2,conf,sig)=>p.sendResendEmail(p2,CHANNEL,conf,sig),
  });
  const globals={URL,Request,Response,Headers,ReadableStream,TextEncoder,AbortController,setTimeout,clearTimeout};
  const helper=load('src/lib/auth/email-code-response.ts','emailCodeResponse',globals);
