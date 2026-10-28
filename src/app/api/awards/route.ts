@@ -1,11 +1,23 @@
-// Run policy, generation checks and audit on every request; cache only the public DTO loader.
+// Read the current gallery in bulk; avoid two full publication fingerprints per request.
 export const dynamic = "force-dynamic";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
-import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
+import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
+import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 export async function GET(request: Request) {
-  return withApiGuard(request, { scope: "api:awards:public" }, async () =>
-    Response.json(await resolvePublicAssetUrls({ awards: await getCachedPublicPortalResource("awards", {}, listApprovedAwardsForGallery) })),
-  );
+  const started = performance.now();
+  let status = 500;
+  try {
+    const response = await withApiGuard(request, { scope: "api:awards:public" }, async () => {
+      const { awards } = await resolvePublicAssetUrls({ awards: await listApprovedAwardsForGallery() });
+      // This final current-state read also removes metadata when assets have already been revoked.
+      return Response.json({ awards: await filterCurrentlyApprovedAwards(awards) });
+    });
+    status = response.status;
+    return response;
+  } finally {
+    console.info("[api:awards:public:timing]", JSON.stringify({
+      durationMs: performance.now() - started, status, pool: getDatabasePoolMetrics(),
+    }));
+  }
 }

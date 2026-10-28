@@ -15,6 +15,7 @@ import {
   listVisibleAwards,
   removeAwardMember,
   reviewAward,
+  updateMyAwardLevel,
 } from "@/server/repositories/award-showcase-repository";
 
 // Never read .env files or accept the application's DATABASE_URL as a fallback.
@@ -138,6 +139,64 @@ async function certRow(awardId: string) {
 function sortedNames(rows: Array<{ name: string }>) {
   return rows.map((row) => row.name).sort();
 }
+
+test("award corrections preserve unchanged approval and only re-review actual changes", async () => {
+  const input = { awardScope: "国家级", awardLevel: "一等奖", awardLevelText: null, awardYear: 2025 };
+  for (const status of ["approved", "rejected", "pending"]) {
+    const fixture = await awardFixture(0);
+    await query("UPDATE award_certificate SET status=$2,show_on_homepage=$3,review_comment='保留审核痕迹',updated_at='2020-01-01' WHERE id=$1",
+      [fixture.id, status, status === "approved"]);
+    const before = (await query("SELECT * FROM award_certificate WHERE id=$1", [fixture.id])).rows[0];
+    assert.equal(await updateMyAwardLevel(fixture.id, fixture.ownerId, input), false);
+    assert.deepEqual((await query("SELECT * FROM award_certificate WHERE id=$1", [fixture.id])).rows[0], before);
+    await assert.rejects(updateMyAwardLevel(fixture.id, randomUUID(), input), /无权/);
+    assert.equal(await updateMyAwardLevel(fixture.id, fixture.ownerId, { ...input, awardLevel: "金奖" }), true);
+    const after = (await query("SELECT * FROM award_certificate WHERE id=$1", [fixture.id])).rows[0];
+    assert.equal(after.status, "pending");
+    assert.equal(after.show_on_homepage, false);
+    assert.equal(after.award_level, "金奖");
+    assert.equal(after.review_comment, "保留审核痕迹");
+    assert.equal(await getVisibleAwardById(fixture.id), null);
+  }
+  for (const patch of [{ awardScope: "省级" }, { awardYear: 2026 }, { awardLevelText: "特别贡献奖" }]) {
+    const fixture = await awardFixture(0);
+    await query("UPDATE award_certificate SET status='approved',show_on_homepage=true WHERE id=$1", [fixture.id]);
+    assert.equal(await updateMyAwardLevel(fixture.id, fixture.ownerId, { ...input, ...patch }), true);
+    assert.equal((await certRow(fixture.id)).status, "pending");
+    assert.equal((await certRow(fixture.id)).show_on_homepage, false);
+  }
+  await assert.rejects(updateMyAwardLevel(randomUUID(), randomUUID(), input), /不存在/);
+});
+
+test("award classification migrations preserve historical facts and replay without changes", async () => {
+  const client = await testPool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`CREATE TEMP TABLE award_certificate (
+      id integer PRIMARY KEY, award_level varchar(120), status text DEFAULT 'approved',
+      updated_at timestamptz DEFAULT '2020-01-01') ON COMMIT DROP`);
+    const historical = ["国家级一等奖", "省级 金奖", "世界级优胜奖", "特别贡献奖", "市级二等奖", "", null];
+    for (const [id, level] of historical.entries()) {
+      await client.query("INSERT INTO award_certificate(id,award_level) VALUES($1,$2)", [id, level]);
+    }
+    const files = ["0037_add_award_scope.sql", "0038_add_award_scope_required.sql", "0039_add_award_level_text.sql", "0040_add_award_year.sql"];
+    const run = async () => {
+      for (const file of files) await client.query(await readFile(new URL(`../../src/lib/db/migrations/${file}`, import.meta.url), "utf8"));
+      return (await client.query("SELECT id,award_scope,award_level,award_level_text,award_year,status,updated_at FROM award_certificate ORDER BY id")).rows;
+    };
+    const rows = await run();
+    assert.deepEqual(rows.map(row => [row.award_scope, row.award_level, row.award_level_text]), [
+      ["国家级", "一等奖", "国家级一等奖"], ["省级", "金奖", "省级 金奖"], ["世界级", "优胜奖", "世界级优胜奖"],
+      ["其他", "特别贡献奖", null], ["其他", "市级二等奖", null], ["其他", "其他", null], ["其他", "其他", null],
+    ]);
+    assert.ok(rows.every(row => row.award_year === null && row.status === "approved"));
+    assert.deepEqual(await run(), rows);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+});
 
 test("award upload validates every member inside the transaction and rolls back the certificate", async () => {
   const ownerId = await createUser("事务上传者", "金融学院");

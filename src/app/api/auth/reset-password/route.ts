@@ -202,6 +202,7 @@ export async function POST(request: Request) {
             .update(users)
             .set({
               passwordHash: nextPasswordHash,
+              sessionVersion: sql`${users.sessionVersion} + 1`,
               updatedAt: new Date(),
             })
             .where(eq(users.id, user.id));

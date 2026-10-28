@@ -1,26 +1,21 @@
-import { NextResponse } from "next/server";
-
 import {
   canReadAnalytics,
   hasGlobalDashboardScope,
 } from "@/lib/auth/authorization";
 import { activeCompetitionStatuses } from "@/lib/competition-status";
-import { getRegistrationDataScope } from "@/server/permissions/registration-data-permissions";
 import { getSessionUser } from "@/lib/auth/session";
+import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { reportApiError, reportEvent } from "@/lib/server/observability";
-import type { ApplicationRecord } from "@/lib/types";
 import type {
   AdminAnalyticsDistributionItem,
   AdminAnalyticsFunnelStep,
   AdminAnalyticsPayload,
   AdminAnalyticsRiskItem,
 } from "@/lib/admin/analytics-types";
-import { listEventLogs } from "@/server/repositories/observability-repository";
-import { listApplications } from "@/server/repositories/application-repository";
-import { listCompetitions } from "@/server/repositories/competition-repository";
-import { listNotices } from "@/server/repositories/notice-repository";
-import { listAdminUsers } from "@/server/repositories/user-repository";
+import { getAdminAnalyticsData } from "@/server/repositories/observability-repository";
+
+let activeQueries = 0;
+const globalAnalyticsScope = (roles: import("@/lib/types").UserRole[]) => roles.some(role => canReadAnalytics(role) && hasGlobalDashboardScope(role));
 
 function parseDateTime(raw: string | null | undefined) {
   if (!raw || raw === "-") return undefined;
@@ -79,68 +74,30 @@ function monthLabel(monthKey: string) {
 }
 
 export async function GET(request: Request) {
-  try {
-    const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
-    if (!sessionUser.id) {
-      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+  let running = false;
+  return withApiGuard(request, {
+    scope: "api:admin:analytics", auth: true, requireCurrentAuthorization: true, redactErrorDetails: true,
+    rateLimit: { namespace: "api:admin:analytics", limit: 12, windowMs: 60_000 },
+    onError() {
+      return jsonWithPrivateNoStore({ message: "统计查询超时或超出资源上限，请稍后重试。" }, { status: 503, headers: { "Retry-After": "5" } });
+    },
+  }, async ({ sessionUser }) => {
+    if (!canReadAnalytics(sessionUser)) return jsonWithPrivateNoStore({ message: "Forbidden." }, { status: 403 });
+    if (activeQueries >= 4) return jsonWithPrivateNoStore({ message: "统计服务繁忙，请稍后重试。" }, { status: 503, headers: { "Retry-After": "5" } });
+    activeQueries++;
+    running = true;
+    const scopedIds = globalAnalyticsScope(sessionUser.roles) ? null : new Set(sessionUser.scopedCompetitionIds);
+    const { competitions: visibleCompetitions, applications: visibleApplications, notices: visibleNotices,
+      eventLogs: visibleEventLogs, totalUsers } = await getAdminAnalyticsData(scopedIds === null ? null : [...scopedIds]);
+    // Authorization may change while the bounded SQL snapshot is being read.
+    const current = await getSessionUser({ requireCurrentAuthorization: true });
+    if (!current.id || !canReadAnalytics(current) ||
+        globalAnalyticsScope(current.roles) !== (scopedIds === null) ||
+        (scopedIds !== null && [...scopedIds].some(id => !current.scopedCompetitionIds.includes(id)))) {
+      return jsonWithPrivateNoStore({ message: "授权已变更，请重新加载。" }, { status: 403 });
     }
-    if (!canReadAnalytics(sessionUser)) {
-      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-    }
 
-    await reportEvent({
-      userId: sessionUser.id,
-      eventType: "view_admin_analytics",
-      targetType: "admin_page",
-      targetId: "analytics",
-      sourcePage: "/api/admin/analytics",
-      metadata: {
-        role: sessionUser.role,
-      },
-    });
-
-    const [competitions, applications, notices, users, rawEventLogs] =
-      await Promise.all([
-        listCompetitions(),
-        listApplications(),
-        listNotices(),
-        listAdminUsers(),
-        listEventLogs({
-          from: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
-        }),
-      ]);
-
-    const scopedIds =
-      hasGlobalDashboardScope(sessionUser)
-        ? null
-        : new Set(sessionUser.scopedCompetitionIds);
-
-    const visibleCompetitions =
-      scopedIds === null
-        ? competitions
-        : competitions.filter((item) => scopedIds.has(item.id));
-
-    const visibleApplications =
-      scopedIds === null
-        ? applications
-        : applications.filter((item) => scopedIds.has(item.competitionId));
-
-    const visibleNotices =
-      scopedIds === null
-        ? notices
-        : notices.filter(
-            (item) => item.competitionId != null && scopedIds.has(item.competitionId),
-          );
-
-    const visibleEventLogs =
-      scopedIds === null
-        ? rawEventLogs
-        : rawEventLogs.filter((item) => {
-            if (item.targetType !== "competition" || !item.targetId) return true;
-            return scopedIds.has(item.targetId);
-          });
-
-    const applicationMap = new Map<string, ApplicationRecord[]>();
+    const applicationMap = new Map<string, (typeof visibleApplications)>();
     for (const app of visibleApplications) {
       const list = applicationMap.get(app.competitionId) ?? [];
       list.push(app);
@@ -150,7 +107,7 @@ export async function GET(request: Request) {
     const eventCounter = new Map<string, number>();
     for (const event of visibleEventLogs) {
       const key = `${event.eventType}::${event.targetId ?? "_"}`;
-      eventCounter.set(key, (eventCounter.get(key) ?? 0) + 1);
+      eventCounter.set(key, (eventCounter.get(key) ?? 0) + event.count);
     }
 
     const scopedEventCount = (eventType: string, targetId?: string | null) =>
@@ -346,59 +303,14 @@ export async function GET(request: Request) {
     const collegeMap = new Map<string, number>();
     const majorMap = new Map<string, number>();
     const gradeMap = new Map<string, number>();
-    const userIntentMap = new Map<
-      string,
-      {
-        name: string;
-        college: string;
-        major: string;
-        attempts: number;
-        approved: number;
-        latestStatus: string;
-        latestAt?: number;
-      }
-    >();
-
-    const piiScope = getRegistrationDataScope(sessionUser);
     for (const app of visibleApplications) {
       collegeMap.set(app.college, (collegeMap.get(app.college) ?? 0) + 1);
       majorMap.set(app.major, (majorMap.get(app.major) ?? 0) + 1);
       gradeMap.set(app.grade, (gradeMap.get(app.grade) ?? 0) + 1);
-
-      if (piiScope.allowedCompetitionIds && !piiScope.allowedCompetitionIds.includes(app.competitionId)) continue;
-      const parsed = parseDateTime(app.submittedAt)?.getTime();
-      const current = userIntentMap.get(app.applicantName) ?? {
-        name: app.applicantName,
-        college: app.college,
-        major: app.major,
-        attempts: 0,
-        approved: 0,
-        latestStatus: app.status,
-        latestAt: parsed,
-      };
-
-      current.attempts += 1;
-      if (app.status === "approved") current.approved += 1;
-      if (parsed && (!current.latestAt || parsed >= current.latestAt)) {
-        current.latestAt = parsed;
-        current.latestStatus = app.status;
-        current.college = app.college;
-        current.major = app.major;
-      }
-      userIntentMap.set(app.applicantName, current);
     }
-
-    const highIntentUsers = [...userIntentMap.values()]
-      .filter((item) => item.approved === 0 && item.attempts >= 1)
-      .sort((a, b) => b.attempts - a.attempts)
-      .slice(0, 6)
-      .map((item) => ({
-        name: item.name,
-        college: item.college,
-        major: item.major,
-        attempts: item.attempts,
-        latestStatus: item.latestStatus,
-      }));
+    // Statistics never return named applicant profiles. Authorized PII workflows
+    // remain in the existing registration list/detail/export APIs.
+    const highIntentUsers: AdminAnalyticsPayload["users"]["highIntentUsers"] = [];
 
     const publishedNotices = visibleNotices.filter(
       (item) => item.status === "published",
@@ -452,7 +364,7 @@ export async function GET(request: Request) {
     const noticeCenterViews = scopedEventCount("view_notification", "published");
     const notificationClicks = visibleEventLogs.filter(
       (event) => event.eventType === "click_notification_competition",
-    ).length;
+    ).reduce((sum, event) => sum + event.count, 0);
     const conversionRate =
       noticeCenterViews > 0
         ? round((notificationClicks / noticeCenterViews) * 100, 1)
@@ -463,6 +375,7 @@ export async function GET(request: Request) {
       scope: scopedIds === null ? "global" : "competition_scoped",
       assumptions: [
         "看板指标仅基于业务数据与站内埋点统计。",
+        "统计不返回具名用户意向；受限赛事不包含无法归属的全站事件。",
         "通知触达效果基于通知浏览与通知内赛事入口点击记录统计。",
         "风险预警按截止临近、报名缺口、曝光不足、审核积压四个因子计算。",
       ],
@@ -508,10 +421,10 @@ export async function GET(request: Request) {
       funnel,
       users: {
         totalUsers:
-          hasGlobalDashboardScope(sessionUser)
-            ? users.length
-            : new Set(visibleApplications.map((item) => item.applicantName)).size,
-        activeApplicants: new Set(visibleApplications.map((item) => item.applicantName)).size,
+          scopedIds === null
+            ? totalUsers
+            : new Set(visibleApplications.map((item) => item.applicantKey)).size,
+        activeApplicants: new Set(visibleApplications.map((item) => item.applicantKey)).size,
         byCollege: toDistribution(collegeMap).slice(0, 8),
         byMajor: toDistribution(majorMap).slice(0, 8),
         byGrade: toDistribution(gradeMap),
@@ -534,16 +447,8 @@ export async function GET(request: Request) {
       },
     };
 
+    const json = JSON.stringify(payload);
+    if (Buffer.byteLength(json) > 1024 * 1024) throw new Error("Analytics response limit exceeded");
     return jsonWithPrivateNoStore(payload);
-  } catch (error) {
-    await reportApiError(error, {
-      scope: "api:admin:analytics",
-      request,
-      statusCode: 500,
-    });
-    return NextResponse.json(
-      { message: "加载数据看板失败，请稍后重试。" },
-      { status: 500 },
-    );
-  }
+  }).finally(() => { if (running) activeQueries--; });
 }

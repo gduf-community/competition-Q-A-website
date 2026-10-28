@@ -1,13 +1,7 @@
 import { POST as command } from "./commands/route";
 
 export async function POST(request: Request) {
-  // Do not turn invalid JSON into a successful empty command.
-  const raw = await request.text();
-  let body: unknown;
-  try { body = JSON.parse(raw); } catch { body = null; }
-  const forwarded = new Request(request.url, { method: "POST", headers: request.headers,
-    body: JSON.stringify({ ...(body && typeof body === "object" ? body : {}), operation: "ask" }) });
-  const response = await command(forwarded);
+  const response = await command(request);
   const value = await response.json();
   return Response.json(response.ok ? { question: value.result } : value, { status: response.status, headers: response.headers });
 }

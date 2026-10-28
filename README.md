@@ -30,7 +30,7 @@ node scripts/check-docs.mjs
 
 ## CI 与协作
 
-[API CI](./.github/workflows/ci.yml)保持手动 `workflow_dispatch`，`base_sha` 留空检查全部模块，现有质量、模块、构建、PostgreSQL 和固定 companion Web HTTP 检查保留。**两仓均停止 CD**：没有 deploy 输入、promote job 或 production 晋级；Web CI 默认对 push/PR 自动运行。
+[API CI](./.github/workflows/ci.yml)自动检查 PR/main push，保留手动完整验收、模块、PostgreSQL 和固定 companion Web HTTP。`CI required` 汇总质量、构建、数据库、安全继承、全依赖审计、Gitleaks 与 CodeQL；[门禁维护](./docs/CI与Zeabur发布.md)说明入口证据和限时例外。普通 CI 不部署、不使用生产凭据。
 
 [Project #2](https://github.com/orgs/gduf-community/projects/2)统一管理两仓 issue，实施范围为 `Web`、`API`、`Web/API`。按主导职责归仓，跨仓 PR 分别交付并关联原任务；原 Web → API 编号见[任务索引](./docs/公开协作与任务拆分.md)。
 

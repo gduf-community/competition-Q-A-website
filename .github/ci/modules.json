@@ -31,7 +31,8 @@
     "tests/ci/ecs-release.test.mjs",
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
-    "tests/ci/certbot-renew.test.mjs"
+    "tests/ci/certbot-renew.test.mjs",
+    "tests/ci/security.test.mjs"
   ],
   "modules": {
     "core": {
@@ -44,7 +45,8 @@
         "src/server/services/rich-text-content-service.ts",
         "src/server/repositories/user-repository.ts",
         "src/server/repositories/observability-repository.ts",
-        "src/server/services/public-portal-service.ts"
+        "src/server/services/public-portal-service.ts",
+        "src/app/api/official-awards-command.ts"
       ],
       "dependsOn": [
         "security",
@@ -74,7 +76,11 @@
         ],
         "src/server/repositories/observability-repository.ts": [
           "listApiErrorLogs",
-          "listEventLogs"
+          "listEventLogs",
+          "getAdminAnalyticsData"
+        ],
+        "src/app/api/official-awards-command.ts": [
+          "readOfficialAwardJson"
         ]
       }
     },
@@ -267,7 +273,7 @@
         "registrations",
         "portal"
       ],
-      "unitTests": [],
+      "unitTests": ["tests/unit/award-level.test.ts"],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
           "getHallOfFameEntries"

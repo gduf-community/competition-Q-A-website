@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { AWARD_LEVEL_MAX_LENGTH, AWARD_LEVEL_TEXT_MAX_LENGTH } from "@/lib/contracts/profiles";
 
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
@@ -8,17 +9,17 @@ import {
   deleteMyAward,
   updateMyAwardLevel,
 } from "@/server/repositories/award-showcase-repository";
+import { reportEvent } from "@/lib/server/observability";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
 const AWARD_SCOPES = ["亚洲级", "世界级", "国家级", "省级", "校级", "其他"] as const;
-const AWARD_LEVELS = ["一等奖", "二等奖", "三等奖", "其他"] as const;
 
 const updateAwardLevelSchema = z.object({
   awardScope: z.enum(AWARD_SCOPES),
-  awardLevel: z.enum(AWARD_LEVELS),
+  awardLevel: z.string().trim().min(1).max(AWARD_LEVEL_MAX_LENGTH),
   awardYear: z.number().int().min(1900).max(2100),
   awardLevelText: z.string().optional(),
 });
@@ -40,7 +41,7 @@ function mapUpdateError(error: unknown) {
   }
 
   if (error instanceof Error && error.message === "AWARD_LEVEL_TEXT_TOO_LONG") {
-    return { status: 400, message: "显示奖项等级不能超过 20 字。" };
+    return { status: 400, message: `显示奖项等级不能超过 ${AWARD_LEVEL_TEXT_MAX_LENGTH} 字符。` };
   }
 
   const message = error instanceof Error ? error.message : "保存失败。";
@@ -55,6 +56,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:update-level",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:update-level",
         limit: 20,
@@ -78,18 +80,18 @@ export async function PATCH(request: Request, ctx: RouteContext) {
           allowNewline: false,
           emptyToNull: true,
         }) ?? null;
-      if (awardLevelText != null && awardLevelText.length > 20) {
+      if (awardLevelText != null && awardLevelText.length > AWARD_LEVEL_TEXT_MAX_LENGTH) {
         throw new Error("AWARD_LEVEL_TEXT_TOO_LONG");
       }
 
-      await updateMyAwardLevel(id, sessionUser.id!, {
+      const changed = await updateMyAwardLevel(id, sessionUser.id!, {
         awardScope: body.awardScope,
         awardLevel: body.awardLevel,
         awardYear: body.awardYear,
         awardLevelText,
       });
 
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, changed });
     },
   );
 }
@@ -100,6 +102,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:award-certificates:delete",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:award-certificates:delete",
         limit: 10,
@@ -123,6 +126,8 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     async ({ sessionUser }) => {
       const { id } = await ctx.params;
       await deleteMyAward(sessionUser.id!, id);
+      await reportEvent({ userId: sessionUser.id!, eventType: "delete_award_certificate", targetType: "award_certificate",
+        targetId: id, sourcePage: `/me/achievements/${id}`, metadata: { action: "owner_delete" } });
       return NextResponse.json({ success: true });
     },
   );

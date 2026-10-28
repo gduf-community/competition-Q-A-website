@@ -1,4 +1,7 @@
-import { getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
+import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
+import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
+import { register } from "@/instrumentation";
 import { generateDrizzleJson } from "drizzle-kit/api";
 import * as awardSchema from "@/lib/db/schema/official-awards";
 import { awardImportInput } from "@/lib/contracts/official-awards";
@@ -74,6 +77,28 @@ url.pathname = `/${databaseName}`;
 const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 let databaseCreated = false;
 let storageRoot: string | undefined;
+
+test("API startup observes the first non-awards query without opening a connection or double counting", async () => {
+  assert.equal(getDatabasePoolMetrics(), null);
+  const runtime = process.env.NEXT_RUNTIME;
+  process.env.NEXT_RUNTIME = "nodejs";
+  try {
+    await register();
+    assert.equal(getDatabasePoolMetrics()!.total, 0);
+    assert.equal(getDatabasePoolMetrics()!.acquisition.count, 0);
+    await countPublicCompetitions();
+    const first = getDatabasePoolMetrics()!;
+    assert.ok(first.acquisition.count > 0);
+    await register();
+    assert.deepEqual(getDatabasePoolMetrics(), first);
+    await countPublicCompetitions();
+    assert.equal(getDatabasePoolMetrics()!.acquisition.count, first.acquisition.count + 1);
+    assert.equal(getDatabasePoolMetrics()!.acquisition.errors, 0);
+  } finally {
+    if (runtime === undefined) delete process.env.NEXT_RUNTIME;
+    else process.env.NEXT_RUNTIME = runtime;
+  }
+});
 
 test("public search: full SQL ranking, Unicode parity, hidden facets, pagination and stale projection guard", async () => {
   const rows = Array.from({ length: 150 }, (_, index) => ({
@@ -371,15 +396,15 @@ async function fixture(): Promise<SubmitApplicationInput> {
   const competitionId = randomUUID();
   const email = `${userId}@example.invalid`;
   await query('INSERT INTO "user" (id,name,email,student_no,college,major,grade,phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-    [userId, "账号姓名", email, "20260001", "金融学院", "金融学", "2026", "13800000000"]);
+    [userId, "账号姓名", email, "202600001", "金融学院", "金融学", "2026", "13800000000"]);
   await query(`INSERT INTO competition (id,slug,title,category,status,summary,department,registration_mode,max_team_size,sub_tracks_json)
     VALUES ($1,$2,'回归测试比赛','数学','registration_open','测试','学院','team',3,'["A","B"]')`,
     [competitionId, competitionId]);
   return {
-    competitionId, applicantUserId: userId, applicantName: "请求姓名", email, studentId: "20260001",
+    competitionId, applicantUserId: userId, applicantName: "请求姓名", email, studentId: "202600001",
     college: "请求学院", major: "金融学", grade: "2026", phone: "13800000000",
     mode: "team", teamName: "回归队伍", selectedSubTrack: "A",
-    teamMembers: [{ name: "队员", studentId: "20260002", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000001", email: "member@example.invalid" }],
+    teamMembers: [{ name: "队员", studentId: "202600002", college: "金融学院", major: "金融学", grade: "2026", phone: "13800000001", email: "member@example.invalid" }],
     advisors: [{ name: "指导老师", college: "金融学院", major: "金融学", phone: "13800000002", email: "advisor@example.invalid" }],
   };
 }
@@ -1425,6 +1450,208 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
   }
 });
 
+test("award gallery resolves 1000 certificates in bulk and preserves object versions and revocation", async (t) => {
+  const input = await fixture();
+  const competition = input.competitionId, user = input.applicantUserId!;
+  const key = (n: number, variant = "thumb") => `uploads/public/award/${competition}/${n}-${variant}.png`;
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  const statements: string[] = [];
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text);
+    return Reflect.apply(original, this, args);
+  } as typeof appPool.query;
+  try {
+    for (const size of [1, 100, 1000]) {
+      await query("DELETE FROM award_certificate WHERE competition_id=$1", [competition]);
+      await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url,image_thumb_url,image_large_url)
+        SELECT $1::uuid,$2::text,'批量合成奖状','approved',
+          'uploads/public/award/'||$2||'/'||n||'-original.png',
+          'uploads/public/award/'||$2||'/'||n||'-thumb.png',
+          '/api/uploads?key=uploads%2Fpublic%2Faward%2F'||$2||'%2F'||n||'-large.png'
+        FROM generate_series(1,$3) n`, [user, competition, size]);
+      statements.length = 0;
+      const started = performance.now();
+      const result = await resolvePublicAssetUrls({ awards: await listApprovedAwardsForGallery() });
+      result.awards = await filterCurrentlyApprovedAwards(result.awards);
+      const own = result.awards.filter(row => row.competitionId === competition);
+      assert.equal(own.length, size);
+      assert.ok(own.every(row => row.imageUrl.startsWith("/api/portal/assets?") && row.imageLargeUrl?.startsWith("/api/portal/assets?")));
+      assert.equal(statements.length, 4); // Gallery, members, asset batch and final current approval check.
+      assert.ok(statements.every(statement => !/jsonb_agg|md5\(/i.test(statement)));
+      t.diagnostic(JSON.stringify({ evidence: "award-gallery-bulk", certificates: size, queries: statements.length, durationMs: performance.now() - started, pool: getDatabasePoolMetrics() }));
+      for (const variant of ["thumb", "large"]) {
+        const expected = await getPublicAssetVersion(key(1, variant));
+        assert.ok(expected);
+        const resolved = await resolvePublicAssetUrls({ imageUrl: key(1, variant) });
+        assert.equal(new URL(resolved.imageUrl, "http://localhost").searchParams.get("version"), expected);
+      }
+    }
+    const shared = key(1);
+    await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
+      VALUES($1,$2,'同对象第二个合法引用','approved',$3)`, [user, competition, shared]);
+    const before = await getPublicAssetVersion(shared);
+    const bulk = await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: `/api/uploads?key=${encodeURIComponent(shared)}` });
+    assert.equal(new URL(bulk.imageUrl, "http://localhost").searchParams.get("version"), before);
+    assert.equal(bulk.imageUrl, bulk.imageLargeUrl);
+    await query("DELETE FROM award_certificate WHERE competition_title='同对象第二个合法引用' AND competition_id=$1", [competition]);
+    assert.notEqual(await getPublicAssetVersion(shared), before);
+    await query("UPDATE award_certificate SET status='rejected' WHERE competition_id=$1", [competition]);
+    assert.deepEqual(await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: key(1, "large") }), { imageUrl: "", imageLargeUrl: "" });
+    await query("UPDATE award_certificate SET status='approved',image_thumb_url=$2 WHERE competition_id=$1", [competition, key(9999)]);
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: shared })).imageUrl, "");
+    const cross = `uploads/public/award/${randomUUID()}/cross.png`;
+    await query("UPDATE award_certificate SET image_url=$2 WHERE competition_id=$1", [competition, cross]);
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: cross })).imageUrl, "");
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: key(9998) })).imageUrl, "");
+    assert.equal((await resolvePublicAssetUrls({ imageUrl: shared.replace('/public/', '/private/') })).imageUrl, "");
+    for (const table of ["award_certificate", "award_certificate_member"]) {
+      appPool.query = function(this: Pool, ...args: unknown[]) {
+        const statement = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+        if (statement.includes(`\"${table}\"`)) return Promise.reject(new Error("synthetic gallery database failure"));
+        return Reflect.apply(original, this, args);
+      } as typeof appPool.query;
+      await assert.rejects(listApprovedAwardsForGallery());
+    }
+  } finally {
+    appPool.query = original;
+    await query("DELETE FROM award_certificate WHERE competition_id=$1", [competition]);
+    await query("DELETE FROM competition WHERE id=$1", [competition]);
+    await query('DELETE FROM "user" WHERE id=$1', [user]);
+  }
+});
+
+test("award gallery final approval check drops all metadata after concurrent withdrawal or deletion", async () => {
+  const input = await fixture();
+  const award = randomUUID();
+  const key = `uploads/public/award/${input.competitionId}/withdrawal.png`;
+  await query(`INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url)
+    VALUES($1,$2,$3,'撤回时序奖状','approved',$4)`, [award, input.applicantUserId, input.competitionId, key]);
+  await query(`INSERT INTO award_certificate_member(award_certificate_id,user_id,status)
+    VALUES($1,$2,'verified')`, [award, input.applicantUserId]);
+  try {
+    // The route reads gallery and members, resolves assets, then performs its final eligibility read.
+    for (const phase of ['before-assets', 'after-assets']) {
+      for (const status of ['pending', 'rejected']) {
+        await query("UPDATE award_certificate SET status='approved' WHERE id=$1", [award]);
+        const stale = (await listApprovedAwardsForGallery()).filter(row => row.id === award);
+        assert.equal(stale.length, 1);
+        assert.ok(stale[0].memberNames.length);
+        if (phase === 'before-assets') await query('UPDATE award_certificate SET status=$2 WHERE id=$1', [award, status]);
+        const resolved = await resolvePublicAssetUrls({ awards: stale });
+        assert.equal(Boolean(resolved.awards[0].imageUrl), phase === 'after-assets');
+        if (phase === 'after-assets') await query('UPDATE award_certificate SET status=$2 WHERE id=$1', [award, status]);
+        assert.deepEqual(await filterCurrentlyApprovedAwards(resolved.awards), []);
+      }
+    }
+    await query("UPDATE award_certificate SET status='approved' WHERE id=$1", [award]);
+    const visible = (await listApprovedAwardsForGallery()).filter(row => row.id === award);
+    assert.deepEqual(await filterCurrentlyApprovedAwards(visible), visible);
+    await query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    assert.deepEqual(await filterCurrentlyApprovedAwards(visible), []);
+    assert.deepEqual(await filterCurrentlyApprovedAwards([]), []);
+    getDb();
+    const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+    const original = appPool.query;
+    appPool.query = (() => Promise.reject(new Error('synthetic final eligibility failure'))) as typeof appPool.query;
+    try { await assert.rejects(filterCurrentlyApprovedAwards(visible)); }
+    finally { appPool.query = original; }
+  } finally {
+    await query('DELETE FROM award_certificate WHERE id=$1', [award]);
+    await query('DELETE FROM competition WHERE id=$1', [input.competitionId]);
+    await query('DELETE FROM "user" WHERE id=$1', [input.applicantUserId]);
+  }
+});
+
+test("award asset resolution splits more than 100 competition buckets without changing versions", async () => {
+  const input = await fixture();
+  const prefix = `batch-assets-${randomUUID()}`;
+  const competitions = (await query(`INSERT INTO competition(slug,title,category,summary,department,status)
+    SELECT $1||n,'批次比赛','合成','摘要','学院','upcoming' FROM generate_series(1,205) n RETURNING id`, [prefix])).rows;
+  const keys = competitions.map(row => `uploads/public/award/${row.id}/thumb.png`);
+  await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
+    SELECT $1,id::text,'批次奖状','approved','uploads/public/award/'||id||'/thumb.png'
+    FROM competition WHERE slug LIKE $2`, [input.applicantUserId, prefix + '%']);
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  let queries = 0;
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    queries++;
+    return Reflect.apply(original, this, args);
+  } as typeof appPool.query;
+  try {
+    const result = await resolvePublicAssetUrls(keys.map(imageUrl => ({ imageUrl })));
+    assert.equal(queries, 3);
+    assert.ok(result.every(row => row.imageUrl.startsWith('/api/portal/assets?')));
+    for (const index of [0, 100, 200, 204]) {
+      assert.equal(new URL(result[index].imageUrl, 'http://localhost').searchParams.get('version'), await getPublicAssetVersion(keys[index]));
+    }
+  } finally {
+    appPool.query = original;
+    await query('DELETE FROM award_certificate WHERE competition_id IN (SELECT id::text FROM competition WHERE slug LIKE $1)', [prefix + '%']);
+    await query('DELETE FROM competition WHERE slug LIKE $1 OR id=$2', [prefix + '%', input.competitionId]);
+    await query('DELETE FROM "user" WHERE id=$1', [input.applicantUserId]);
+  }
+});
+
+test("public asset resolution bounds other scopes to two database lookups", async () => {
+  const user = randomUUID();
+  await query('INSERT INTO "user"(id,name,email) VALUES($1,\'合成人物\',$2)', [user, `${user}@example.invalid`]);
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const original = appPool.query;
+  let active = 0, peak = 0;
+  appPool.query = function(this: Pool, ...args: unknown[]) {
+    active++;
+    peak = Math.max(peak, active);
+    return Reflect.apply(original, this, args).finally(() => { active--; });
+  } as typeof appPool.query;
+  try {
+    const data = Array.from({ length: 80 }, (_, index) => ({ image: `uploads/private/avatar/user-${user}/${index}.png` }));
+    const result = await resolvePublicAssetUrls(data);
+    assert.ok(result.every(row => row.image === ""));
+    assert.equal(peak, 2);
+    assert.equal(active, 0);
+  } finally {
+    appPool.query = original;
+    await query('DELETE FROM "user" WHERE id=$1', [user]);
+  }
+});
+
+test("database pool metrics include queued acquisition time and preserve callback and transaction clients", async () => {
+  getDb();
+  const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
+  const before = getDatabasePoolMetrics()!;
+  const clients = [];
+  try {
+    for (let index = 0; index < appPool.options.max!; index++) clients.push(await appPool.connect());
+    const waiting = appPool.query("SELECT 1");
+    assert.equal(getDatabasePoolMetrics()!.waiting, 1);
+    assert.equal(getDatabasePoolMetrics()!.peak.active, appPool.options.max);
+    assert.ok(getDatabasePoolMetrics()!.peak.waiting >= 1);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    clients.pop()!.release();
+    await waiting;
+    assert.ok(getDatabasePoolMetrics()!.acquisition.totalMs - before.acquisition.totalMs >= 30);
+    clients.push(await appPool.connect());
+    const timeout = appPool.options.connectionTimeoutMillis;
+    const errors = getDatabasePoolMetrics()!.acquisition.errors;
+    appPool.options.connectionTimeoutMillis = 40;
+    try {
+      await assert.rejects(appPool.connect(), /timeout/i);
+      assert.equal(getDatabasePoolMetrics()!.acquisition.errors, errors + 1);
+    } finally { appPool.options.connectionTimeoutMillis = timeout; }
+  } finally { for (const client of clients) client.release(); }
+  await new Promise<void>((resolve, reject) => appPool.connect((error, client, release) => {
+    if (error) return reject(error);
+    client!.query("SELECT 1").then(() => { release(); resolve(); }, error => { release(); reject(error); });
+  }));
+  await getDb().transaction(tx => tx.execute(sql`SELECT 1`));
+  assert.equal(getDatabasePoolMetrics()!.active, 0);
+});
+
 test("public cache generation changes when featured deadlines pass without database writes", async () => {
   const { getPublicPortalGeneration } = await import("@/server/services/public-portal-service");
   const id = randomUUID();
@@ -1905,17 +2132,17 @@ test('official resolution: name-only is a suggestion, homonyms are ambiguous, st
   const rowId = f.preview.rows[0].rowId;
   const first = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {});
   assert.equal(first.rowStatus, 'suggested'); assert.equal(first.candidates.length, 1); assert.equal(first.advisorCandidates.length, 0);
-  assert.ok(!JSON.stringify(first).includes('20260001'));
+  assert.ok(!JSON.stringify(first).includes('202600001'));
   assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0].rowStatus, 'pending');
-  const input = await fixture(); input.competitionId = f.f.competitionId; input.studentId = '20269999';
-  await query("UPDATE \"user\" SET student_no='20269999' WHERE id=$1", [input.applicantUserId]);
+  const input = await fixture(); input.competitionId = f.f.competitionId; input.studentId = '202699999';
+  await query("UPDATE \"user\" SET student_no='202699999' WHERE id=$1", [input.applicantUserId]);
   await submitApplicationService(input, { id: input.applicantUserId });
   assert.equal((await getOfficialAwardCandidates(f.actor, f.batchId, rowId, {})).rowStatus, 'ambiguous');
   const explicit = await getOfficialAwardCandidates(f.actor, f.batchId, rowId, { registrationId: f.registration.id });
   assert.deepEqual(explicit.candidates.map(c => c.memberPosition), [0, 1]);
   assert.ok(!explicit.candidates.some(c => c.name === '指导老师'));
   await assert.rejects(patchOfficialAwardRow(f.actor, f.batchId, rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: { ...f.pointer, memberKind: 'team_member', memberPosition: 0 }, advisors: [], note: '不能把队长当成第二个人' }), { code: 'INVALID_CANDIDATE' });
-  const conflict = await awardResolutionFixture([{ officialName: '队员', studentNo: '20260001', awardKind: 'individual', levelRaw: '二等奖' }]);
+  const conflict = await awardResolutionFixture([{ officialName: '队员', studentNo: '202600001', awardKind: 'individual', levelRaw: '二等奖' }]);
   const candidates = await getOfficialAwardCandidates(conflict.actor, conflict.batchId, conflict.preview.rows[0].rowId, {});
   assert.equal(candidates.rowStatus, 'conflict');
   await assert.rejects(patchOfficialAwardRow(conflict.actor, conflict.batchId, conflict.preview.rows[0].rowId, { expectedVersion: 1, decision: 'choose_candidate', candidate: conflict.pointer, advisors: [], note: '冲突不能直接采用' }), { code: 'CANDIDATE_CONFLICT' });
@@ -1940,7 +2167,7 @@ test('official resolution: selected student does not imply whole team; teachers 
   assert.deepEqual(stored[0].snapshot_sources_json, { school: 'unknown', college: 'official', major: 'registration', grade: 'registration' });
   assert.equal((await query('SELECT count(*)::int n FROM official_award_advisor WHERE award_id=$1', [awardId])).rows[0].n, 3);
   assert.equal((await query('SELECT level_code FROM official_award WHERE id=$1', [awardId])).rows[0].level_code, 'unclassified');
-  assert.equal(decryptAwardSource(stored[0].student_no_ciphertext), '20260001');
+  assert.equal(decryptAwardSource(stored[0].student_no_ciphertext), '202600001');
 });
 
 test('official resolution maps student originals explicitly after deleting, reordering and correcting homonyms', async () => {
@@ -2431,4 +2658,58 @@ test('official reports export every group at the 5000-member boundary and aggreg
   assert.ok(elapsedMs < 10000, `report query took ${elapsedMs}ms`);
   console.log(JSON.stringify({ evidence: 'official-report-bounded-fingerprint', awards: 12002, members: 17000, elapsedMs }));
   await assert.rejects(readOfficialAwardReport(local.actor, 'summary', { ...input, format: 'csv' }, undefined, true), { status: 413 });
+});
+
+
+test("password reset increments session version atomically and rejects old Auth.js cookies", async () => {
+  const f = await passwordResetFixture();
+  const { encode } = await import("next-auth/jwt");
+  const { NextRequest } = await import("next/server");
+  const { handlers } = await import("@/lib/auth/auth");
+  const old = await encode({ token: { uid: f.userId }, secret: process.env.AUTH_SECRET!, salt: "authjs.session-token" });
+  const session = async (jwt: string) => (await handlers.GET(new NextRequest("http://localhost:3000/api/auth/session", { headers: { cookie: `authjs.session-token=${jwt}` } }))).json();
+  assert.equal((await session(old)).user.id, f.userId);
+  assert.equal((await resetPassword(f, "synthetic-version-password-18")).status, 200);
+  assert.equal((await query('SELECT session_version FROM "user" WHERE id=$1', [f.userId])).rows[0].session_version, 1);
+  assert.equal(await session(old), null);
+  assert.equal(await resolveCurrentSessionUser(f.userId, 0), undefined);
+  for (const version of [-1, "1", 1.1, NaN]) assert.equal(await resolveCurrentSessionUser(f.userId, version), undefined);
+  const fresh = await encode({ token: { uid: f.userId, sessionVersion: 1 }, secret: process.env.AUTH_SECRET!, salt: "authjs.session-token" });
+  assert.equal((await session(fresh)).user.id, f.userId);
+  assert.equal((await resetPassword(f, "synthetic-replay-password-18")).status, 400);
+  assert.equal((await query('SELECT session_version FROM "user" WHERE id=$1', [f.userId])).rows[0].session_version, 1);
+});
+
+test("analytics SQL isolates scopes, aggregates events, excludes raw PII and fails on size/lock budgets", async () => {
+  const { getAdminAnalyticsData } = await import("@/server/repositories/observability-repository");
+  const f = await fixture();
+  const app = await submitApplicationService(f, { id: f.applicantUserId });
+  const other = await fixture();
+  await submitApplicationService(other, { id: other.applicantUserId });
+  const notice = randomUUID();
+  await query("INSERT INTO competition_notice(id,competition_id,title,content,status) VALUES($1,$2,'范围通知','PII-BODY','published')", [notice, f.competitionId]);
+  for (const [targetType, targetId] of [["competition", f.competitionId], ["competition", other.competitionId], ["notice", notice], ["page", "published"]]) {
+    await query("INSERT INTO event_log(event_type,target_type,target_id,metadata_json) SELECT 'view_competition_detail',$1,$2,'{\"email\":\"PII-EMAIL\"}' FROM generate_series(1,3)", [targetType, targetId]);
+  }
+  const data = await getAdminAnalyticsData([f.competitionId]);
+  assert.deepEqual(data.competitions.map(row => row.id), [f.competitionId]);
+  assert.deepEqual(data.applications.map(row => row.competitionId), [f.competitionId]);
+  assert.deepEqual(data.notices.map(row => row.id), [notice]);
+  assert.deepEqual(data.eventLogs.map(row => row.count).sort(), [3, 3]);
+  assert.ok(data.eventLogs.every(row => row.targetId === f.competitionId || row.targetId === notice));
+  for (const pii of ["账号姓名", f.email, f.studentId, f.phone, "PII-BODY", "PII-EMAIL"]) assert.ok(!JSON.stringify(data).includes(pii));
+  assert.equal((await getAdminAnalyticsData([])).competitions.length, 0);
+  assert.deepEqual((await getAdminAnalyticsData([])).eventLogs, []);
+  const { form_version_id } = (await query("SELECT form_version_id FROM registration WHERE registration_no=$1", [app.id])).rows[0];
+  const bulk = await query("INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status) SELECT replace(gen_random_uuid()::text,'-',''),$1,$2,$3,'individual','cancelled' FROM generate_series(1,10000) RETURNING id", [f.competitionId, form_version_id, f.applicantUserId]);
+  try { await assert.rejects(getAdminAnalyticsData([f.competitionId]), /resource limit/); }
+  finally { await query("DELETE FROM registration WHERE id=ANY($1::uuid[])", [bulk.rows.map(row => row.id)]); }
+  const lock = await testPool.connect();
+  try {
+    await lock.query("BEGIN"); await lock.query("LOCK competition IN ACCESS EXCLUSIVE MODE");
+    const started = performance.now();
+    await assert.rejects(getAdminAnalyticsData([f.competitionId]), (error: unknown) => (error as { cause?: { code?: string } }).cause?.code === "55P03");
+    assert.ok(performance.now() - started < 3000);
+  } finally { await lock.query("ROLLBACK"); lock.release(); }
+  assert.equal((await getAdminAnalyticsData([f.competitionId])).applications.length, 1);
 });

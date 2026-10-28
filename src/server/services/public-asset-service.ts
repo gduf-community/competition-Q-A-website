@@ -12,6 +12,13 @@ type AssetReference = {
   images: (string | null)[]; content?: string; content_key?: string | null; entity?: RichTextEntityType;
 }
 
+async function getAwardAssetReferences(buckets: string[]) {
+  return (await getDb().execute<AssetReference>(sql`SELECT id::text,user_id::text AS owner,competition_id AS bucket,
+    updated_at::text AS version,status='approved' AS eligible,
+    ARRAY[image_url,image_thumb_url,image_large_url] AS images FROM award_certificate
+    WHERE competition_id IN (${sql.join(buckets.map(bucket => sql`${bucket}`), sql`, `)})`)).rows;
+}
+
 /** A scope or a public directory is never a publication grant. Read current references. */
 export async function getAssetReferences(storageKey: string): Promise<AssetReference[]> {
   const key = parseUploadStorageKey(storageKey);
@@ -19,10 +26,7 @@ export async function getAssetReferences(storageKey: string): Promise<AssetRefer
   const db = getDb();
   let rows: AssetReference[] = [];
   if (key.scope === "award") {
-    rows = (await db.execute<AssetReference>(sql`SELECT id::text,user_id::text AS owner,competition_id AS bucket,
-      updated_at::text AS version,status='approved' AS eligible,
-      ARRAY[image_url,image_thumb_url,image_large_url] AS images FROM award_certificate
-      WHERE competition_id=${key.bucket}`)).rows;
+    rows = await getAwardAssetReferences([key.bucket]);
   } else if (key.scope === "club") {
     if (!clubsData.some(club => club.id === key.bucket)) return [];
     rows = (await db.execute<AssetReference>(sql`SELECT id::text,author_id::text AS owner,club_slug AS bucket,
@@ -70,36 +74,44 @@ export async function getPublicAssetVersion(storageKey: string) {
   const key = parseUploadStorageKey(storageKey);
   if (!key || (!['avatar','experience_cover'].includes(key.scope) && key.visibility === 'private')) return null;
   const references = (await getAssetReferences(storageKey)).filter(row => row.eligible);
+  return publicAssetVersion(key.storageKey, references);
+}
+
+function publicAssetVersion(storageKey: string, references: AssetReference[]) {
   if (!references.length) return null;
   // All legitimate references participate: deleting one changes the old address even if another remains.
-  return createHash("sha256").update(JSON.stringify([key.storageKey,
+  return createHash("sha256").update(JSON.stringify([storageKey,
     references.map(row => [row.id,row.version,row.images,row.content_key,row.content]).sort((a,b) => String(a[0]).localeCompare(String(b[0])))]))
     .digest("hex");
+}
+
+function isStaticAsset(value: string) {
+  return /^\/(?!\/|uploads(?:\/|$)|api(?:\/|$))/.test(value) && !value.includes('\\') && !value.split('/').includes('..');
+}
+
+function versionedAssetUrl(key: string, version: string | null) {
+  return version ? `/api/portal/assets?key=${encodeURIComponent(key)}&version=${version}` : null;
 }
 
 export async function getPublicAssetUrl(value: string | null | undefined) {
   if (!value) return null;
   // Existing repository-owned static art remains part of the public build. No external source grants.
-  if (/^\/(?!\/|uploads(?:\/|$)|api(?:\/|$))/.test(value) && !value.includes('\\') && !value.split('/').includes('..')) return value;
+  if (isStaticAsset(value)) return value;
   const key = normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value);
   const version = await getPublicAssetVersion(key);
-  return version ? `/api/portal/assets?key=${encodeURIComponent(key)}&version=${version}` : null;
+  return versionedAssetUrl(key, version);
 }
 
 /** Apply only to public DTOs after loading/caching. Private editors retain object-authorized URLs. */
 export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
-  const urls = new Map<string, Promise<string | null>>();
-  const imageUrl = (value: string) => {
-    if (!urls.has(value)) urls.set(value, getPublicAssetUrl(value));
-    return urls.get(value)!;
-  };
-  async function visit(value: unknown, field = ""): Promise<unknown> {
+  const urls = new Map<string, string | null>();
+  function visit(value: unknown, imageUrl: (value: string) => string, field = ""): unknown {
     if (typeof value === "string") {
-      if (["imageUrl", "imageLargeUrl", "userImage", "image", "coverImage", "coverImages"].includes(field)) return (await imageUrl(value)) ?? "";
+      if (["imageUrl", "imageLargeUrl", "userImage", "image", "coverImage", "coverImages"].includes(field)) return imageUrl(value);
       if (["description", "content"].includes(field)) {
         const replacements = new Map<string, string>();
         for (const match of value.matchAll(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
-          const url = await imageUrl(match[1].replace(/&amp;/g, "&"));
+          const url = imageUrl(match[1].replace(/&amp;/g, "&"));
           replacements.set(match[0], url ? match[0].replace(match[1], url.replace(/&/g, "&amp;")) : "");
         }
         return value.replace(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g, tag => replacements.get(tag) ?? "");
@@ -107,11 +119,53 @@ export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
       return value;
     }
     if (Array.isArray(value)) {
-      const mapped = await Promise.all(value.map(item => visit(item, field)));
+      const mapped = value.map(item => visit(item, imageUrl, field));
       return field === "coverImages" ? mapped.filter(Boolean) : mapped;
     }
-    if (value && typeof value === "object" && !(value instanceof Date)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([key, item]) => [key, await visit(item, key)])));
+    if (value && typeof value === "object" && !(value instanceof Date)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visit(item, imageUrl, key)]));
     return value;
   }
-  return await visit(data) as T;
+  // Collect first: recursive traversal must never start one database query per image.
+  visit(data, value => { urls.set(value, null); return value; });
+  const awards = new Map<string, AssetReference[]>();
+  const buckets = new Set<string>();
+  const other: string[] = [];
+  for (const value of urls.keys()) {
+    if (isStaticAsset(value)) { urls.set(value, value); continue; }
+    const key = parseUploadStorageKey(normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value));
+    if (key?.scope === "award" && key.visibility === "public") {
+      awards.set(key.storageKey, []);
+      buckets.add(key.bucket);
+    } else {
+      other.push(value);
+    }
+  }
+  if (!isDemoDataEnabled()) {
+    const allBuckets = [...buckets];
+    // Sequential, bounded SQL batches; include every legitimate reference for the existing hash.
+    for (let offset = 0; offset < allBuckets.length; offset += 100) {
+      for (const row of await getAwardAssetReferences(allBuckets.slice(offset, offset + 100))) {
+        if (!row.eligible) continue;
+        const keys = new Set(row.images.filter((image): image is string => Boolean(image)).map(image =>
+          normalizeUploadStorageKey(normalizeUploadPublicUrl(image) ?? image)));
+        for (const key of keys) {
+          if (sanitizeSegment(row.bucket) === parseUploadStorageKey(key)?.bucket) awards.get(key)?.push(row);
+        }
+      }
+    }
+  }
+  for (const value of urls.keys()) {
+    const key = normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value);
+    const references = awards.get(key);
+    if (references) urls.set(value, versionedAssetUrl(key, publicAssetVersion(key, references)));
+  }
+  // Other scopes may read rich text/storage too. At most two independent lookups per resolution.
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(2, other.length) }, async () => {
+    while (next < other.length) {
+      const value = other[next++];
+      urls.set(value, await getPublicAssetUrl(value));
+    }
+  }));
+  return visit(data, value => urls.get(value) ?? "") as T;
 }
