@@ -230,7 +230,42 @@ test("PR security workflow has isolated credentials, immutable scanners and requ
   assert.match(workflow, /gitleaks_8\.30\.1_linux_x64/);
   assert.match(workflow, /551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb/);
   assert.match(workflow, /check-security\.mjs sarif/);
-  assert.match(workflow, /SECURITY_RESULT/);
+  assert.match(workflow, /SECURITY_INHERITANCE_RESULT/);
+  assert.match(workflow, /DEPENDENCY_AUDIT_RESULT/);
+  assert.match(workflow, /SECRET_SCANNING_RESULT/);
   assert.match(workflow, /SAST_RESULT/);
   for (const [, ref] of workflow.matchAll(/uses:\s+[^\s@]+@([^\s#]+)/g)) assert.match(ref, /^[a-f0-9]{40}$/);
+});
+
+test("security categories run independently and every job is required even after a failure", () => {
+  const workflow = fs.readFileSync(".github/workflows/ci.yml", "utf8").replaceAll("\r\n", "\n");
+  const source = workflow.slice(workflow.indexOf("\njobs:\n"));
+  const starts = [...source.matchAll(/^  ([\w-]+):\n/gm)];
+  const jobs = Object.fromEntries(starts.map((match, index) => [match[1], source.slice(match.index, starts[index + 1]?.index)]));
+  for (const id of ["security-inheritance", "dependency-audit", "secret-scanning", "sast"]) {
+    assert.ok(jobs[id], id);
+    assert.doesNotMatch(jobs[id], /^    (?:needs|if|continue-on-error):|continue-on-error:\s*true/m, id);
+  }
+  assert.match(jobs["security-inheritance"], /run: pnpm run security:check/);
+  assert.doesNotMatch(jobs["security-inheritance"], /pnpm audit|gitleaks|codeql-action/);
+  assert.match(jobs["dependency-audit"], /pnpm audit --json/);
+  assert.match(jobs["dependency-audit"], /check-security\.mjs audit/);
+  assert.doesNotMatch(jobs["dependency-audit"], /run security:check|gitleaks|codeql-action/);
+  assert.match(jobs["secret-scanning"], /gitleaks.*git \. --log-opts/);
+  assert.doesNotMatch(jobs["secret-scanning"], /pnpm|setup-node|codeql-action/);
+  for (const id of ["security-inheritance", "secret-scanning"]) {
+    assert.match(jobs[id], /ref: \$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}/);
+    assert.match(jobs[id], /fetch-depth: 0/);
+    assert.match(jobs[id], /SECURITY_BASE_SHA: \$\{\{ github.event.pull_request.base.sha \|\| inputs.base_sha \|\| github.event.before \|\| github.sha \}\}/);
+  }
+  assert.match(jobs.sast, /codeql-action\/analyze/);
+  assert.match(jobs.sast, /check-security\.mjs sarif/);
+  assert.match(jobs.required, /if: \$\{\{ always\(\) \}\}/);
+  const requiredIds = jobs.required.match(/needs: \[([^\]]+)\]/)[1].split(",").map(id => id.trim()).sort();
+  const allIds = Object.keys(jobs).filter(id => id !== "required").sort();
+  assert.deepEqual(requiredIds, allIds);
+  const results = [...jobs.required.matchAll(/([A-Z_]+_RESULT): \$\{\{ needs\.([\w-]+)\.result \}\}/g)];
+  assert.deepEqual(results.map(([, , id]) => id).sort(), allIds);
+  for (const [, variable] of results) assert.ok(jobs.required.includes(`"\${${variable}}" != "success"`), variable);
+  assert.doesNotMatch(jobs.required, /continue-on-error/);
 });
