@@ -39,9 +39,9 @@ test("API CI checks PRs and main automatically with read-only business access an
   assert.match(trigger, /push:\n    branches: \[main\]/);
   assert.doesNotMatch(trigger, /pull_request_target|workflow_run|deploy:/);
   const required = workflow.split("\n  required:\n")[1];
-  for (const job of ["plan", "modules", "quality", "build", "database", "security", "sast"]) {
+  for (const job of ["plan", "modules", "quality", "build", "database", "security-inheritance", "dependency-audit", "secret-scanning", "sast"]) {
     assert.match(required, new RegExp(`needs\\.${job}\\.result`));
-    assert.ok(required.includes(`"${'${'}${job.toUpperCase()}_RESULT}" != "success"`));
+    assert.ok(required.includes(`"${'${'}${job.toUpperCase().replaceAll("-", "_")}_RESULT}" != "success"`));
   }
   assert.match(required, /exit 1/);
   assert.match(workflow, /persist-credentials: false/);
