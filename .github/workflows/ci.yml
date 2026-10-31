@@ -251,8 +251,8 @@ jobs:
           TEST_SEARCH_REGEX_ENABLED: "true"
         run: node --import tsx --test tests/runtime/security-http.test.ts
 
-  security:
-    name: Security inheritance and supply chain
+  security-inheritance:
+    name: Security / Inheritance
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -273,11 +273,46 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Require inherited controls and executable negative evidence
         run: pnpm run security:check
+
+  dependency-audit:
+    name: Security / Dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: "10.34.5"
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
       - name: Audit all locked dependencies (scanner errors also fail)
         run: |
           mkdir -p build/security
+          audit_status=0
           pnpm audit --json > build/security/audit.json || audit_status=$?
+          if [[ "$audit_status" -gt 1 ]]; then
+            echo "Dependency scanner failed with exit code $audit_status." >&2
+            exit "$audit_status"
+          fi
           node scripts/check-security.mjs audit build/security/audit.json
+
+  secret-scanning:
+    name: Security / Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SECURITY_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha || github.event.before || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
       - name: Install digest-verified Gitleaks
         run: |
           curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
@@ -302,7 +337,7 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner
 
   sast:
-    name: CodeQL security analysis
+    name: Security / CodeQL
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -337,7 +372,7 @@ jobs:
   required:
     name: CI required
     if: ${{ always() }}
-    needs: [plan, modules, quality, build, database, security, sast]
+    needs: [plan, modules, quality, build, database, security-inheritance, dependency-audit, secret-scanning, sast]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -349,11 +384,14 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
-          SECURITY_RESULT: ${{ needs.security.result }}
+          SECURITY_INHERITANCE_RESULT: ${{ needs.security-inheritance.result }}
+          DEPENDENCY_AUDIT_RESULT: ${{ needs.dependency-audit.result }}
+          SECRET_SCANNING_RESULT: ${{ needs.secret-scanning.result }}
           SAST_RESULT: ${{ needs.sast.result }}
         run: |
           echo "plan=${PLAN_RESULT}, modules=${MODULES_RESULT}, quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
-          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" || "${SECURITY_RESULT}" != "success" || "${SAST_RESULT}" != "success" ]]; then
+          echo "security-inheritance=${SECURITY_INHERITANCE_RESULT}, dependency-audit=${DEPENDENCY_AUDIT_RESULT}, secret-scanning=${SECRET_SCANNING_RESULT}, sast=${SAST_RESULT}"
+          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" || "${SECURITY_INHERITANCE_RESULT}" != "success" || "${DEPENDENCY_AUDIT_RESULT}" != "success" || "${SECRET_SCANNING_RESULT}" != "success" || "${SAST_RESULT}" != "success" ]]; then
             echo "A required check failed, was cancelled, or was skipped." >&2
             exit 1
           fi

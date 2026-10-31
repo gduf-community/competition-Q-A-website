@@ -6,7 +6,7 @@ API 对所有 PR 和 main push 自动运行，并保留手动完整检查；Web 
 
 ## API 检查与产物
 
-[workflow](../.github/workflows/ci.yml)自动响应 PR 和 main push，保留 `workflow_dispatch` 与 `base_sha`：手动填写完整 40 位 SHA 做模块影响分析，留空检查全部模块。自动事件使用事件中的 base/head SHA。保留 plan、modules、quality、build、database，新增 security、sast；`CI required` 要求全部成功。
+[workflow](../.github/workflows/ci.yml)自动响应 PR 和 main push，保留 `workflow_dispatch` 与 `base_sha`：手动填写完整 40 位 SHA 做模块影响分析，留空检查全部模块。自动事件使用事件中的 base/head SHA。保留 plan、modules、quality、build、database，安全检查分别由 security-inheritance、dependency-audit、secret-scanning 和 sast 执行；`CI required` 要求全部成功。
 
 固定 Node.js 22.23.3、pnpm 10.34.5，冻结唯一锁文件。`pnpm run ci` 执行 lint/API 边界、typecheck、权限/单元/CI 规则回归与 API build；模块矩阵检查登记的后端源码与专项测试。
 
@@ -36,7 +36,20 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 
 ## 安全继承与扫描门禁（API #162 第二阶段）
 
-`security` 作业在完整历史的候选 PR head 上，以事件中的真实 base SHA 检查新增/受影响入口；普通构建与 CodeQL 检查 GitHub 的 PR 合并候选。无生产密钥、真实用户数据或部署权限；checkout 不保留凭据，不使用 `pull_request_target`、自托管 runner 或 PR 共享缓存。CodeQL 单独作业仅增加 `security-events:write`，本地 SARIF 门禁覆盖无上传权限的 fork。所有 Actions 固定提交；Gitleaks 固定 8.30.1 和下载 SHA256，并用临时合成 token 证明扫描器会拒绝泄露，输出始终脱敏。
+2026-10-31 第一阶段将原 `security` 拆为三个独立作业，并保留既有 `sast` 作业：
+
+| Job ID | 检查名称 | 内容 |
+| --- | --- | --- |
+| `security-inheritance` | Security / Inheritance | 12 类安全控制、当前权限与负向测试证据 |
+| `dependency-audit` | Security / Dependencies | 全部锁定依赖、限时漏洞例外与扫描器异常 |
+| `secret-scanning` | Security / Secrets | Gitleaks 合成泄露自检和增量密钥扫描 |
+| `sast` | Security / CodeQL | CodeQL 分析与本地 SARIF 门禁 |
+
+四个安全作业不互设 `needs`，一个失败不会阻止其他作业执行；`CI required` 在 `always()` 下逐项要求原有检查及四个安全作业全部成功，失败、取消或跳过均拒绝。Gitleaks 只 checkout 和安装固定扫描器，不配置 Node.js/pnpm 或安装项目依赖。继承、依赖审计和 CodeQL 各自按检查器需要安装冻结依赖，不为共享依赖增加前置作业或 PR 缓存。
+
+`security-inheritance` 与 `secret-scanning` 在完整历史的候选 PR head 上，以事件中的真实 base SHA 分别检查新增/受影响入口和提交范围；普通构建、依赖审计与 CodeQL 检查 GitHub 的 PR 合并候选。无生产密钥、真实用户数据或部署权限；checkout 不保留凭据，不使用 `pull_request_target`、自托管 runner 或 PR 共享缓存。CodeQL 单独作业仅增加 `security-events:write`，本地 SARIF 门禁覆盖无上传权限的 fork。所有 Actions 固定提交；Gitleaks 固定 8.30.1 和下载 SHA256，并用临时合成 token 证明扫描器会拒绝泄露，输出始终脱敏。
+
+第二阶段待实施：先整理 `quality` 和 `database` 内混合的单元、数据库及 HTTP 测试，再分出 `database-regression`、`http-regression` 和 `security-regression`。拆分前需确认每个场景的唯一执行归属、权限撤销/跨对象/非法状态/敏感数据等负向覆盖及双仓和正则配置矩阵，避免把整个 HTTP 套件重复运行到多个 Job。本阶段保留原有测试执行位置、次数和门禁，不将静态证据检查标作实际安全回归通过。
 
 `scripts/check-security.mjs` 追踪 Route Handler、proxy、BFF、上传下载/导入导出及可执行脚本的源码依赖闭包；新增 Server Action 违反现有分仓边界，直接拒绝。既有入口只保留精确摘要基线，**不代表已证明全部旧代码安全**。入口或传递 helper 变化后，在 `.github/security-policy.json` 更新对应 `reviews`：当前闭包摘要、每个 HTTP method 的认证、功能/对象/字段授权、当前权限、Origin/CSRF、限流、Schema、正文/响应上界、缓存、敏感数据、审计、状态机依据，以及实际负向测试的文件和标题。不适用项须写 `not-applicable: ` 和具体理由；首次基线来自真实 base 源码，后续使用 base policy，PR 自改 baseline 不能跳过门禁。
 
