@@ -270,6 +270,245 @@
   },
   "reviews": [
     {
+      "entry": "scripts/check-security.mjs",
+      "sha256": "0fff85820b72853cf324a08d6a115c10107233b1bdc067fcdc131d0f6059d7bc",
+      "controls": {
+        "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
+        "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
+        "currentPermissions": "not-applicable: No persisted business grants are consumed; workflow permissions are independently constrained and tested.",
+        "origin": "not-applicable: No HTTP entry or browser cookies are accepted; the input is a local checkout on an isolated runner.",
+        "rateLimit": "not-applicable: No public request endpoint exists; the workflow uses an explicit ten-minute execution timeout and bounded subprocess output.",
+        "schema": "not-applicable: This read-only CI tool has no HTTP payload Schema; its policy and scanner report checks are covered by dedicated unit tests.",
+        "bodyLimit": "not-applicable: No HTTP body is consumed; git source reads use a 32 MiB subprocess output limit and only repository-tracked source paths.",
+        "responseLimit": "not-applicable: No business response or export is emitted; the gate prints finding identifiers and status without source snippets.",
+        "cache": "not-applicable: The scanner has no shared data cache; PR checkout does not persist repository credentials or production data.",
+        "sensitiveData": "not-applicable: The tool emits finding identifiers and statuses, not business records or credential values; no PII transformation occurs.",
+        "audit": "not-applicable: This scanner does not mutate auditable business state; it reports its outcomes through ordinary CI logs.",
+        "stateMachine": "not-applicable: Read-only checks do not mutate business state, user grants, migrations or production services."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "security inheritance rejects uncovered entries and self-approved baselines"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "security inheritance rejects commented guards, unused functions and auth false"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "a session reader cannot prove authentication or current permissions"
+        }
+      ],
+      "scope": "undefined; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration."
+    },
+    {
+      "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
+      "sha256": "172f3a959961dc4a6b0f0bc92abd0824eb90d51841d0363b2106df8dee33c202",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/app/api/admin/award-certificates/[id]/review/route.ts#reviewSchema",
+            "bodyLimit": "src/app/api/official-awards-command.ts#readOfficialAwardJson",
+            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "src/server/repositories/award-showcase-repository.ts#reviewAward"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
+        }
+      ],
+      "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
+    },
+    {
+      "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
+      "sha256": "1712c3a1dc2327b30a15c67c6d829cab098c7f7b2a1cc5585ad13d792cbb7710",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "PATCH": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: PATCH for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "src/app/api/admin/award-certificates/[id]/route.ts#updateAwardShowcaseSchema",
+            "bodyLimit": "src/app/api/official-awards-command.ts#readOfficialAwardJson",
+            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "src/server/repositories/award-showcase-repository.ts#updateAwardHomepageShowcase"
+          }
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: DELETE for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "not-applicable: DELETE for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
+            "bodyLimit": "not-applicable: DELETE consumes no business body for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "not-applicable: DELETE for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
+        }
+      ],
+      "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
+    },
+    {
+      "entry": "src/app/api/admin/award-certificates/route.ts",
+      "sha256": "7257ab1dc1535a0174cad5389a5bc70e4f34e6f142b8cfab4b6c7ba032914c55",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "not-applicable: GET is a read-only public or bodyless capability; service identity/canonical ingress are enforced before the handler, and no cookie-authenticated mutation is performed",
+            "rateLimit": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
+            "bodyLimit": "not-applicable: GET consumes no business body for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
+            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "not-applicable: GET is read-only for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
+            "stateMachine": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award review list and private downloads reject anonymous, foreign and revoked sessions"
+        }
+      ],
+      "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
+    },
+    {
+      "entry": "src/app/api/awards/[id]/route.ts",
+      "sha256": "549c18d3d5c437c6fbd75e04c6b5d2fd52f8d5610d814fad162d6f08ec8fb207",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: GET exposes one currently approved certificate and verified members, with each emitted asset separately qualified; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
+            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: GET for one currently approved certificate and verified members, with each emitted asset separately qualified preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
+            "bodyLimit": "not-applicable: GET consumes no business body for one currently approved certificate and verified members, with each emitted asset separately qualified; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: one currently approved certificate and verified members, with each emitted asset separately qualified; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "audit": "not-applicable: GET is read-only for one currently approved certificate and verified members, with each emitted asset separately qualified, with no new fact, grant or administrative state mutation requiring a new audit record",
+            "stateMachine": "not-applicable: GET for one currently approved certificate and verified members, with each emitted asset separately qualified does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
+        }
+      ],
+      "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
+    },
+    {
+      "entry": "src/app/api/awards/route.ts",
+      "sha256": "02d5bdffbd05c638294aca3ccbe78a9e89849d9d37383fad31d9391f7c4b0d64",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: GET exposes approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
+            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: GET for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
+            "bodyLimit": "not-applicable: GET consumes no business body for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "audit": "not-applicable: GET is read-only for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache, with no new fact, grant or administrative state mutation requiring a new audit record",
+            "stateMachine": "not-applicable: GET for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award gallery excludes metadata when withdrawal commits between certificate and member reads"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "award gallery final approval check drops all metadata after concurrent withdrawal or deletion"
+        }
+      ],
+      "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
+    },
+    {
       "entry": "src/app/api/clubs/[slug]/contents/[id]/route.ts",
       "sha256": "113a508645caacb93f1845519c05510dae954b3d7db19a592410cf4281193ee0",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.",
@@ -472,6 +711,254 @@
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
+    },
+    {
+      "entry": "src/app/api/homepage/route.ts",
+      "sha256": "8e7a4a867788a82b21f9afb06d1282e456b77bd5b50cf494da9447f5d56564bd",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: GET exposes up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
+            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: GET for up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
+            "bodyLimit": "not-applicable: GET consumes no business body for up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "not-applicable: GET for up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
+        }
+      ],
+      "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
+    },
+    {
+      "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
+      "sha256": "9f065dc7ddff070419a787d48d68398263a7520bb63e2de88823db309a3d263e",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/award-showcase-repository.ts#removeAwardMember",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
+            "bodyLimit": "not-applicable: DELETE consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/server/repositories/award-showcase-repository.ts#removeAwardMember",
+            "stateMachine": "src/server/repositories/award-showcase-repository.ts#removeAwardMember"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        }
+      ],
+      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts"
+    },
+    {
+      "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
+      "sha256": "a047dbdd9e7c2f3131570c9023bce72699b06a0bf668077fd12585e25a5c0cc2",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/award-showcase-repository.ts#listAwardMembersForUser",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
+            "bodyLimit": "not-applicable: GET consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "not-applicable: GET is read-only for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
+            "stateMachine": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/award-showcase-repository.ts#addAwardMembers",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/app/api/me/award-certificates/[id]/members/route.ts#addMembersSchema",
+            "bodyLimit": "src/app/api/official-awards-command.ts#readOfficialAwardJson",
+            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/server/repositories/award-showcase-repository.ts#addAwardMembers",
+            "stateMachine": "src/server/repositories/award-showcase-repository.ts#addAwardMembers"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
+        }
+      ],
+      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts"
+    },
+    {
+      "entry": "src/app/api/me/award-certificates/[id]/route.ts",
+      "sha256": "8c960968361761fa5e955f98e0130a92b845a44d8f28d0cdf04fe821983590aa",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/award-showcase-repository.ts#deleteMyAward",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
+            "bodyLimit": "not-applicable: DELETE consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        }
+      ],
+      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
+    },
+    {
+      "entry": "src/app/api/me/award-certificates/member-search/route.ts",
+      "sha256": "57ec848af514f31d20487e25333ff699b3fb40fe85a4685f6496eedb9df43ba6",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Every current signed-in account may exact-match an active account by email/student-number hash; there is no caller-selected parent award or administrative role grant. Results exclude the caller, mask identifiers and stop at ten; this endpoint cannot mutate a roster.",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The only query is an opaque exact-match string, trimmed and capped at 120 characters before keyed-hash lookup. No JSON body, regex/search mode, field projection or SQL expression is accepted.",
+            "bodyLimit": "not-applicable: GET consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/member-search/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "src/server/repositories/award-showcase-repository.ts#searchAwardMemberCandidates",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/award-showcase-repository.ts#searchAwardMemberCandidates",
+            "audit": "not-applicable: GET is read-only for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/member-search/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
+            "stateMachine": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/member-search/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        }
+      ],
+      "reviewNotes": "Current signed-in users may exact-match active-account email/student-number hashes; input is trimmed and capped at 120 chars, results at ten, self excluded and identifiers masked; no roster mutation or fuzzy/private-field projection."
+    },
+    {
+      "entry": "src/app/api/me/award-certificates/route.ts",
+      "sha256": "a417a74e411275fe72d5fb9838a53ee9823bd00fbd9af4130ac8f488bd4ae082",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/award-showcase-repository.ts#createAwardWithMembers",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/app/api/me/award-certificates/route.ts#awardUploadSchema",
+            "bodyLimit": "src/app/api/me/award-certificates/route.ts#readAwardFormData",
+            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "src/server/repositories/award-showcase-repository.ts#createAwardWithMembers"
+          }
+        },
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/award-showcase-repository.ts#listMyAwards",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "schema": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
+            "bodyLimit": "not-applicable: GET consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; body parsing and allocation are not part of this method",
+            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
+            "audit": "not-applicable: GET is read-only for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
+            "stateMachine": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award member endpoints enforce object-level authorization and strict member validation"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award upload validates members transactionally and leaves no orphan certificate"
+        }
+      ],
+      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/notices/published/route.ts",
@@ -836,245 +1323,6 @@
       ]
     },
     {
-      "entry": "scripts/check-security.mjs",
-      "sha256": "0fff85820b72853cf324a08d6a115c10107233b1bdc067fcdc131d0f6059d7bc",
-      "controls": {
-        "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
-        "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
-        "currentPermissions": "not-applicable: No persisted business grants are consumed; workflow permissions are independently constrained and tested.",
-        "origin": "not-applicable: No HTTP entry or browser cookies are accepted; the input is a local checkout on an isolated runner.",
-        "rateLimit": "not-applicable: No public request endpoint exists; the workflow uses an explicit ten-minute execution timeout and bounded subprocess output.",
-        "schema": "not-applicable: This read-only CI tool has no HTTP payload Schema; its policy and scanner report checks are covered by dedicated unit tests.",
-        "bodyLimit": "not-applicable: No HTTP body is consumed; git source reads use a 32 MiB subprocess output limit and only repository-tracked source paths.",
-        "responseLimit": "not-applicable: No business response or export is emitted; the gate prints finding identifiers and status without source snippets.",
-        "cache": "not-applicable: The scanner has no shared data cache; PR checkout does not persist repository credentials or production data.",
-        "sensitiveData": "not-applicable: The tool emits finding identifiers and statuses, not business records or credential values; no PII transformation occurs.",
-        "audit": "not-applicable: This scanner does not mutate auditable business state; it reports its outcomes through ordinary CI logs.",
-        "stateMachine": "not-applicable: Read-only checks do not mutate business state, user grants, migrations or production services."
-      },
-      "negativeTests": [
-        {
-          "file": "tests/ci/security.test.mjs",
-          "name": "security inheritance rejects uncovered entries and self-approved baselines"
-        },
-        {
-          "file": "tests/ci/security.test.mjs",
-          "name": "security inheritance rejects commented guards, unused functions and auth false"
-        },
-        {
-          "file": "tests/ci/security.test.mjs",
-          "name": "a session reader cannot prove authentication or current permissions"
-        }
-      ],
-      "scope": "undefined; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration."
-    },
-    {
-      "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
-      "sha256": "172f3a959961dc4a6b0f0bc92abd0824eb90d51841d0363b2106df8dee33c202",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/app/api/admin/award-certificates/[id]/review/route.ts#reviewSchema",
-            "bodyLimit": "src/app/api/official-awards-command.ts#readOfficialAwardJson",
-            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "src/server/repositories/award-showcase-repository.ts#reviewAward"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
-        }
-      ],
-      "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
-    },
-    {
-      "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
-      "sha256": "1712c3a1dc2327b30a15c67c6d829cab098c7f7b2a1cc5585ad13d792cbb7710",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "PATCH": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: PATCH for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "src/app/api/admin/award-certificates/[id]/route.ts#updateAwardShowcaseSchema",
-            "bodyLimit": "src/app/api/official-awards-command.ts#readOfficialAwardJson",
-            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "src/server/repositories/award-showcase-repository.ts#updateAwardHomepageShowcase"
-          }
-        },
-        "DELETE": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: DELETE for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "not-applicable: DELETE for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: DELETE consumes no business body for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "not-applicable: DELETE for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
-        }
-      ],
-      "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
-    },
-    {
-      "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "7257ab1dc1535a0174cad5389a5bc70e4f34e6f142b8cfab4b6c7ba032914c55",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "not-applicable: GET is a read-only public or bodyless capability; service identity/canonical ingress are enforced before the handler, and no cookie-authenticated mutation is performed",
-            "rateLimit": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: GET consumes no business body for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
-            "sensitiveData": "not-applicable: existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "not-applicable: GET is read-only for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award review list and private downloads reject anonymous, foreign and revoked sessions"
-        }
-      ],
-      "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
-    },
-    {
-      "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "549c18d3d5c437c6fbd75e04c6b5d2fd52f8d5610d814fad162d6f08ec8fb207",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "not-applicable: GET exposes one currently approved certificate and verified members, with each emitted asset separately qualified; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
-            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: GET for one currently approved certificate and verified members, with each emitted asset separately qualified preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
-            "bodyLimit": "not-applicable: GET consumes no business body for one currently approved certificate and verified members, with each emitted asset separately qualified; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: one currently approved certificate and verified members, with each emitted asset separately qualified; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "audit": "not-applicable: GET is read-only for one currently approved certificate and verified members, with each emitted asset separately qualified, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for one currently approved certificate and verified members, with each emitted asset separately qualified does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
-        }
-      ],
-      "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
-    },
-    {
-      "entry": "src/app/api/awards/route.ts",
-      "sha256": "02d5bdffbd05c638294aca3ccbe78a9e89849d9d37383fad31d9391f7c4b0d64",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "not-applicable: GET exposes approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
-            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: GET for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
-            "bodyLimit": "not-applicable: GET consumes no business body for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "audit": "not-applicable: GET is read-only for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award gallery excludes metadata when withdrawal commits between certificate and member reads"
-        },
-        {
-          "file": "tests/database/applications.test.ts",
-          "name": "award gallery final approval check drops all metadata after concurrent withdrawal or deletion"
-        }
-      ],
-      "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
-    },
-    {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
       "sha256": "cc782145804f200e360e2c009eb6cce88bcbf4b79e77e61daccacddac23c1c05",
       "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed.",
@@ -1184,254 +1432,6 @@
           "name": "gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows"
         }
       ]
-    },
-    {
-      "entry": "src/app/api/homepage/route.ts",
-      "sha256": "8e7a4a867788a82b21f9afb06d1282e456b77bd5b50cf494da9447f5d56564bd",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "not-applicable: GET exposes up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
-            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: GET for up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
-            "bodyLimit": "not-applicable: GET consumes no business body for up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "not-applicable: GET for up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
-        }
-      ],
-      "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
-    },
-    {
-      "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
-      "sha256": "9f065dc7ddff070419a787d48d68398263a7520bb63e2de88823db309a3d263e",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "DELETE": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/repositories/award-showcase-repository.ts#removeAwardMember",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: DELETE consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/server/repositories/award-showcase-repository.ts#removeAwardMember",
-            "stateMachine": "src/server/repositories/award-showcase-repository.ts#removeAwardMember"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        }
-      ],
-      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts"
-    },
-    {
-      "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
-      "sha256": "a047dbdd9e7c2f3131570c9023bce72699b06a0bf668077fd12585e25a5c0cc2",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/repositories/award-showcase-repository.ts#listAwardMembersForUser",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: GET consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "not-applicable: GET is read-only for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        },
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/repositories/award-showcase-repository.ts#addAwardMembers",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/app/api/me/award-certificates/[id]/members/route.ts#addMembersSchema",
-            "bodyLimit": "src/app/api/official-awards-command.ts#readOfficialAwardJson",
-            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/server/repositories/award-showcase-repository.ts#addAwardMembers",
-            "stateMachine": "src/server/repositories/award-showcase-repository.ts#addAwardMembers"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
-        }
-      ],
-      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts"
-    },
-    {
-      "entry": "src/app/api/me/award-certificates/[id]/route.ts",
-      "sha256": "8c960968361761fa5e955f98e0130a92b845a44d8f28d0cdf04fe821983590aa",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "DELETE": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/repositories/award-showcase-repository.ts#deleteMyAward",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: DELETE consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        }
-      ],
-      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
-    },
-    {
-      "entry": "src/app/api/me/award-certificates/member-search/route.ts",
-      "sha256": "57ec848af514f31d20487e25333ff699b3fb40fe85a4685f6496eedb9df43ba6",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Every current signed-in account may exact-match an active account by email/student-number hash; there is no caller-selected parent award or administrative role grant. Results exclude the caller, mask identifiers and stop at ten; this endpoint cannot mutate a roster.",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: The only query is an opaque exact-match string, trimmed and capped at 120 characters before keyed-hash lookup. No JSON body, regex/search mode, field projection or SQL expression is accepted.",
-            "bodyLimit": "not-applicable: GET consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/member-search/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "src/server/repositories/award-showcase-repository.ts#searchAwardMemberCandidates",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/repositories/award-showcase-repository.ts#searchAwardMemberCandidates",
-            "audit": "not-applicable: GET is read-only for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/member-search/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/member-search/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        }
-      ],
-      "reviewNotes": "Current signed-in users may exact-match active-account email/student-number hashes; input is trimmed and capped at 120 chars, results at ten, self excluded and identifiers masked; no roster mutation or fuzzy/private-field projection."
-    },
-    {
-      "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "a417a74e411275fe72d5fb9838a53ee9823bd00fbd9af4130ac8f488bd4ae082",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
-      "handlers": {
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/repositories/award-showcase-repository.ts#createAwardWithMembers",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/app/api/me/award-certificates/route.ts#awardUploadSchema",
-            "bodyLimit": "src/app/api/me/award-certificates/route.ts#readAwardFormData",
-            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "src/server/repositories/award-showcase-repository.ts#createAwardWithMembers"
-          }
-        },
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/repositories/award-showcase-repository.ts#listMyAwards",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: GET consumes no business body for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "not-applicable: GET is read-only for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award member endpoints enforce object-level authorization and strict member validation"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "changing an approved roster reverts the certificate to review and hides it publicly"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "award upload validates members transactionally and leaves no orphan certificate"
-        }
-      ],
-      "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
     }
   ],
   "auditExceptions": [],
