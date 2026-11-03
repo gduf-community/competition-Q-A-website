@@ -103,4 +103,3 @@ test("HTTP rejects malformed/duplicate/cross-scope pagination with guard intact"
   }
   assert.equal(guards, 4); assert.equal(reads, 0); assert.equal(assets, 0);
 });
-
