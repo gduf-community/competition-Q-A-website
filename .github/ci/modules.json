@@ -255,7 +255,8 @@
         "src/app/api/admin/experience-posts/",
         "src/app/api/awards/",
         "src/app/api/hall-of-fame/",
-        "src/app/api/profiles/"
+        "src/app/api/profiles/",
+        "src/lib/contracts/award-gallery.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/profiles.ts",
@@ -273,7 +274,9 @@
         "registrations",
         "portal"
       ],
-      "unitTests": [],
+      "unitTests": [
+        "tests/unit/award-gallery.test.ts"
+      ],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
           "getHallOfFameEntries"
