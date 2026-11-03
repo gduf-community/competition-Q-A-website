@@ -1,0 +1,146 @@
+import { sql } from "drizzle-orm";
+import { getDb } from "@/lib/db/client";
+import { isDemoDataEnabled } from "@/lib/db/config";
+import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
+import { compareAwardLevels, type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates } from "@/lib/contracts/award-gallery";
+import { listMemberNamesByAwardIds } from "./award-showcase-repository";
+import { encodeAwardCursor, parseAwardPage, type AwardCursor } from "./award-gallery-cursor";
+
+function database() {
+  // Configuration/query failures are errors, not successful "zero awards" results.
+  if (isDemoDataEnabled()) throw new Error("数据库未配置。");
+  return getDb();
+}
+function count(value: string | number) {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error("Invalid public award count");
+  return parsed;
+}
+type SummaryRow = { year: number; competitionId: string; competitionTitle: string; certificateCount: string | number };
+type LevelRow = SummaryRow & { level: string };
+
+/** Aggregate in PostgreSQL. A never retrieves certificate images or individual records. */
+export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
+  const { rows } = await database().execute<SummaryRow>(sql`
+    SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
+      count(*)::text AS "certificateCount"
+    FROM award_certificate a
+    JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    WHERE a.status = 'approved'
+    GROUP BY c.competition_year, c.id, c.title
+    ORDER BY c.competition_year DESC, c.title ASC, c.id ASC
+  `);
+  const years = new Map<number, AwardYearSummaries["years"][number]>();
+  const competitionIds = new Set<string>();
+  let certificateCount = 0;
+  for (const row of rows) {
+    const entry = years.get(row.year) ?? { year: row.year, competitionCount: 0, certificateCount: 0, competitions: [] };
+    const total = count(row.certificateCount);
+    entry.competitions.push({ competitionId: row.competitionId, competitionTitle: row.competitionTitle, certificateCount: total });
+    entry.competitionCount++;
+    entry.certificateCount += total;
+    certificateCount += total;
+    years.set(row.year, entry);
+    competitionIds.add(row.competitionId);
+  }
+  return { totals: { yearCount: years.size, competitionCount: competitionIds.size, certificateCount }, years: [...years.values()] };
+}
+
+/** Only level aggregates for the requested year. B never retrieves certificate payloads. */
+export async function listAwardCompetitionsByYear(year: number): Promise<AwardYearCompetitions | null> {
+  const { rows } = await database().execute<LevelRow>(sql`
+    SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
+      coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
+      count(*)::text AS "certificateCount"
+    FROM award_certificate a
+    JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    WHERE a.status = 'approved' AND c.competition_year = ${year}
+    GROUP BY c.competition_year, c.id, c.title, level
+    ORDER BY c.title ASC, c.id ASC
+  `);
+  if (!rows.length) return null;
+  const competitions = new Map<string, AwardYearCompetitions["competitions"][number]>();
+  let certificateCount = 0;
+  for (const row of rows) {
+    const entry = competitions.get(row.competitionId) ?? { competitionId: row.competitionId, competitionTitle: row.competitionTitle, certificateCount: 0, levels: [] };
+    const total = count(row.certificateCount);
+    entry.levels.push({ level: row.level, certificateCount: total });
+    entry.certificateCount += total;
+    certificateCount += total;
+    competitions.set(row.competitionId, entry);
+  }
+  return { year, certificateCount, competitionCount: competitions.size, competitions: [...competitions.values()].map(entry => ({ ...entry, levels: entry.levels.sort(compareAwardLevels) })) };
+}
+
+type Scope = { year: number; competitionId: string };
+export async function getAwardCompetitionSummary(input: Scope) {
+  const { rows } = await database().execute<LevelRow>(sql`
+    SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
+      coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
+      count(*)::text AS "certificateCount"
+    FROM award_certificate a JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    WHERE a.status = 'approved' AND c.competition_year = ${input.year} AND a.competition_id = ${input.competitionId}
+    GROUP BY c.competition_year, c.id, c.title, level
+  `);
+  if (!rows.length) return null;
+  const levels = rows.map(row => ({ level: row.level, certificateCount: count(row.certificateCount) })).sort(compareAwardLevels);
+  return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle, certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0), levels };
+}
+
+/** Mixed-direction keyset ordering retains PostgreSQL microseconds and the unique ID tie break. */
+function cursorCondition(cursor: AwardCursor | null) {
+  if (!cursor) return sql`true`;
+  const order = cursor.direction === "after" ? sql`>` : sql`<`;
+  const time = cursor.direction === "after" ? sql`<` : sql`>`;
+  return sql`(a.display_order ${order} ${cursor.displayOrder}
+    OR (a.display_order = ${cursor.displayOrder} AND a.created_at ${time} ${cursor.createdAt}::timestamptz)
+    OR (a.display_order = ${cursor.displayOrder} AND a.created_at = ${cursor.createdAt}::timestamptz AND a.id ${order} ${cursor.id}::uuid))`;
+}
+type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; level: string; imageUrl: string; displayOrder: number; createdAt: string };
+export async function listAwardsByCompetition(input: Scope & { limit?: string; cursor?: string }): Promise<AwardCompetitionCertificates | null> {
+  const { limit, cursor } = parseAwardPage(input);
+  const summary = await getAwardCompetitionSummary(input);
+  if (!summary) return null;
+  const backwards = cursor?.direction === "before";
+  const order = backwards ? sql`a.display_order DESC, a.created_at ASC, a.id DESC` : sql`a.display_order ASC, a.created_at DESC, a.id ASC`;
+  const { rows } = await database().execute<PageRow>(sql`
+    SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
+      a.award_level AS "awardLevel", coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
+      coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
+      a.display_order AS "displayOrder", to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
+    FROM award_certificate a JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    WHERE a.status = 'approved' AND c.competition_year = ${input.year} AND a.competition_id = ${input.competitionId}
+      AND ${cursorCondition(cursor)}
+    ORDER BY ${order} LIMIT ${limit + 1}
+  `);
+  // The look-ahead record never reaches member or image resolution.
+  const selected = rows.slice(0, limit);
+  if (backwards) selected.reverse();
+  const members = await listMemberNamesByAwardIds(selected.map(row => row.id), { onlyVerified: true });
+  const makeCursor = (row: PageRow, direction: AwardCursor["direction"]) => encodeAwardCursor({ version: 1, year: input.year, competitionId: input.competitionId, direction, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id });
+  return { ...summary, awards: selected.map(row => ({ id: row.id, userName: row.userName ?? "匿名", memberNames: members.get(row.id) ?? [],
+    competitionTitle: row.competitionTitle, awardLevel: row.awardLevel, level: row.level, imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl })),
+    page: { limit,
+      previousCursor: selected.length && (backwards ? rows.length > limit : cursor !== null) ? makeCursor(selected[0], "before") : null,
+      nextCursor: selected.length && (backwards ? cursor !== null : rows.length > limit) ? makeCursor(selected[selected.length - 1], "after") : null,
+    } };
+}
+
+/** Final eligibility read after member/asset resolution; never return withdrawn record metadata. */
+export async function finalizeAwardCompetitionPage(data: AwardCompetitionCertificates): Promise<AwardCompetitionCertificates | null> {
+  const summary = await getAwardCompetitionSummary(data);
+  if (!summary) return null;
+  const ids = data.awards.map(row => row.id);
+  const rows = ids.length ? (await database().execute<{ id: string }>(sql`
+    SELECT a.id::text FROM award_certificate a JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    WHERE a.status = 'approved' AND c.competition_year = ${data.year} AND a.competition_id = ${data.competitionId}
+      AND a.id = ANY(${sql.param(ids)}::uuid[])
+  `)).rows : [];
+  const approved = new Set(rows.map(row => row.id));
+  return { ...summary, awards: data.awards.filter(row => approved.has(row.id)), page: data.page };
+}
