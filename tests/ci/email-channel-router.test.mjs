@@ -134,6 +134,17 @@ test('an already-cancelled request never dispatches any channel', async () => {
   assert.deepEqual(r.calls, []);
 });
 
+test('all quota groups already exhausted surfaces quota error, not misconfiguration', async () => {
+  const channels = channelsOf([['resend-a', 'gA'], ['resend-b', 'gB'], ['resend-c', 'gC']]);
+  const r = makeRouter(channels, () => { throw new Error('must not send'); });
+  r.exhausted.set('gA', true);
+  r.exhausted.set('gB', true);
+  r.exhausted.set('gC', true);
+  await assert.rejects(r.send(payload), QuotaError);
+  assert.deepEqual(r.calls, []);
+  assert.deepEqual(r.marks, []);
+});
+
 test('no channels configured surfaces misconfiguration', async () => {
   const { sendResendEmailViaChannels } = load('src/lib/server/email/email-channel-router.ts', 'sendResendEmailViaChannels', {
     resolveResendChannels: () => { throw new Misconfigured(); },

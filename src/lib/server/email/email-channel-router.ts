@@ -1,5 +1,5 @@
 import type { EmailPayload } from "./email-provider";
-import { EmailMisconfiguredError, resolveResendChannels } from "./email-channel";
+import { resolveResendChannels } from "./email-channel";
 import { EmailQuotaExceededError, sendResendEmail } from "./resend-email";
 import { getQuotaState } from "./email-quota-state";
 
@@ -33,6 +33,8 @@ export async function sendResendEmailViaChannels(
     }
   }
 
-  if (lastQuotaError) throw lastQuotaError;
-  throw new EmailMisconfiguredError();
+  // Every channel was either skipped (its quota group already exhausted from a
+  // prior cooldown) or rejected with a quota error. That is quota exhaustion,
+  // not misconfiguration, so keep the 503 email_quota_exceeded semantics.
+  throw lastQuotaError ?? new EmailQuotaExceededError("daily");
 }

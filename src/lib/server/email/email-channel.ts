@@ -28,7 +28,11 @@ function readChannel(
 ): EmailChannel | null {
   const key = apiKey?.trim();
   const sender = from?.trim();
-  if (!key || !sender) return null;
+  if (!key && !sender) return null;
+  if (!key || !sender) {
+    console.warn(`[email-channel] ${id} is partially configured (missing ${key ? "from" : "apiKey"}); skipping.`);
+    return null;
+  }
   return {
     id,
     provider: "resend",

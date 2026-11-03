@@ -1,5 +1,11 @@
 const DEFAULT_COOLDOWN_MS = 600_000;
 const KEY_PREFIX = "email:quota:exhausted:";
+// A quota lookup is a best-effort cooldown optimization, never the critical path.
+// Bound it so a stalled Redis request cannot eat the 30s confirmation budget.
+const UPSTASH_TIMEOUT_MS = 1_000;
+// After a transient Redis failure, stop hitting Upstash for a while (in-process
+// fallback only), then retry so a recovered Redis is used again.
+const UPSTASH_RETRY_MS = 60_000;
 
 function resolveCooldownMs(): number {
   const raw = process.env.EMAIL_QUOTA_COOLDOWN_MS?.trim();
@@ -40,6 +46,7 @@ class UpstashQuotaStore {
       },
       body: JSON.stringify([parts]),
       cache: "no-store",
+      signal: AbortSignal.timeout(UPSTASH_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -67,7 +74,7 @@ class UpstashQuotaStore {
 class QuotaStateService {
   private memory = new MemoryQuotaStore();
   private upstash: UpstashQuotaStore | null = null;
-  private upstashBroken = false;
+  private upstashBrokenUntil = 0;
   private warnedFallback = false;
 
   private resolveUpstash(): UpstashQuotaStore | null {
@@ -86,19 +93,27 @@ class QuotaStateService {
     console.warn("[email-quota] Upstash quota state unavailable; using in-process fallback.");
   }
 
+  private upstashDisabled(): boolean {
+    return Date.now() < this.upstashBrokenUntil;
+  }
+
+  private markUpstashBroken(): void {
+    this.upstashBrokenUntil = Date.now() + UPSTASH_RETRY_MS;
+    this.warnOnce();
+  }
+
   async isExhausted(group: string): Promise<boolean> {
     if (this.memory.isExhausted(group)) return true;
-    if (this.upstashBroken) return false;
     const upstash = this.resolveUpstash();
     if (!upstash) {
       this.warnOnce();
       return false;
     }
+    if (this.upstashDisabled()) return false;
     try {
       return await upstash.isExhausted(group);
     } catch {
-      this.upstashBroken = true;
-      this.warnOnce();
+      this.markUpstashBroken();
       return false;
     }
   }
@@ -106,17 +121,16 @@ class QuotaStateService {
   async markExhausted(group: string): Promise<void> {
     const ttlMs = resolveCooldownMs();
     this.memory.markExhausted(group, ttlMs);
-    if (this.upstashBroken) return;
     const upstash = this.resolveUpstash();
     if (!upstash) {
       this.warnOnce();
       return;
     }
+    if (this.upstashDisabled()) return;
     try {
       await upstash.markExhausted(group, ttlMs);
     } catch {
-      this.upstashBroken = true;
-      this.warnOnce();
+      this.markUpstashBroken();
     }
   }
 }
