@@ -1513,7 +1513,8 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
     assert.notEqual(await getPublicAssetVersion(shared), before);
     await query("UPDATE award_certificate SET status='rejected' WHERE competition_id=$1", [competition]);
     assert.deepEqual(await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: key(1, "large") }), { imageUrl: "", imageLargeUrl: "" });
-    await query("UPDATE award_certificate SET status='approved',image_thumb_url=$2 WHERE competition_id=$1", [competition, key(9999)]);
+    await query(`UPDATE award_certificate SET status='approved',image_thumb_url=$2
+      WHERE competition_id=$1 AND competition_title='批量合成奖状'`, [competition, key(9999)]);
     assert.equal((await resolvePublicAssetUrls({ imageUrl: shared })).imageUrl, "");
     const cross = `uploads/public/award/${randomUUID()}/cross.png`;
     await query("UPDATE award_certificate SET image_url=$2 WHERE competition_id=$1", [competition, cross]);
