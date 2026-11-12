@@ -1,4 +1,4 @@
-import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
+import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
 import { register } from "@/instrumentation";
@@ -1458,9 +1458,17 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
   const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
   const original = appPool.query;
   const statements: string[] = [];
+  const assetRows: number[] = [];
   appPool.query = function(this: Pool, ...args: unknown[]) {
-    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text);
-    return Reflect.apply(original, this, args);
+    const statement = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+    statements.push(statement);
+    const result = Reflect.apply(original, this, args);
+    return /AS images FROM award_certificate/.test(statement)
+      ? result.then((response: { rows: unknown[] }) => {
+        assetRows.push(response.rows.length);
+        return response;
+      })
+      : result;
   } as typeof appPool.query;
   try {
     for (const size of [1, 100, 1000]) {
@@ -1489,10 +1497,16 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
       }
     }
     const shared = key(1);
+    const legacy = `https://example.invalid/api/uploads?key=${encodeURIComponent(shared).replace("1-thumb", "%2531-thumb")}`;
     await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
-      VALUES($1,$2,'同对象第二个合法引用','approved',$3)`, [user, competition, shared]);
+      VALUES($1,$2,'同对象第二个合法引用','approved',$3),
+            ($1,$2,'待审核引用','pending',$4),
+            ($1,$2,'前缀相同但不同对象','approved',$4 || '.bak')`, [user, competition, legacy, shared]);
     const before = await getPublicAssetVersion(shared);
+    assert.equal((await getAssetReferences(shared)).length, 3);
+    assetRows.length = 0;
     const bulk = await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: `/api/uploads?key=${encodeURIComponent(shared)}` });
+    assert.deepEqual(assetRows, [2]);
     assert.equal(new URL(bulk.imageUrl, "http://localhost").searchParams.get("version"), before);
     assert.equal(bulk.imageUrl, bulk.imageLargeUrl);
     await query("DELETE FROM award_certificate WHERE competition_title='同对象第二个合法引用' AND competition_id=$1", [competition]);

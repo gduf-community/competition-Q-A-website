@@ -2,7 +2,10 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
-import { compareAwardLevels, type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates } from "@/lib/contracts/award-gallery";
+import {
+  AWARD_GRADE_WORDS, AWARD_SCOPE_WORDS, OTHER_AWARD_RANK, awardLevelRanks, compareAwardLevels,
+  type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates,
+} from "@/lib/contracts/award-gallery";
 import { listMemberNamesByAwardIds } from "./award-showcase-repository";
 import { encodeAwardCursor, parseAwardPage, type AwardCursor } from "./award-gallery-cursor";
 
@@ -90,14 +93,22 @@ export async function getAwardCompetitionSummary(input: Scope) {
   return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle, certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0), levels };
 }
 
-/** Mixed-direction keyset ordering retains PostgreSQL microseconds and the unique ID tie break. */
+function levelRank(words: string[]) {
+  const cases = words.map((word, rank) => sql`WHEN strpos(normalized.level, ${word}) > 0 THEN ${rank}::int`);
+  return sql`CASE ${sql.join(cases, sql` `)} ELSE ${OTHER_AWARD_RANK}::int END`;
+}
+
+/** Level is global. Within each level retain the administrator's display order and stable ties. */
 function cursorCondition(cursor: AwardCursor | null) {
   if (!cursor) return sql`true`;
   const order = cursor.direction === "after" ? sql`>` : sql`<`;
   const time = cursor.direction === "after" ? sql`<` : sql`>`;
-  return sql`(a.display_order ${order} ${cursor.displayOrder}
-    OR (a.display_order = ${cursor.displayOrder} AND a.created_at ${time} ${cursor.createdAt}::timestamptz)
-    OR (a.display_order = ${cursor.displayOrder} AND a.created_at = ${cursor.createdAt}::timestamptz AND a.id ${order} ${cursor.id}::uuid))`;
+  const [grade, scope] = awardLevelRanks(cursor.level);
+  const fields = sql`(ranks.grade, ranks.scope, normalized.level COLLATE "C", a.display_order)`;
+  const boundary = sql`(${grade}::int, ${scope}::int, ${cursor.level}::text COLLATE "C", ${cursor.displayOrder}::int)`;
+  return sql`(${fields} ${order} ${boundary}
+    OR (${fields} = ${boundary} AND (a.created_at ${time} ${cursor.createdAt}::timestamptz
+      OR (a.created_at = ${cursor.createdAt}::timestamptz AND a.id ${order} ${cursor.id}::uuid))))`;
 }
 type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; level: string; imageUrl: string; displayOrder: number; createdAt: string };
 export async function listAwardsByCompetition(input: Scope & { limit?: string; cursor?: string }): Promise<AwardCompetitionCertificates | null> {
@@ -105,23 +116,32 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
   const summary = await getAwardCompetitionSummary(input);
   if (!summary) return null;
   const backwards = cursor?.direction === "before";
-  const order = backwards ? sql`a.display_order DESC, a.created_at ASC, a.id DESC` : sql`a.display_order ASC, a.created_at DESC, a.id ASC`;
+  const direction = backwards ? sql`DESC` : sql`ASC`;
+  const time = backwards ? sql`ASC` : sql`DESC`;
   const { rows } = await database().execute<PageRow>(sql`
     SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
       a.award_level AS "awardLevel", coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
-      coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
+      normalized.level,
       a.display_order AS "displayOrder", to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
+    CROSS JOIN LATERAL (SELECT coalesce(nullif(regexp_replace(a.award_level,
+      '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level) AS normalized
+    CROSS JOIN LATERAL (SELECT ${levelRank(AWARD_GRADE_WORDS)} AS grade,
+      ${levelRank(AWARD_SCOPE_WORDS)} AS scope) AS ranks
     WHERE a.status = 'approved' AND c.competition_year = ${input.year} AND a.competition_id = ${input.competitionId}
       AND ${cursorCondition(cursor)}
-    ORDER BY ${order} LIMIT ${limit + 1}
+    ORDER BY ranks.grade ${direction}, ranks.scope ${direction}, normalized.level COLLATE "C" ${direction},
+      a.display_order ${direction}, a.created_at ${time}, a.id ${direction} LIMIT ${limit + 1}
   `);
   // The look-ahead record never reaches member or image resolution.
   const selected = rows.slice(0, limit);
   if (backwards) selected.reverse();
   const members = await listMemberNamesByAwardIds(selected.map(row => row.id), { onlyVerified: true });
-  const makeCursor = (row: PageRow, direction: AwardCursor["direction"]) => encodeAwardCursor({ version: 1, year: input.year, competitionId: input.competitionId, direction, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id });
+  const makeCursor = (row: PageRow, direction: AwardCursor["direction"]) => encodeAwardCursor({
+    version: 2, year: input.year, competitionId: input.competitionId, direction,
+    level: row.level, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id,
+  });
   return { ...summary, awards: selected.map(row => ({ id: row.id, userName: row.userName ?? "匿名", memberNames: members.get(row.id) ?? [],
     competitionTitle: row.competitionTitle, awardLevel: row.awardLevel, level: row.level, imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl })),
     page: { limit,
