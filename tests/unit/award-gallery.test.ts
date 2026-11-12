@@ -44,9 +44,17 @@ const row = (index: number) => ({ id: `${index.toString(16).padStart(8, "0")}-00
 test("cursor validates scope, bounded limit, date and direction before database access", () => {
   assert.equal(cursors.parseAwardPage(scope).limit, 24);
   for (const limit of ["0", "25", "999", "1.5", "-1", "", "01"]) assert.throws(() => cursors.parseAwardPage({ ...scope, limit }));
-  const cursor = { version: 1 as const, ...scope, direction: "after" as const, ...row(1) };
+  const { level, displayOrder, createdAt, id } = row(1);
+  const cursor = { version: 2 as const, ...scope, direction: "after" as const, level, displayOrder, createdAt, id };
   const encoded = cursors.encodeAwardCursor(cursor);
   assert.equal(cursors.parseAwardPage({ ...scope, cursor: encoded }).cursor?.createdAt, row(1).createdAt);
+  assert.equal(cursors.parseAwardPage({ ...scope, cursor: encoded }).cursor?.level, row(1).level);
+  const oldCursor = Buffer.from(JSON.stringify({ ...cursor, version: 1 })).toString("base64url");
+  assert.throws(() => cursors.parseAwardPage({ ...scope, cursor: oldCursor }));
+  const longLevel = "\u0001".repeat(120);
+  const longCursor = cursors.encodeAwardCursor({ ...cursor, level: longLevel });
+  assert.equal(cursors.parseAwardPage({ ...scope, cursor: longCursor }).cursor?.level, longLevel);
+  assert.throws(() => cursors.parseAwardPage({ ...scope, cursor: cursors.encodeAwardCursor({ ...cursor, level: "甲".repeat(121) }) }));
   for (const c of ["", "%%%", cursors.encodeAwardCursor({ ...cursor, year: 2029 }), cursors.encodeAwardCursor({ ...cursor, competitionId: otherId }), cursors.encodeAwardCursor({ ...cursor, createdAt: "2030-02-30T00:00:00.000001Z" })]) assert.throws(() => cursors.parseAwardPage({ ...scope, cursor: c }));
 });
 test("A/B aggregate only, same-name IDs remain separate, level totals normalize counts", async () => {
@@ -70,7 +78,7 @@ test("page resolves at most 24 members and excludes lookahead/private fields", a
   assert.deepEqual(queries[0].params, [2030, competitionId]);
 });
 test("backward cursor reverses SQL order then returns canonical ordering", async () => {
-  const cursor = cursors.encodeAwardCursor({ version: 1, ...scope, direction: "before", ...row(25) });
+  const cursor = cursors.encodeAwardCursor({ version: 2, ...scope, direction: "before", ...row(25) });
   const { api, queries } = repository([[summary], [row(24), row(23), row(22)]]);
   const data = await api.listAwardsByCompetition({ ...scope, cursor, limit: "2" });
   assert.deepEqual(Array.from(data!.awards, a => a.id), [row(23).id, row(24).id]);
