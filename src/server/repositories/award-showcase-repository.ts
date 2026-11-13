@@ -39,7 +39,7 @@ function assertDb() {
  * - 管理员审核视图不传该选项，可见 pending 与 verified 的全部在册成员。
  * - removed（软删除）行在两种视角下都不展示。
  */
-async function listMemberNamesByAwardIds(
+export async function listMemberNamesByAwardIds(
   awardIds: string[],
   options: { onlyVerified?: boolean } = {},
 ): Promise<Map<string, string[]>> {

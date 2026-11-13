@@ -12,11 +12,23 @@ type AssetReference = {
   images: (string | null)[]; content?: string; content_key?: string | null; entity?: RichTextEntityType;
 }
 
-async function getAwardAssetReferences(buckets: string[]) {
+async function getAwardAssetReferences(keys: { bucket: string; storageKey: string }[], approvedOnly = false) {
+  if (!keys.length) return [];
+  // Match complete keys in raw paths and URL values. Encoded characters other
+  // than separators, Unicode whitespace and URL control characters need the JS parser.
   return (await getDb().execute<AssetReference>(sql`SELECT id::text,user_id::text AS owner,competition_id AS bucket,
     updated_at::text AS version,status='approved' AS eligible,
     ARRAY[image_url,image_thumb_url,image_large_url] AS images FROM award_certificate
-    WHERE competition_id IN (${sql.join(buckets.map(bucket => sql`${bucket}`), sql`, `)})`)).rows;
+    WHERE ${approvedOnly ? sql`status = 'approved' AND` : sql``}
+      competition_id = ANY(${sql.param([...new Set(keys.map(key => key.bucket))])}::text[])
+      AND EXISTS (
+        SELECT 1 FROM unnest(ARRAY[image_url,image_thumb_url,image_large_url]) AS image(value)
+        CROSS JOIN LATERAL (SELECT regexp_replace(replace(image.value, chr(92), '/'), '%2f', '/', 'gi') AS path) AS candidate
+        WHERE candidate.path COLLATE "C" ~ '[^ -~]|%' OR EXISTS (
+          SELECT 1 FROM regexp_split_to_table(candidate.path, '[?&=#+ ]+') AS token(value)
+          WHERE ltrim(token.value, '/') = ANY(${sql.param(keys.map(key => key.storageKey))}::text[])
+        )
+      )`)).rows;
 }
 
 /** A scope or a public directory is never a publication grant. Read current references. */
@@ -26,7 +38,7 @@ export async function getAssetReferences(storageKey: string): Promise<AssetRefer
   const db = getDb();
   let rows: AssetReference[] = [];
   if (key.scope === "award") {
-    rows = await getAwardAssetReferences([key.bucket]);
+    rows = await getAwardAssetReferences([key]);
   } else if (key.scope === "club") {
     if (!clubsData.some(club => club.id === key.bucket)) return [];
     rows = (await db.execute<AssetReference>(sql`SELECT id::text,author_id::text AS owner,club_slug AS bucket,
@@ -128,23 +140,26 @@ export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
   // Collect first: recursive traversal must never start one database query per image.
   visit(data, value => { urls.set(value, null); return value; });
   const awards = new Map<string, AssetReference[]>();
-  const buckets = new Set<string>();
+  const keysByBucket = new Map<string, Map<string, { bucket: string; storageKey: string }>>();
   const other: string[] = [];
   for (const value of urls.keys()) {
     if (isStaticAsset(value)) { urls.set(value, value); continue; }
     const key = parseUploadStorageKey(normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value));
     if (key?.scope === "award" && key.visibility === "public") {
       awards.set(key.storageKey, []);
-      buckets.add(key.bucket);
+      const bucketKeys = keysByBucket.get(key.bucket) ?? new Map();
+      bucketKeys.set(key.storageKey, key);
+      keysByBucket.set(key.bucket, bucketKeys);
     } else {
       other.push(value);
     }
   }
   if (!isDemoDataEnabled()) {
-    const allBuckets = [...buckets];
+    const buckets = [...keysByBucket.values()];
     // Sequential, bounded SQL batches; include every legitimate reference for the existing hash.
-    for (let offset = 0; offset < allBuckets.length; offset += 100) {
-      for (const row of await getAwardAssetReferences(allBuckets.slice(offset, offset + 100))) {
+    for (let offset = 0; offset < buckets.length; offset += 100) {
+      const keys = buckets.slice(offset, offset + 100).flatMap(bucket => [...bucket.values()]);
+      for (const row of await getAwardAssetReferences(keys, true)) {
         if (!row.eligible) continue;
         const keys = new Set(row.images.filter((image): image is string => Boolean(image)).map(image =>
           normalizeUploadStorageKey(normalizeUploadPublicUrl(image) ?? image)));
