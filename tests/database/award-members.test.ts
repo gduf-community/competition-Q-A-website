@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { listAwardYearSummaries, listAwardCompetitionsByYear, listAwardsByCompetition, finalizeAwardCompetitionPage } from "@/server/repositories/award-gallery-repository";
 import {
   addAwardMembers,
   createAwardWithMembers,
@@ -88,6 +89,58 @@ async function createCompetition() {
     [id, id]);
   return id;
 }
+
+test("gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows", async () => {
+  const owner = await createUser("合成分页上传者", "合成学院");
+  for (const size of [0, 10, 24, 25, 50, 200, 1000]) {
+    const competitionId = await createCompetition();
+    await query("UPDATE competition SET competition_year=2039,title='同名合成分页比赛' WHERE id=$1", [competitionId]);
+    await query(`INSERT INTO award_certificate (id,user_id,competition_id,competition_title,award_level,image_url,status,display_order,created_at)
+      SELECT gen_random_uuid(),$1,$2,'历史合成名称',CASE
+        WHEN n%7=0 THEN '省级一等奖' WHEN n%5=0 THEN '国家级二等奖'
+        WHEN n%3=0 THEN E' \\t ' ELSE '国家级一等奖' END,'/synthetic.png','approved',n%4,
+        '2039-01-01'::timestamptz + (n%7)*interval '1 microsecond' FROM generate_series(1,$3::integer) n`, [owner, competitionId, size]);
+    await query(`INSERT INTO award_certificate (user_id,competition_id,competition_title,image_url,status)
+      VALUES ($1,$2,'私有合成证书','/private.png','pending'),($1,$2,'驳回合成证书','/private.png','rejected')`, [owner, competitionId]);
+    const selection = { year: 2039, competitionId };
+    if (!size) { assert.equal(await listAwardsByCompetition(selection), null); continue; }
+    const expected = (await query(`SELECT id::text FROM award_certificate WHERE competition_id=$1 AND status='approved'
+      ORDER BY CASE award_level WHEN '国家级一等奖' THEN 0 WHEN '省级一等奖' THEN 1
+        WHEN '国家级二等奖' THEN 2 ELSE 3 END, display_order ASC, created_at DESC, id ASC`, [competitionId])).rows.map(r => r.id);
+    const seen: string[] = []; let cursor: string | undefined; let lastPage;
+    do {
+      const page = await listAwardsByCompetition({ ...selection, cursor });
+      assert.ok(page); assert.equal(page.certificateCount, size); assert.ok(page.awards.length <= 24);
+      assert.equal(page.levels.reduce((n, level) => n + level.certificateCount, 0), size);
+      assert.ok(page.awards.every(award => award.competitionTitle === "历史合成名称"));
+      seen.push(...page.awards.map(a => a.id)); cursor = page.page.nextCursor ?? undefined; lastPage = page;
+    } while (cursor);
+    assert.deepEqual(seen, expected); assert.equal(new Set(seen).size, size);
+    const lastFirst = lastPage!.awards[0].id;
+    if (lastPage!.page.previousCursor) {
+      const previous = await listAwardsByCompetition({ ...selection, cursor: lastPage!.page.previousCursor });
+      assert.deepEqual(previous!.awards.map(a => a.id), expected.slice(Math.max(0, size - lastPage!.awards.length - 24), size - lastPage!.awards.length));
+    }
+    const firstPage = await listAwardsByCompetition(selection);
+    if (firstPage?.page.nextCursor) {
+      const revoked = firstPage.awards[0].id;
+      await query("UPDATE award_certificate SET status='rejected' WHERE id=$1", [revoked]);
+      const sparse = await finalizeAwardCompetitionPage(firstPage);
+      assert.equal(sparse?.awards.length, 23);
+      assert.equal(sparse?.page.nextCursor, firstPage.page.nextCursor);
+      const next = await listAwardsByCompetition({ ...selection, cursor: firstPage.page.nextCursor });
+      assert.equal(next?.awards[0].id, expected[24]);
+      await query("UPDATE award_certificate SET status='approved' WHERE id=$1", [revoked]);
+    }
+    await query("UPDATE award_certificate SET status='rejected' WHERE id=$1", [lastFirst]);
+    const final = await finalizeAwardCompetitionPage(lastPage!);
+    assert.equal(final?.certificateCount ?? 0, size - 1);
+    assert.ok(!final?.awards.some(a => a.id === lastFirst));
+    assert.equal(await listAwardsByCompetition({ year: 2038, competitionId }), null);
+    const a = await listAwardYearSummaries(); const b = await listAwardCompetitionsByYear(2039);
+    assert.equal(a.years.find(y => y.year === 2039)!.certificateCount, b!.certificateCount);
+  }
+});
 
 async function createReviewer() {
   return createUser("审核管理员", "教务处");

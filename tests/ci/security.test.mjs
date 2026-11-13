@@ -16,6 +16,24 @@ test("security baseline reads real git blobs and refuses option-like revisions",
 const entry = "src/app/api/sample/route.ts";
 const guard = "src/lib/security/api-guard.ts#withApiGuard";
 const negative = { file: "tests/unit/sample.test.ts", name: "denies anonymous and foreign objects" };
+
+test("gallery security evidence follows current SQL and rejects bypassed final qualification", () => {
+  const files = workingFiles(process.cwd());
+  const route = "src/app/api/awards/years/[year]/[competitionId]/route.ts";
+  const ref = "src/server/repositories/award-gallery-repository.ts#finalizeAwardCompetitionPage";
+  const graph = sourceGraph(files);
+  assert.ok(graph.witnesses(route, "GET").get(ref)?.has("currentPermissions"));
+  const bounded = "src/server/repositories/award-gallery-repository.ts#listAwardsByCompetition";
+  assert.ok(graph.witnesses(route, "GET").get(bounded)?.has("responseLimit"));
+  const digest = graph.entries.get(route).digest;
+  const changed = new Map(files);
+  changed.set(route, files.get(route).replace("await finalizeAwardCompetitionPage(resolved)", "resolved"));
+  const bypass = sourceGraph(changed);
+  assert.notEqual(bypass.entries.get(route).digest, digest);
+  assert.ok(!bypass.witnesses(route, "GET").get(ref)?.has("currentPermissions"));
+  const policy = JSON.parse(fs.readFileSync(".github/security-policy.json", "utf8"));
+  assert.ok(checkInheritance(changed, policy, policy.baseline, "api").some(message => message.startsWith(route + ": new/affected")));
+});
 const waiver = "not-applicable: This isolated read-only synthetic fixture has no business data or state to mutate.";
 function fixture(route = 'import { withApiGuard as guarded } from "@/lib/security/api-guard"; export async function POST(request) { return guarded(request,{auth:true},async()=>new Response("ok")); }') {
   const files = new Map([[entry, route], ["src/lib/security/api-guard.ts", "export async function withApiGuard(request, options, handler) { return handler(); }"], [negative.file, `import {test} from "node:test"; test(${JSON.stringify(negative.name)},()=>{});`]]);

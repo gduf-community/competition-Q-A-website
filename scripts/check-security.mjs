@@ -42,6 +42,12 @@ function isRejectingPredicateGuard(call) {
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
+  // Reviewed gallery SQL projections: approved rows joined to live users/events; C rechecks after assets.
+  ...["listAwardYearSummaries", "listAwardCompetitionsByYear", "finalizeAwardCompetitionPage"].map(symbol =>
+    [`src/server/repositories/award-gallery-repository.ts#${symbol}`, ["authorization", "currentPermissions", "sensitiveData"]]),
+  ["src/server/repositories/award-gallery-repository.ts#listAwardsByCompetition", ["responseLimit"]],
+  ["src/server/repositories/award-gallery-cursor.ts#parseAwardPage", ["schema"]],
+  ["src/lib/contracts/award-gallery.ts#parseAwardYear", ["schema"]],
   ["src/lib/security/origin-guard.ts#assertSameOrigin", ["origin"]],
   ["src/lib/security/rate-limit.ts#enforceRateLimit", ["rateLimit"]],
   ["src/lib/security/response-headers.ts#jsonWithPrivateNoStore", ["cache"]],
