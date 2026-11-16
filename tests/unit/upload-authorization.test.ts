@@ -19,7 +19,7 @@ function fixture(initial = actor()) {
   const state = {
     initial, current: initial, sessionReads: 0, reads: 0, saves: 0, registrationAllowed: false,
     references: [] as { owner: string | null }[], publicVersion: null as string | null,
-    afterRead: () => {}, afterParse: () => {}, authorizationUnavailable: false,
+    afterRead: () => {}, afterParse: () => {}, afterReferences: () => {}, authorizationUnavailable: false,
     fields: new Map<string, string>([["scope", "avatar"]]),
   };
   const dependencies: Record<string, unknown> = {
@@ -37,7 +37,8 @@ function fixture(initial = actor()) {
     "@/lib/security/security-event": { resolveClientIp: () => "203.0.113.1" },
     "@/server/repositories/application-repository": { canUserDownloadRegistrationAttachment: async () => state.registrationAllowed },
     "@/server/services/public-asset-service": {
-      getPublicAssetVersion: async () => state.publicVersion, getAssetReferences: async () => state.references,
+      getPublicAssetVersion: async () => state.publicVersion,
+      getAssetReferences: async () => { state.afterReferences(); return state.references; },
     },
     "@/lib/storage/storage-driver": {
       readUploadedFile: async () => { state.reads++; state.afterRead(); return png; },
@@ -180,6 +181,11 @@ test("uploads reject expired session timestamps and fail closed on post-parse au
   }
   const unavailable = fixture(); unavailable.state.afterParse = () => { unavailable.state.authorizationUnavailable = true; };
   assert.equal((await unavailable.post()).status, 503); assert.equal(unavailable.state.saves, 0);
+  const duringReference = fixture(); duringReference.state.references = [{ owner: ownerId }];
+  duringReference.state.afterRead = () => {
+    duringReference.state.afterReferences = () => { duringReference.state.current.sessionExpiresAt = Date.now() - 1; };
+  };
+  assert.equal((await duringReference.get("uploads/private/award/event-a/a.png")).status, 403);
 });
 
 test("upload reads use the canonical parser for configured and legacy namespaces", async () => {

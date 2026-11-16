@@ -271,7 +271,7 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "4d15dd163539c1cb06b7606f6b91c9387b1df591c7085ee64276e03f72733b7e",
+      "sha256": "6d790d50fecca55529aed9f7dd45da8b1ddc9d22872314396745a5359e941671",
       "controls": {
         "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
         "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
@@ -308,7 +308,7 @@
           "name": "trusted prior reviews inherit only exact snapshots, never candidate self-approval or changed dependencies"
         }
       ],
-      "scope": "2026-11-16 governance: finite Boolean analysis rejects non-enforcing compound role guards. Only exact entry/dependency digests from the trusted base policy's existing baseline and reviews are inherited; candidate self-approval, changed dependencies and new entries remain subject to strict checks. No business route, stored baseline or exception changes; old upload object authorization is inherited, not newly proven. New negative tests and historical replay recorded separately."
+      "scope": "2026-11-16 governance: finite Boolean analysis rejects non-enforcing compound role guards. Only exact entry/dependency digests from the trusted base policy's existing baseline and reviews are inherited; candidate self-approval, changed dependencies and new entries remain subject to strict checks. No business route, stored baseline or exception changes; old upload object authorization is inherited, not newly proven. New negative tests and historical replay recorded separately. 2026-11-16 round 3: explicitly recognize the private buffered-read service as authorization/currentPermissions/sensitiveData only; request session and scope/reference policy run before and after storage, covered by live route negative oracles. No inference from arbitrary session readers or ordinary helper names, no baseline changes."
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
@@ -1152,8 +1152,8 @@
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "f4e796471a4934b9717e53dedb2337f4d2ae2b34ae266cd42c061fe36e46dc4b",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "db9ed325c69884f892a57f1f7ffcadb038d8186a0ad84ae7618c42c6b65a3ec8",
+      "scope": "2026-11-16 round 3, base 22a7d2a: exhaustive private object policy, live award reference and competition scope, current request session and references checked before/after storage; all legacy downloads no-store. POST refreshes current roles/scopes after multipart and preserves secondary roles. Canonical storage parser owns configured/legacy namespaces. Public publication/version checks, registration PII scope and club draft preview remain. Only this entry reviewed; no baseline or exception changes. Results and limitations recorded in upload governance report. The service parses its own raw key and checks strict expiry, including after the final reference lookup; post-parse authorization-store failure is 503.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1174,15 +1174,15 @@
         "GET": {
           "controls": {
             "authentication": "not-applicable: This method intentionally permits currently published objects without a user session. Every private-object branch now runs withApiGuard(auth:true, requireCurrentAuthorization:true) before reading bytes; anonymous private access is rejected, not treated as authenticated.",
-            "authorization": "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/upload-download-service.ts#readPrivateUploadService",
+            "currentPermissions": "src/server/services/upload-download-service.ts#readPrivateUploadService",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
             "schema": "src/app/api/uploads/route.ts#storageKeySchema",
             "bodyLimit": "not-applicable: GET consumes no business body for existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks; body parsing and allocation are not part of this method",
             "responseLimit": "not-applicable: existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/upload-transport.ts#withUploadTransport",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "cache": "src/lib/security/response-headers.ts#secureResponse",
+            "sensitiveData": "src/server/services/upload-download-service.ts#readPrivateUploadService",
             "audit": "not-applicable: GET is read-only for existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks, with no new fact, grant or administrative state mutation requiring a new audit record",
             "stateMachine": "not-applicable: GET for existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
           }
@@ -1190,15 +1190,15 @@
         "HEAD": {
           "controls": {
             "authentication": "not-applicable: This method intentionally permits currently published objects without a user session. Every private-object branch now runs withApiGuard(auth:true, requireCurrentAuthorization:true) before reading bytes; anonymous private access is rejected, not treated as authenticated.",
-            "authorization": "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/upload-download-service.ts#readPrivateUploadService",
+            "currentPermissions": "src/server/services/upload-download-service.ts#readPrivateUploadService",
             "origin": "src/lib/security/upload-transport.ts#withUploadTransport",
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
             "schema": "src/app/api/uploads/route.ts#storageKeySchema",
             "bodyLimit": "not-applicable: HEAD consumes no business body for existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks; body parsing and allocation are not part of this method",
             "responseLimit": "not-applicable: existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
-            "cache": "src/lib/security/upload-transport.ts#withUploadTransport",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
+            "cache": "src/lib/security/response-headers.ts#secureResponse",
+            "sensitiveData": "src/server/services/upload-download-service.ts#readPrivateUploadService",
             "audit": "not-applicable: HEAD is read-only for existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks, with no new fact, grant or administrative state mutation requiring a new audit record",
             "stateMachine": "not-applicable: HEAD for existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
           }
@@ -1284,6 +1284,34 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery resolves 1000 certificates in bulk and preserves object versions and revocation"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private user scopes deny non-user buckets and other owners before storage"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private award readers require live references and competition scope even for admins"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private reads reauthorize after storage and withhold bytes on revocation or reference removal"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private HEAD and GET never cache and fail closed when current session expires or refresh fails"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "upload reads use the canonical parser for configured and legacy namespaces"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "upload writes preserve secondary competition roles and reauthorize after multipart parsing"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "uploads reject expired session timestamps and fail closed on post-parse authorization failure"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"

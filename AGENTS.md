@@ -20,3 +20,4 @@ Node.js 22.23.3、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-
 | 规则 | 执行约束 |
 | --- | --- |
 | 新增或受影响入口的安全继承中，角色谓词为 false 时必须保证进入拒绝分支；历史已审代码只能按受信 base 的精确入口/依赖摘要继承 | `scripts/check-security.mjs` 的有限布尔检查和 `inheritedBaseline`；`node --test tests/ci/security.test.mjs` 验证组合条件、依赖变化和候选自批无效，由 `pnpm test:ci` 和 CI 执行 |
+| 私有上传读取必须经 `readPrivateUploadService`，以服务内部解析的同一 key 校验 scope/归属，读取前后重验当前会话、有效期与引用；通用 POST 解析后用完整当前角色授权 | `upload-download-service.ts` 穷尽 scope 分派；`tests/unit/upload-authorization.test.ts` 真实路由矩阵和在途撤权/引用删除/过期/故障测试，由全量及 core 模块 CI 执行；安全继承精确绑定服务闭包及负向测试，新增 scope 未处理会导致 typecheck 失败 |
