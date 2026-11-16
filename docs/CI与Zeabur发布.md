@@ -55,6 +55,16 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 
 静态 AST 识别导入别名、barrel 和公共包装函数委托，包括 `withApiGuard`、`officialAwardRequest`、`clubContentCommand`。普通 Route、函数和包装器只有可达性，不自动拥有任何控制能力；证明必须指向 `mechanismControls` 中显式登记的具体机制，且只获得对应控制（例如 scope 断言只获得 authorization）。`withApiGuard` 单独按调用选项判定，只有明确 `auth:true` 才算认证，当前权限同时要求认证和 requireCurrentAuthorization；spread/计算属性、禁用的 Origin 分支及相互冲突的调用不获得保障。未知机制按失败处理，需审查具体实现后登记，不按函数名称或前缀猜测。该检查确认机制引用，仍不证明所有分支的完整业务语义或参数作用域。静态引用与测试标题只能建立可复核的证据关联，不能证明完整业务语义；业务授权必须由实际负向测试和独立维护者 Review 共同核对，不以 PR 模板填表代替测试。修改公共 helper 可能影响多个入口，应逐项复核，不能批量补不适用绕过。
 
+### Schema 边界（2026-11-16 增量）
+
+`check-security.mjs` 为 `src/lib/db/schema/` 增加独立入口 `schema:src/lib/db/schema`：
+
+- 各 Route/脚本摘要仍包含 Schema 文件；只有当一个入口的闭包变化**全部**是 `src/lib/db/schema/` 文件时，才跳过该入口的逐 Route 复核，由 schema review 统一覆盖；
+- repository/Route/脚本代码变化不属于 schema-only，仍按原规则复核；
+- schema review 必须提供具体 `scope`、`affectedRoutes`，以及 `schema/sensitiveData/audit/stateMachine` 四类依据与可执行负向测试；
+- 本地已用「只给 `schema/profiles.ts` 加一行注释」验证：`security:check` 只报 **1 条** schema entry 失效，路线入口不再各报一条；
+- 门禁变更本身会改变 `scripts/check-security.mjs` 的摘要，因此该 PR 仍需为脚本 entry 补一条 review；策略本身不能被增量改动绕过。
+
 本地复现：先冻结安装，再运行 `SECURITY_BASE_SHA=<完整基线SHA> pnpm security:check`（PowerShell 使用 `$env:SECURITY_BASE_SHA`）；`node scripts/check-security.mjs snapshot` 输出当前入口摘要。`pnpm audit --json > build/security/audit.json` 后运行 `pnpm security:audit`；CodeQL `security-extended` 输出目录交给 `pnpm security:sast`。依赖扫描覆盖生产和开发依赖；moderate/high/critical、CodeQL 高危或 error、分析失败/缺失、密钥发现均失败。依赖例外绑定 GHSA/包/精确版本，SAST 例外绑定 finding fingerprint，均须原因和不超过 91 天的到期日并经 Review；初始无例外。Gitleaks 扫描 base..head 的提交范围，手动同 SHA 扫描最新提交；既有历史另由 GitHub 原生 Secret Scanning 覆盖，不能从增量通过推断历史无泄露。
 
 Dependabot 每周检查 npm/pnpm 和 Actions，框架与认证依赖分别分组。为使门禁可用，本阶段将 Next/ESLint 升至 16.4.1、Auth.js beta.32、Zod 4.6.6、sanitize-html 2.18.x，修复锁文件中的已知漏洞；API 另升级 Drizzle/Sharp，SheetJS 使用官方 0.20.3 tarball（锁文件固定 integrity），并限定旧版工具传递依赖的安全修复版本。该环境变化影响开发、CI 和今后构建的运行产物；**本次不改变现有生产实例**。
