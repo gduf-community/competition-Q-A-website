@@ -6,6 +6,12 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 export const controls = ["authentication", "authorization", "currentPermissions", "origin", "rateLimit", "schema", "bodyLimit", "responseLimit", "cache", "sensitiveData", "audit", "stateMachine"];
+// Schema changes get one dedicated review instead of invalidating every route that
+// imports the shared Drizzle schema. Route digests keep including schema files; a
+// route is exempt only when every changed file in its closure is under this prefix.
+export const SCHEMA_PREFIX = "src/lib/db/schema/";
+export const SCHEMA_ENTRY = "schema:src/lib/db/schema";
+export const SCHEMA_CONTROLS = ["schema", "sensitiveData", "audit", "stateMachine"];
 export const matrix = {
   api: ["anonymous", "ordinary-user", "revoked-expired", "competition-scope", "club-scope", "other-object", "invalid-state", "replay-concurrency", "large-body", "upload-download", "sensitive-export"],
   web: ["anonymous", "origin", "public-trusted", "upload-download", "sensitive-data"],
@@ -209,6 +215,12 @@ export function sourceGraph(files) {
         digest: sha256(dependencies.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text });
     }
   }
+  const schemaFiles = [...files.keys()].filter(name => code.test(name) && name.startsWith(SCHEMA_PREFIX)).sort();
+  if (schemaFiles.length) {
+    entries.set(SCHEMA_ENTRY, { methods: [], action: false,
+      digest: sha256(schemaFiles.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text: "" });
+  }
+  const filesFor = entry => [...closure(entry)].sort();
   function witnesses(entry, method) {
     const seen = new Set(), found = new Map();
     function canonical(file, symbol) {
@@ -284,7 +296,7 @@ export function sourceGraph(files) {
     if (methods.length) for (const method of methods) follow(entry, method); else follow(entry, "*");
     return found;
   }
-  return { entries, witnesses };
+  return { entries, witnesses, filesFor };
 }
 
 function testEvidence(files, evidence) {
@@ -303,24 +315,42 @@ function testEvidence(files, evidence) {
   visit(ast); return found;
 }
 
-export function checkInheritance(files, policy, baseline, unit) {
+export function checkInheritance(files, policy, baseline, unit, baseFiles) {
   const problems = [], graph = sourceGraph(files);
+  const baseGraph = baseFiles ? sourceGraph(baseFiles) : null;
   if (policy.version !== 1 || !matrix[unit]) return ["Invalid security policy/unit"];
   for (const category of matrix[unit]) if (!policy.regressionMatrix?.[category]?.length || !policy.regressionMatrix[category].every(item => testEvidence(files, item))) problems.push(`Missing executable negative regression: ${category}`);
+  function changedEntryFiles(entry) {
+    const current = new Set(graph.filesFor(entry));
+    const previous = new Set(baseGraph.filesFor(entry));
+    return [...new Set([...current, ...previous])].filter(file => files.get(file) !== baseFiles.get(file));
+  }
   for (const [entry, state] of graph.entries) {
     if (state.action) { problems.push(`${entry}: Server Actions are forbidden by the repository boundary`); continue; }
     if (baseline[entry] === state.digest) continue; // Legacy baseline is not a claim that every control is proven.
+    if (entry !== SCHEMA_ENTRY && baseGraph) {
+      const changed = changedEntryFiles(entry);
+      if (changed.length && changed.every(file => file.startsWith(SCHEMA_PREFIX))) {
+        // Schema evidence is checked once at SCHEMA_ENTRY; do not emit 130+ route errors.
+        continue;
+      }
+    }
     const review = policy.reviews?.find(item => item.entry === entry && item.sha256 === state.digest);
     if (!review) { problems.push(`${entry}: new/affected entry needs current security evidence (${state.digest})`); continue; }
+    const requiredControls = entry === SCHEMA_ENTRY ? SCHEMA_CONTROLS : controls;
     for (const method of state.methods.length ? state.methods : ["*"]) {
       const witnesses = graph.witnesses(entry, method === "*" ? undefined : method);
       const evidence = method === "*" ? review : review.handlers?.[method];
-      for (const control of controls) {
+      for (const control of requiredControls) {
         const proof = evidence?.controls?.[control];
         if (typeof proof !== "string") { problems.push(`${entry}#${method}: missing ${control}`); continue; }
         if (proof.startsWith("not-applicable: ") && proof.slice(16).trim().length >= 20) continue;
         if (!witnesses.get(proof)?.has(control)) problems.push(`${entry}#${method}: ${control} evidence does not match a recognized, reachable control mechanism: ${proof}`);
       }
+    }
+    if (entry === SCHEMA_ENTRY) {
+      if (typeof review.scope !== "string" || review.scope.trim().length < 40) problems.push(`${entry}: schema review needs a concrete scope`);
+      if (!Array.isArray(review.affectedRoutes) || !review.affectedRoutes.length || !review.affectedRoutes.every(item => typeof item === "string" && item.length > 0)) problems.push(`${entry}: schema review needs affectedRoutes`);
     }
     if (!review.negativeTests?.length || !review.negativeTests.every(item => testEvidence(files, item))) problems.push(`${entry}: missing executable negative test evidence`);
   }
@@ -373,15 +403,16 @@ export function main(root, args = process.argv.slice(2)) {
   } else {
     const base = process.env.SECURITY_BASE_SHA || git(root, ["rev-parse", "HEAD"]).trim();
     if (!/^[a-f0-9]{40}$/.test(base)) throw new Error("Security base must be a complete commit SHA");
+    const baseFiles = revisionFiles(root, base);
     let baseline;
     const exists = git(root, ["ls-tree", "--name-only", base, "--", policyPath]).trim();
     if (exists) baseline = JSON.parse(git(root, ["show", `${base}:${policyPath}`])).baseline;
     else {
       // The first gate PR must match its actual base, never its own invented baseline.
-      const graph = sourceGraph(revisionFiles(root, base));
+      const graph = sourceGraph(baseFiles);
       baseline = Object.fromEntries([...graph.entries].map(([name, state]) => [name, state.digest]));
     }
-    errors = checkInheritance(workingFiles(root), policy, baseline, policy.unit);
+    errors = checkInheritance(workingFiles(root), policy, baseline, policy.unit, baseFiles);
   }
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`Security ${args[0] ?? "inheritance"} passed`);
