@@ -620,7 +620,7 @@
     },
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
-      "sha256": "20674c8535c2b70754365f09915ddf544595d8f78afc2582b599a7dd88a25026",
+      "sha256": "b3321d92a504e1bbe3ef9d394f50d23566e4ef2e8f68199acc007b00721aab0e",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
@@ -688,7 +688,7 @@
     },
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
-      "sha256": "a6103d23b7524d2d7c87eb391d4232c9c1a8c343e88f6b7feefd4b3df239e97d",
+      "sha256": "752d88ce14d336e57f3c0f5ff560d0d201fc9e172417b19785b60a2faf881688",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
@@ -722,7 +722,7 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "818bc287519e9f20eec73884873d4c5a0227ad9bfef59a8c692def8d0385cb9e",
+      "sha256": "005e6a7239ad65795b8cf6928a425fafc7ac0c5e01fd5257057348dafa92b3ab",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
@@ -1076,7 +1076,7 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/experiences/[postId]/route.ts",
-      "sha256": "6d6a9a02c929b9fad1073a546347e816cb4bac6f386554aa527489621715b994",
+      "sha256": "8b0532cb50f0aa801841e87bbab0a9eaa8da890ac0804185d14fe20352a34610",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
@@ -1110,7 +1110,7 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/route.ts",
-      "sha256": "b00a6c6c95aab67e18b8f746f44e7a2112a12adce8bd98aaf67ece924af2326b",
+      "sha256": "d4770f0d3a30375709da554dc955a6a51a613fafef689a25388199a7c458323e",
       "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
@@ -1455,7 +1455,7 @@
     },
     {
       "entry": "schema:src/lib/db/schema",
-      "sha256": "752afd26bd866f0942cf554eaf91953029a7682c0be522e8a775b0e90b390998",
+      "sha256": "4ac3d099f39a19fc093c848af03cca14a4a059ced47e13b14eb1b22156a4fdd2",
       "scope": "Database schema boundary: 2026-11-16 hall-of-fame A1 adds level/member_status/display snapshots/portrait keys/public_consent_at/revision plus milestone, photo_request and immutable audit tables. The review covers migrations 0038/0039, CHECK/FK/partial-unique/trigger constraints, legacy rows with null level, private portrait keys excluded from public DTO, data retention on rollback and the dependency-graph-derived route list.",
       "migrationPlan": "Apply 0038 first (idempotent enums/columns/tables/indexes/trigger), then run the duplicate user_id preflight. Stop if duplicates exist; repair manually and apply 0039, which raises P0001 and rolls back when duplicates remain. Replay both files twice in the disposable PostgreSQL harness.",
       "rollbackPlan": "Roll back application code only; retain new tables, nullable columns, indexes, enums, trigger and all business data. Never DROP data-bearing objects during rollback; the old view keeps displaying rows whose level is null.",
@@ -1553,7 +1553,7 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
-      "sha256": "96ebe10569685cf902b9e54f050453a6546b561f914ee2b0ef0ed22d63dc3457",
+      "sha256": "8fff827d47496abe9d9f5f0ff2809f6c484989d947a255400dd9aa0719709a81",
       "scope": "2026-11-16 A1 admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
       "handlers": {
         "GET": {
@@ -1607,7 +1607,7 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
-      "sha256": "0af3b4ec03b62013d9673c15203efab9499460d260caee85ac36668cd9d5a46e",
+      "sha256": "ba11da060b69214e2383fde4add8a776e85b050f68845b6c38523e566a78ce85",
       "scope": "2026-11-16 A1 admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
       "handlers": {
         "GET": {
@@ -1677,7 +1677,7 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
-      "sha256": "f7b3daba58429c5b2bd670311d0d2b0d3c611f59e33654e0e19406183bcd9d49",
+      "sha256": "0242048fb589dcade4395e2aa632e0bea0cae378cf9ab24416444bb0b669327c",
       "scope": "2026-11-16 A1 me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
       "handlers": {
         "GET": {

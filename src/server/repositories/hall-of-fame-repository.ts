@@ -1,4 +1,5 @@
 import type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
+import type { AdminHallOfFameEntry } from "@/lib/contracts/hall-of-fame";
 export type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
 import { asc, eq } from "drizzle-orm";
 
@@ -24,27 +25,33 @@ export interface UpdateHallOfFameInput {
   displayOrder?: number;
 }
 
-export type HallOfFameLevel = 1 | 2 | 3;
-export type HallOfFameMemberStatus = "serving" | "honorary";
-export type HallOfFamePhotoStatus = "unsubmitted" | "pending" | "published";
+type ContractField<K extends keyof AdminHallOfFameEntry> = Exclude<
+  AdminHallOfFameEntry[K],
+  undefined
+>;
+
+export type HallOfFameLevel = ContractField<"level">;
+export type HallOfFameMemberStatus = ContractField<"memberStatus">;
+export type HallOfFamePhotoStatus = ContractField<"photoStatus">;
 
 /**
  * 管理端读取的过渡行：在旧 HallOfFameRow 上追加 A1 展示快照字段。
- * 私有 portrait/pendingPortrait key 不进入该行；正式 URL/预览由 A3 生成。
+ * 类型取自 #187 C0 合同；私有 portrait/pendingPortrait key 不进入该行，
+ * 正式 URL/预览由 A3 生成。publicConsentAt 在仓储层保留 Date，HTTP 序列化为 ISO。
  */
 export interface HallOfFameAdminRow extends HallOfFameRow {
-  level: HallOfFameLevel | null;
-  memberStatus: HallOfFameMemberStatus | null;
-  displayName: string | null;
-  displayGrade: string | null;
-  displayCollege: string | null;
-  displayMajor: string | null;
+  level: HallOfFameLevel;
+  memberStatus: HallOfFameMemberStatus;
+  displayName: ContractField<"displayName">;
+  displayGrade: ContractField<"displayGrade">;
+  displayCollege: ContractField<"displayCollege">;
+  displayMajor: ContractField<"displayMajor">;
   publicConsentAt: Date | null;
-  revision: number;
+  revision: ContractField<"revision">;
   photoStatus: HallOfFamePhotoStatus;
 }
 
-function normalizeLevel(level: number | null): HallOfFameLevel | null {
+function normalizeLevel(level: number | null): HallOfFameLevel {
   return level === 1 || level === 2 || level === 3 ? level : null;
 }
 
