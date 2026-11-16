@@ -1761,9 +1761,34 @@ test('official award files traverse trusted Web as real streams; public preview 
   const list = await fetch(origin + f.path + '?year=2026', { headers: { cookie: f.actor.cookie } }); assert.equal(list.status, 200); assert.equal((await list.json()).summary.awardCount, 1);
 });
 
-test('official Web page contract traverses real BFF GET/PATCH/void and preserves concurrent additions', { skip: !webDirectory }, async t => {
+test('official BFF accepts API UUID spellings and v7 IDs with actual list and export responses', { skip: !webDirectory }, async () => {
+  const actor = await piiOperator([{ role: 'super_admin' }]);
+  const random = randomUUID();
+  const v7 = random.slice(0, 14) + '7' + random.slice(15);
+  for (const id of [randomUUID(), v7]) {
+    await pool.query("INSERT INTO competition(id,slug,title,category,summary,department) VALUES($1,$2,'UUID契约合成赛事','合成','摘要','学院')", [id, id]);
+    for (const spelling of [id, id.toUpperCase()]) {
+      const pathname = `/api/admin/official-awards/competitions/${spelling}`;
+      const headers = { cookie: actor.cookie };
+      const direct = await apiRequest(pathname, { headers });
+      assert.equal(direct.status, 200, await direct.clone().text());
+      const relayed = await request(pathname, { headers });
+      assert.equal(relayed.status, 200, await relayed.clone().text());
+      assert.deepEqual(await relayed.json(), await direct.json());
+      for (const format of ['csv', 'xlsx']) {
+        const download = await request(pathname + `/export?view=award&format=${format}`, { headers });
+        assert.equal(download.status, 200, await download.clone().text());
+        const bytes = Buffer.from(await download.arrayBuffer());
+        assert.ok(bytes.length > 0);
+        assert.equal(XLSX.utils.sheet_to_json(XLSX.read(bytes, { type: 'buffer' }).Sheets[format === 'xlsx' ? '奖项名单' : 'Sheet1']).length, 0);
+      }
+    }
+  }
+});
+
+test('official Web page contract traverses real BFF GET/PATCH/void and preserves concurrent additions', { skip: !webDirectory }, async () => {
   const contractPath = path.join(webDirectory!, 'src/lib/contracts/official-awards.ts');
-  try { await stat(contractPath); } catch { t.skip('Companion Web has file transport only; the roster page is delivered in Web #140.'); return; }
+  assert.ok((await stat(contractPath)).isFile(), 'Configured companion Web must provide the official roster consumer; run test:contracts before HTTP tests.');
   const { parseOfficialAwardList } = await import(pathToFileURL(contractPath).href);
   const { buildAwardCorrection, toDrafts } = await import(pathToFileURL(path.join(webDirectory!, 'src/lib/official-awards/members.ts')).href);
   const f = await officialAwardReadHttpFixture();
