@@ -168,6 +168,20 @@ test("legacy public reads retain live version checks and never grant access from
   assert.equal((await f.get(key)).status, 401);
 });
 
+test("uploads reject expired session timestamps and fail closed on post-parse authorization failure", async () => {
+  const key = `uploads/private/avatar/user-${ownerId}/a.png`;
+  for (const sessionExpiresAt of [undefined, 0, Date.now() - 1]) {
+    const before = fixture(actor({ sessionExpiresAt }));
+    assert.equal((await before.get(key)).status, 403); assert.equal(before.state.reads, 0);
+    const during = fixture(); during.state.afterRead = () => { during.state.current = actor({ sessionExpiresAt }); };
+    assert.equal((await during.get(key)).status, 403); assert.equal(during.state.reads, 1);
+    const upload = fixture(); upload.state.afterParse = () => { upload.state.current = actor({ sessionExpiresAt }); };
+    assert.equal((await upload.post()).status, 401); assert.equal(upload.state.saves, 0);
+  }
+  const unavailable = fixture(); unavailable.state.afterParse = () => { unavailable.state.authorizationUnavailable = true; };
+  assert.equal((await unavailable.post()).status, 503); assert.equal(unavailable.state.saves, 0);
+});
+
 test("upload reads use the canonical parser for configured and legacy namespaces", async () => {
   const previous = process.env.S3_OBJECT_PREFIX; process.env.S3_OBJECT_PREFIX = "school-files";
   try {
