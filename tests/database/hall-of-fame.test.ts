@@ -8,6 +8,7 @@ import {
   createHallOfFameEntry,
   deleteHallOfFameEntry,
   getForUser,
+  getOneAdmin,
   listActive,
   listAllAdmin,
   updateHallOfFameEntry,
@@ -166,6 +167,13 @@ test("legacy active rows still render through the old repository and keep new co
     await entryIdForUser(candidate), firstEntry, secondEntry,
   ]);
   assert.equal(adminRows[1].tag, "旧标签一");
+  const firstAdmin = adminRows.find((row) => row.id === firstEntry)!;
+  assert.equal(firstAdmin.level, null);
+  assert.equal(firstAdmin.memberStatus, null);
+  assert.equal(firstAdmin.displayName, null);
+  assert.equal(firstAdmin.publicConsentAt, null);
+  assert.equal(firstAdmin.revision, 0);
+  assert.equal(firstAdmin.photoStatus, "unsubmitted");
 
   const raw = await entryRow(firstEntry);
   assert.equal(raw.level, null);
@@ -194,6 +202,60 @@ async function entryIdForUser(userId: string) {
   const { rows } = await query("SELECT id FROM hall_of_fame_entry WHERE user_id = $1", [userId]);
   return rows[0].id as string;
 }
+
+test("admin hall mapping exposes display snapshots and photo status without private keys", async () => {
+  const publishedUser = await createUser("正式照片成员");
+  const publishedEntryId = await insertExtendedEntry(publishedUser);
+
+  const pendingUser = await createUser("待审照片成员");
+  const { rows: pendingRows } = await query(
+    `INSERT INTO hall_of_fame_entry (
+       user_id, tag, status, level, member_status, display_name,
+       portrait_key, pending_portrait_key, pending_portrait_thumb_key, revision
+     ) VALUES ($1, '待审标签', 'candidate', 2, 'honorary', '待审展示名',
+       'uploads/private/hall/published.jpg', 'uploads/private/hall/pending.jpg',
+       'uploads/private/hall/pending-thumb.jpg', 3)
+     RETURNING id`,
+    [pendingUser],
+  );
+  const pendingEntryId = pendingRows[0].id as string;
+
+  const legacyUser = await createUser("无照片成员");
+  const legacyEntryId = await insertLegacyEntry(legacyUser);
+
+  const rows = await listAllAdmin();
+  const published = rows.find((row) => row.id === publishedEntryId)!;
+  assert.equal(published.level, 1);
+  assert.equal(published.memberStatus, "serving");
+  assert.equal(published.displayName, "合成展示名");
+  assert.equal(published.displayGrade, "2023级");
+  assert.equal(published.displayCollege, "合成学院");
+  assert.equal(published.displayMajor, "合成专业");
+  assert.equal(published.revision, 0);
+  assert.equal(published.photoStatus, "published");
+  assert.ok(published.publicConsentAt instanceof Date);
+  for (const key of [
+    "portraitKey", "portraitThumbKey", "pendingPortraitKey", "pendingPortraitThumbKey",
+  ]) {
+    assert.equal(key in published, false);
+  }
+
+  const pending = await getOneAdmin(pendingEntryId);
+  assert.ok(pending);
+  assert.equal(pending.level, 2);
+  assert.equal(pending.memberStatus, "honorary");
+  assert.equal(pending.displayName, "待审展示名");
+  assert.equal(pending.revision, 3);
+  assert.equal(pending.photoStatus, "pending");
+  assert.equal("portraitKey" in pending, false);
+  assert.equal("pendingPortraitKey" in pending, false);
+
+  const legacy = await getOneAdmin(legacyEntryId);
+  assert.ok(legacy);
+  assert.equal(legacy.level, null);
+  assert.equal(legacy.memberStatus, null);
+  assert.equal(legacy.photoStatus, "unsubmitted");
+});
 
 test("entry level, member status and revision are enforced by the database", async () => {
   const valid = await createUser("合法等级成员");
