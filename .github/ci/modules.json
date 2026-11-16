@@ -236,7 +236,9 @@
     "profiles": {
       "paths": [
         "src/lib/contracts/profiles.ts",
+        "src/lib/contracts/hall-of-fame.ts",
         "src/lib/constants/user-titles.ts",
+        "src/lib/constants/hall-of-fame.ts",
         "src/server/repositories/profile-",
         "src/server/repositories/me-profile-",
         "src/server/repositories/award-",
@@ -260,7 +262,9 @@
       ],
       "publicPaths": [
         "src/lib/contracts/profiles.ts",
+        "src/lib/contracts/hall-of-fame.ts",
         "src/lib/constants/user-titles.ts",
+        "src/lib/constants/hall-of-fame.ts",
         "src/server/services/user-title-service.ts",
         "src/server/repositories/profile-repository.ts",
         "src/server/repositories/award-showcase-repository.ts",
@@ -275,7 +279,8 @@
         "portal"
       ],
       "unitTests": [
-        "tests/unit/award-gallery.test.ts"
+        "tests/unit/award-gallery.test.ts",
+        "tests/unit/hall-of-fame-contract.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
