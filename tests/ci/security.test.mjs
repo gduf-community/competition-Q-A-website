@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
@@ -61,17 +62,25 @@ test("security inheritance covers API startup and its dynamic dependency closure
 });
 
 function schemaGateFixture() {
+  const dbNegative = { file: "tests/database/schema-fixture.test.ts", name: "database constraints reject invalid schema rows" };
   const baseFiles = new Map([
     [entry, 'import {db} from "@/lib/db/client"; import {withApiGuard} from "@/lib/security/api-guard"; export function POST(request){return withApiGuard(request,{auth:true},async()=>new Response(JSON.stringify(db)));}'],
     ["src/lib/db/client.ts", 'import * as schema from "./schema"; export const db = schema;'],
     ["src/lib/db/schema/index.ts", 'export * from "./sample";'],
     ["src/lib/db/schema/sample.ts", "export const schemaVersion = 1;"],
+    ["src/lib/db/migrations/0000_init.sql", "CREATE TABLE sample (id int);"],
     ["src/lib/security/api-guard.ts", "export async function withApiGuard(request, options, handler) { return handler(); }"],
     [negative.file, `import {test} from "node:test"; test(${JSON.stringify(negative.name)},()=>{});`],
+    [dbNegative.file, `import {test} from "node:test"; test(${JSON.stringify(dbNegative.name)},()=>{});`],
   ]);
   const files = new Map(baseFiles);
   files.set("src/lib/db/schema/sample.ts", "export const schemaVersion = 2;");
-  const schemaDigest = sourceGraph(files).entries.get(SCHEMA_ENTRY).digest;
+  const graph = sourceGraph(files);
+  const schemaDigest = graph.entries.get(SCHEMA_ENTRY).digest;
+  const affectedRoutes = [...graph.entries.keys()]
+    .filter(item => item !== SCHEMA_ENTRY && graph.filesFor(item).some(file => file.startsWith("src/lib/db/schema/")))
+    .sort();
+  const affectedRoutesSha256 = createHash("sha256").update(affectedRoutes.join("\n")).digest("hex");
   const policy = {
     version: 1,
     unit: "api",
@@ -81,12 +90,16 @@ function schemaGateFixture() {
       entry: SCHEMA_ENTRY,
       sha256: schemaDigest,
       scope: "Isolated schema expansion fixture: review covers migration, constraints, PII, rollback and affected routes.",
-      affectedRoutes: [entry],
+      migrationPlan: "Apply the additive migration, verify constraints and replay behavior before enabling any reader.",
+      rollbackPlan: "Keep new tables and nullable columns in place; roll back application code without dropping business data.",
+      dataImpact: "No existing row is rewritten and no PII column is added; old rows keep null schema fields.",
+      affectedRoutesSha256,
+      affectedRoutes,
       controls: Object.fromEntries(SCHEMA_CONTROLS.map(control => [control, `not-applicable: isolated schema fixture for ${control} has no runtime HTTP entry and no business data.`])),
-      negativeTests: [negative],
+      negativeTests: [dbNegative, negative],
     }],
   };
-  return { baseFiles, files, policy, schemaDigest };
+  return { baseFiles, files, policy, schemaDigest, dbNegative, affectedRoutes, affectedRoutesSha256 };
 }
 
 test("schema-only changes use one schema review instead of every route review", () => {
@@ -109,22 +122,45 @@ test("route changes next to a schema change still require route security evidenc
   assert.ok(errors.some(message => message.startsWith(entry + ": new/affected entry")));
 });
 
-test("any schema file change invalidates the previous schema review digest", () => {
-  const { baseFiles, files, policy } = schemaGateFixture();
-  files.set("src/lib/db/schema/sample.ts", "export const schemaVersion = 3;");
-  const errors = checkInheritance(files, policy, {}, "api", baseFiles);
-  assert.ok(errors.some(message => message.startsWith(SCHEMA_ENTRY + ": new/affected entry")));
+test("any schema or migration SQL change invalidates the previous schema review digest", () => {
+  for (const [file, content] of [
+    ["src/lib/db/schema/sample.ts", "export const schemaVersion = 3;"],
+    ["src/lib/db/migrations/0000_init.sql", "CREATE TABLE sample (id int, name text);"],
+  ]) {
+    const { baseFiles, files, policy } = schemaGateFixture();
+    files.set(file, content);
+    const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+    assert.ok(errors.some(message => message.startsWith(SCHEMA_ENTRY + ": new/affected entry")), file);
+  }
 });
 
-test("schema review requires scope, affected routes and executable evidence", () => {
+test("schema review requires structured migration evidence and a database test", () => {
   const { baseFiles, files, policy } = schemaGateFixture();
   policy.reviews[0].scope = "";
-  policy.reviews[0].affectedRoutes = [];
-  policy.reviews[0].negativeTests = [];
+  policy.reviews[0].migrationPlan = "";
+  policy.reviews[0].rollbackPlan = "";
+  policy.reviews[0].dataImpact = "";
+  policy.reviews[0].affectedRoutes = ["src/app/api/not-real/route.ts"];
+  policy.reviews[0].affectedRoutesSha256 = "0".repeat(64);
+  policy.reviews[0].negativeTests = [negative];
   const errors = checkInheritance(files, policy, {}, "api", baseFiles);
   assert.ok(errors.some(message => message.includes("schema review needs a concrete scope")));
-  assert.ok(errors.some(message => message.includes("schema review needs affectedRoutes")));
-  assert.ok(errors.some(message => message.includes("missing executable negative test evidence")));
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete migrationPlan")));
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete rollbackPlan")));
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete dataImpact")));
+  assert.ok(errors.some(message => message.includes("affectedRoutesSha256 does not match")));
+  assert.ok(errors.some(message => message.includes("affectedRoutes contains entries not in the current schema dependency graph")));
+  assert.ok(errors.some(message => message.includes("schema review needs an executable database negative test")));
+});
+
+test("removing the whole schema directory requires an explicit schemaRemoval review", () => {
+  const { baseFiles, policy } = schemaGateFixture();
+  const files = new Map(baseFiles);
+  for (const file of [...files.keys()]) {
+    if (file.startsWith("src/lib/db/schema/") || file.startsWith("src/lib/db/migrations/")) files.delete(file);
+  }
+  const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+  assert.ok(errors.some(message => message.includes("schema removal requires explicit schemaRemoval review")));
 });
 
 test("security inheritance resolves the real official award and club command guards", () => {

@@ -57,12 +57,13 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 
 ### Schema 边界（2026-11-16 增量）
 
-`check-security.mjs` 为 `src/lib/db/schema/` 增加独立入口 `schema:src/lib/db/schema`：
+`check-security.mjs` 为 `src/lib/db/schema/` 与 `src/lib/db/migrations/*.sql` 增加独立入口 `schema:src/lib/db/schema`：
 
-- 各 Route/脚本摘要仍包含 Schema 文件；只有当一个入口的闭包变化**全部**是 `src/lib/db/schema/` 文件时，才跳过该入口的逐 Route 复核，由 schema review 统一覆盖；
+- 各 Route/脚本摘要仍包含 Schema 文件；只有当一个入口的闭包变化**全部**是 `src/lib/db/schema/` 或迁移 SQL 文件时，才跳过该入口的逐 Route 复核，由 schema review 统一覆盖；
 - repository/Route/脚本代码变化不属于 schema-only，仍按原规则复核；
-- schema review 必须提供具体 `scope`、`affectedRoutes`，以及 `schema/sensitiveData/audit/stateMachine` 四类依据与可执行负向测试；
-- 本地已用「只给 `schema/profiles.ts` 加一行注释」验证：`security:check` 只报 **1 条** schema entry 失效，路线入口不再各报一条；
+- schema review 必须提供具体 `scope`、`migrationPlan`、`rollbackPlan`、`dataImpact`、`affectedRoutesSha256`（由依赖图计算）以及 `schema/sensitiveData/audit/stateMachine` 四类依据；至少一个 `tests/database/*.test.ts` 可执行负向测试；可选 `affectedRoutes` 必须全部是当前依赖图中的真实受影响入口；
+- 删除整个 Schema 目录时 `SCHEMA_ENTRY` 会消失；检查器会生成空摘要并要求 `schemaRemoval: true` 的显式 review，否则 fail-closed；
+- 本地已用「只给 `schema/profiles.ts` 加一行注释」验证：`security:check` 只报 **1 条** schema entry 失效，路线入口不再各报一条；SQL-only 变更也会触发 schema entry；
 - 门禁变更本身会改变 `scripts/check-security.mjs` 的摘要，因此该 PR 仍需为脚本 entry 补一条 review；策略本身不能被增量改动绕过。
 
 本地复现：先冻结安装，再运行 `SECURITY_BASE_SHA=<完整基线SHA> pnpm security:check`（PowerShell 使用 `$env:SECURITY_BASE_SHA`）；`node scripts/check-security.mjs snapshot` 输出当前入口摘要。`pnpm audit --json > build/security/audit.json` 后运行 `pnpm security:audit`；CodeQL `security-extended` 输出目录交给 `pnpm security:sast`。依赖扫描覆盖生产和开发依赖；moderate/high/critical、CodeQL 高危或 error、分析失败/缺失、密钥发现均失败。依赖例外绑定 GHSA/包/精确版本，SAST 例外绑定 finding fingerprint，均须原因和不超过 91 天的到期日并经 Review；初始无例外。Gitleaks 扫描 base..head 的提交范围，手动同 SHA 扫描最新提交；既有历史另由 GitHub 原生 Secret Scanning 覆盖，不能从增量通过推断历史无泄露。
