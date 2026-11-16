@@ -95,6 +95,43 @@ export const hallOfFameYearSchema = z
 
 export const hallOfFameRevisionSchema = z.number().int().min(0);
 
+/**
+ * 公开照片 URL 的出口白名单：
+ * - `/api/portal/assets?key=...&version=<64 hex>`（服务端签发版本，仍须重查发布资格）；
+ * - 旧公开上传 `/api/uploads?key=uploads/public/...`；
+ * - 拒绝后台 preview、私有 `uploads/private/...`、裸 key、缺失/伪造 version 和外链。
+ */
+const PUBLIC_ASSET_VERSION_RE = /^[a-f0-9]{64}$/i;
+export function isSafePublicPortraitUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  // API 的素材服务返回站内相对 URL；公开 DTO 不接受任意 host 或协议相对外链。
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return false;
+  let url: URL;
+  try {
+    url = new URL(trimmed, "https://web.invalid");
+  } catch {
+    return false;
+  }
+  if (url.pathname === "/api/portal/assets") {
+    const key = url.searchParams.get("key")?.trim() ?? "";
+    const version = url.searchParams.get("version")?.trim() ?? "";
+    return key.length > 0 && !key.includes("..") && PUBLIC_ASSET_VERSION_RE.test(version);
+  }
+  if (url.pathname === "/api/uploads") {
+    const key = (url.searchParams.get("key") ?? "")
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "");
+    return key.startsWith("uploads/public/") && !key.includes("..");
+  }
+  if (/\/photo-requests\/[^/]+\/preview$/i.test(url.pathname)) return false;
+  return false;
+}
+export const publicPortraitUrlSchema = z.string().refine(
+  isSafePublicPortraitUrl,
+  "公开照片必须是带有效 version 的受控公开素材 URL，不能是后台预览、私有 key 或外链",
+);
+
 // ---------------------------------------------------------------------------
 // 错误合同
 // ---------------------------------------------------------------------------
@@ -194,14 +231,15 @@ export type HallOfFameInviteRequest = z.infer<
 
 /**
  * 过渡期旧客户端兼容：只按 email 定位用户，保留旧的 tag/bio/adminBio/status/displayOrder。
- * 退出条件：新 Web 部署且连续两个发布周期无旧客户端邮箱请求后，在 A2 删除该分支。
+ * 旧请求不允许直接把 status 设为 active：首次公开前必须有正式照片、主动同意和资料核验，
+ * A2 必须在所有激活入口统一执行该前置条件。退出条件见合同文档。
  */
 export const hallOfFameLegacyInviteRequestSchema = z.strictObject({
   email: z.string().email("请输入有效邮箱地址。"),
   tag: z.string().trim().max(120).optional(),
   bio: z.string().trim().max(2000).optional(),
   adminBio: z.string().trim().max(2000).nullable().optional(),
-  status: z.enum(["invited", "candidate", "active"]).optional(),
+  status: z.enum(["invited", "candidate"]).optional(),
   displayOrder: z.number().int().optional(),
 });
 export type HallOfFameLegacyInviteRequest = z.infer<
@@ -261,7 +299,7 @@ export type HallOfFameMilestoneCreateRequest = z.infer<
 // 管理端 DTO
 // ---------------------------------------------------------------------------
 
-export const adminHallOfFameEntrySchema = z.strictObject({
+const adminHallOfFameEntryBaseSchema = z.strictObject({
   id: z.string(),
   userId: z.string(),
   userName: z.string(),
@@ -277,21 +315,45 @@ export const adminHallOfFameEntrySchema = z.strictObject({
   level: hallOfFameLevelSchema.nullable().optional(),
   memberStatus: hallOfFameMemberStatusSchema.nullable().optional(),
   photoStatus: hallOfFamePhotoStatusSchema.optional(),
-  portraitUrl: z.string().nullable().optional(),
-  portraitThumbUrl: z.string().nullable().optional(),
+  portraitUrl: publicPortraitUrlSchema.nullable().optional(),
+  portraitThumbUrl: publicPortraitUrlSchema.nullable().optional(),
   pendingPortraitUrl: z.string().nullable().optional(),
   publicConsentAt: z.string().nullable().optional(),
-  revision: hallOfFameRevisionSchema.optional(),
   displayOrder: z.number().int(),
   milestones: z.array(adminHallOfFameMilestoneSchema).optional(),
   updatedAt: z.string().optional(),
+});
+
+/** 新版管理响应必须带 revision：客户端下一次编辑/删除要用它做 CAS。 */
+export const adminHallOfFameEntrySchema = adminHallOfFameEntryBaseSchema.extend({
+  revision: hallOfFameRevisionSchema,
 });
 export type AdminHallOfFameEntry = z.infer<
   typeof adminHallOfFameEntrySchema
 >;
 
+/** 旧 API 响应的兼容形状：revision 可能缺失；新功能不得再返回该形状。 */
+export const adminHallOfFameLegacyEntrySchema =
+  adminHallOfFameEntryBaseSchema.extend({
+    revision: hallOfFameRevisionSchema.optional(),
+  });
+export type AdminHallOfFameLegacyEntry = z.infer<
+  typeof adminHallOfFameLegacyEntrySchema
+>;
+
 export const adminHallOfFameListResponseSchema = z.strictObject({
   data: z.array(adminHallOfFameEntrySchema),
+  permissions: z
+    .strictObject({
+      canManage: z.boolean().optional(),
+    })
+    .optional(),
+  message: z.string().optional(),
+});
+
+/** 旧 API 列表的兼容形状；只用于旧响应解析/对拍。 */
+export const adminHallOfFameLegacyListResponseSchema = z.strictObject({
+  data: z.array(adminHallOfFameLegacyEntrySchema),
   permissions: z
     .strictObject({
       canManage: z.boolean().optional(),
@@ -327,6 +389,17 @@ export const hallOfFameAdminUpdateRequestSchema = z.strictObject({
 });
 export type HallOfFameAdminUpdateRequest = z.infer<
   typeof hallOfFameAdminUpdateRequestSchema
+>;
+
+/**
+ * 管理删除/撤回也不是无条件 DELETE：必须带当前 revision，服务端做条件删除。
+ * 版本不匹配、目标已激活或已被其他操作改变时返回 409，不能静默删除。
+ */
+export const adminHallOfFameDeleteRequestSchema = z.strictObject({
+  expectedRevision: hallOfFameRevisionSchema,
+});
+export type HallOfFameAdminDeleteRequest = z.infer<
+  typeof adminHallOfFameDeleteRequestSchema
 >;
 
 // ---------------------------------------------------------------------------
@@ -580,8 +653,8 @@ export const publicHallOfFameLevelMemberSchema = z.strictObject({
   displayGrade: z.string().max(64).nullable().optional(),
   displayCollege: z.string().max(120).nullable().optional(),
   displayMajor: z.string().max(120).nullable().optional(),
-  portraitUrl: z.string().nullable().optional(),
-  portraitThumbUrl: z.string().nullable().optional(),
+  portraitUrl: publicPortraitUrlSchema.nullable().optional(),
+  portraitThumbUrl: publicPortraitUrlSchema.nullable().optional(),
   displayOrder: z.number().optional(),
 });
 export type PublicHallOfFameLevelMember = z.infer<
@@ -633,8 +706,8 @@ export const publicHallOfFameDetailSchema = z.strictObject({
   displayGrade: z.string().nullable().optional(),
   displayCollege: z.string().nullable().optional(),
   displayMajor: z.string().nullable().optional(),
-  portraitUrl: z.string().nullable().optional(),
-  portraitThumbUrl: z.string().nullable().optional(),
+  portraitUrl: publicPortraitUrlSchema.nullable().optional(),
+  portraitThumbUrl: publicPortraitUrlSchema.nullable().optional(),
   milestones: z.array(publicHallOfFameMilestoneSchema).optional(),
 });
 export type PublicHallOfFameEntry = z.infer<
