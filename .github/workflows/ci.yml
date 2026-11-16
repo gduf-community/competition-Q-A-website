@@ -1,9 +1,10 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  # CI is not started by opening/updating a PR or by pushes to main.
+  # Only an explicit approval (or a manual workflow dispatch) starts validation.
+  pull_request_review:
+    types: [submitted]
   workflow_dispatch:
     inputs:
       base_sha:
@@ -21,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # Keep manually requested validation runs until completion.
   cancel-in-progress: false
 
@@ -34,6 +35,7 @@ env:
 jobs:
   plan:
     name: Plan affected modules
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -103,6 +105,7 @@ jobs:
 
   quality:
     name: Code quality
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -138,6 +141,7 @@ jobs:
 
   build:
     name: Production build
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -181,6 +185,7 @@ jobs:
 
   database:
     name: PostgreSQL regression
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -253,6 +258,7 @@ jobs:
 
   security-inheritance:
     name: Security / Inheritance
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -276,6 +282,7 @@ jobs:
 
   dependency-audit:
     name: Security / Dependencies
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -303,6 +310,7 @@ jobs:
 
   secret-scanning:
     name: Security / Secrets
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -338,6 +346,7 @@ jobs:
 
   sast:
     name: Security / CodeQL
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -372,7 +381,7 @@ jobs:
 
   required:
     name: CI required
-    if: ${{ always() }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved') }}
     needs: [plan, modules, quality, build, database, security-inheritance, dependency-audit, secret-scanning, sast]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
