@@ -436,6 +436,12 @@ test("photo request status, expected revision and one-pending-per-entry are enfo
      VALUES ($1,$2,'uploads/private/hall/old-approved.jpg','approved',1)`,
     [entryId, userId],
   );
+  const { rows: withdrawn } = await query(
+    `INSERT INTO hall_of_fame_photo_request (entry_id, applicant_id, photo_key, status, expected_revision)
+     VALUES ($1,$2,'uploads/private/hall/withdrawn.jpg','withdrawn',1) RETURNING status`,
+    [entryId, userId],
+  );
+  assert.equal(withdrawn[0].status, "withdrawn");
   await rejectsWithCode(
     () => query(
       `INSERT INTO hall_of_fame_photo_request (entry_id, applicant_id, photo_key, expected_revision)
@@ -493,6 +499,10 @@ test("audit log rejects updates and deletes, and survives entry/user deletion", 
     "P0001",
   );
   await rejectsWithCode(() => query("DELETE FROM hall_of_fame_audit_log WHERE id=$1", [auditId]), "P0001");
+  await rejectsWithCode(
+    () => query("UPDATE hall_of_fame_audit_log SET entry_id=NULL WHERE id=$1", [auditId]),
+    "P0001",
+  );
 
   await deleteHallOfFameEntry(entryId);
   const { rows: retained } = await query(

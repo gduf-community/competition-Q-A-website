@@ -234,6 +234,15 @@ test("legacy database upgrades safely, preflight stops duplicates, failures roll
     assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_milestone WHERE id=$1", [milestoneRows[0].id])).rows[0].n, 1);
     assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_photo_request WHERE id=$1", [photoRows[0].id])).rows[0].n, 1);
     assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_audit_log WHERE id=$1", [auditRows[0].id])).rows[0].n, 1);
+
+    // 失败重试/回退演练：已有成员、履历、申请和审计后再次重放 0038/0039，数据不能丢。
+    await applyMigration(client, "0038_hall_of_fame_expand.sql");
+    await applyMigration(client, "0039_hall_of_fame_unique_user.sql");
+    assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_entry WHERE id=$1", [oldEntryId])).rows[0].n, 1);
+    assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_milestone WHERE id=$1", [milestoneRows[0].id])).rows[0].n, 1);
+    assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_photo_request WHERE id=$1", [photoRows[0].id])).rows[0].n, 1);
+    assert.equal((await query("SELECT count(*)::int AS n FROM hall_of_fame_audit_log WHERE id=$1", [auditRows[0].id])).rows[0].n, 1);
+
     const legacyAfterRollback = (await query(
       "SELECT tag, bio, admin_bio, status, display_order, revision FROM hall_of_fame_entry WHERE id=$1",
       [oldEntryId],
