@@ -1452,6 +1452,96 @@
           "name": "gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows"
         }
       ]
+    },
+    {
+      "entry": "schema:src/lib/db/schema",
+      "sha256": "e56c4530960c342077fa4a41246def3ed83bd8e470ddbb6f7c1344a5ccd47aa0",
+      "scope": "Database schema boundary: this entry covers src/lib/db/schema and src/lib/db/migrations SQL. Any schema-only change requires one current schema review instead of re-reviewing every route that imports the shared Drizzle schema. The review must cover migrations, constraints, legacy rows, PII/field classification, rollback, and a dependency-graph-derived affected route digest. Route/repository code changes still require normal route reviews.",
+      "migrationPlan": "Apply additive, replay-safe SQL in the documented order; run the disposable PostgreSQL migration harness twice and verify constraints, foreign keys and legacy rows before enabling readers.",
+      "rollbackPlan": "Roll back application code only; retain new tables, nullable columns, triggers, indexes and business data. Do not drop data-bearing objects during rollback.",
+      "dataImpact": "No existing row is rewritten by this gate change; future schema reviews must classify every new field as public, private, internal or PII and state the public DTO impact.",
+      "affectedRoutesSha256": "f45199a9873a96720fe91775fbbc1bc1ef462be0fa90bc0b76d30270ef7f491b",
+      "controls": {
+        "schema": "not-applicable: The schema digest is the review subject; migration/constraint checks are executable database tests and docs, not an HTTP request schema.",
+        "sensitiveData": "not-applicable: This seed review adds no field; future schema reviews must list PII/field classification and public DTO impact before approving.",
+        "audit": "not-applicable: The gate change writes no business state; schema reviews must add audit/rollback notes when a migration introduces mutable state.",
+        "stateMachine": "not-applicable: The gate change adds no business transition; schema reviews must describe status/level constraints when a migration introduces them."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema-only changes use one schema review instead of every route review"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema-only changes fail closed when the schema review is missing"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "route changes next to a schema change still require route security evidence"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "any schema or migration SQL change invalidates the previous schema review digest"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema review requires structured migration evidence and a database test"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
+        },
+        {
+          "file": "tests/database/award-members.test.ts",
+          "name": "gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/check-security.mjs",
+      "sha256": "92c045e96f67fa05645c7f4dd7ab24b2c095f18a9e44440f740aae7c7f86cc6a",
+      "scope": "CI security inheritance checker: adds a dedicated schema entry over schema code and migration SQL, a base-commit comparison, a dependency-graph affected-route digest, structured schema review fields and removal fail-closed behavior. The checker remains read-only over repository sources and git blobs.",
+      "controls": {
+        "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
+        "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
+        "currentPermissions": "not-applicable: No persisted user grants or object scopes are consumed; the checker only compares source-closure digests.",
+        "origin": "not-applicable: The command has no browser request, cookie, Origin header, redirect or HTTP response path.",
+        "rateLimit": "not-applicable: CI invokes the checker once per run; it has no public request loop, per-user quota or external paid request.",
+        "schema": "not-applicable: The checker validates policy/source structure, not request bodies; the new schema review path is covered by tests/ci/security.test.mjs.",
+        "bodyLimit": "not-applicable: The checker consumes repository source and git objects; it does not parse HTTP bodies, multipart or uploads.",
+        "responseLimit": "not-applicable: It emits a pass/fail message and a problem list only; no business response, list or export is produced.",
+        "cache": "not-applicable: No session, business DTO or publication eligibility is cached; only in-memory source maps are used for one run.",
+        "sensitiveData": "not-applicable: It reads repository source and digests only; it does not query or emit PII, secrets, tokens or production data.",
+        "audit": "not-applicable: The checker mutates no business state; CI logs and the process exit status are the only evidence.",
+        "stateMachine": "not-applicable: The gate change adds no business transition; it only classifies source-closure changes for review."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema-only changes use one schema review instead of every route review"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema-only changes fail closed when the schema review is missing"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "route changes next to a schema change still require route security evidence"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "any schema or migration SQL change invalidates the previous schema review digest"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema review requires structured migration evidence and a database test"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
+        }
+      ]
     }
   ],
   "auditExceptions": [],
