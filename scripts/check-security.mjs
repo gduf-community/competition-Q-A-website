@@ -94,6 +94,8 @@ const mechanismControls = new Map([
   ["src/app/api/me/award-certificates/route.ts#readAwardFormData", ["bodyLimit"]],
   ["src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent", ["authorization"]],
   ["src/server/services/public-asset-service.ts#getPublicAssetVersion", ["authorization", "currentPermissions", "sensitiveData"]],
+  // Private object policy owns every scope and revalidates the request session and references after I/O.
+  ["src/server/services/upload-download-service.ts#readPrivateUploadService", ["authorization", "currentPermissions", "sensitiveData"]],
   ["src/server/repositories/award-showcase-repository.ts#filterCurrentlyApprovedAwards", ["authorization", "currentPermissions"]],
   ...["listAwardMembersForUser", "listMyAwards", "deleteMyAward"].map(symbol =>
     [`src/server/repositories/award-showcase-repository.ts#${symbol}`, ["authorization"]]),

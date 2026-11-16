@@ -42,6 +42,7 @@
       "publicPaths": [
         "src/lib/",
         "src/server/services/upload-service.ts",
+        "src/server/services/upload-download-service.ts",
         "src/server/services/rich-text-content-service.ts",
         "src/server/repositories/user-repository.ts",
         "src/server/repositories/observability-repository.ts",
