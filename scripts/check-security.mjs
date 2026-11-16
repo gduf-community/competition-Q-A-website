@@ -33,17 +33,40 @@ function rejectsUnauthorized(statement) {
     /\bstatus\s*:\s*(?:401|403)\b/.test(last.expression.getText());
 }
 function isRejectingPredicateGuard(call) {
-  let node = call, negations = 0;
+  let node = call;
   while (node.parent && !ts.isIfStatement(node.parent)) {
     const parent = node.parent;
-    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) negations++;
+    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) { /* boolean negation */ }
     else if (ts.isParenthesizedExpression(parent)) { /* grouping only */ }
     else if (ts.isBinaryExpression(parent) &&
       [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind)) { /* composed guard */ }
     else return false;
     node = parent;
   }
-  return negations % 2 === 1 && node.parent && ts.isIfStatement(node.parent) &&
+  // With this predicate denied, the rejecting condition must be true even when
+  // other expressions are unknown. Counting ! alone accepts !role && false.
+  function whenDenied(expression) {
+    if (expression === call || expression.kind === ts.SyntaxKind.FalseKeyword) return false;
+    if (expression.kind === ts.SyntaxKind.TrueKeyword) return true;
+    if (ts.isParenthesizedExpression(expression)) return whenDenied(expression.expression);
+    if (ts.isPrefixUnaryExpression(expression) && expression.operator === ts.SyntaxKind.ExclamationToken) {
+      const value = whenDenied(expression.operand);
+      return value === undefined ? undefined : !value;
+    }
+    if (ts.isBinaryExpression(expression)) {
+      const left = whenDenied(expression.left), right = whenDenied(expression.right);
+      if (expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+        if (left === false || right === false) return false;
+        if (left === true && right === true) return true;
+      }
+      if (expression.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+        if (left === true || right === true) return true;
+        if (left === false && right === false) return false;
+      }
+    }
+    return undefined;
+  }
+  return whenDenied(node) === true && node.parent && ts.isIfStatement(node.parent) &&
     node.parent.expression === node && rejectsUnauthorized(node.parent.thenStatement);
 }
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
@@ -319,6 +342,16 @@ function testEvidence(files, evidence) {
   visit(ast); return found;
 }
 
+// Only call this with the policy read from the trusted base revision. A prior
+// review preserves that exact entry/dependency snapshot, not future changes.
+export function inheritedBaseline(basePolicy, baseEntries, currentFiles) {
+  return { ...basePolicy.baseline,
+    ...Object.fromEntries((basePolicy.reviews ?? [])
+      .filter(review => baseEntries.get(review.entry)?.digest === review.sha256 &&
+        review.negativeTests?.length && review.negativeTests.every(item => testEvidence(currentFiles, item)))
+      .map(review => [review.entry, review.sha256])) };
+}
+
 export function checkInheritance(files, policy, baseline, unit, baseFiles) {
   const problems = [], graph = sourceGraph(files);
   const baseGraph = baseFiles ? sourceGraph(baseFiles) : null;
@@ -427,18 +460,19 @@ export function main(root, args = process.argv.slice(2)) {
     const names = fs.readdirSync(directory).filter(name => name.endsWith(".sarif"));
     errors = names.length ? names.flatMap(name => checkSarif(JSON.parse(fs.readFileSync(path.join(directory, name), "utf8")), policy)) : ["No SAST result files"];
   } else {
+    const files = workingFiles(root);
     const base = process.env.SECURITY_BASE_SHA || git(root, ["rev-parse", "HEAD"]).trim();
     if (!/^[a-f0-9]{40}$/.test(base)) throw new Error("Security base must be a complete commit SHA");
     const baseFiles = revisionFiles(root, base);
     let baseline;
     const exists = git(root, ["ls-tree", "--name-only", base, "--", policyPath]).trim();
-    if (exists) baseline = JSON.parse(git(root, ["show", `${base}:${policyPath}`])).baseline;
+    if (exists) baseline = inheritedBaseline(JSON.parse(git(root, ["show", `${base}:${policyPath}`])), sourceGraph(baseFiles).entries, files);
     else {
       // The first gate PR must match its actual base, never its own invented baseline.
       const graph = sourceGraph(baseFiles);
       baseline = Object.fromEntries([...graph.entries].map(([name, state]) => [name, state.digest]));
     }
-    errors = checkInheritance(workingFiles(root), policy, baseline, policy.unit, baseFiles);
+    errors = checkInheritance(files, policy, baseline, policy.unit, baseFiles);
   }
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`Security ${args[0] ?? "inheritance"} passed`);
