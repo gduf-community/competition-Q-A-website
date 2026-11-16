@@ -945,9 +945,11 @@ test("club concurrent saves cannot overwrite the same published revision", async
   assert.equal((await getClubContentById(club.id))?.revision, 3);
 });
 
-for (const action of ["save", "publish"] as const) {
+for (const action of ["create", "save", "publish"] as const) {
   test(`club ${action} response retains its own committed revision when another save finishes before the response`, async t => {
-    const { actor, club } = await editableContentFixture();
+    const { actor, club, clubInput } = await editableContentFixture();
+    const contentId = action === "create" ? randomUUID() : club.id;
+    const committedRevision = action === "create" ? 1 : 2;
     const db = getDb();
     const transact = db.transaction.bind(db);
     let interleave = true;
@@ -958,29 +960,41 @@ for (const action of ["save", "publish"] as const) {
       const result = await transact(work, config);
       if (interleave) {
         interleave = false;
-        later = await updateClubContent(club.id, actor, club.clubSlug, {
-          expectedRevision: 2, title: "另一位编辑的新标题", content: "<p>另一位编辑的新正文</p>",
+        later = await updateClubContent(contentId, actor, club.clubSlug, {
+          expectedRevision: committedRevision, title: "另一位编辑的新标题", content: "<p>另一位编辑的新正文</p>",
         });
       }
       return result;
     });
-    const response = action === "save"
+    const response = action === "create"
+      ? await createClubContent(actor, { ...clubInput, commandId: contentId })
+      : action === "save"
       ? await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 1, title: "本次保存的标题", content: "<p>本次保存的正文</p>" })
       : await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
     assert.ok(later);
-    assert.equal(later.revision, 3);
+    assert.equal(later.revision, committedRevision + 1);
     assert.ok(response && "revision" in response && "title" in response && "content" in response);
-    assert.equal(response.revision, 2);
+    assert.equal(response.revision, committedRevision);
     assert.equal(response.title, action === "save" ? "本次保存的标题" : club.title);
     assert.equal(response.content, action === "save" ? "<p>本次保存的正文</p>" : club.content);
-    assert.equal((await getClubContentById(club.id))?.revision, 3);
+    assert.equal((await getClubContentById(contentId))?.revision, committedRevision + 1);
     // A client holding the first command's response must conflict, rather than
     // silently overwrite the later edit with its still-local input.
-    await assert.rejects(updateClubContent(club.id, actor, club.clubSlug, {
+    await assert.rejects(updateClubContent(contentId, actor, club.clubSlug, {
       expectedRevision: response.revision, title: "未经核对的覆盖",
     }), ClubStatusConflictError);
   });
 }
+
+test("club create replay cannot acknowledge a revision changed since the original creation", async () => {
+  const { actor, clubInput } = await editableContentFixture();
+  const command = { ...clubInput, commandId: randomUUID() };
+  const created = await createClubContent(actor, command);
+  assert.equal((await createClubContent(actor, command)).revision, 1);
+  await updateClubContent(created.id, actor, created.clubSlug, { expectedRevision: 1, title: "他人已编辑" });
+  await assert.rejects(createClubContent(actor, command), ClubStatusConflictError);
+  assert.equal((await getClubContentById(created.id))?.title, "他人已编辑");
+});
 
 test("club commit rejects revoked grants after object preparation and preserves published bytes", async t => {
   const { actor, club } = await editableContentFixture();

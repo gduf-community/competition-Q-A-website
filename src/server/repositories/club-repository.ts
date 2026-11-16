@@ -442,7 +442,7 @@ export async function createClubContentRecord(
   authorId: string,
   input: Omit<CreateClubContentInput, "content"> & { content: StoredRichTextContent },
   meta: OperationMeta = {},
-): Promise<void> {
+): Promise<ClubContentRow> {
   const db = assertDb();
 
   const recruitmentStartAt = toDateOrNull(input.recruitmentStartAt) ?? null;
@@ -450,7 +450,7 @@ export async function createClubContentRecord(
   const eventStartAt = toDateOrNull(input.eventStartAt) ?? null;
   const eventEndAt = toDateOrNull(input.eventEndAt) ?? null;
 
-  await db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     await assertCurrentClubWriteAuthorization(tx, authorId, input.clubSlug, "save");
     const [row] = await tx
       .insert(clubContents)
@@ -490,9 +490,9 @@ export async function createClubContentRecord(
     });
 
     await assertCurrentClubWriteAuthorization(tx, authorId, input.clubSlug, "save");
-    return row.id;
+    return row;
   });
-
+  return toClubContentRow(created);
 }
 
 function buildUpdateDescription(
@@ -545,7 +545,7 @@ export async function changeClubContentStatusRecord(
   action: "publish" | "offline" | "delete" | "archive", operatorId: string, meta: OperationMeta = {},
 ) {
   const db = assertDb();
-  return db.transaction(async tx => {
+  const committed = await db.transaction(async tx => {
     const [row] = await tx.select().from(clubContents).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug))).for("update");
     if (!row) throw new ClubNotFoundError("内容不存在。");
     await assertCurrentClubWriteAuthorization(tx, operatorId, clubSlug, action);
@@ -558,15 +558,17 @@ export async function changeClubContentStatusRecord(
     const allowed = action === "publish" ? ["draft", "offline"] : action === "offline" ? ["published"] : action === "delete" ? ["draft", "offline"] : ["offline"];
     if (!allowed.includes(row.status)) throw new ClubStatusConflictError("当前状态不允许此操作。");
     const next = action === "publish" ? "published" : action === "archive" ? "archived" : "offline";
+    let updated = row;
     if (action === "delete") {
       await tx.delete(clubContents).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
     } else {
-      await tx.update(clubContents).set({ status: next, revision: expectedRevision + 1, updatedAt: new Date(), ...(action === "publish" ? { publishedAt: row.publishedAt ?? new Date() } : {}), ...(action === "archive" ? { archivedAt: new Date() } : {}) }).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
+      [updated] = await tx.update(clubContents).set({ status: next, revision: expectedRevision + 1, updatedAt: new Date(), ...(action === "publish" ? { publishedAt: row.publishedAt ?? new Date() } : {}), ...(action === "archive" ? { archivedAt: new Date() } : {}) }).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision))).returning();
     }
     await tx.insert(clubContentLogs).values({ contentId: action === "delete" ? null : contentId, operatorId, operatorName: meta.operatorName, action, oldStatus: row.status, newStatus: action === "delete" ? null : next, oldRevision: expectedRevision, newRevision: expectedRevision + 1, description: `${action}: club=${clubSlug} content=${contentId}`, ipAddress: meta.ipAddress, userAgent: meta.userAgent });
     await assertCurrentClubWriteAuthorization(tx, operatorId, clubSlug, action);
-    return { ...row, status: next, revision: expectedRevision + 1 };
+    return updated;
   });
+  return action === "delete" ? { id: contentId } : toClubContentRow(committed);
 }
 
 // Compatibility exports cannot write old review states, even outside HTTP.
@@ -592,7 +594,7 @@ export async function updateClubContentRecord(
   operatorId: string,
   input: Omit<UpdateClubContentInput, "content"> & { content?: StoredRichTextContent },
   meta: OperationMeta = {},
-): Promise<void> {
+): Promise<ClubContentRow> {
   const db = assertDb();
   const existing = await getClubContentWriteState(contentId);
   if (!existing) throw new ClubNotFoundError("内容不存在。");
@@ -624,7 +626,7 @@ export async function updateClubContentRecord(
 
   const description = buildUpdateDescription(existing, { ...input, content: input.content?.html });
 
-  await db.transaction(async (tx) => {
+  const committed = await db.transaction(async (tx) => {
     const [locked] = await tx.select().from(clubContents).where(eq(clubContents.id, contentId)).for("update");
     if (!locked || locked.clubSlug !== baseline.clubSlug || locked.revision !== baseline.revision || locked.status !== baseline.status) throw new ClubStatusConflictError();
     await assertCurrentClubWriteAuthorization(tx, operatorId, baseline.clubSlug, "save");
@@ -640,7 +642,7 @@ export async function updateClubContentRecord(
           sql`xmin::text = ${baseline.version}`,
         ),
       )
-      .returning({ id: clubContents.id });
+      .returning();
     if (rows.length === 0) {
       throw new ClubStatusConflictError("内容状态已变更，请刷新后重试。");
     }
@@ -659,8 +661,10 @@ export async function updateClubContentRecord(
       userAgent: meta.userAgent ?? null,
     });
     await assertCurrentClubWriteAuthorization(tx, operatorId, baseline.clubSlug, "save");
+    return rows[0];
   });
-
+  // Hydrate the row this command committed, never a later writer's revision.
+  return toClubContentRow(committed);
 }
 
 export async function listContentsForReview(

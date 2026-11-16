@@ -664,13 +664,19 @@ test("actual club and experience adapters retain ownership, conflict status and 
   const uploadForm = new FormData(); uploadForm.set("scope", "club"); uploadForm.set("clubSlug", clubsData[0].id); uploadForm.set("files", new File([new Uint8Array(image)], "http-cover.png", { type: "image/png" }));
   const upload = await request("/api/uploads", { method: "POST", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf }, body: uploadForm });
   assert.equal(upload.status, 201); const coverImage = (await upload.json()).files[0].publicUrl;
-  const createClub = await request(clubPath, { method: "POST", headers: adminHeaders,
-    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage }) });
+  const clubCreation = { commandId: randomUUID(), contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage };
+  const createClub = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify(clubCreation) });
   assert.equal(createClub.status, 201); assertSecurity(createClub, true);
   const club = (await createClub.json()).data;
+  const replayCreation = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify(clubCreation) });
+  assert.equal(replayCreation.status, 201);
+  assert.equal((await replayCreation.json()).data.revision, 1);
   const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
     body: JSON.stringify({ expectedRevision: 1, content: "<p>社团修改</p>" }) });
   assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
+  const changedCreation = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify(clubCreation) });
+  assert.equal(changedCreation.status, 409); assertSecurity(changedCreation, true);
+  assert.equal((await changedCreation.json()).code, "VERSION_CONFLICT");
   const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
   const freshClubData = await freshClub.json();
   assert.equal(freshClubData.data.content, "<p>社团修改</p>");
