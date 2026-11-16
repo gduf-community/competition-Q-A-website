@@ -156,6 +156,7 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
   IF TG_OP = 'UPDATE'
+     AND pg_trigger_depth() > 1
      AND OLD.entry_id IS NOT NULL
      AND NEW.entry_id IS NULL
      AND (to_jsonb(NEW) - 'entry_id') = (to_jsonb(OLD) - 'entry_id') THEN
