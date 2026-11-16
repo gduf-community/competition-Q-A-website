@@ -68,7 +68,8 @@
         "tests/ci/email-confirmation.test.mjs",
         "tests/ci/resend-email.test.mjs",
         "tests/unit/s3-config.test.ts",
-        "tests/unit/multipart-upload.test.ts"
+        "tests/unit/multipart-upload.test.ts",
+        "tests/unit/upload-authorization.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
