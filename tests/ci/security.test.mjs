@@ -240,9 +240,10 @@ test("SAST gate rejects high findings, failed analysis and malformed reports", (
   assert.ok(checkSarif(report, {}).length);
 });
 
-test("PR security workflow has isolated credentials, immutable scanners and required failures", () => {
+test("approval-gated security workflow has isolated credentials, immutable scanners and required failures", () => {
   const workflow = fs.readFileSync(".github/workflows/ci.yml", "utf8");
-  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /pull_request_review:/);
+  assert.match(workflow, /types: \[submitted\]/);
   assert.doesNotMatch(workflow, /pull_request_target|secrets\.|contents: write|id-token: write|self-hosted/);
   assert.match(workflow, /security-events: write/);
   assert.match(workflow, /gitleaks_8\.30\.1_linux_x64/);
@@ -262,7 +263,9 @@ test("security categories run independently and every job is required even after
   const jobs = Object.fromEntries(starts.map((match, index) => [match[1], source.slice(match.index, starts[index + 1]?.index)]));
   for (const id of ["security-inheritance", "dependency-audit", "secret-scanning", "sast"]) {
     assert.ok(jobs[id], id);
-    assert.doesNotMatch(jobs[id], /^    (?:needs|if|continue-on-error):|continue-on-error:\s*true/m, id);
+    assert.match(jobs[id], /needs: \[plan\]/);
+    assert.match(jobs[id], /github\.event\.review\.state == .approved./);
+    assert.doesNotMatch(jobs[id], /continue-on-error:\s*true/);
   }
   assert.match(jobs["security-inheritance"], /run: pnpm run security:check/);
   assert.doesNotMatch(jobs["security-inheritance"], /pnpm audit|gitleaks|codeql-action/);
@@ -272,15 +275,18 @@ test("security categories run independently and every job is required even after
   assert.match(jobs["secret-scanning"], /gitleaks.*git \. --log-opts/);
   assert.doesNotMatch(jobs["secret-scanning"], /pnpm|setup-node|codeql-action/);
   for (const id of ["security-inheritance", "secret-scanning"]) {
-    assert.match(jobs[id], /ref: \$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}/);
+    assert.ok(jobs[id].includes("ref: ${{ needs.plan.outputs.head_sha }}"));
     assert.match(jobs[id], /fetch-depth: 0/);
-    assert.match(jobs[id], /SECURITY_BASE_SHA: \$\{\{ github.event.pull_request.base.sha \|\| inputs.base_sha \|\| github.event.before \|\| github.sha \}\}/);
+    assert.ok(jobs[id].includes("SECURITY_BASE_SHA: ${{ needs.plan.outputs.base_sha }}"));
   }
   assert.match(jobs.sast, /codeql-action\/analyze/);
   assert.match(jobs.sast, /check-security\.mjs sarif/);
-  assert.match(jobs.required, /if: \$\{\{ always\(\) \}\}/);
+  assert.ok(jobs.required.includes("if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved') }}"));
   const requiredIds = jobs.required.match(/needs: \[([^\]]+)\]/)[1].split(",").map(id => id.trim()).sort();
-  const allIds = Object.keys(jobs).filter(id => id !== "required").sort();
+  const allIds = ["plan", "modules", "quality", "build", "database", "security-inheritance", "dependency-audit", "secret-scanning", "sast"].sort();
+  assert.ok(jobs["report-reviewed-sha"].includes("needs: [plan, required]"));
+  assert.ok(jobs["report-reviewed-sha"].includes("statuses: write"));
+  assert.ok(jobs["report-reviewed-sha"].includes("context:'CI approved'"));
   assert.deepEqual(requiredIds, allIds);
   const results = [...jobs.required.matchAll(/([A-Z_]+_RESULT): \$\{\{ needs\.([\w-]+)\.result \}\}/g)];
   assert.deepEqual(results.map(([, , id]) => id).sort(), allIds);
