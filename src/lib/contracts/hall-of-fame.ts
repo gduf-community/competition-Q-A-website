@@ -102,17 +102,20 @@ export const hallOfFameRevisionSchema = z.number().int().min(0);
  * - 拒绝后台 preview、私有 `uploads/private/...`、裸 key、缺失/伪造 version 和外链。
  */
 const PUBLIC_ASSET_VERSION_RE = /^[a-f0-9]{64}$/i;
+const PUBLIC_URL_BASE = new URL("https://web.invalid");
 export function isSafePublicPortraitUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
-  // API 的素材服务返回站内相对 URL；公开 DTO 不接受任意 host 或协议相对外链。
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return false;
+  // API 的素材服务返回站内相对 URL；公开 DTO 不接受任意 host、协议相对外链或反斜杠。
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) return false;
   let url: URL;
   try {
-    url = new URL(trimmed, "https://web.invalid");
+    url = new URL(trimmed, PUBLIC_URL_BASE);
   } catch {
     return false;
   }
+  // WHATWG URL 可能把 "/\\evil.example/..." 解析成外部 origin；必须再校验解析结果。
+  if (url.origin !== PUBLIC_URL_BASE.origin) return false;
   if (url.pathname === "/api/portal/assets") {
     const key = url.searchParams.get("key")?.trim() ?? "";
     const version = url.searchParams.get("version")?.trim() ?? "";

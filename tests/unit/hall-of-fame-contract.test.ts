@@ -307,6 +307,7 @@ test("public portrait URL schema rejects admin preview, private keys and unversi
     "/api/portal/assets?key=uploads%2Fprivate%2Fhall_portrait%2Fuser-test%2Fportrait.webp&version=short",
     "https://evil.example/portrait.webp",
     "https://gduf.example/api/portal/assets?key=uploads%2Fprivate%2Fhall_portrait%2Fuser-test%2Fportrait.webp&version=" + "a".repeat(64),
+    "/\\evil.example/api/portal/assets?key=abc&version=" + "a".repeat(64),
   ];
   for (const url of badUrls) {
     assert.equal(contract.publicPortraitUrlSchema.safeParse(url).success, false, url);
