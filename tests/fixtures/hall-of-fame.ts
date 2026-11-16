@@ -9,6 +9,7 @@
 
 import type {
   AdminHallOfFameEntry,
+  AdminHallOfFameLegacyEntry,
   AdminHallOfFameMilestone,
   AdminHallOfFamePhotoRequest,
   HallOfFameCandidate,
@@ -401,6 +402,37 @@ export const syntheticAdminEntries: AdminHallOfFameEntry[] = [
     updatedAt: "2026-11-01T00:00:00.000Z",
   },
 ];
+
+/** 旧管理响应兼容形状：刻意为 revision 缺失。 */
+export const syntheticLegacyAdminEntry: AdminHallOfFameLegacyEntry = {
+  id: SYNTHETIC_ENTRY_IDS.wangActive,
+  userId: SYNTHETIC_USER_IDS.wangActive,
+  userName: "王现役",
+  displayName: "王现役",
+  displayGrade: "2023级",
+  displayCollege: "信息学院",
+  displayMajor: "软件工程",
+  college: "信息学院",
+  tag: "算法竞赛一等奖",
+  bio: "长期参与算法设计与数据建模赛事。",
+  adminBio: null,
+  status: "active",
+  level: 2,
+  memberStatus: "serving",
+  photoStatus: "published",
+  portraitUrl: SYNTHETIC_PORTRAIT_URL,
+  portraitThumbUrl: SYNTHETIC_PORTRAIT_THUMB_URL,
+  pendingPortraitUrl: null,
+  publicConsentAt: "2026-10-01T08:00:00.000Z",
+  displayOrder: 1,
+  milestones: syntheticAdminMilestones,
+  updatedAt: "2026-11-10T10:00:00.000Z",
+};
+
+export const syntheticLegacyAdminListResponse = {
+  data: [syntheticLegacyAdminEntry],
+  permissions: { canManage: true },
+};
 
 export const syntheticAdminListResponse = {
   data: syntheticAdminEntries,

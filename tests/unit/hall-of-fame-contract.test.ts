@@ -125,6 +125,7 @@ test("candidate and invite contracts parse and reject unsafe shapes", () => {
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, achievementYear: 2100, eventYear: 2100 }).success, true);
   assertRejected(contract.hallOfFameInviteRequestSchema, { ...fixtures.syntheticInviteRequest, eventYear: undefined }, "missing eventYear");
   assert.equal(contract.hallOfFameLegacyInviteRequestSchema.safeParse(fixtures.syntheticLegacyInviteRequest).success, true);
+  assertRejected(contract.hallOfFameLegacyInviteRequestSchema, { ...fixtures.syntheticLegacyInviteRequest, status: "active" }, "legacy email cannot create active");
   assert.equal(contract.hallOfFameInviteRequestUnionSchema.safeParse(fixtures.syntheticInviteRequest).success, true);
   assert.equal(contract.hallOfFameInviteRequestUnionSchema.safeParse(fixtures.syntheticLegacyInviteRequest).success, true);
   assert.equal(contract.hallOfFameInviteRequestUnionSchema.safeParse(fixtures.syntheticInviteWithBothIdentifiers).success, false);
@@ -139,12 +140,21 @@ test("candidate and invite contracts parse and reject unsafe shapes", () => {
 test("admin entry, list and edit contracts keep CAS and forbid direct level edits", () => {
   assert.equal(contract.adminHallOfFameListResponseSchema.safeParse(fixtures.syntheticAdminListResponse).success, true);
   assert.equal(contract.adminHallOfFameListResponseSchema.safeParse(fixtures.syntheticAdminListSupervisorResponse).success, true);
+  assert.equal(contract.adminHallOfFameLegacyListResponseSchema.safeParse(fixtures.syntheticLegacyAdminListResponse).success, true);
+  assert.equal(contract.adminHallOfFameLegacyEntrySchema.safeParse(fixtures.syntheticLegacyAdminEntry).success, true);
+  assertRejected(contract.adminHallOfFameListResponseSchema, fixtures.syntheticLegacyAdminListResponse, "new admin list requires revision");
   for (const entry of fixtures.syntheticAdminEntries) {
     assert.equal(contract.adminHallOfFameEntrySchema.safeParse(entry).success, true, entry.id);
+    assertRejected(contract.adminHallOfFameEntrySchema, { ...entry, revision: undefined }, "new admin entry requires revision");
   }
   assert.equal(contract.adminHallOfFameEntryResponseSchema.safeParse({ data: fixtures.syntheticAdminEntries[0] }).success, true);
   assert.equal(contract.hallOfFameSuccessResponseSchema.safeParse({ success: true }).success, true);
   assertRejected(contract.hallOfFameSuccessResponseSchema, { success: false }, "success must be true");
+
+  assert.equal(contract.adminHallOfFameDeleteRequestSchema.safeParse({ expectedRevision: 3 }).success, true);
+  assertRejected(contract.adminHallOfFameDeleteRequestSchema, {}, "delete requires expectedRevision");
+  assertRejected(contract.adminHallOfFameDeleteRequestSchema, { expectedRevision: -1 }, "delete revision must be non-negative");
+  assertRejected(contract.adminHallOfFameDeleteRequestSchema, { expectedRevision: 3, force: true }, "delete rejects unknown fields");
 
   const update = {
     expectedRevision: 3,
@@ -286,6 +296,36 @@ test("public overview/detail/profile contracts enforce exact counts and three le
   assert.equal(contract.publicProfileSchema.safeParse(fixtures.syntheticLegacyPublicProfile).success, true);
   assert.equal(contract.publicProfileResponseSchema.safeParse({ profile: fixtures.syntheticPublicProfile }).success, true);
   assert.equal(contract.hallOfFameEntriesResponseSchema.safeParse(fixtures.syntheticLegacyEntriesResponse).success, true);
+});
+
+test("public portrait URL schema rejects admin preview, private keys and unversioned assets", () => {
+  const badUrls = [
+    "/api/admin/hall-of-fame/photo-requests/30000000-0000-4000-8000-000000000301/preview",
+    "/api/uploads?key=uploads/private/hall_portrait/user-test/portrait.webp",
+    "hall_portrait/private/hall_portrait/user-test/portrait.webp",
+    "/api/portal/assets?key=uploads%2Fprivate%2Fhall_portrait%2Fuser-test%2Fportrait.webp",
+    "/api/portal/assets?key=uploads%2Fprivate%2Fhall_portrait%2Fuser-test%2Fportrait.webp&version=short",
+    "https://evil.example/portrait.webp",
+    "https://gduf.example/api/portal/assets?key=uploads%2Fprivate%2Fhall_portrait%2Fuser-test%2Fportrait.webp&version=" + "a".repeat(64),
+  ];
+  for (const url of badUrls) {
+    assert.equal(contract.publicPortraitUrlSchema.safeParse(url).success, false, url);
+    assertRejected(
+      contract.publicHallOfFameDetailSchema,
+      { ...fixtures.syntheticPublicProfile.hallOfFame, portraitUrl: url },
+      `detail ${url}`,
+    );
+    assertRejected(
+      contract.publicHallOfFameLevelMemberSchema,
+      { ...fixtures.syntheticPublicLevel2Detail.members[0], portraitUrl: url },
+      `level member ${url}`,
+    );
+  }
+  assert.equal(contract.publicPortraitUrlSchema.safeParse(fixtures.SYNTHETIC_PORTRAIT_URL).success, true);
+  assert.equal(
+    contract.publicPortraitUrlSchema.safeParse(fixtures.SYNTHETIC_PORTRAIT_THUMB_URL).success,
+    true,
+  );
 });
 
 test("public DTOs never carry private keys, PII or internal review fields", () => {
