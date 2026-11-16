@@ -7,7 +7,7 @@ import { test } from 'node:test';
 class EmailConfirmationUnconfirmedError extends Error {}
 const payload = { to:['synthetic@example.invalid'], subject:'synthetic', html:'synthetic', text:'synthetic' };
 function load(path, names, mocks) {
-  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
+  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n').replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, '');
   return vm.runInNewContext(stripTypeScriptTypes(source) + `\n({${names}})`, { AbortSignal, EmailConfirmationUnconfirmedError, ...mocks });
 }
 function provider(responses, overrides = {}) {
