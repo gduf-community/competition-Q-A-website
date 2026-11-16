@@ -1455,13 +1455,12 @@
     },
     {
       "entry": "schema:src/lib/db/schema",
-      "sha256": "d0181f59ee7ac1ef4954e4b6af258fa385dba6c80534b4ea79e475b1c205298c",
-      "scope": "Database schema boundary: this entry covers all files under src/lib/db/schema. Any schema-only change requires one current schema review instead of re-reviewing every route that imports the shared Drizzle schema. The review must cover migrations, constraints, legacy rows, PII/field classification, rollback, and the affected route list. Route/repository code changes still require normal route reviews.",
-      "affectedRoutes": [
-        "src/app/api/**/route.ts",
-        "src/proxy.ts",
-        "src/instrumentation.ts"
-      ],
+      "sha256": "e56c4530960c342077fa4a41246def3ed83bd8e470ddbb6f7c1344a5ccd47aa0",
+      "scope": "Database schema boundary: this entry covers src/lib/db/schema and src/lib/db/migrations SQL. Any schema-only change requires one current schema review instead of re-reviewing every route that imports the shared Drizzle schema. The review must cover migrations, constraints, legacy rows, PII/field classification, rollback, and a dependency-graph-derived affected route digest. Route/repository code changes still require normal route reviews.",
+      "migrationPlan": "Apply additive, replay-safe SQL in the documented order; run the disposable PostgreSQL migration harness twice and verify constraints, foreign keys and legacy rows before enabling readers.",
+      "rollbackPlan": "Roll back application code only; retain new tables, nullable columns, triggers, indexes and business data. Do not drop data-bearing objects during rollback.",
+      "dataImpact": "No existing row is rewritten by this gate change; future schema reviews must classify every new field as public, private, internal or PII and state the public DTO impact.",
+      "affectedRoutesSha256": "f45199a9873a96720fe91775fbbc1bc1ef462be0fa90bc0b76d30270ef7f491b",
       "controls": {
         "schema": "not-applicable: The schema digest is the review subject; migration/constraint checks are executable database tests and docs, not an HTTP request schema.",
         "sensitiveData": "not-applicable: This seed review adds no field; future schema reviews must list PII/field classification and public DTO impact before approving.",
@@ -1483,18 +1482,26 @@
         },
         {
           "file": "tests/ci/security.test.mjs",
-          "name": "any schema file change invalidates the previous schema review digest"
+          "name": "any schema or migration SQL change invalidates the previous schema review digest"
         },
         {
           "file": "tests/ci/security.test.mjs",
-          "name": "schema review requires scope, affected routes and executable evidence"
+          "name": "schema review requires structured migration evidence and a database test"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
+        },
+        {
+          "file": "tests/database/award-members.test.ts",
+          "name": "gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows"
         }
       ]
     },
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "4da80b0cfeea12998c55440cb043d6247d0769e6851aba4b740bcac90369d6ad",
-      "scope": "CI security inheritance checker: adds a dedicated schema entry and a base-commit comparison so schema-only changes require one schema review while route/repository code changes still require per-route evidence. The checker remains read-only over repository sources and git blobs.",
+      "sha256": "92c045e96f67fa05645c7f4dd7ab24b2c095f18a9e44440f740aae7c7f86cc6a",
+      "scope": "CI security inheritance checker: adds a dedicated schema entry over schema code and migration SQL, a base-commit comparison, a dependency-graph affected-route digest, structured schema review fields and removal fail-closed behavior. The checker remains read-only over repository sources and git blobs.",
       "controls": {
         "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
         "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
@@ -1524,7 +1531,15 @@
         },
         {
           "file": "tests/ci/security.test.mjs",
-          "name": "any schema file change invalidates the previous schema review digest"
+          "name": "any schema or migration SQL change invalidates the previous schema review digest"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema review requires structured migration evidence and a database test"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
         }
       ]
     }
