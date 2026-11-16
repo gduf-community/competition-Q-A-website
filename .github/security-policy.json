@@ -271,7 +271,7 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "0fff85820b72853cf324a08d6a115c10107233b1bdc067fcdc131d0f6059d7bc",
+      "sha256": "4d15dd163539c1cb06b7606f6b91c9387b1df591c7085ee64276e03f72733b7e",
       "controls": {
         "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
         "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
@@ -298,9 +298,17 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "a session reader cannot prove authentication or current permissions"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "compound role guards must reject whenever the role predicate is false"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "trusted prior reviews inherit only exact snapshots, never candidate self-approval or changed dependencies"
         }
       ],
-      "scope": "undefined; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration."
+      "scope": "2026-11-16 governance: finite Boolean analysis rejects non-enforcing compound role guards. Only exact entry/dependency digests from the trusted base policy's existing baseline and reviews are inherited; candidate self-approval, changed dependencies and new entries remain subject to strict checks. No business route, stored baseline or exception changes; old upload object authorization is inherited, not newly proven. New negative tests and historical replay recorded separately."
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",

@@ -14,3 +14,9 @@ Node.js 22.23.3、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-
 文档入口为 docs/README.md → modules/README.md、路由与接口索引.md、archive/README.md；新增或移动文档维护全部入口。运行 node scripts/check-docs.mjs 和 git diff --check。源码、单元/DB/HTTP、浏览器、远程 CI 和生产证据分别陈述。
 
 针对 PR/提交区间/远程分支的正式 Review 先读 docs/AI边界与安全评审提示词.md，默认增量只读；普通开发不扩大为全仓审计。Review 沿 HTTP、权限、服务、仓储、Schema 与 Web 调用链，检查平行入口、安全头、契约和专项边界；未授权不推送、合并、部署或生产写入。结论给精确路径/行号并区分新增、既有和待验证问题。
+
+## 规则与执行约束
+
+| 规则 | 执行约束 |
+| --- | --- |
+| 新增或受影响入口的安全继承中，角色谓词为 false 时必须保证进入拒绝分支；历史已审代码只能按受信 base 的精确入口/依赖摘要继承 | `scripts/check-security.mjs` 的有限布尔检查和 `inheritedBaseline`；`node --test tests/ci/security.test.mjs` 验证组合条件、依赖变化和候选自批无效，由 `pnpm test:ci` 和 CI 执行 |

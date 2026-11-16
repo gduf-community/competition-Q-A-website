@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { controls, matrix, workingFiles, revisionFiles, sourceGraph, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS } from "../../scripts/check-security.mjs";
+import { controls, matrix, workingFiles, revisionFiles, sourceGraph, inheritedBaseline, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS } from "../../scripts/check-security.mjs";
 
 test("security baseline reads real git blobs and refuses option-like revisions", () => {
   const root = process.cwd(), head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -285,6 +285,55 @@ test("compound role guards must reject whenever the role predicate is false", ()
     assert.equal(errors.some(error => error.includes("authorization evidence")), !rejects, condition);
     if (rejects) assert.deepEqual(errors, [], condition);
   }
+});
+
+test("trusted prior reviews inherit only exact snapshots, never candidate self-approval or changed dependencies", () => {
+  const route = `import {withApiGuard} from "@/lib/security/api-guard";
+    import {canAccessDashboard} from "@/lib/auth/authorization";
+    export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+      if (!canAccessDashboard(sessionUser) && false) return new Response("denied",{status:403});
+      return new Response("private");
+    });}`;
+  const { files, policy } = fixture(route);
+  const helper = "src/lib/auth/authorization.ts";
+  files.set(helper, "export function canAccessDashboard(){return false;}");
+  policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+  policy.reviews[0].handlers.POST.controls.authorization = helper + "#canAccessDashboard";
+  const dedicated = { file: "tests/unit/entry-only.test.ts", name: "denies this entry" };
+  const testSource = `test(${JSON.stringify(dedicated.name)},()=>{});`;
+  files.set(dedicated.file, testSource);
+  policy.reviews[0].negativeTests.push(dedicated);
+  const baseEntries = sourceGraph(files).entries;
+  const trustedPolicy = structuredClone(policy);
+  const baseline = inheritedBaseline(trustedPolicy, baseEntries, files);
+  assert.deepEqual(checkInheritance(files, policy, baseline, "api"), []);
+
+  const staleReview = structuredClone(trustedPolicy);
+  staleReview.reviews[0].sha256 = "1".repeat(64);
+  assert.equal(inheritedBaseline(staleReview, baseEntries, files)[entry], undefined);
+
+  for (const source of [undefined, `test(${JSON.stringify(dedicated.name)},{skip:true},()=>{});`]) {
+    if (source === undefined) files.delete(dedicated.file);
+    else files.set(dedicated.file, source);
+    const missingTestBaseline = inheritedBaseline(trustedPolicy, baseEntries, files);
+    assert.equal(missingTestBaseline[entry], undefined, "deleting or skipping a dedicated negative test cannot inherit approval");
+    assert.ok(checkInheritance(files, policy, missingTestBaseline, "api").some(error => error.includes("missing executable negative test evidence")));
+  }
+  files.set(dedicated.file, testSource);
+
+  files.set(helper, files.get(helper) + "\nexport const changed = true;");
+  const changedDigest = sourceGraph(files).entries.get(entry).digest;
+  assert.notEqual(changedDigest, baseline[entry]);
+  policy.baseline = { [entry]: changedDigest };
+  policy.reviews[0].sha256 = changedDigest;
+  assert.ok(checkInheritance(files, policy, baseline, "api").some(error => error.includes("authorization evidence")));
+
+  const added = "src/app/api/another/route.ts";
+  files.set(added, route);
+  const review = structuredClone(policy.reviews[0]);
+  review.entry = added; review.sha256 = sourceGraph(files).entries.get(added).digest;
+  policy.reviews.push(review); policy.baseline[added] = review.sha256;
+  assert.ok(checkInheritance(files, policy, baseline, "api").some(error => error.startsWith(added + "#POST: authorization evidence")));
 });
 
 test("guard options fail closed across aliases, overrides and mixed calls", () => {
