@@ -23,3 +23,6 @@ Node.js 22.23.3、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-
 | 私有上传读取必须经 `readPrivateUploadService`，以服务内部解析的同一 key 校验 scope/归属，读取前后重验当前会话、有效期与引用；通用 POST 解析后用完整当前角色授权 | `upload-download-service.ts` 穷尽 scope 分派；`tests/unit/upload-authorization.test.ts` 真实路由矩阵和在途撤权/引用删除/过期/故障测试，由全量及 core 模块 CI 执行；安全继承精确绑定服务闭包及负向测试，新增 scope 未处理会导致 typecheck 失败 |
 | 官方获奖 Schema 变化须与指定 Web 实际适配器、命令、查询和 BFF 对拍；不能用旧 companion 缺能力为由绿色跳过 | `pnpm test:contracts` 要求显式绝对 `TEST_WEB_DIRECTORY`，缺配置/模块失败；CI 配对 job 必跑；实际 DB/HTTP 继续验证生产者与消费者 |
 | 社团命令只能确认本次事务提交的行版本，创建重放不能接受他人后续修订 | `club-repository` 返回事务行快照；`tests/database/applications.test.ts` 的 COMMIT 后交错测试与 `tests/runtime/security-http.test.ts` 的创建重放/409 通过 `pnpm test:db`、`pnpm test:http` 和 PostgreSQL CI 执行 |
+| 社团及用户JSON写入先鉴权，再按实际字节限1MiB；退役命令不消费body，删除用户严格刷新当前授权 | `readBoundedJson` 与 `tests/unit/bounded-json.test.ts` 覆盖分块/伪长度/取消/合法最大正文/撤权/503，由clubs模块和全量CI执行；真实HTTP补验无业务副作用 |
+| 完整集合不能静默截断：社团内容/管理员最多1000、联系方式50、用户响应赋权1000；允许历史超量数据向限内收敛 | 具体仓储SQL MAX+1在hydrate/解密前拒绝；用户PATCH预检与响应限制；DB/HTTP/真实route oracle执行，未宣称全库内存预算或用户修改原子性 |
+| Next不得回退到GHSA-mfr8-8qww-v76h受影响版本 | `check-framework.mjs` 拒绝低于16.4.5，`tests/ci/toolchain.test.mjs` 以真实子进程验证匹配manifest也不能接受16.4.4；框架检查与依赖审计由CI执行 |
