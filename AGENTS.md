@@ -26,3 +26,4 @@ Node.js 22.23.3、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-
 | 社团及用户JSON写入先鉴权，再按实际字节限1MiB；退役命令不消费body，删除用户严格刷新当前授权 | `readBoundedJson` 与 `tests/unit/bounded-json.test.ts` 覆盖分块/伪长度/取消/合法最大正文/撤权/503，由clubs模块和全量CI执行；真实HTTP补验无业务副作用 |
 | 完整集合不能静默截断：社团内容/管理员最多1000、联系方式50、用户响应赋权1000；允许历史超量数据向限内收敛 | 具体仓储SQL MAX+1在hydrate/解密前拒绝；用户PATCH预检与响应限制；DB/HTTP/真实route oracle执行，未宣称全库内存预算或用户修改原子性 |
 | Next不得回退到GHSA-mfr8-8qww-v76h受影响版本 | `check-framework.mjs` 拒绝低于16.4.5，`tests/ci/toolchain.test.mjs` 以真实子进程验证匹配manifest也不能接受16.4.4；框架检查与依赖审计由CI执行 |
+| Schema专项合入后，仅可从可信base的Git祖先恢复已审旧入口；旧摘要须确实获批、非Schema依赖不能变、两层专属负向测试必须仍可执行 | `inheritedBaseline` 校验base Schema review与旧入口精确快照，最多查12个policy祖先；`tests/ci/security.test.mjs` 覆盖后续PR、候选变更、非Schema变更、未审入口、失效review及删除/skip两层证据，不修改存量baseline |

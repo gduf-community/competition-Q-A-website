@@ -156,6 +156,24 @@ test("schema history refuses stale approvals and deleted or skipped dedicated ev
   assert.notEqual(inheritedBaseline(stale, graph.entries, files, options)[entry], graph.entries.get(entry).digest);
 });
 
+test("schema history requires the older route review's own negative evidence", () => {
+  const { baseFiles: older, files: base, policy: basePolicy } = schemaGateFixture();
+  const dedicated = { file: "tests/unit/schema-old-entry.test.ts", name: "older route still rejects unauthorized access" };
+  const source = `test(${JSON.stringify(dedicated.name)},()=>{});`;
+  const previousFiles = new Map(older); previousFiles.set(dedicated.file, source);
+  const baseFiles = new Map(base); baseFiles.set(dedicated.file, source);
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {}, reviews: [{
+    entry, sha256: sourceGraph(previousFiles).entries.get(entry).digest, negativeTests: [dedicated],
+  }] };
+  const graph = sourceGraph(baseFiles), options = { baseFiles, previousFiles, previousPolicy };
+  assert.equal(inheritedBaseline(basePolicy, graph.entries, baseFiles, options)[entry], graph.entries.get(entry).digest);
+  for (const replacement of [undefined, `test(${JSON.stringify(dedicated.name)},{skip:true},()=>{});`]) {
+    const candidate = new Map(baseFiles);
+    if (replacement === undefined) candidate.delete(dedicated.file); else candidate.set(dedicated.file, replacement);
+    assert.notEqual(inheritedBaseline(basePolicy, graph.entries, candidate, options)[entry], graph.entries.get(entry).digest);
+  }
+});
+
 test("route changes next to a schema change still require route security evidence", () => {
   const { baseFiles, files, policy } = schemaGateFixture();
   files.set(entry, files.get(entry) + "\n// route change");
