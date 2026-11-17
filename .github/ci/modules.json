@@ -228,14 +228,18 @@
         "src/lib/data/club",
         "src/server/permissions/club-permissions.ts",
         "src/server/errors/club-errors.ts",
-        "src/server/services/club-content-service.ts"
+        "src/server/services/club-content-service.ts",
+        "src/app/api/club-error-response.ts"
       ],
       "dependsOn": [
         "core",
         "security",
         "portal"
       ],
-      "unitTests": []
+      "unitTests": ["tests/unit/bounded-json.test.ts"],
+      "publicSymbols": {
+        "src/app/api/club-error-response.ts": ["readBoundedJson"]
+      }
     },
     "profiles": {
       "paths": [
