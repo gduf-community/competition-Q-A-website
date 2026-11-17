@@ -3,8 +3,7 @@ import { createClubErrorHandler } from "@/app/api/club-error-response";
 import { clubsData } from "@/lib/data/clubs";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { buildClubPermissionActor, isClubManager, isClubContentReviewerRole } from "@/server/permissions/club-permissions";
-import { ClubForbiddenError } from "@/server/errors/club-errors";
+import { buildClubPermissionActor, isClubManager, isClubContentReviewerRole, assertCanManageClubContent, assertCanReviewClubContent } from "@/server/permissions/club-permissions";
 
 /**
  * 平台管理员：获取所有固定社团列表（来自静态配置）。
@@ -20,7 +19,8 @@ export async function GET(request: Request) {
       requireCurrentAuthorization: true,
       permission(sessionUser) {
         const actor = buildClubPermissionActor(sessionUser);
-        if (!actor.scopedClubSlugs.length && !isClubContentReviewerRole(actor)) throw new ClubForbiddenError();
+        if (actor.scopedClubSlugs.length) assertCanManageClubContent(actor, actor.scopedClubSlugs[0]);
+        else assertCanReviewClubContent(actor);
       },
       onError: createClubErrorHandler("获取社团列表失败。"),
     },
