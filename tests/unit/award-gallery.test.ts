@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
+import { PgDialect } from "drizzle-orm/pg-core";
+import * as contracts from "@/lib/contracts/award-gallery";
+import * as cursors from "@/server/repositories/award-gallery-cursor";
+
+const require = createRequire(import.meta.url);
+const dialect = new PgDialect();
+const competitionId = "11111111-1111-4111-8111-111111111111";
+const otherId = "22222222-2222-4222-8222-222222222222";
+const scope = { year: 2030, competitionId };
+function evaluate(file: string, dependencies: Record<string, unknown>) {
+  const sandboxModule = { exports: {} };
+  const code = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  vm.runInNewContext(code, { module: sandboxModule, exports: sandboxModule.exports, Buffer, Response, Request, URL, performance, Map, Set, Number, Date, Error,
+    require: (name: string) => name in dependencies ? dependencies[name] : require(name) });
+  return sandboxModule.exports;
+}
+function repository(batches: object[][], demo = false) {
+  const queries: { sql: string; params: unknown[] }[] = [];
+  const memberReads: string[][] = [];
+  const api = evaluate("src/server/repositories/award-gallery-repository.ts", {
+    "@/lib/db/client": { getDb: () => ({ execute: async (statement: Parameters<PgDialect["sqlToQuery"]>[0]) => {
+      queries.push(dialect.sqlToQuery(statement));
+      return { rows: batches.shift() ?? [] };
+    } }) },
+    "@/lib/db/config": { isDemoDataEnabled: () => demo },
+    "@/lib/storage/public-url": { normalizeUploadPublicUrl: (value: string) => value },
+    "@/lib/contracts/award-gallery": contracts,
+    "./award-gallery-cursor": cursors,
+    "./award-showcase-repository": { listMemberNamesByAwardIds: async (ids: string[], options: { onlyVerified: boolean }) => {
+      assert.equal(options.onlyVerified, true); memberReads.push(ids); return new Map(ids.map(id => [id, ["合成获奖成员"]]));
+    } },
+  }) as typeof import("@/server/repositories/award-gallery-repository");
+  return { api, queries, memberReads };
+}
+const summary = { ...scope, competitionTitle: "当前合成比赛", level: "一等奖", certificateCount: "25" };
+const row = (index: number) => ({ id: `${index.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`, userName: "合成上传者", competitionTitle: "历史名称", awardLevel: "一等奖", level: "一等奖", imageUrl: "/synthetic.png", displayOrder: 0, createdAt: "2030-01-01T00:00:00.000001Z", reviewComment: "private-marker", email: "private-marker" });
+
+test("cursor validates scope, bounded limit, date and direction before database access", () => {
+  assert.equal(cursors.parseAwardPage(scope).limit, 24);
+  for (const limit of ["0", "25", "999", "1.5", "-1", "", "01"]) assert.throws(() => cursors.parseAwardPage({ ...scope, limit }));
+  const { level, displayOrder, createdAt, id } = row(1);
+  const cursor = { version: 2 as const, ...scope, direction: "after" as const, level, displayOrder, createdAt, id };
+  const encoded = cursors.encodeAwardCursor(cursor);
+  assert.equal(cursors.parseAwardPage({ ...scope, cursor: encoded }).cursor?.createdAt, row(1).createdAt);
+  assert.equal(cursors.parseAwardPage({ ...scope, cursor: encoded }).cursor?.level, row(1).level);
+  const oldCursor = Buffer.from(JSON.stringify({ ...cursor, version: 1 })).toString("base64url");
+  assert.throws(() => cursors.parseAwardPage({ ...scope, cursor: oldCursor }));
+  const longLevel = "\u0001".repeat(120);
+  const longCursor = cursors.encodeAwardCursor({ ...cursor, level: longLevel });
+  assert.equal(cursors.parseAwardPage({ ...scope, cursor: longCursor }).cursor?.level, longLevel);
+  assert.throws(() => cursors.parseAwardPage({ ...scope, cursor: cursors.encodeAwardCursor({ ...cursor, level: "甲".repeat(121) }) }));
+  for (const c of ["", "%%%", cursors.encodeAwardCursor({ ...cursor, year: 2029 }), cursors.encodeAwardCursor({ ...cursor, competitionId: otherId }), cursors.encodeAwardCursor({ ...cursor, createdAt: "2030-02-30T00:00:00.000001Z" })]) assert.throws(() => cursors.parseAwardPage({ ...scope, cursor: c }));
+});
+test("A/B aggregate only, same-name IDs remain separate, level totals normalize counts", async () => {
+  const { api, queries } = repository([[summary, { ...summary, competitionId: otherId, certificateCount: "1" }], [summary]]);
+  const a = await api.listAwardYearSummaries();
+  assert.equal(a.totals.certificateCount, 26); assert.equal(a.totals.competitionCount, 2);
+  const b = await api.listAwardCompetitionsByYear(2030);
+  assert.equal(b?.certificateCount, 25);
+  for (const query of queries) { assert.match(query.sql, /GROUP BY/); assert.match(query.sql, /a.status = 'approved'/); assert.doesNotMatch(query.sql, /image_url|u.name|show_on_homepage/); }
+});
+test("page resolves at most 24 members and excludes lookahead/private fields", async () => {
+  const { api, queries, memberReads } = repository([[summary], Array.from({ length: 25 }, (_, i) => row(i + 1))]);
+  const data = await api.listAwardsByCompetition(scope);
+  assert.equal(data?.certificateCount, 25); assert.equal(data?.awards.length, 24);
+  assert.equal(memberReads[0].length, 24);
+  assert.equal(data?.awards[0].memberNames[0], "合成获奖成员");
+  assert.equal(data?.competitionTitle, "当前合成比赛"); assert.equal(data?.awards[0].competitionTitle, "历史名称");
+  assert.equal(data?.page.previousCursor, null); assert.ok(data?.page.nextCursor);
+  assert.doesNotMatch(JSON.stringify(data), /private-marker|displayOrder|createdAt/);
+  assert.match(queries[1].sql, /a.id ASC LIMIT/); assert.equal(queries[1].params.at(-1), 25);
+  assert.deepEqual(queries[0].params, [2030, competitionId]);
+});
+test("backward cursor reverses SQL order then returns canonical ordering", async () => {
+  const cursor = cursors.encodeAwardCursor({ version: 2, ...scope, direction: "before", ...row(25) });
+  const { api, queries } = repository([[summary], [row(24), row(23), row(22)]]);
+  const data = await api.listAwardsByCompetition({ ...scope, cursor, limit: "2" });
+  assert.deepEqual(Array.from(data!.awards, a => a.id), [row(23).id, row(24).id]);
+  assert.match(queries[1].sql, /a.display_order DESC, a.created_at ASC, a.id DESC/);
+  assert.ok(data?.page.previousCursor); assert.ok(data?.page.nextCursor);
+});
+test("final current qualification removes withdrawn metadata and refreshes full totals", async () => {
+  const { api } = repository([[{ ...summary, certificateCount: "1" }], [{ id: row(2).id }]]);
+  const data = await api.finalizeAwardCompetitionPage({ ...scope, competitionTitle: "旧名称", certificateCount: 2, levels: [], awards: [row(1), row(2)].map(r => ({ ...r, memberNames: [] })), page: { limit: 24, nextCursor: null, previousCursor: null } });
+  assert.equal(data?.awards.length, 1); assert.equal(data?.awards[0].id, row(2).id); assert.equal(data?.certificateCount, 1);
+});
+test("empty is distinct from missing configuration and query failure", async () => {
+  assert.equal((await repository([[]]).api.listAwardYearSummaries()).totals.yearCount, 0);
+  assert.equal(await repository([[]]).api.listAwardsByCompetition(scope), null);
+  await assert.rejects(repository([], true).api.listAwardYearSummaries());
+  await assert.rejects(repository([[{ ...summary, certificateCount: "bad" }]]).api.listAwardYearSummaries());
+});
+test("HTTP rejects malformed/duplicate/cross-scope pagination with guard intact", async () => {
+  let reads = 0; let guards = 0; let assets = 0;
+  const route = evaluate("src/app/api/awards/years/[year]/[competitionId]/route.ts", {
+    "@/lib/security/api-guard": { withApiGuard: async (_r: Request, _o: object, handler: () => Promise<Response>) => { guards++; return handler(); } },
+    "@/lib/contracts/award-gallery": contracts,
+    "@/server/repositories/award-gallery-cursor": cursors,
+    "@/server/repositories/award-gallery-repository": { listAwardsByCompetition: async () => { reads++; return null; } },
+    "@/server/services/public-asset-service": { resolvePublicAssetUrls: async () => { assets++; } },
+  }) as { GET: (r: Request, p: { params: Promise<{ year: string; competitionId: string }> }) => Promise<Response> };
+  for (const query of ["?limit=25", "?cursor=", "?limit=1&limit=2", "?unknown=1"]) {
+    const response = await route.GET(new Request("http://local/api/awards/years/2030/" + competitionId + query), { params: Promise.resolve({ year: "2030", competitionId }) });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(guards, 4); assert.equal(reads, 0); assert.equal(assets, 0);
+});
