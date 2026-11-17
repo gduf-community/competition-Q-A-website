@@ -68,6 +68,24 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 - 本地已用「只给 `schema/profiles.ts` 加一行注释」验证：`security:check` 只报 **1 条** schema entry 失效，路线入口不再各报一条；SQL-only 变更也会触发 schema entry；
 - 门禁变更本身会改变 `scripts/check-security.mjs` 的摘要，因此该 PR 仍需为脚本 entry 补一条 review；策略本身不能被增量改动绕过。
 
+### 共享安全模块审查（2026-11-17 增量）
+
+保留逐入口审查，在同一 `reviews` 中增加三个固定安全单元：
+
+| review entry | 允许复用审查的文件 | 必须证明的机制 |
+| --- | --- | --- |
+| `shared-security:storage-key` | `src/lib/storage/storage-key.ts` | `parseUploadStorageKey` 的 schema |
+| `shared-security:private-upload` | `src/server/services/upload-download-service.ts` | `readPrivateUploadService` 的 authorization、currentPermissions、sensitiveData |
+| `shared-security:public-asset` | `src/server/services/public-asset-service.ts` | `getPublicAssetVersion` 的 authorization、currentPermissions、sensitiveData |
+
+共享 review 的 `sha256` 绑定该文件的完整源码依赖闭包，`snapshot` 同时输出这些摘要；依赖变化也会使旧 review 失效。允许入口继承的变化范围仅为表中三个文件，不能通过策略自定义路径或扩大到它们的整个依赖闭包。未采用共享 review 且自身代码未变的现有模块不要求补登记，也不获得任何新增继承权限。
+
+每条共享 review 要有至少 40 字符的 `scope` 与 `consumerImpact`；`affectedRoutesSha256` 为当前全部普通消费者入口路径排序、以换行连接后计算的 SHA-256（排除 Schema 和共享单元的虚拟入口）。可选 `affectedRoutes` 如填写，必须与完整有序清单一致。`controls` 必须指向表中的具体实现，不能用不适用说明替代授权。两层证据 `negativeTests` 与 `consumerTests` 均不能为空，每项含 `file`、精确 `name`、`sha256`；后者绑定归一化 CRLF 后的整个测试文件。只接受 unit/database/runtime 下的 `.test.ts`，删除、改名、改正文、skip/todo、动态或展开 options、缺少回调均不能继续使用原证据。
+
+只有消费者在可信 base 中已获批精确版本，且自身及其他依赖均未变，才可由有效共享 review 继承原证据。与 Schema 变化同时发生时，两类 review 都必须有效。修改路由授权、其他 helper、增加消费者或删除边界文件仍拒绝共享继承；修改过的入口继续提供逐 method 的独立 review。共享模块缺少或持有失效 review 时拒绝通过。共享审查合入后沿用最多 12 个可信 policy 祖先的恢复机制，同时复核共享审查和旧入口的两层测试，候选分支不能指定历史引用或修改 baseline 自批。
+
+检查器只建立源码、机制、消费者和测试版本的静态关联；对应测试仍由现有单元、数据库、HTTP 作业实际执行，审查者需核对测试覆盖的拒绝行为与受影响消费者。登记 review 不代表已运行数据库、HTTP 或远程 CI。
+
 本地复现：先冻结安装，再运行 `SECURITY_BASE_SHA=<完整基线SHA> pnpm security:check`（PowerShell 使用 `$env:SECURITY_BASE_SHA`）；`node scripts/check-security.mjs snapshot` 输出当前入口摘要。`pnpm audit --json > build/security/audit.json` 后运行 `pnpm security:audit`；CodeQL `security-extended` 输出目录交给 `pnpm security:sast`。依赖扫描覆盖生产和开发依赖；moderate/high/critical、CodeQL 高危或 error、分析失败/缺失、密钥发现均失败。依赖例外绑定 GHSA/包/精确版本，SAST 例外绑定 finding fingerprint，均须原因和不超过 91 天的到期日并经 Review；初始无例外。Gitleaks 扫描 base..head 的提交范围，手动同 SHA 扫描最新提交；既有历史另由 GitHub 原生 Secret Scanning 覆盖，不能从增量通过推断历史无泄露。
 
 Dependabot 每周检查 npm/pnpm 和 Actions，框架与认证依赖分别分组。为使门禁可用，本阶段将 Next/ESLint 升至 16.4.6（修复 GHSA-mfr8-8qww-v76h；此前为 16.4.1）、Auth.js beta.32、Zod 4.6.6、sanitize-html 2.18.x，修复锁文件中的已知漏洞；API 另升级 Drizzle/Sharp，SheetJS 使用官方 0.20.3 tarball（锁文件固定 integrity），并限定旧版工具传递依赖的安全修复版本。该环境变化影响开发、CI 和今后构建的运行产物；**本次不改变现有生产实例**。
