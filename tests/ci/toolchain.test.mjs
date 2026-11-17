@@ -1,10 +1,41 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
+import path from "node:path";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
 
 const read = file => fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8").replaceAll("\r\n", "\n").trim();
 const pkg = JSON.parse(read("package.json"));
 const workflow = read(".github/workflows/ci.yml");
+
+test("framework gate rejects the vulnerable cache release even with matching exact pins", () => {
+  const directory = fs.mkdtempSync(path.join(tmpdir(), "framework-security-"));
+  try {
+    fs.mkdirSync(path.join(directory, "scripts"));
+    fs.writeFileSync(path.join(directory, "scripts/check-framework.mjs"), read("scripts/check-framework.mjs"));
+    for (const next of ["16.4.4", "16.4.5", "16.4.6"]) {
+      const versions = { next, "eslint-config-next": next, react: "19.2.3", "react-dom": "19.2.3", "@types/react": "19.2.7", "@types/react-dom": "19.2.3" };
+      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({
+        dependencies: { next, react: versions.react, "react-dom": versions["react-dom"] },
+        devDependencies: { "eslint-config-next": next },
+      }));
+      for (const [name, version] of Object.entries(versions)) {
+        const target = path.join(directory, "node_modules", name);
+        fs.mkdirSync(target, { recursive: true });
+        fs.writeFileSync(path.join(target, "package.json"), JSON.stringify({ version }));
+      }
+      const result = spawnSync(process.execPath, ["scripts/check-framework.mjs"], { cwd: directory, encoding: "utf8" });
+      if (next === "16.4.4") {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /GHSA-mfr8-8qww-v76h/);
+      } else assert.equal(result.status, 0, result.stderr);
+    }
+  } finally {
+    assert.ok(path.resolve(directory).startsWith(path.join(path.resolve(tmpdir()), "framework-security-")));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test("development, frozen installation and CI use one exact toolchain", () => {
   assert.equal(pkg.engines.node, read(".node-version"));

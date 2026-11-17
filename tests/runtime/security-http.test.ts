@@ -444,10 +444,10 @@ test("actual regional API block returns JSON; page redirects belong only to Web"
   }
 });
 
-test("actual authenticated download preserves private caching and MIME", async () => {
+test("actual authenticated download preserves private no-store caching and MIME", async () => {
   const response = await request(`/api/uploads?key=${encodeURIComponent(avatarKey)}`, { headers: { cookie: studentCookie } });
   assert.equal(response.status, 200); assertSecurity(response);
-  assert.equal(response.headers.get("cache-control"), "private, max-age=60");
+  assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
   assert.equal(response.headers.get("content-type"), "image/png");
   assert.ok(response.headers.get("content-disposition")?.includes("http.png"));
   assert.ok((await response.arrayBuffer()).byteLength > 0);
@@ -659,6 +659,99 @@ test("published assets, legacy URLs and derivatives fail closed after withdrawal
 });
 
 
+test("round six HTTP: streamed JSON limits reject club and user writes without side effects while retired commands stay 410", async () => {
+  const slug = clubsData[clubsData.length - 1]!.id;
+  const contentId = randomUUID(), createdId = randomUUID(), targetUserId = randomUUID();
+  const headers = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const contentsPath = `/api/admin/clubs/${slug}/contents`;
+  // A stream has no computed Content-Length; every reader must count actual chunks.
+  const oversizedBody = (payload: unknown) => {
+    const bytes = new TextEncoder().encode(" ".repeat(1024 * 1024) + JSON.stringify(payload));
+    let offset = 0;
+    return new ReadableStream<Uint8Array>({ pull(controller) {
+      if (offset === bytes.length) { controller.close(); return; }
+      const next = Math.min(offset + 65536, bytes.length);
+      controller.enqueue(bytes.subarray(offset, next)); offset = next;
+    } });
+  };
+  try {
+    await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'请求上界合成用户\',$2)', [targetUserId, `${targetUserId}@example.invalid`]);
+    await pool.query(`INSERT INTO club_content(id,club_slug,author_id,content_type,title,content,status)
+      VALUES($1,$2,$3,'announcement','请求上界原始标题','原始正文','draft')`, [contentId, slug, targetUserId]);
+    const contentBefore = (await pool.query("SELECT * FROM club_content WHERE id=$1", [contentId])).rows;
+    const contactsBefore = (await pool.query("SELECT * FROM club_contact WHERE club_slug=$1 ORDER BY id", [slug])).rows;
+    const userBefore = (await pool.query('SELECT * FROM "user" WHERE id=$1', [targetUserId])).rows;
+    const writes = [
+      [contentsPath, "POST", { commandId: createdId, contentType: "announcement", title: "不能创建", content: "<p>不能创建</p>" }],
+      [`${contentsPath}/${contentId}`, "PATCH", { expectedRevision: 1, title: "不能修改" }],
+      [`${contentsPath}/${contentId}/publish`, "POST", { expectedRevision: 1 }],
+      [`/api/admin/clubs/${slug}/contacts`, "PUT", [{ contactType: "email", value: "cannot-write@example.invalid" }]],
+      [`/api/admin/users/${targetUserId}`, "PATCH", { status: "disabled" }],
+    ] as const;
+    for (const [route, method, payload] of writes) {
+      const response = await apiRequest(route, { method, headers, body: oversizedBody(payload), duplex: "half" } as RequestInit);
+      assert.equal(response.status, 413, route); assertSecurity(response, true);
+      assert.equal((await response.json()).code, "BODY_LIMIT", route);
+    }
+    for (const route of [
+      `/api/me/clubs/${slug}/contents/${contentId}/submit`,
+      `/api/me/clubs/${slug}/contents/${contentId}/withdraw`,
+      `/api/admin/clubs/contents/${contentId}/review`,
+    ]) {
+      const response = await apiRequest(route, { method: "POST", headers, body: oversizedBody({ expectedRevision: 1 }), duplex: "half" } as RequestInit);
+      assert.equal(response.status, 410, route); assertSecurity(response, true);
+      assert.equal((await response.json()).code, "WORKFLOW_RETIRED", route);
+    }
+    assert.deepEqual((await pool.query("SELECT * FROM club_content WHERE id=$1", [contentId])).rows, contentBefore);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM club_content WHERE id=$1", [createdId])).rows[0].n, 0);
+    assert.deepEqual((await pool.query("SELECT * FROM club_contact WHERE club_slug=$1 ORDER BY id", [slug])).rows, contactsBefore);
+    assert.deepEqual((await pool.query('SELECT * FROM "user" WHERE id=$1', [targetUserId])).rows, userBefore);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM role_assignment WHERE user_id=$1", [targetUserId])).rows[0].n, 0);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM club_content_logs WHERE content_id=$1", [contentId])).rows[0].n, 0);
+  } finally {
+    await pool.query("DELETE FROM club_content WHERE id=ANY($1::uuid[])", [[contentId, createdId]]);
+    await pool.query('DELETE FROM "user" WHERE id=$1', [targetUserId]);
+  }
+});
+
+test("round six HTTP: oversized club collections return explicit 413 across workbench governance administrators and public contacts", async () => {
+  const slug = clubsData[clubsData.length - 1]!.id;
+  const prefix = randomUUID();
+  const userIds: string[] = [], contentIds: string[] = [], contactIds: string[] = [];
+  try {
+    const members = await pool.query(`INSERT INTO "user"(name,email)
+      SELECT '集合上界合成管理员-'||n,$1||n||'@example.invalid' FROM generate_series(1,1001) n RETURNING id`, [prefix]);
+    userIds.push(...members.rows.map(row => row.id));
+    await pool.query(`INSERT INTO role_assignment(user_id,role,scope_type,club_slug)
+      SELECT id,'club_admin','club',$2 FROM unnest($1::uuid[]) AS members(id)`, [userIds, slug]);
+    const contents = await pool.query(`INSERT INTO club_content(club_slug,author_id,content_type,title,content,status)
+      SELECT $1,$2,'announcement','集合上界内容-'||n,'合成正文','published' FROM generate_series(1,1001) n RETURNING id`, [slug, userIds[0]]);
+    contentIds.push(...contents.rows.map(row => row.id));
+    const contacts = await pool.query(`INSERT INTO club_contact(club_slug,contact_type,label,value,display_order)
+      SELECT $1,'email','集合上界联系人-'||n,$2||n||'@example.invalid',n FROM generate_series(1,51) n RETURNING id`, [slug, prefix]);
+    contactIds.push(...contacts.rows.map(row => row.id));
+    for (const route of [
+      `/api/admin/clubs/${slug}/contents?type=announcement&status=published`,
+      `/api/me/clubs/${slug}/contents?type=announcement&status=published`,
+      `/api/admin/clubs/contents?clubSlug=${encodeURIComponent(slug)}&status=published`,
+      `/api/admin/clubs/${slug}/admins`,
+      `/api/admin/clubs/${slug}/contacts`,
+      `/api/clubs/${slug}`,
+    ]) {
+      const response = await apiRequest(route, { headers: route.startsWith("/api/clubs/") ? {} : { cookie: adminCookie } });
+      assert.equal(response.status, 413, route); assertSecurity(response, true);
+      assert.equal((await response.json()).code, "COLLECTION_LIMIT_EXCEEDED", route);
+    }
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM club_content WHERE id=ANY($1::uuid[])", [contentIds])).rows[0].n, 1001);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM club_contact WHERE id=ANY($1::uuid[])", [contactIds])).rows[0].n, 51);
+  } finally {
+    // Only remove this test's rows; the fixed slug may have existing shared fixtures.
+    await pool.query("DELETE FROM club_contact WHERE id=ANY($1::uuid[])", [contactIds]);
+    await pool.query("DELETE FROM club_content WHERE id=ANY($1::uuid[])", [contentIds]);
+    await pool.query('DELETE FROM "user" WHERE id=ANY($1::uuid[])', [userIds]);
+  }
+});
+
 test("actual club and experience adapters retain ownership, conflict status and shared security headers", async () => {
   const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
   const studentHeaders = { ...adminHeaders, cookie: studentCookie };
@@ -672,13 +765,19 @@ test("actual club and experience adapters retain ownership, conflict status and 
   const uploadForm = new FormData(); uploadForm.set("scope", "club"); uploadForm.set("clubSlug", clubsData[0].id); uploadForm.set("files", new File([new Uint8Array(image)], "http-cover.png", { type: "image/png" }));
   const upload = await request("/api/uploads", { method: "POST", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf }, body: uploadForm });
   assert.equal(upload.status, 201); const coverImage = (await upload.json()).files[0].publicUrl;
-  const createClub = await request(clubPath, { method: "POST", headers: adminHeaders,
-    body: JSON.stringify({ contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage }) });
+  const clubCreation = { commandId: randomUUID(), contentType: "announcement", title: "HTTP社团", content: `<p>社团正文<img src="${coverImage}"></p>`, coverImage };
+  const createClub = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify(clubCreation) });
   assert.equal(createClub.status, 201); assertSecurity(createClub, true);
   const club = (await createClub.json()).data;
+  const replayCreation = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify(clubCreation) });
+  assert.equal(replayCreation.status, 201);
+  assert.equal((await replayCreation.json()).data.revision, 1);
   const updateClub = await request(clubPath + '/' + club.id, { method: "PATCH", headers: adminHeaders,
     body: JSON.stringify({ expectedRevision: 1, content: "<p>社团修改</p>" }) });
   assert.equal(updateClub.status, 200); assertSecurity(updateClub, true);
+  const changedCreation = await request(clubPath, { method: "POST", headers: adminHeaders, body: JSON.stringify(clubCreation) });
+  assert.equal(changedCreation.status, 409); assertSecurity(changedCreation, true);
+  assert.equal((await changedCreation.json()).code, "VERSION_CONFLICT");
   const freshClub = await request(clubPath + '/' + club.id, { headers: adminHeaders });
   const freshClubData = await freshClub.json();
   assert.equal(freshClubData.data.content, "<p>社团修改</p>");
@@ -1261,10 +1360,18 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   assert.equal((await apiRequest(routes[1])).status,200);
   const cacheDir=path.join(runtimeDirectory, ".next/standalone/build/api/.next/cache/fetch-cache");
   const coldEntries=[];
-  for (const file of await readdir(cacheDir)) {
-    const fullPath=path.join(cacheDir,file);
-    const cached=JSON.parse(await readFile(fullPath,"utf8"));
-    if (cached.kind === "FETCH" && cached.data.body.includes(title)) coldEntries.push({fullPath,mtime:(await stat(fullPath)).mtimeMs});
+  // Next schedules the persistent cache write after returning the response.
+  // Wait for actual bytes, retaining the requirement that a cold entry exists.
+  const persistDeadline = Date.now() + 2000;
+  while (!coldEntries.length && Date.now() < persistDeadline) {
+    for (const file of await readdir(cacheDir)) {
+      const fullPath=path.join(cacheDir,file);
+      let cached;
+      try { cached=JSON.parse(await readFile(fullPath,"utf8")); }
+      catch (error) { if (error instanceof SyntaxError) continue; throw error; }
+      if (cached.kind === "FETCH" && cached.data.body.includes(title)) coldEntries.push({fullPath,mtime:(await stat(fullPath)).mtimeMs});
+    }
+    if (!coldEntries.length) await delay(25);
   }
   assert.ok(coldEntries.length>0,"cold read must persist a Next public DTO cache entry");
   const views=Number((await pool.query("SELECT count(*) FROM event_log WHERE event_type='view_home'")).rows[0].count);
@@ -1769,9 +1876,34 @@ test('official award files traverse trusted Web as real streams; public preview 
   const list = await fetch(origin + f.path + '?year=2026', { headers: { cookie: f.actor.cookie } }); assert.equal(list.status, 200); assert.equal((await list.json()).summary.awardCount, 1);
 });
 
-test('official Web page contract traverses real BFF GET/PATCH/void and preserves concurrent additions', { skip: !webDirectory }, async t => {
+test('official BFF accepts API UUID spellings and v7 IDs with actual list and export responses', { skip: !webDirectory }, async () => {
+  const actor = await piiOperator([{ role: 'super_admin' }]);
+  const random = randomUUID();
+  const v7 = random.slice(0, 14) + '7' + random.slice(15);
+  for (const id of [randomUUID(), v7]) {
+    await pool.query("INSERT INTO competition(id,slug,title,category,summary,department) VALUES($1,$2,'UUID契约合成赛事','合成','摘要','学院')", [id, id]);
+    for (const spelling of [id, id.toUpperCase()]) {
+      const pathname = `/api/admin/official-awards/competitions/${spelling}`;
+      const headers = { cookie: actor.cookie };
+      const direct = await apiRequest(pathname, { headers });
+      assert.equal(direct.status, 200, await direct.clone().text());
+      const relayed = await request(pathname, { headers });
+      assert.equal(relayed.status, 200, await relayed.clone().text());
+      assert.deepEqual(await relayed.json(), await direct.json());
+      for (const format of ['csv', 'xlsx']) {
+        const download = await request(pathname + `/export?view=award&format=${format}`, { headers });
+        assert.equal(download.status, 200, await download.clone().text());
+        const bytes = Buffer.from(await download.arrayBuffer());
+        assert.ok(bytes.length > 0);
+        assert.equal(XLSX.utils.sheet_to_json(XLSX.read(bytes, { type: 'buffer' }).Sheets[format === 'xlsx' ? '奖项名单' : 'Sheet1']).length, 0);
+      }
+    }
+  }
+});
+
+test('official Web page contract traverses real BFF GET/PATCH/void and preserves concurrent additions', { skip: !webDirectory }, async () => {
   const contractPath = path.join(webDirectory!, 'src/lib/contracts/official-awards.ts');
-  try { await stat(contractPath); } catch { t.skip('Companion Web has file transport only; the roster page is delivered in Web #140.'); return; }
+  assert.ok((await stat(contractPath)).isFile(), 'Configured companion Web must provide the official roster consumer; run test:contracts before HTTP tests.');
   const { parseOfficialAwardList } = await import(pathToFileURL(contractPath).href);
   const { buildAwardCorrection, toDrafts } = await import(pathToFileURL(path.join(webDirectory!, 'src/lib/official-awards/members.ts')).href);
   const f = await officialAwardReadHttpFixture();
