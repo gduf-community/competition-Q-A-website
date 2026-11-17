@@ -6,7 +6,7 @@ const installed = name => JSON.parse(readFileSync(new URL(`../node_modules/${nam
 const next = installed("next");
 assert.match(next, /^\d+\.\d+\.\d+$/, "Next must be a stable release");
 const [major, minor, patch] = next.split(".").map(Number);
-assert.ok(major > 16 || major === 16 && (minor > 3 || minor === 3 && patch >= 8), "Next must be >=16.3.8");
+assert.ok(major > 16 || major === 16 && (minor > 4 || minor === 4 && patch >= 5), "Next must be >=16.4.5 (GHSA-mfr8-8qww-v76h)");
 assert.equal(next, manifest.dependencies.next, "Next must match the exact manifest pin");
 assert.equal(installed("eslint-config-next"), next, "Next ESLint config must match Next");
 assert.equal(manifest.devDependencies["eslint-config-next"], next);
