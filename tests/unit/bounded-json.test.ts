@@ -66,7 +66,10 @@ function fixture(mode: Mode = "active", role = "super_admin", clubScopes: string
     },
     "@/server/repositories/user-repository": {
       getAdminUserById: async () => { state.targetReads++; return target(); },
-      updateUserStatus: write, replaceUserRoleAssignments: write,
+      updateUserStatus: async () => { state.writes++; return target(); },
+      replaceUserRoleAssignments: async (input: { assignments: { role: string }[] }) => {
+        state.writes++; state.targetRoles = input.assignments.map(item => item.role); return target();
+      },
       deleteUserWithRelatedData: async () => { state.writes++; return { name: "合成目标", emailHash: "synthetic", emailMasked: "s***" }; },
     },
   };
@@ -179,6 +182,16 @@ test("users PATCH rejects oversized existing or requested role collections befor
   assert.equal(requestedResponse.status, 422);
   assert.equal(requested.state.targetReads, 0);
   assert.equal(requested.state.writes, 0);
+});
+
+test("users PATCH can reduce an oversized historical role collection to a bounded result", async () => {
+  const f = fixture();
+  f.state.targetRoles = Array.from({ length: 1001 }, () => "student_user");
+  const response = await f.handler("users")(
+    request("PATCH", [bytes('{"roleAssignments":[{"role":"student_user"}]}')]).req, context());
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).user.roleAssignments.length, 1);
+  assert.equal(f.state.writes, 1);
 });
 
 test("bounded JSON counts actual chunks with absent or forged Content-Length and cancels overflow", async () => {
