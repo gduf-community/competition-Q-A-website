@@ -1571,7 +1571,10 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     const id=userIds[0];
     await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,false,false,false)",[id]);
     await query('UPDATE "user" SET image=$2,college=$3 WHERE id=$1',[id,"/synthetic.png","隐藏学院"]);
-    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[id]);
+    // user_id 唯一后，同一用户不能同时有 active 与 candidate；用独立用户验证 candidate 不进入公开集合。
+    const candidate=await query('INSERT INTO "user"(name,email) VALUES ($1,$2) RETURNING id',["不公开候选人",`${prefix}candidate@example.invalid`]);
+    const candidateId=candidate.rows[0].id as string;
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[candidateId]);
     statements.length=0;
     const publicRows=await getHallOfFameEntries();
     assert.equal(statements.length,1);
@@ -1579,6 +1582,7 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     const publicRow=publicRows.find(row=>row.userId===id)!;
     assert.equal(publicRow.userImage,null);assert.equal(publicRow.college,null);assert.equal(publicRow.tag,"");
     assert.equal(publicRows.filter(row=>row.userId===id).length,1);
+    assert.equal(publicRows.filter(row=>row.userId===candidateId).length,0);
     // The normal FK prevents orphans. Disable triggers only inside this disposable test transaction.
     const client=await testPool.connect();
     try {
