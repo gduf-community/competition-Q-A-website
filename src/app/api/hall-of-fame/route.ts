@@ -3,7 +3,36 @@ export const dynamic = "force-dynamic";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
+import { parseHallOfFameLevelSegment } from "@/lib/constants/hall-of-fame";
+import { hallOfFamePublicViewQuerySchema } from "@/lib/contracts/hall-of-fame";
+import { getHallOfFameEntries, getHallOfFameLevel, getHallOfFameNames } from "@/server/repositories/profile-repository";
 export async function GET(request: Request) {
-  return withApiGuard(request, { scope: "api:hall-of-fame:public" }, async () => Response.json(await resolvePublicAssetUrls({ entries: await getCachedPublicPortalResource("hall-of-fame", {}, getHallOfFameEntries) })));
+  return withApiGuard(request, {
+    scope: "api:hall-of-fame:public",
+    redactErrorDetails: true,
+    onError() {
+      return Response.json({ code: "UNAVAILABLE", message: "名人堂暂不可用。" }, { status: 503 });
+    },
+  }, async ({ request: guarded }) => {
+    const params = new URL(guarded.url).searchParams;
+    const parsed = hallOfFamePublicViewQuerySchema.safeParse(Object.fromEntries(params));
+    if (!parsed.success || [...params.keys()].some(key => params.getAll(key).length !== 1)) {
+      return Response.json({ code: "INVALID_INPUT", message: "请核对名单视图与等级。" }, { status: 400 });
+    }
+    const { view } = parsed.data;
+    if (!view) {
+      const entries = await getCachedPublicPortalResource("hall-of-fame", {}, getHallOfFameEntries);
+      return Response.json(await resolvePublicAssetUrls({ entries }));
+    }
+    if (process.env.HALL_OF_FAME_LEVELS_ENABLED !== "1") {
+      return Response.json({ code: "UNAVAILABLE", message: "分级名单尚未启用。" }, { status: 503 });
+    }
+    if (view === "names") {
+      return Response.json(await getCachedPublicPortalResource("hall-of-fame-names", {}, getHallOfFameNames));
+    }
+    const level = parseHallOfFameLevelSegment(parsed.data.level!)!;
+    const detail = await getCachedPublicPortalResource("hall-of-fame-level", { level },
+      async () => resolvePublicAssetUrls(await getHallOfFameLevel(level)));
+    return Response.json(detail);
+  });
 }
