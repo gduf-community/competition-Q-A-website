@@ -374,6 +374,70 @@ test("hall of fame 190 portraits stay private until the current consented refere
   assert.equal((await get(url, undefined, "HEAD")).status, 404);
 });
 
+test("hall of fame 191 candidate submission and activation keep photo, consent and revision in sync", async () => {
+  const member = await piiOperator([]);
+  const supervisor = await piiOperator([{ role: "supervisor" }]);
+  const me = "/api/me/hall-of-fame";
+  const admin = "/api/admin/hall-of-fame";
+  const send = (route: string, cookie: string, body: object, method = "PUT") =>
+    apiRequest(route, { method, body: JSON.stringify(body),
+      headers: { cookie, origin, "x-csrf-token": csrf, "content-type": "application/json" } });
+  assert.equal((await send(me, member.cookie, { tag: "合成标签" })).status, 403);
+  const invited = await send(admin, adminCookie, {
+    userId: member.id, level: 1, memberStatus: "serving",
+    achievementYear: 2024, eventYear: 2025, inductionReason: "合成入选理由",
+  }, "POST");
+  assert.equal(invited.status, 201, await invited.clone().text());
+  const id = (await invited.json()).data.id;
+  const adminPath = `${admin}/${id}`;
+  assert.equal((await send(adminPath, adminCookie, { status: "active", expectedRevision: 0, tag: "合成标签" })).status, 409);
+
+  const original = await sharp({ create: { width: 128, height: 96, channels: 3, background: "#2c75a9" } }).png().toBuffer();
+  const form = new FormData();
+  form.set("scope", "hall_portrait");
+  form.set("files", new File([new Uint8Array(original)], "synthetic.png", { type: "image/png" }));
+  const uploaded = await apiRequest("/api/uploads", {
+    method: "POST", body: form, headers: { cookie: member.cookie, origin, "x-csrf-token": csrf },
+  });
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const { adminHallOfFameEntryResponseSchema, hallPortraitUploadResponseSchema, meHallOfFameResponseSchema } =
+    await import("@/lib/contracts/hall-of-fame");
+  const { files: [ref] } = hallPortraitUploadResponseSchema.parse(await uploaded.json());
+  const profile = {
+    displayName: "合成展示", displayGrade: "2025", displayCollege: "合成学院", displayMajor: "合成专业",
+    tag: "合成标签", bio: "合成介绍", photoKey: ref.photoKey, photoThumbKey: ref.photoThumbKey, publicConsent: true, expectedRevision: 0,
+  };
+  assert.equal((await send(me, member.cookie, { ...profile, publicConsent: false })).status, 400);
+  assert.equal((await send(me, member.cookie, { ...profile, photoKey: ref.photoKey.replace(member.id, studentId) })).status, 400);
+  assert.equal((await send(me, member.cookie, { ...profile, userId: studentId })).status, 400);
+  const submitted = await send(me, member.cookie, profile);
+  assert.equal(submitted.status, 200, await submitted.clone().text());
+  assert.deepEqual(await submitted.json(), { id, status: "candidate", revision: 1 });
+  const meResponse = await apiRequest(me, { headers: { cookie: member.cookie } });
+  assert.equal(meResponse.status, 200);
+  const meEntry = meHallOfFameResponseSchema.parse(await meResponse.json()).entry;
+  assert.equal(meEntry?.inductionReason, "合成入选理由");
+  assert.equal(meEntry?.photoStatus, "pending");
+  assert.ok(meEntry?.publicConsentAt);
+  assert.equal((await apiRequest(`/api/profiles/${member.id}`)).status, 404);
+  assert.equal((await send(adminPath, supervisor.cookie, { status: "active", expectedRevision: 1 })).status, 403);
+  assert.equal((await send(adminPath, adminCookie, { status: "active", expectedRevision: 0 })).status, 409);
+  const activated = await send(adminPath, adminCookie, { status: "active", expectedRevision: 1 });
+  assert.equal(activated.status, 200, await activated.clone().text());
+  const data = adminHallOfFameEntryResponseSchema.parse(await activated.json()).data;
+  assert.equal(data.revision, 2);
+  assert.equal(data.photoStatus, "published");
+  assert.ok(await getPublicAssetVersion(ref.photoKey));
+  assert.equal((await send(me, member.cookie, { ...profile, expectedRevision: 2 })).status, 400);
+  const edited = await send(me, member.cookie, { tag: "更新标签" });
+  assert.equal(edited.status, 200, await edited.clone().text());
+  assert.deepEqual(await edited.json(), { id, status: "active", revision: 3 });
+  assert.equal((await pool.query('SELECT image FROM "user" WHERE id=$1', [member.id])).rows[0].image, null);
+  const audit = await pool.query("SELECT action, entry_user_id FROM hall_of_fame_audit_log WHERE entry_id=$1 ORDER BY created_at", [id]);
+  assert.deepEqual(audit.rows.map(({action, entry_user_id}) => [action, entry_user_id]),
+    ["invite", "submit", "activate", "edit_own_bio"].map(action => [action, member.id]));
+});
+
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
   const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
