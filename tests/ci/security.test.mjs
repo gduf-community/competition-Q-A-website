@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { controls, matrix, workingFiles, revisionFiles, sourceGraph, inheritedBaseline, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS } from "../../scripts/check-security.mjs";
+import { controls, matrix, workingFiles, revisionFiles, sourceGraph, inheritedBaseline, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS, SHARED_SECURITY_MODULES } from "../../scripts/check-security.mjs";
 
 test("security baseline reads real git blobs and refuses option-like revisions", () => {
   const root = process.cwd(), head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -220,6 +220,199 @@ test("removing the whole schema directory requires an explicit schemaRemoval rev
   }
   const errors = checkInheritance(files, policy, {}, "api", baseFiles);
   assert.ok(errors.some(message => message.includes("schema removal requires explicit schemaRemoval review")));
+});
+
+function sharedGateFixture(sharedEntry = "shared-security:storage-key") {
+  const boundary = SHARED_SECURITY_MODULES[sharedEntry];
+  const helper = "src/lib/storage/shared-dependency.ts";
+  const otherEntry = "src/app/api/second/route.ts";
+  const moduleTest = { file: "tests/unit/shared-boundary.test.ts", name: "shared boundary denies invalid keys and foreign objects" };
+  const consumerTest = { file: "tests/runtime/shared-consumers.test.ts", name: "consumers deny unauthorized shared object reads" };
+  const { files: baseFiles, policy } = fixture(`import {${boundary.symbol}} from "@/${boundary.file.slice(4, -3)}";
+    import {withApiGuard} from "@/lib/security/api-guard";
+    export function POST(request){return withApiGuard(request,{auth:true},async()=>${boundary.symbol}("key"));}`);
+  baseFiles.set(otherEntry, baseFiles.get(entry));
+  baseFiles.set(boundary.file, `import {dependency} from "@/lib/storage/shared-dependency"; export function ${boundary.symbol}(key){return dependency(key);}`);
+  baseFiles.set(helper, "export function dependency(key){return key;}");
+  for (const item of [moduleTest, consumerTest]) baseFiles.set(item.file,
+    `import {test} from "node:test"; import assert from "node:assert/strict"; test(${JSON.stringify(item.name)},()=>{assert.equal(1,1);});`);
+  const baseGraph = sourceGraph(baseFiles);
+  const baseline = Object.fromEntries([entry, otherEntry].map(name => [name, baseGraph.entries.get(name).digest]));
+  const files = new Map(baseFiles);
+  files.set(boundary.file, files.get(boundary.file) + "\n// reviewed boundary change");
+  const graph = sourceGraph(files);
+  const affectedRoutes = [entry, otherEntry].sort();
+  const bind = item => ({ ...item, sha256: createHash("sha256").update(files.get(item.file)).digest("hex") });
+  policy.reviews = [{
+    entry: sharedEntry, sha256: graph.entries.get(sharedEntry).digest,
+    scope: "Review the exact shared implementation and its input, authorization and current object boundaries.",
+    consumerImpact: "Both unchanged route consumers retain their guards; negative tests exercise invalid and foreign object reads.",
+    affectedRoutes, affectedRoutesSha256: createHash("sha256").update(affectedRoutes.join("\n")).digest("hex"),
+    controls: Object.fromEntries(boundary.controls.map(control => [control, boundary.file + "#" + boundary.symbol])),
+    negativeTests: [bind(moduleTest)], consumerTests: [bind(consumerTest)],
+  }];
+  return { baseFiles, files, policy, baseline, sharedEntry, boundary, helper, otherEntry, moduleTest, consumerTest };
+}
+
+test("reviewed shared security boundaries preserve only approved unchanged consumers", () => {
+  for (const sharedEntry of Object.keys(SHARED_SECURITY_MODULES)) {
+    const { baseFiles, files, policy, baseline, boundary } = sharedGateFixture(sharedEntry);
+    assert.notEqual(sourceGraph(files).entries.get(entry).digest, baseline[entry]);
+    assert.deepEqual(checkInheritance(files, policy, baseline, "api", baseFiles), [], boundary.file);
+    assert.ok(checkInheritance(files, policy, {}, "api", baseFiles).some(error => error.startsWith(entry + ": new/affected")));
+  }
+});
+
+test("shared approval cannot hide changed route authorization or another dependency", () => {
+  for (const target of [entry, "src/lib/security/api-guard.ts", "src/lib/storage/shared-dependency.ts"]) {
+    const { baseFiles, files, policy, baseline } = sharedGateFixture();
+    files.set(target, target === entry ? files.get(target).replace("auth:true", "auth:false") : files.get(target) + "\n// unreviewed change");
+    // Even a fresh module digest cannot approve changes outside the fixed file boundary.
+    policy.reviews[0].sha256 = sourceGraph(files).entries.get(policy.reviews[0].entry).digest;
+    const errors = checkInheritance(files, policy, baseline, "api", baseFiles);
+    assert.ok(errors.some(error => error.startsWith(entry + ": new/affected")), target);
+  }
+  const { baseFiles, files, policy, baseline, otherEntry } = sharedGateFixture();
+  files.set(entry, files.get(entry).replace("auth:true", "auth:false"));
+  const errors = checkInheritance(files, policy, baseline, "api", baseFiles);
+  assert.ok(errors.some(error => error.startsWith(entry + ": new/affected")));
+  assert.equal(errors.some(error => error.startsWith(otherEntry + ":")), false);
+});
+
+test("shared boundary reviews require current code, consumer graph and concrete controls", () => {
+  const mutations = [
+    policy => { policy.reviews = []; },
+    policy => { policy.reviews[0].sha256 = "0".repeat(64); },
+    policy => { policy.reviews[0].affectedRoutesSha256 = "0".repeat(64); },
+    policy => { policy.reviews[0].affectedRoutes = [entry]; },
+    policy => { policy.reviews[0].scope = ""; },
+    policy => { policy.reviews[0].consumerImpact = ""; },
+    policy => { policy.reviews[0].controls = {}; },
+    policy => { for (const control of Object.keys(policy.reviews[0].controls)) policy.reviews[0].controls[control] = waiver; },
+  ];
+  for (const sharedEntry of Object.keys(SHARED_SECURITY_MODULES)) for (const mutate of mutations) {
+    const { baseFiles, files, policy, baseline } = sharedGateFixture(sharedEntry);
+    mutate(policy);
+    assert.ok(checkInheritance(files, policy, baseline, "api", baseFiles).some(error => error.startsWith(sharedEntry + ":")), mutate.toString());
+  }
+});
+
+test("shared reviews bind negative and consumer tests to executable current test files", () => {
+  for (const field of ["negativeTests", "consumerTests"]) for (const mutation of ["missing", "deleted", "skipped", "todo", "quoted-skip", "computed-skip", "spread-options", "dynamic-options", "no-callback", "edited", "digest", "ci-only"]) {
+    const { baseFiles, files, policy, baseline, sharedEntry } = sharedGateFixture();
+    const review = policy.reviews[0], evidence = review[field][0];
+    if (mutation === "missing") review[field] = [];
+    if (mutation === "deleted") files.delete(evidence.file);
+    if (mutation === "edited") files.set(evidence.file, files.get(evidence.file).replace("assert.equal(1,1);", ""));
+    const disabled = {
+      skipped: "{skip:true},()=>{}", todo: "{todo:true},()=>{}", "quoted-skip": '{"skip":true},()=>{}',
+      "computed-skip": '{["skip"]:true},()=>{}', "spread-options": "{...options},()=>{}",
+      "dynamic-options": "options,()=>{}", "no-callback": "",
+    };
+    if (Object.hasOwn(disabled, mutation)) {
+      files.set(evidence.file, `test(${JSON.stringify(evidence.name)}${disabled[mutation] ? "," + disabled[mutation] : ""});`);
+      evidence.sha256 = createHash("sha256").update(files.get(evidence.file)).digest("hex");
+    }
+    if (mutation === "digest") evidence.sha256 = "0".repeat(64);
+    if (mutation === "ci-only") {
+      const source = files.get(evidence.file); evidence.file = "tests/ci/only.test.mjs"; files.set(evidence.file, source);
+    }
+    const errors = checkInheritance(files, policy, baseline, "api", baseFiles);
+    assert.ok(errors.some(error => error.startsWith(sharedEntry + ": " + field)), field + ": " + mutation);
+  }
+});
+
+test("shared digests cover dependencies without granting dependency or removal exemptions", () => {
+  const { baseFiles, files, policy, baseline, sharedEntry, boundary, helper } = sharedGateFixture();
+  const digest = sourceGraph(files).entries.get(sharedEntry).digest;
+  files.set(helper, files.get(helper) + "\n// changed dependency");
+  assert.notEqual(sourceGraph(files).entries.get(sharedEntry).digest, digest);
+  assert.ok(checkInheritance(files, policy, baseline, "api", baseFiles).some(error => error.startsWith(sharedEntry + ": new/affected")));
+  files.delete(boundary.file);
+  assert.ok(checkInheritance(files, policy, baseline, "api", baseFiles).some(error => error.includes("boundary was removed")));
+});
+
+test("new shared consumers and candidate baselines cannot inherit old route approval", () => {
+  const { baseFiles, files, policy, baseline, sharedEntry } = sharedGateFixture();
+  const added = "src/app/api/added/route.ts";
+  files.set(added, 'export {POST} from "../sample/route";');
+  const routes = [...policy.reviews[0].affectedRoutes, added].sort();
+  policy.reviews[0].affectedRoutes = routes;
+  policy.reviews[0].affectedRoutesSha256 = createHash("sha256").update(routes.join("\n")).digest("hex");
+  policy.baseline[added] = sourceGraph(files).entries.get(added).digest;
+  const errors = checkInheritance(files, policy, baseline, "api", baseFiles);
+  assert.ok(errors.some(error => error.startsWith(added + ": new/affected")));
+  assert.equal(errors.some(error => error.startsWith(sharedEntry + ":")), false);
+});
+
+test("trusted shared boundary approvals remain inheritable after merge and reject stale evidence", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy, baseline: previousBaseline, sharedEntry, moduleTest, consumerTest } = sharedGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: previousBaseline, reviews: [] };
+  const graph = sourceGraph(files), options = { baseFiles: files, previousFiles, previousPolicy };
+  const baseline = inheritedBaseline(basePolicy, graph.entries, files, options);
+  assert.equal(baseline[entry], graph.entries.get(entry).digest);
+  assert.deepEqual(checkInheritance(files, basePolicy, baseline, "api", files), []);
+  for (const item of [moduleTest, consumerTest]) {
+    const candidate = new Map(files); candidate.delete(item.file);
+    assert.notEqual(inheritedBaseline(basePolicy, graph.entries, candidate, options)[entry], graph.entries.get(entry).digest);
+    assert.ok(checkInheritance(candidate, basePolicy, baseline, "api", files).some(error => error.startsWith(sharedEntry + ":")));
+  }
+  for (const mutation of ["review", "route", "helper", "unapproved"]) {
+    const candidate = new Map(files), policy = structuredClone(basePolicy), previous = structuredClone(previousPolicy);
+    if (mutation === "review") policy.reviews[0].sha256 = "0".repeat(64);
+    if (mutation === "route") candidate.set(entry, candidate.get(entry).replace("auth:true", "auth:false"));
+    if (mutation === "helper") candidate.set("src/lib/storage/shared-dependency.ts", "export const dependency = () => false;");
+    if (mutation === "unapproved") previous.baseline = {};
+    assert.notEqual(inheritedBaseline(policy, sourceGraph(candidate).entries, candidate, { ...options, baseFiles: candidate, previousPolicy: previous })[entry], sourceGraph(candidate).entries.get(entry).digest, mutation);
+  }
+  const deletedReview = structuredClone(basePolicy); deletedReview.reviews = [];
+  assert.ok(checkInheritance(files, deletedReview, baseline, "api", files).some(error => error.startsWith(sharedEntry + ":")));
+});
+
+test("shared history preserves the older route review's dedicated negative tests", () => {
+  const { baseFiles: previousFiles, files, policy, baseline } = sharedGateFixture();
+  const dedicated = { file: "tests/unit/older-consumer.test.ts", name: "older consumer denies foreign ownership" };
+  const source = `test(${JSON.stringify(dedicated.name)},()=>{});`;
+  previousFiles.set(dedicated.file, source); files.set(dedicated.file, source);
+  const previousPolicy = { ...structuredClone(policy), baseline: {}, reviews: [{
+    entry, sha256: baseline[entry], negativeTests: [dedicated],
+  }] };
+  const graph = sourceGraph(files), options = { baseFiles: files, previousFiles, previousPolicy };
+  assert.equal(inheritedBaseline(policy, graph.entries, files, options)[entry], graph.entries.get(entry).digest);
+  for (const replacement of [undefined, `test(${JSON.stringify(dedicated.name)},{skip:true},()=>{});`]) {
+    const candidate = new Map(files);
+    if (replacement === undefined) candidate.delete(dedicated.file); else candidate.set(dedicated.file, replacement);
+    assert.notEqual(inheritedBaseline(policy, graph.entries, candidate, options)[entry], graph.entries.get(entry).digest);
+  }
+});
+
+test("shared history does not require a new review for unchanged unrelated schema", () => {
+  const { baseFiles: previousFiles, files, policy, baseline } = sharedGateFixture();
+  for (const snapshot of [previousFiles, files]) snapshot.set("src/lib/db/schema/unrelated.ts", "export const unchanged = true;");
+  const previousPolicy = { ...structuredClone(policy), baseline, reviews: [] };
+  const graph = sourceGraph(files);
+  const inherited = inheritedBaseline(policy, graph.entries, files, { baseFiles: files, previousFiles, previousPolicy });
+  assert.equal(inherited[entry], graph.entries.get(entry).digest);
+});
+
+test("shared and schema changes together require both boundary reviews", () => {
+  const shared = sharedGateFixture(), schema = schemaGateFixture();
+  const baseFiles = new Map([...shared.baseFiles, ...schema.baseFiles]);
+  const route = shared.baseFiles.get(entry) + '\nimport {db} from "@/lib/db/client";';
+  baseFiles.set(entry, route);
+  const files = new Map(baseFiles);
+  files.set(shared.boundary.file, shared.files.get(shared.boundary.file));
+  files.set("src/lib/db/schema/sample.ts", schema.files.get("src/lib/db/schema/sample.ts"));
+  const graph = sourceGraph(files), baseGraph = sourceGraph(baseFiles);
+  const baseline = Object.fromEntries([entry, shared.otherEntry].map(name => [name, baseGraph.entries.get(name).digest]));
+  const policy = structuredClone(shared.policy);
+  policy.reviews[0].sha256 = graph.entries.get(shared.sharedEntry).digest;
+  policy.reviews.push(schema.policy.reviews[0]);
+  assert.deepEqual(checkInheritance(files, policy, baseline, "api", baseFiles), []);
+  for (const index of [0, 1]) {
+    const missing = structuredClone(policy); missing.reviews.splice(index, 1);
+    assert.ok(checkInheritance(files, missing, baseline, "api", baseFiles).length);
+  }
 });
 
 test("security inheritance resolves the real official award and club command guards", () => {
