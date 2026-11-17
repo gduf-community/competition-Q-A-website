@@ -115,6 +115,47 @@ test("schema-only changes fail closed when the schema review is missing", () => 
   assert.equal(errors.some(message => message.includes(entry + ": schema-only change")), false);
 });
 
+test("trusted schema-only approvals remain inheritable on a later unchanged PR", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy } = schemaGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {
+    [entry]: sourceGraph(previousFiles).entries.get(entry).digest,
+  }, reviews: [] };
+  const graph = sourceGraph(files);
+  const baseline = inheritedBaseline(basePolicy, graph.entries, files, { baseFiles: files, previousFiles, previousPolicy });
+  assert.equal(baseline[entry], graph.entries.get(entry).digest);
+  assert.deepEqual(checkInheritance(files, basePolicy, baseline, "api", files), []);
+
+  const candidate = new Map(files);
+  candidate.set("src/lib/db/client.ts", candidate.get("src/lib/db/client.ts") + "\nexport const bypass = true;");
+  assert.ok(checkInheritance(candidate, basePolicy, baseline, "api", files).some(error => error.startsWith(entry + ": new/affected")));
+});
+
+test("schema history cannot inherit unapproved entries or non-schema helper changes", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy } = schemaGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {}, reviews: [] };
+  const options = { baseFiles: files, previousFiles, previousPolicy };
+  assert.equal(inheritedBaseline(basePolicy, sourceGraph(files).entries, files, options)[entry], undefined);
+  previousPolicy.baseline[entry] = sourceGraph(previousFiles).entries.get(entry).digest;
+  const changed = new Map(files);
+  changed.set("src/lib/db/client.ts", changed.get("src/lib/db/client.ts") + "\nexport const unreviewed = true;");
+  assert.notEqual(inheritedBaseline(basePolicy, sourceGraph(changed).entries, changed, { ...options, baseFiles: changed })[entry], sourceGraph(changed).entries.get(entry).digest);
+});
+
+test("schema history refuses stale approvals and deleted or skipped dedicated evidence", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy, dbNegative } = schemaGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {
+    [entry]: sourceGraph(previousFiles).entries.get(entry).digest,
+  }, reviews: [] };
+  const graph = sourceGraph(files), options = { baseFiles: files, previousFiles, previousPolicy };
+  for (const replacement of [undefined, `test(${JSON.stringify(dbNegative.name)}, {skip:true},()=>{});`]) {
+    const candidate = new Map(files);
+    if (replacement === undefined) candidate.delete(dbNegative.file); else candidate.set(dbNegative.file, replacement);
+    assert.notEqual(inheritedBaseline(basePolicy, graph.entries, candidate, options)[entry], graph.entries.get(entry).digest);
+  }
+  const stale = structuredClone(basePolicy); stale.reviews[0].sha256 = "0".repeat(64);
+  assert.notEqual(inheritedBaseline(stale, graph.entries, files, options)[entry], graph.entries.get(entry).digest);
+});
+
 test("route changes next to a schema change still require route security evidence", () => {
   const { baseFiles, files, policy } = schemaGateFixture();
   files.set(entry, files.get(entry) + "\n// route change");
