@@ -3014,6 +3014,35 @@
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
+    },
+    {
+      "entry": "scripts/package-runtime.mjs",
+      "sha256": "5af82d7958dd0d248f0db4fff922b2fd0d4feb5a4cff9235dc38872955c19a4b",
+      "scope": "2026-11-17 follow-up to PR #203: CLI-only immutable runtime packaging now resolves CI_CANDIDATE_SHA before legacy GITHUB_SHA, requires a complete 40-character lowercase commit digest, compares it to checked-out git HEAD and rejects dirty tracked files before emitting artifacts. Manual workflow_dispatch and reviewed PRs share the verified source SHA; this change does not grant deployment permissions or alter business routes. Release regression executes the real CLI to reject absent, malformed, and mismatched candidate SHAs. Existing archive source isolation, .env rejection, symlink containment, locked package checksum and detached runtime verification are unchanged.",
+      "controls": {
+        "authentication": "not-applicable: This node CLI only executes during a trusted local or GitHub Actions packaging job; it does not accept user sessions or HTTP authentication and never changes app authentication.",
+        "authorization": "not-applicable: The source SHA is verified against checked-out git HEAD before packaging; release is build-only and has no cloud deployment credentials, permissions or API object authorization.",
+        "currentPermissions": "not-applicable: The CLI consumes an immutable checked-out source and CI candidate SHA rather than current end-user grants; no persisted permission or application authority is read.",
+        "origin": "not-applicable: No browser HTTP requests, cookies, CSRF tokens, Origin headers or redirects are consumed by the packaging CLI.",
+        "rateLimit": "not-applicable: Packaging is invoked once by CI or an operator; it exposes no public request endpoint, per-user quota or billable downstream request.",
+        "schema": "not-applicable: Strict 40-character lowercase hexadecimal candidate and companion SHA validation, exact repository identity and unit validation are performed before build artifacts are produced; no HTTP request schema exists.",
+        "bodyLimit": "not-applicable: The CLI accepts short fixed command arguments and CI environment strings, not incoming HTTP bodies, uploads or multipart streams.",
+        "responseLimit": "not-applicable: The CLI emits a bounded release manifest and process log, not user-selected application DTOs or paginated results; archive size remains governed by the locked standalone build inputs.",
+        "cache": "not-applicable: The packaging CLI generates a fresh archive and manifest from the pinned checkout; no shared session, permission cache or business response is stored.",
+        "sensitiveData": "not-applicable: Runtime assets explicitly reject .env files and external dependency links; the candidate-SHA handling logs only source hashes and changed tracked paths, not authentication credentials or user data.",
+        "audit": "not-applicable: No production business mutation, database transaction or deployment occurs; the CI job, immutable manifest SHA and exit code provide provenance of accepted/rejected packaging.",
+        "stateMachine": "not-applicable: Source selection is a fail-closed precondition of packaging; no application state transition is introduced and no production release state is changed."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/release.test.mjs",
+          "name": "runtime CLI rejects missing, malformed and mismatched candidate SHA before packaging"
+        },
+        {
+          "file": "tests/ci/release.test.mjs",
+          "name": "runtime packaging produces verifiable payload and refuses environment contamination or external links"
+        }
+      ]
     }
   ],
   "auditExceptions": [],
