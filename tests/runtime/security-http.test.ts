@@ -306,6 +306,74 @@ test("hall of fame 189 HTTP enforces current permission, bounds invites and prev
   assert.ok(!(await limited!.text()).includes(name));
 });
 
+test("hall of fame 190 portraits stay private until the current consented reference is published", async () => {
+  const uid = randomUUID();
+  const supervisor = randomUUID();
+  const reviewer = randomUUID();
+  for (const user of [uid, supervisor, reviewer]) {
+    await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [user, "合成成员", `${user}@example.invalid`]);
+  }
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'supervisor','global'),($2,'temporary_admin','global')", [supervisor, reviewer]);
+  const cookieFor = async (user: string) =>
+    `${cookieName}=${await encode({ token: { uid: user }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  const ownerCookie = await cookieFor(uid);
+  const supervisorCookie = await cookieFor(supervisor);
+  const reviewerCookie = await cookieFor(reviewer);
+  const original = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "#184481" } })
+    .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+  const upload = (file: Uint8Array<ArrayBuffer>, cookie = ownerCookie) => {
+    const form = new FormData();
+    form.set("scope", "hall_portrait");
+    form.set("files", new File([file], "fixture.jpg", { type: "image/png" }));
+    return apiRequest("/api/uploads", { method: "POST", body: form, headers: { origin, cookie, "x-csrf-token": csrf } });
+  };
+  assert.equal((await upload(new Uint8Array(original), studentCookie)).status, 403);
+  const { rows: [entry] } = await pool.query(
+    "INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'合成标签','invited') RETURNING id", [uid],
+  );
+  assert.equal((await upload(new Uint8Array([255,216,255,0,1]))).status, 400);
+  assert.equal((await upload(new Uint8Array(5 * 1024 * 1024 + 1))).status, 413);
+  const saved = await upload(new Uint8Array(original));
+  assert.equal(saved.status, 201, await saved.clone().text());
+  const { hallPortraitUploadResponseSchema } = await import("@/lib/contracts/hall-of-fame");
+  const { files: [ref] } = hallPortraitUploadResponseSchema.parse(await saved.json());
+  assert.ok(ref.photoThumbKey && ref.previewUrl);
+  const get = (url: string, cookie?: string, method = "GET", more?: Record<string, string>) =>
+    apiRequest(url, { method, headers: { ...(cookie ? { cookie } : {}), ...more } });
+  for (const method of ["GET", "HEAD"]) {
+    assert.equal((await get(ref.previewUrl, undefined, method)).status, 401);
+    for (const cookie of [studentCookie, supervisorCookie, reviewerCookie, adminCookie]) {
+      const denied = await get(ref.previewUrl, cookie, method);
+      assert.equal(denied.status, 403);
+      assert.match(denied.headers.get("cache-control") ?? "", /private.*no-store/);
+    }
+  }
+  const preview = await get(ref.previewUrl, ownerCookie);
+  assert.equal(preview.status, 200);
+  assert.match(preview.headers.get("cache-control") ?? "", /private.*no-store/);
+  const metadata = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
+  assert.deepEqual([metadata.width, metadata.height, metadata.format], [240,320,"webp"]);
+  assert.equal(metadata.exif, undefined);
+  assert.equal(await getPublicAssetVersion(ref.photoKey), null);
+  await pool.query("UPDATE hall_of_fame_entry SET status='candidate',pending_portrait_key=$2,pending_portrait_thumb_key=$3 WHERE id=$1",
+    [entry.id, ref.photoKey, ref.photoThumbKey]);
+  assert.equal(await getPublicAssetVersion(ref.photoKey), null);
+  assert.equal((await get(ref.previewUrl, reviewerCookie, "HEAD")).status, 200);
+  assert.equal((await get(ref.previewUrl, supervisorCookie)).status, 403);
+  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [reviewer]);
+  assert.equal((await get(ref.previewUrl, reviewerCookie)).status, 403);
+  await pool.query(`UPDATE hall_of_fame_entry SET status='active',public_consent_at=now(),portrait_key=$2,
+    portrait_thumb_key=$3,pending_portrait_key=NULL,pending_portrait_thumb_key=NULL,revision=1 WHERE id=$1`,
+    [entry.id, ref.photoKey, ref.photoThumbKey]);
+  const version = await getPublicAssetVersion(ref.photoKey);
+  assert.match(version ?? "", /^[a-f0-9]{64}$/);
+  const url = `/api/portal/assets?key=${encodeURIComponent(ref.photoKey)}&version=${version}`;
+  assert.equal((await get(url)).status, 200);
+  await pool.query("UPDATE hall_of_fame_entry SET status='hidden',revision=2 WHERE id=$1", [entry.id]);
+  assert.equal((await get(url, undefined, "GET", { "If-None-Match": "*" })).status, 404);
+  assert.equal((await get(url, undefined, "HEAD")).status, 404);
+});
+
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
   const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
