@@ -38,7 +38,7 @@ function repository(batches: object[][], demo = false) {
   }) as typeof import("@/server/repositories/award-gallery-repository");
   return { api, queries, memberReads };
 }
-const summary = { ...scope, competitionTitle: "当前合成比赛", level: "一等奖", certificateCount: "25" };
+const summary = { ...scope, competitionTitle: "当前合成比赛", category: "学科竞赛", level: "一等奖", certificateCount: "25" };
 const row = (index: number) => ({ id: `${index.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`, userName: "合成上传者", competitionTitle: "历史名称", awardLevel: "一等奖", level: "一等奖", imageUrl: "/synthetic.png", displayOrder: 0, createdAt: "2030-01-01T00:00:00.000001Z", reviewComment: "private-marker", email: "private-marker" });
 
 test("cursor validates scope, bounded limit, date and direction before database access", () => {
@@ -87,7 +87,7 @@ test("backward cursor reverses SQL order then returns canonical ordering", async
 });
 test("final current qualification removes withdrawn metadata and refreshes full totals", async () => {
   const { api } = repository([[{ ...summary, certificateCount: "1" }], [{ id: row(2).id }]]);
-  const data = await api.finalizeAwardCompetitionPage({ ...scope, competitionTitle: "旧名称", certificateCount: 2, levels: [], awards: [row(1), row(2)].map(r => ({ ...r, memberNames: [] })), page: { limit: 24, nextCursor: null, previousCursor: null } });
+  const data = await api.finalizeAwardCompetitionPage({ ...scope, competitionTitle: "旧名称", category: "学科竞赛", certificateCount: 2, levels: [], awards: [row(1), row(2)].map(r => ({ ...r, memberNames: [] })), page: { limit: 24, nextCursor: null, previousCursor: null } });
   assert.equal(data?.awards.length, 1); assert.equal(data?.awards[0].id, row(2).id); assert.equal(data?.certificateCount, 1);
 });
 test("empty is distinct from missing configuration and query failure", async () => {
