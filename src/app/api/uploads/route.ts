@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { withSecurityHeaders, secureResponse } from "@/lib/security/response-headers";
 import { z } from "zod";
 
-import { canReadPrivateUserUploads, isContentManagerRole } from "@/lib/auth/authorization";
+import { isContentManagerRole } from "@/lib/auth/authorization";
+import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
@@ -18,16 +19,14 @@ import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
-import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
-import { getAssetReferences, getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { readPrivateUploadService } from "@/server/services/upload-download-service";
+import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 
 const scopeSchema = z.enum(["notice", "competition", "avatar", "club"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
-const STORAGE_KEY_PATTERN =
-  /^uploads\/(?:(public|private)\/)?(registration|notice|competition|avatar|experience_cover|award|rich_text|club)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set([
   "notice",
   "competition",
@@ -188,9 +187,6 @@ async function getUpload(request: Request) {
     const { searchParams } = new URL(request.url);
     const rawStorageKey = storageKeySchema.parse(searchParams.get("key"));
     const storageKey = normalizeUploadStorageKey(rawStorageKey);
-    if (!STORAGE_KEY_PATTERN.test(storageKey)) {
-      return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
-    }
     const parsedStorageKey = parseUploadStorageKey(storageKey);
     if (!parsedStorageKey) {
       return NextResponse.json({ message: "Invalid file key." }, { status: 400 });
@@ -204,11 +200,7 @@ async function getUpload(request: Request) {
     const isPublicScope =
       !ALWAYS_PRIVATE_SCOPES.has(scope) && PUBLIC_DOWNLOAD_SCOPES.has(scope) &&
       Boolean(publicVersion);
-    const sendFile = async () => {
-      const file = await readUploadedFile(parsedStorageKey.storageKey);
-      if (isPublicScope && publicVersion !== await getPublicAssetVersion(storageKey)) {
-        return NextResponse.json({ message: "File not found." }, { status: 404 });
-      }
+    const sendFile = (file: Buffer) => {
       const fileName = parsedStorageKey.fileName;
       const mimeType = resolveMimeTypeFromBytes(fileName, new Uint8Array(file));
       const dispositionType = mimeType.startsWith("image/") ? "inline" : "attachment";
@@ -218,65 +210,27 @@ async function getUpload(request: Request) {
         ...withSecurityHeaders({ headers: {
           "Content-Type": mimeType,
           "Content-Disposition": `${dispositionType}; filename="${encodeURIComponent(fileName)}"`,
-        } }, "privateDownload"),
+        } }, "privateNoStore"),
       });
     };
-    if (isPublicScope) return await sendFile();
+    if (isPublicScope) {
+      const file = await readUploadedFile(parsedStorageKey.storageKey);
+      if (publicVersion !== await getPublicAssetVersion(storageKey)) {
+        return NextResponse.json({ message: "File not found." }, { status: 404 });
+      }
+      return sendFile(file);
+    }
     const response = await withApiGuard(request, {
       scope: "api:uploads:get:private", auth: true, requireCurrentAuthorization: true,
       onError(error) {
         logUploadError("GET", error);
         return NextResponse.json({ message: "File unavailable." }, { status: isUploadNotFoundError(error) ? 404 : 503 });
       },
-    }, async ({ sessionUser }) => {
-      if (
-        scope === "avatar" &&
-        parsedStorageKey.bucket.startsWith("user-") &&
-        parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
-        !canReadPrivateUserUploads(sessionUser)
-      ) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-      }
-
-      if (
-        scope === "experience_cover" &&
-        parsedStorageKey.bucket.startsWith("user-") &&
-        parsedStorageKey.bucket !== `user-${sessionUser.id}` &&
-        !canReadPrivateUserUploads(sessionUser)
-      ) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-      }
-
-      // Raw HTML objects are only consumed by the resource-aware server adapter.
-      if (scope === "rich_text") return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-
-      if (scope === "registration") {
-        const canDownload = await canUserDownloadRegistrationAttachment(
-          sessionUser,
-          storageKey,
-        );
-        if (!canDownload) {
-          return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-        }
-      }
-
-      if (scope === "award" || scope === "club" || scope === "competition" || scope === "notice") {
-        const user = sessionUser;
-        if (scope === "award" && !canReadPrivateUserUploads(user) &&
-            !(await getAssetReferences(storageKey)).some(row => row.owner === user.id)) {
-          return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-        }
-        if (scope === "club" && !isPlatformAdminRole(user) && !user.scopedClubSlugs.includes(parsedStorageKey.bucket)) {
-          return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-        }
-        if (scope === "notice" || scope === "competition") {
-          try { assertCanEditCompetitionContent(user, parsedStorageKey.bucket); }
-          catch { return NextResponse.json({ message: "Forbidden." }, { status: 403 }); }
-        }
-      }
-      return sendFile();
+    }, async () => {
+      const file = await readPrivateUploadService(parsedStorageKey.storageKey);
+      return file ? sendFile(file) : NextResponse.json({ message: "Forbidden." }, { status: 403 });
     });
-    return response.status === 200 ? secureResponse(response, "privateDownload") : response;
+    return response;
   } catch (error) {
     if (error instanceof RateLimitExceededError) {
       return NextResponse.json(
@@ -363,6 +317,18 @@ async function postUpload(request: Request) {
           return NextResponse.json({ message: "No files uploaded." }, { status: 400 });
         }
 
+        // Multipart parsing can outlive the original grant or session. Use current roles/scopes.
+        let currentUser;
+        try { currentUser = await getSessionUser({ requireCurrentAuthorization: true }); }
+        catch (error) {
+          logUploadError("POST", error);
+          return NextResponse.json({ message: "授权服务暂不可用，请稍后重试。" }, { status: 503 });
+        }
+        if (!currentUser.id || currentUser.id !== sessionUser.id || currentUser.source !== "authjs" ||
+            !Number.isFinite(currentUser.sessionExpiresAt) || !currentUser.sessionExpiresAt || currentUser.sessionExpiresAt <= Date.now()) {
+          return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+        }
+
         for (const file of files) {
           assertUploadAllowedForScope(scope, file.name, file.size);
         }
@@ -370,7 +336,7 @@ async function postUpload(request: Request) {
         const userScopedUploads = scope === "avatar";
         const clubScopedUploads = scope === "club";
         const storageBucket = userScopedUploads
-          ? `user-${sessionUser.id}`
+          ? `user-${currentUser.id}`
           : clubScopedUploads
             ? effectiveClubKey
             : competitionId;
@@ -401,8 +367,8 @@ async function postUpload(request: Request) {
 
         if (clubScopedUploads && effectiveClubKey) {
           const isAllowed =
-            isPlatformAdminRole(sessionUser) ||
-            sessionUser.scopedClubSlugs.includes(effectiveClubKey);
+            isPlatformAdminRole(currentUser) ||
+            currentUser.scopedClubSlugs.includes(effectiveClubKey);
           if (!isAllowed) {
             await logUploadRejected({
               request: guardedRequest,
@@ -414,7 +380,7 @@ async function postUpload(request: Request) {
         }
 
         if (!userScopedUploads && !clubScopedUploads) {
-          if (!isContentManagerRole(sessionUser)) {
+          if (!isContentManagerRole(currentUser)) {
             await logUploadRejected({
               request: guardedRequest,
               userId: sessionUser.id,
@@ -425,10 +391,7 @@ async function postUpload(request: Request) {
 
           try {
             assertCanEditCompetitionContent(
-              {
-                role: sessionUser.role,
-                scopedCompetitionIds: sessionUser.scopedCompetitionIds,
-              },
+              currentUser,
               competitionId!,
             );
           } catch (error) {
@@ -489,10 +452,7 @@ async function postUpload(request: Request) {
 }
 
 async function getResponse(request: Request) {
-  const response = await getUpload(request);
-  const key = normalizeUploadStorageKey(new URL(request.url).searchParams.get("key") ?? "");
-  return parseUploadStorageKey(key)?.scope === "registration"
-    ? secureResponse(response, "privateNoStore") : response;
+  return secureResponse(await getUpload(request), "privateNoStore");
 }
 
 export function POST(request: Request) { return withUploadTransport(request, () => postUpload(request)); }

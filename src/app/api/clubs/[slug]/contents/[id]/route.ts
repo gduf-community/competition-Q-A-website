@@ -2,12 +2,25 @@
 export const dynamic = "force-dynamic";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { getCachedPublicPortalResource } from "@/server/services/public-portal-service";
-import type { PublicClubContent } from "@/lib/contracts/clubs";
+import type { ClubContentRow, PublicClubContent } from "@/lib/contracts/clubs";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 
 import { clubsData } from "@/lib/data/clubs";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { getPublishedClubContentById } from "@/server/repositories/club-repository";
+
+/** Public reads exclude authors, review history and private object storage keys. */
+function toPublicClubContent(content: ClubContentRow): PublicClubContent {
+  return {
+    id: content.id, clubSlug: content.clubSlug, contentType: content.contentType,
+    title: content.title, content: content.content, coverImage: content.coverImage,
+    coverImages: content.coverImages, status: content.status, revision: content.revision,
+    recruitmentStartAt: content.recruitmentStartAt, recruitmentEndAt: content.recruitmentEndAt,
+    registrationUrl: content.registrationUrl, eventStartAt: content.eventStartAt, eventEndAt: content.eventEndAt,
+    eventLocation: content.eventLocation, publishedAt: content.publishedAt,
+    createdAt: content.createdAt, updatedAt: content.updatedAt,
+  };
+}
 
 /**
  * 社团内容详情（公开，无需登录，仅返回 published 状态）。
@@ -32,16 +45,7 @@ export async function GET(
         return null;
       }
   
-      const data: PublicClubContent = {
-        id: content.id, clubSlug: content.clubSlug, contentType: content.contentType,
-        title: content.title, content: content.content, coverImage: content.coverImage,
-        coverImages: content.coverImages, status: content.status, revision: content.revision,
-        recruitmentStartAt: content.recruitmentStartAt, recruitmentEndAt: content.recruitmentEndAt,
-        registrationUrl: content.registrationUrl, eventStartAt: content.eventStartAt, eventEndAt: content.eventEndAt,
-        eventLocation: content.eventLocation, publishedAt: content.publishedAt,
-        createdAt: content.createdAt, updatedAt: content.updatedAt,
-      };
-      return data;
+      return toPublicClubContent(content);
       });
     if (!data) return jsonWithPrivateNoStore({ message: "内容不存在。" }, { status: 404 });
     return jsonWithPrivateNoStore({data: await resolvePublicAssetUrls(data)});
