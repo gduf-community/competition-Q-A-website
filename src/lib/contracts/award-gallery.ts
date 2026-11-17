@@ -43,6 +43,19 @@ export function parseAwardCompetitionId(value: string): string | null {
 export const AWARD_GRADE_WORDS = ["特等", "一等", "二等", "三等", "优秀", "参与"];
 export const AWARD_SCOPE_WORDS = ["国家级", "省级", "市级", "校级", "院级"];
 export const OTHER_AWARD_RANK = 10;
+export const MAX_AWARD_LEVEL_FILTERS = 30;
+
+/** Repeated `levels` values select a subset of normalized level labels. Empty input means no filter. */
+export function parseAwardLevelFilters(values: string[]): string[] | null {
+  if (values.length > MAX_AWARD_LEVEL_FILTERS) return null;
+  const levels = new Set<string>();
+  for (const value of values) {
+    const level = value.trim();
+    if (!level || [...level].length > 120 || level.includes("\0")) return null;
+    levels.add(level);
+  }
+  return [...levels];
+}
 
 export function awardLevelRanks(level: string) {
   return [AWARD_GRADE_WORDS, AWARD_SCOPE_WORDS].map(words => {

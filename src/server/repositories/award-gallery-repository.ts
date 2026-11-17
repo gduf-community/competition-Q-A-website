@@ -80,7 +80,7 @@ export async function listAwardCompetitionsByYear(year: number): Promise<AwardYe
   return { year, certificateCount, competitionCount: competitions.size, competitions: [...competitions.values()].map(entry => ({ ...entry, levels: entry.levels.sort(compareAwardLevels) })) };
 }
 
-type Scope = { year: number; competitionId: string };
+type Scope = { year: number; competitionId: string; levels?: string[] };
 export async function getAwardCompetitionSummary(input: Scope) {
   const { rows } = await database().execute<LevelRow>(sql`
     SELECT ${awardYear} AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
@@ -93,7 +93,12 @@ export async function getAwardCompetitionSummary(input: Scope) {
   `);
   if (!rows.length) return null;
   const levels = rows.map(row => ({ level: row.level, certificateCount: count(row.certificateCount) })).sort(compareAwardLevels);
-  return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle, certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0), levels };
+  const selected = input.levels?.length ? new Set(input.levels) : null;
+  return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle,
+    certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0),
+    // The full level list stays visible for the filters; paging follows the selected subset.
+    filteredCertificateCount: levels.reduce((sum, row) => selected === null || selected.has(row.level) ? sum + row.certificateCount : sum, 0),
+    levels };
 }
 
 function levelRank(words: string[]) {
@@ -121,6 +126,7 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
   const backwards = cursor?.direction === "before";
   const direction = backwards ? sql`DESC` : sql`ASC`;
   const time = backwards ? sql`ASC` : sql`DESC`;
+  const levelFilter = input.levels?.length ? sql`AND normalized.level = ANY(${sql.param(input.levels)}::text[])` : sql``;
   const { rows } = await database().execute<PageRow>(sql`
     SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
       a.award_level AS "awardLevel", coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
@@ -133,7 +139,7 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
     CROSS JOIN LATERAL (SELECT ${levelRank(AWARD_GRADE_WORDS)} AS grade,
       ${levelRank(AWARD_SCOPE_WORDS)} AS scope) AS ranks
     WHERE a.status = 'approved' AND ${awardYear} = ${input.year} AND a.competition_id = ${input.competitionId}
-      AND ${cursorCondition(cursor)}
+      ${levelFilter} AND ${cursorCondition(cursor)}
     ORDER BY ranks.grade ${direction}, ranks.scope ${direction}, normalized.level COLLATE "C" ${direction},
       a.display_order ${direction}, a.created_at ${time}, a.id ${direction} LIMIT ${limit + 1}
       OFFSET ${page === null ? 0 : (page - 1) * limit}
@@ -146,7 +152,7 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
     version: 2, year: input.year, competitionId: input.competitionId, direction,
     level: row.level, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id,
   });
-  const pageCount = page === null ? null : Math.max(1, Math.ceil(summary.certificateCount / limit));
+  const pageCount = page === null ? null : Math.max(1, Math.ceil(summary.filteredCertificateCount / limit));
   const hasPrevious = backwards ? rows.length > limit : page !== null ? page > 1 : cursor !== null;
   const hasNext = backwards ? cursor !== null : page !== null ? page < pageCount! : rows.length > limit;
   return { ...summary, awards: selected.map(row => ({ id: row.id, userName: row.userName ?? "匿名", memberNames: members.get(row.id) ?? [],
@@ -158,8 +164,8 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
 }
 
 /** Final eligibility read after member/asset resolution; never return withdrawn record metadata. */
-export async function finalizeAwardCompetitionPage(data: AwardCompetitionCertificates): Promise<AwardCompetitionCertificates | null> {
-  const summary = await getAwardCompetitionSummary(data);
+export async function finalizeAwardCompetitionPage(data: AwardCompetitionCertificates, levels?: string[]): Promise<AwardCompetitionCertificates | null> {
+  const summary = await getAwardCompetitionSummary({ year: data.year, competitionId: data.competitionId, levels });
   if (!summary) return null;
   const ids = data.awards.map(row => row.id);
   const rows = ids.length ? (await database().execute<{ id: string }>(sql`

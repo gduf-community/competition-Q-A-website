@@ -59,6 +59,9 @@ test("cursor validates scope, bounded limit, date and direction before database 
   assert.equal(cursors.parseAwardPage({ ...scope, page: "2" }).page, 2);
   for (const page of ["0", "01", "1.5", "-1", "", "10001", "abc"]) assert.throws(() => cursors.parseAwardPage({ ...scope, page }));
   assert.throws(() => cursors.parseAwardPage({ ...scope, page: "2", cursor: encoded }));
+  assert.deepEqual(contracts.parseAwardLevelFilters([]), []);
+  assert.deepEqual(contracts.parseAwardLevelFilters(["一等奖", " 二等奖 ", "一等奖"]), ["一等奖", "二等奖"]);
+  for (const invalid of [[""], ["  "], ["\0"], ["甲".repeat(121)], Array(31).fill("一等奖")]) assert.equal(contracts.parseAwardLevelFilters(invalid), null);
 });
 test("A/B aggregate only, same-name IDs remain separate, level totals normalize counts", async () => {
   const { api, queries } = repository([[summary, { ...summary, competitionId: otherId, certificateCount: "1" }], [summary]]);
@@ -83,6 +86,15 @@ test("page resolves at most 24 members and excludes lookahead/private fields", a
   assert.match(queries[1].sql, /coalesce\(a\.award_year, c\.competition_year\) = \$\d+/);
   assert.deepEqual(queries[0].params, [2030, competitionId]);
   assert.match(queries[0].sql, /coalesce\(a\.award_year, c\.competition_year\) = \$\d+/);
+});
+test("level filters narrow the page query and keep full level totals", async () => {
+  const { api, queries } = repository([[summary], [row(1)]]);
+  const data = await api.listAwardsByCompetition({ ...scope, levels: ["一等奖"] });
+  assert.match(queries[1].sql, /normalized\.level = ANY\(\$\d+::text\[\]\)/);
+  assert.ok(queries[1].params.some(param => Array.isArray(param) && param[0] === "一等奖"));
+  assert.equal(data?.certificateCount, 25);
+  // The repository is evaluated in a VM realm, so compare serialized data rather than cross-realm prototypes.
+  assert.deepEqual(JSON.parse(JSON.stringify(data?.levels)), [{ level: "一等奖", certificateCount: 25 }]);
 });
 test("backward cursor reverses SQL order then returns canonical ordering", async () => {
   const cursor = cursors.encodeAwardCursor({ version: 2, ...scope, direction: "before", ...row(25) });
