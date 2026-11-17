@@ -28,7 +28,7 @@ test("gallery security evidence follows current SQL and rejects bypassed final q
   assert.ok(graph.witnesses(route, "GET").get(bounded)?.has("responseLimit"));
   const digest = graph.entries.get(route).digest;
   const changed = new Map(files);
-  changed.set(route, files.get(route).replace("await finalizeAwardCompetitionPage(resolved)", "resolved"));
+  changed.set(route, files.get(route).replace("await finalizeAwardCompetitionPage(resolved, selection.levels)", "resolved"));
   const bypass = sourceGraph(changed);
   assert.notEqual(bypass.entries.get(route).digest, digest);
   assert.ok(!bypass.witnesses(route, "GET").get(ref)?.has("currentPermissions"));
