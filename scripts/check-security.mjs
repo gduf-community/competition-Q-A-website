@@ -13,6 +13,13 @@ export const SCHEMA_PREFIX = "src/lib/db/schema/";
 export const MIGRATION_PREFIX = "src/lib/db/migrations/";
 export const SCHEMA_ENTRY = "schema:src/lib/db/schema";
 export const SCHEMA_CONTROLS = ["schema", "sensitiveData", "audit", "stateMachine"];
+// Only these exact files can be reviewed once for unchanged consumers. Their
+// dependencies remain in the digest, but do not become exemption boundaries.
+export const SHARED_SECURITY_MODULES = {
+  "shared-security:storage-key": { file: "src/lib/storage/storage-key.ts", symbol: "parseUploadStorageKey", controls: ["schema"] },
+  "shared-security:private-upload": { file: "src/server/services/upload-download-service.ts", symbol: "readPrivateUploadService", controls: ["authorization", "currentPermissions", "sensitiveData"] },
+  "shared-security:public-asset": { file: "src/server/services/public-asset-service.ts", symbol: "getPublicAssetVersion", controls: ["authorization", "currentPermissions", "sensitiveData"] },
+};
 export const matrix = {
   api: ["anonymous", "ordinary-user", "revoked-expired", "competition-scope", "club-scope", "other-object", "invalid-state", "replay-concurrency", "large-body", "upload-download", "sensitive-export"],
   web: ["anonymous", "origin", "public-trusted", "upload-download", "sensitive-data"],
@@ -275,7 +282,11 @@ export function sourceGraph(files) {
     entries.set(SCHEMA_ENTRY, { methods: [], action: false,
       digest: sha256(schemaFiles.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text: "" });
   }
-  const filesFor = entry => [...closure(entry)].sort();
+  const filesFor = entry => [...closure(SHARED_SECURITY_MODULES[entry]?.file ?? entry)].sort();
+  for (const [entry, boundary] of Object.entries(SHARED_SECURITY_MODULES)) {
+    if (files.has(boundary.file)) entries.set(entry, { methods: [], action: false,
+      digest: sha256(filesFor(entry).map(file => file + "\0" + files.get(file)).join("\0")), text: "" });
+  }
   function witnesses(entry, method) {
     const seen = new Set(), found = new Map();
     function canonical(file, symbol) {
@@ -362,8 +373,11 @@ function testEvidence(files, evidence) {
   function visit(node) {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ["test", "it"].includes(node.expression.text) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text === evidence.name) {
       const options = node.arguments[1];
-      const skipped = options && ts.isObjectLiteralExpression(options) && options.properties.some(item => ts.isPropertyAssignment(item) && ["skip", "todo"].includes(item.name.getText(ast)) && item.initializer.kind !== ts.SyntaxKind.FalseKeyword);
-      if (!skipped) found = true;
+      const callback = options && ts.isObjectLiteralExpression(options) ? node.arguments[2] : options;
+      const skipped = options && ts.isObjectLiteralExpression(options) && options.properties.some(item =>
+        !ts.isPropertyAssignment(item) || ts.isComputedPropertyName(item.name) ||
+        ["skip", "todo"].includes(ts.isIdentifier(item.name) || ts.isStringLiteralLike(item.name) ? item.name.text : "") && item.initializer.kind !== ts.SyntaxKind.FalseKeyword);
+      if (!skipped && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) found = true;
     }
     ts.forEachChild(node, visit);
   }
@@ -381,25 +395,27 @@ export function inheritedBaseline(basePolicy, baseEntries, currentFiles, history
   const { baseFiles, previousFiles, previousPolicy } = history;
   if (!baseFiles || !previousFiles || !previousPolicy) return baseline;
   const graph = sourceGraph(baseFiles);
-  if (!graph.entries.has(SCHEMA_ENTRY)) return baseline;
-  // Isolate validation of the trusted base's schema review. Other entries do
+  const previousGraph = sourceGraph(previousFiles);
+  // Isolate validation of the trusted base's boundary reviews. Other entries do
   // not gain approval here: each still needs an exact approved older snapshot
-  // and proof that only schema/SQL bytes changed in its dependency closure.
-  const schemaOnlyBaseline = Object.fromEntries([...graph.entries]
-    .filter(([entry]) => entry !== SCHEMA_ENTRY).map(([entry, state]) => [entry, state.digest]));
+  // and proof that only reviewed boundary bytes changed in its closure.
+  const boundaryBaseline = Object.fromEntries([...graph.entries]
+    .filter(([entry, state]) => !SHARED_SECURITY_MODULES[entry] &&
+      (entry !== SCHEMA_ENTRY || previousGraph.entries.get(entry)?.digest === state.digest)).map(([entry, state]) => [entry, state.digest]));
   const validationFiles = new Map(baseFiles);
   for (const file of baseFiles.keys()) if (file.startsWith("tests/")) {
     if (currentFiles.has(file)) validationFiles.set(file, currentFiles.get(file));
     else validationFiles.delete(file);
   }
-  if (checkInheritance(validationFiles, basePolicy, schemaOnlyBaseline, basePolicy.unit).length) return baseline;
-  const previousGraph = sourceGraph(previousFiles);
+  if (checkInheritance(validationFiles, basePolicy, boundaryBaseline, basePolicy.unit, previousFiles).length) return baseline;
   const approved = inheritedBaseline(previousPolicy, previousGraph.entries, currentFiles);
   for (const [entry, state] of graph.entries) {
-    if (entry === SCHEMA_ENTRY || approved[entry] !== previousGraph.entries.get(entry)?.digest) continue;
+    if (entry === SCHEMA_ENTRY || SHARED_SECURITY_MODULES[entry] || !previousGraph.entries.has(entry) || approved[entry] !== previousGraph.entries.get(entry).digest) continue;
     const changed = [...new Set([...graph.filesFor(entry), ...previousGraph.filesFor(entry)])]
       .filter(file => baseFiles.get(file) !== previousFiles.get(file));
-    if (changed.length && changed.every(file => file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")))) {
+    if (changed.length && changed.every(file => file !== entry && (file.startsWith(SCHEMA_PREFIX) ||
+      (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")) ||
+      Object.values(SHARED_SECURITY_MODULES).some(boundary => boundary.file === file && baseFiles.has(file) && previousFiles.has(file))))) {
       baseline[entry] = state.digest;
     }
   }
@@ -415,20 +431,65 @@ export function checkInheritance(files, policy, baseline, unit, baseFiles) {
     graph.entries.set(SCHEMA_ENTRY, { methods: [], action: false, digest: sha256(""), text: "" });
   }
   const schemaAffectedEntries = [...graph.entries.keys()]
-    .filter(entry => entry !== SCHEMA_ENTRY && graph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX)))
+    .filter(entry => entry !== SCHEMA_ENTRY && !SHARED_SECURITY_MODULES[entry] && graph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX)))
     .sort();
   const schemaAffectedDigest = sha256(schemaAffectedEntries.join("\n"));
   for (const category of matrix[unit]) if (!policy.regressionMatrix?.[category]?.length || !policy.regressionMatrix[category].every(item => testEvidence(files, item))) problems.push(`Missing executable negative regression: ${category}`);
+  const reviewedSharedFiles = new Set();
+  for (const [entry, boundary] of Object.entries(SHARED_SECURITY_MODULES)) {
+    const state = graph.entries.get(entry);
+    if (!state) {
+      if (baseFiles?.has(boundary.file)) problems.push(`${entry}: shared security boundary was removed; review its replacement explicitly`);
+      continue;
+    }
+    const start = problems.length;
+    const review = policy.reviews?.find(item => item.entry === entry && item.sha256 === state.digest);
+    // Existing, unchanged boundaries need no new opt-in record. This grants no
+    // consumer exemption; once reviewed, deletion/staleness still fails closed.
+    if (!review && !baseline[entry] && !policy.reviews?.some(item => item.entry === entry) &&
+      baseFiles?.get(boundary.file) === files.get(boundary.file)) continue;
+    if (!review) { problems.push(`${entry}: new/affected entry needs current security evidence (${state.digest})`); continue; }
+    for (const field of ["scope", "consumerImpact"]) {
+      if (typeof review[field] !== "string" || review[field].trim().length < 40) problems.push(`${entry}: shared review needs a concrete ${field}`);
+    }
+    const affectedRoutes = [...graph.entries.keys()].filter(name => name !== SCHEMA_ENTRY &&
+      !SHARED_SECURITY_MODULES[name] && graph.filesFor(name).includes(boundary.file)).sort();
+    if (review.affectedRoutesSha256 !== sha256(affectedRoutes.join("\n"))) problems.push(`${entry}: affectedRoutesSha256 does not match the current dependency graph`);
+    if (review.affectedRoutes !== undefined && JSON.stringify(review.affectedRoutes) !== JSON.stringify(affectedRoutes)) {
+      problems.push(`${entry}: affectedRoutes must list every current consumer in sorted order`);
+    }
+    const witnesses = graph.witnesses(boundary.file, boundary.symbol);
+    for (const control of boundary.controls) {
+      const proof = review.controls?.[control];
+      if (proof !== boundary.file + "#" + boundary.symbol || !witnesses.get(proof)?.has(control)) {
+        problems.push(`${entry}: ${control} needs a recognized control in the shared implementation`);
+      }
+    }
+    for (const field of ["negativeTests", "consumerTests"]) {
+      if (!Array.isArray(review[field]) || !review[field].length || !review[field].every(item =>
+        testEvidence(files, item) && /^tests\/(unit|database|runtime)\/.+\.test\.ts$/.test(item.file) &&
+        item.sha256 === sha256(files.get(item.file)))) {
+        problems.push(`${entry}: ${field} needs executable tests bound to current test file digests`);
+      }
+    }
+    if (problems.length === start) reviewedSharedFiles.add(boundary.file);
+  }
   function changedEntryFiles(entry) {
     const current = new Set(graph.filesFor(entry));
     const previous = new Set(baseGraph.filesFor(entry));
     return [...new Set([...current, ...previous])].filter(file => files.get(file) !== baseFiles.get(file));
   }
   for (const [entry, state] of graph.entries) {
+    if (SHARED_SECURITY_MODULES[entry]) continue; // Always validated above, including inherited reviews/tests.
     if (state.action) { problems.push(`${entry}: Server Actions are forbidden by the repository boundary`); continue; }
     if (baseline[entry] === state.digest) continue; // Legacy baseline is not a claim that every control is proven.
     if (entry !== SCHEMA_ENTRY && baseGraph) {
       const changed = changedEntryFiles(entry);
+      if (baseline[entry] === baseGraph.entries.get(entry)?.digest && changed.length && changed.every(file =>
+        file !== entry && (reviewedSharedFiles.has(file) && files.has(file) && baseFiles.has(file) ||
+          file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql"))))) {
+        continue;
+      }
       if (changed.length && changed.every(file => file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")))) {
         // Schema evidence is checked once at SCHEMA_ENTRY; do not emit 130+ route errors.
         continue;
@@ -525,8 +586,9 @@ export function main(root, args = process.argv.slice(2)) {
       const baseGraph = sourceGraph(baseFiles);
       baseline = inheritedBaseline(basePolicy, baseGraph.entries, files);
       const uncovered = () => [...baseGraph.entries].some(([entry, state]) =>
-        entry !== SCHEMA_ENTRY && baseline[entry] !== state.digest && baseGraph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX)));
-      if (baseGraph.entries.has(SCHEMA_ENTRY) && uncovered()) {
+        entry !== SCHEMA_ENTRY && !SHARED_SECURITY_MODULES[entry] && baseline[entry] !== state.digest &&
+        baseGraph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX) || Object.values(SHARED_SECURITY_MODULES).some(boundary => boundary.file === file)));
+      if (uncovered()) {
         // These are ancestors of the trusted ref, never candidate-selected refs.
         // Bound the search; failure to find an approval remains fail-closed.
         const revisions = git(root, ["log", "-12", "--format=%H", base, "--", policyPath]).trim().split("\n");
