@@ -3,7 +3,8 @@ import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import {
-  AWARD_GRADE_WORDS, AWARD_SCOPE_WORDS, OTHER_AWARD_RANK, awardLevelRanks, compareAwardLevels,
+  AWARD_GRADE_WORDS, AWARD_SCOPE_RANKS, AWARD_SCOPE_WORDS, OTHER_AWARD_RANK,
+  awardLevelRanks, awardScopeRank, compareAwardLevels,
   type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates,
 } from "@/lib/contracts/award-gallery";
 import { listMemberNamesByAwardIds } from "./award-showcase-repository";
@@ -24,6 +25,13 @@ type LevelRow = SummaryRow & { level: string };
 
 /** Certificates group by their own award year; legacy rows without one fall back to the competition year. */
 const awardYear = sql`coalesce(a.award_year, c.competition_year)`;
+
+/**
+ * The single normalized level label used by summaries, filters and ordering.
+ * Cards and counts merge same-name levels across award scopes; scope only
+ * affects ordering.
+ */
+const normalizedAwardLevel = sql`coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级')`;
 
 /** Aggregate in PostgreSQL. A never retrieves certificate images or individual records. */
 export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
@@ -57,7 +65,7 @@ export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
 export async function listAwardCompetitionsByYear(year: number): Promise<AwardYearCompetitions | null> {
   const { rows } = await database().execute<LevelRow>(sql`
     SELECT ${awardYear} AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
-      coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
+      ${normalizedAwardLevel} AS level,
       count(*)::text AS "certificateCount"
     FROM award_certificate a
     JOIN "user" u ON u.id = a.user_id
@@ -80,11 +88,11 @@ export async function listAwardCompetitionsByYear(year: number): Promise<AwardYe
   return { year, certificateCount, competitionCount: competitions.size, competitions: [...competitions.values()].map(entry => ({ ...entry, levels: entry.levels.sort(compareAwardLevels) })) };
 }
 
-type Scope = { year: number; competitionId: string; levels?: string[] };
+type Scope = { year: number; competitionId: string; levels?: string[]; excludeLevels?: string[] };
 export async function getAwardCompetitionSummary(input: Scope) {
   const { rows } = await database().execute<LevelRow>(sql`
     SELECT ${awardYear} AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
-      coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
+      ${normalizedAwardLevel} AS level,
       count(*)::text AS "certificateCount"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
@@ -94,10 +102,14 @@ export async function getAwardCompetitionSummary(input: Scope) {
   if (!rows.length) return null;
   const levels = rows.map(row => ({ level: row.level, certificateCount: count(row.certificateCount) })).sort(compareAwardLevels);
   const selected = input.levels?.length ? new Set(input.levels) : null;
+  const excluded = !selected && input.excludeLevels?.length ? new Set(input.excludeLevels) : null;
   return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle,
     certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0),
     // The full level list stays visible for the filters; paging follows the selected subset.
-    filteredCertificateCount: levels.reduce((sum, row) => selected === null || selected.has(row.level) ? sum + row.certificateCount : sum, 0),
+    filteredCertificateCount: levels.reduce((sum, row) =>
+      selected !== null ? (selected.has(row.level) ? sum + row.certificateCount : sum)
+        : excluded !== null ? (excluded.has(row.level) ? sum : sum + row.certificateCount)
+          : sum + row.certificateCount, 0),
     levels };
 }
 
@@ -106,19 +118,35 @@ function levelRank(words: string[]) {
   return sql`CASE ${sql.join(cases, sql` `)} ELSE ${OTHER_AWARD_RANK}::int END`;
 }
 
+/**
+ * Scope ordering reads the structured `award_scope`; only an empty column falls
+ * back to the legacy combined level label. Same-name levels still merge in
+ * summaries because counts group by the normalized level alone.
+ */
+function scopeRank() {
+  const cases = AWARD_SCOPE_RANKS.map(([word, rank]) => sql`WHEN btrim(a.award_scope) = ${word} THEN ${rank}::int`);
+  return sql`CASE ${sql.join(cases, sql` `)}
+    WHEN a.award_scope IS NULL OR btrim(a.award_scope) = '' THEN ${levelRank(AWARD_SCOPE_WORDS)}
+    ELSE ${OTHER_AWARD_RANK}::int END`;
+}
+
 /** Level is global. Within each level retain the administrator's display order and stable ties. */
 function cursorCondition(cursor: AwardCursor | null) {
   if (!cursor) return sql`true`;
   const order = cursor.direction === "after" ? sql`>` : sql`<`;
   const time = cursor.direction === "after" ? sql`<` : sql`>`;
-  const [grade, scope] = awardLevelRanks(cursor.level);
+  const [grade] = awardLevelRanks(cursor.level);
+  // v2 cursors predate structured scope and can only use the legacy label.
+  const scope = cursor.version === 2 || cursor.scope === undefined
+    ? awardLevelRanks(cursor.level)[1]
+    : awardScopeRank(cursor.scope, cursor.level);
   const fields = sql`(ranks.grade, ranks.scope, normalized.level COLLATE "C", a.display_order)`;
   const boundary = sql`(${grade}::int, ${scope}::int, ${cursor.level}::text COLLATE "C", ${cursor.displayOrder}::int)`;
   return sql`(${fields} ${order} ${boundary}
     OR (${fields} = ${boundary} AND (a.created_at ${time} ${cursor.createdAt}::timestamptz
       OR (a.created_at = ${cursor.createdAt}::timestamptz AND a.id ${order} ${cursor.id}::uuid))))`;
 }
-type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; level: string; imageUrl: string; displayOrder: number; createdAt: string };
+type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; awardScope: string | null; level: string; imageUrl: string; displayOrder: number; createdAt: string };
 export async function listAwardsByCompetition(input: Scope & { limit?: string; cursor?: string; page?: string }): Promise<AwardCompetitionCertificates | null> {
   const { limit, cursor, page } = parseAwardPage(input);
   const summary = await getAwardCompetitionSummary(input);
@@ -126,18 +154,22 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
   const backwards = cursor?.direction === "before";
   const direction = backwards ? sql`DESC` : sql`ASC`;
   const time = backwards ? sql`ASC` : sql`DESC`;
-  const levelFilter = input.levels?.length ? sql`AND normalized.level = ANY(${sql.param(input.levels)}::text[])` : sql``;
+  const levelFilter = input.levels?.length
+    ? sql`AND normalized.level = ANY(${sql.param(input.levels)}::text[])`
+    : input.excludeLevels?.length
+      ? sql`AND normalized.level <> ALL(${sql.param(input.excludeLevels)}::text[])`
+      : sql``;
   const { rows } = await database().execute<PageRow>(sql`
     SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
-      a.award_level AS "awardLevel", coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
+      a.award_level AS "awardLevel", a.award_scope AS "awardScope",
+      coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
       normalized.level,
       a.display_order AS "displayOrder", to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
-    CROSS JOIN LATERAL (SELECT coalesce(nullif(regexp_replace(a.award_level,
-      '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level) AS normalized
+    CROSS JOIN LATERAL (SELECT ${normalizedAwardLevel} AS level) AS normalized
     CROSS JOIN LATERAL (SELECT ${levelRank(AWARD_GRADE_WORDS)} AS grade,
-      ${levelRank(AWARD_SCOPE_WORDS)} AS scope) AS ranks
+      ${scopeRank()} AS scope) AS ranks
     WHERE a.status = 'approved' AND ${awardYear} = ${input.year} AND a.competition_id = ${input.competitionId}
       ${levelFilter} AND ${cursorCondition(cursor)}
     ORDER BY ranks.grade ${direction}, ranks.scope ${direction}, normalized.level COLLATE "C" ${direction},
@@ -149,8 +181,8 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
   if (backwards) selected.reverse();
   const members = await listMemberNamesByAwardIds(selected.map(row => row.id), { onlyVerified: true });
   const makeCursor = (row: PageRow, direction: AwardCursor["direction"]) => encodeAwardCursor({
-    version: 2, year: input.year, competitionId: input.competitionId, direction,
-    level: row.level, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id,
+    version: 3, year: input.year, competitionId: input.competitionId, direction,
+    level: row.level, scope: row.awardScope, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id,
   });
   const pageCount = page === null ? null : Math.max(1, Math.ceil(summary.filteredCertificateCount / limit));
   const hasPrevious = backwards ? rows.length > limit : page !== null ? page > 1 : cursor !== null;
@@ -164,8 +196,16 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
 }
 
 /** Final eligibility read after member/asset resolution; never return withdrawn record metadata. */
-export async function finalizeAwardCompetitionPage(data: AwardCompetitionCertificates, levels?: string[]): Promise<AwardCompetitionCertificates | null> {
-  const summary = await getAwardCompetitionSummary({ year: data.year, competitionId: data.competitionId, levels });
+export async function finalizeAwardCompetitionPage(
+  data: AwardCompetitionCertificates,
+  selection?: { levels?: string[]; excludeLevels?: string[] },
+): Promise<AwardCompetitionCertificates | null> {
+  const summary = await getAwardCompetitionSummary({
+    year: data.year,
+    competitionId: data.competitionId,
+    levels: selection?.levels,
+    excludeLevels: selection?.excludeLevels,
+  });
   if (!summary) return null;
   const ids = data.awards.map(row => row.id);
   const rows = ids.length ? (await database().execute<{ id: string }>(sql`
