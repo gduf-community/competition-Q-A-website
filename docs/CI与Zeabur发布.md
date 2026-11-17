@@ -1,6 +1,6 @@
 # API CI 与 ECS 发布边界
 
-2026-10-21 现网已迁至ECS，精确版本、资源事故和更新边界见[部署记录](阿里云迁移部署.md)；源码整合不等于生产发布。
+2026-10-21 ECS部署与事故恢复的历史版本、资源记录和更新边界见[部署记录](阿里云迁移部署.md)；当前线上版本需独立核验。
 
 API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运行。普通 CI 不部署，不接触生产凭据；独立 release 工作流仍遵循原有边界。
 
@@ -25,7 +25,7 @@ gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <bran
 
 此处命令中的分支与 SHA 需替换为实际对象；Windows 可用 `gh.exe`。工作流不接受 deploy 参数；API不因普通PR/main push自动触发，合并队列暂未启用。Web 的独立自动检查见 [Web CI 文档](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/CI与构建.md)。
 
-2026-11-17第六轮将手动默认companion、API runtime manifest与配对HTTP checkout统一锁定Web `284b1841358febfb5844b56a3bf5e618bd1eb911`，实际Schema/消费者对拍为强制步骤，缺配置或模块失败。该提交目前仅本地：未推送前远端checkout不可用，本地通过不代表远端required jobs完成。见[第六轮记录](./代码治理第六轮-2026-11-17.md)。
+2026-11-17第六轮将手动默认companion、API runtime manifest与配对HTTP checkout统一锁定Web `284b1841358febfb5844b56a3bf5e618bd1eb911`，实际Schema/消费者对拍为强制步骤，缺配置或模块失败。该Web提交已推送并进入main，可供远端checkout；各API候选HEAD的required jobs结果仍需独立读取，不能沿用历史本地通过。见[第六轮记录](./代码治理第六轮-2026-11-17.md)。
 
 ## 停止 CD 与生产边界
 
