@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { controls, matrix, workingFiles, revisionFiles, sourceGraph, checkInheritance, checkAudit, checkSarif } from "../../scripts/check-security.mjs";
+import { controls, matrix, workingFiles, revisionFiles, sourceGraph, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS } from "../../scripts/check-security.mjs";
 
 test("security baseline reads real git blobs and refuses option-like revisions", () => {
   const root = process.cwd(), head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -16,6 +17,24 @@ test("security baseline reads real git blobs and refuses option-like revisions",
 const entry = "src/app/api/sample/route.ts";
 const guard = "src/lib/security/api-guard.ts#withApiGuard";
 const negative = { file: "tests/unit/sample.test.ts", name: "denies anonymous and foreign objects" };
+
+test("gallery security evidence follows current SQL and rejects bypassed final qualification", () => {
+  const files = workingFiles(process.cwd());
+  const route = "src/app/api/awards/years/[year]/[competitionId]/route.ts";
+  const ref = "src/server/repositories/award-gallery-repository.ts#finalizeAwardCompetitionPage";
+  const graph = sourceGraph(files);
+  assert.ok(graph.witnesses(route, "GET").get(ref)?.has("currentPermissions"));
+  const bounded = "src/server/repositories/award-gallery-repository.ts#listAwardsByCompetition";
+  assert.ok(graph.witnesses(route, "GET").get(bounded)?.has("responseLimit"));
+  const digest = graph.entries.get(route).digest;
+  const changed = new Map(files);
+  changed.set(route, files.get(route).replace("await finalizeAwardCompetitionPage(resolved)", "resolved"));
+  const bypass = sourceGraph(changed);
+  assert.notEqual(bypass.entries.get(route).digest, digest);
+  assert.ok(!bypass.witnesses(route, "GET").get(ref)?.has("currentPermissions"));
+  const policy = JSON.parse(fs.readFileSync(".github/security-policy.json", "utf8"));
+  assert.ok(checkInheritance(changed, policy, policy.baseline, "api").some(message => message.startsWith(route + ": new/affected")));
+});
 const waiver = "not-applicable: This isolated read-only synthetic fixture has no business data or state to mutate.";
 function fixture(route = 'import { withApiGuard as guarded } from "@/lib/security/api-guard"; export async function POST(request) { return guarded(request,{auth:true},async()=>new Response("ok")); }') {
   const files = new Map([[entry, route], ["src/lib/security/api-guard.ts", "export async function withApiGuard(request, options, handler) { return handler(); }"], [negative.file, `import {test} from "node:test"; test(${JSON.stringify(negative.name)},()=>{});`]]);
@@ -40,6 +59,108 @@ test("security inheritance covers API startup and its dynamic dependency closure
   assert.ok(checkInheritance(files, policy, {}, "api").some(message => message.startsWith(startup + ": new/affected")));
   files.set("src/lib/db/pool-metrics.ts", "export const observeDatabasePool = () => {throw new Error('changed');};");
   assert.notEqual(sourceGraph(files).entries.get(startup).digest, digest);
+});
+
+function schemaGateFixture() {
+  const dbNegative = { file: "tests/database/schema-fixture.test.ts", name: "database constraints reject invalid schema rows" };
+  const baseFiles = new Map([
+    [entry, 'import {db} from "@/lib/db/client"; import {withApiGuard} from "@/lib/security/api-guard"; export function POST(request){return withApiGuard(request,{auth:true},async()=>new Response(JSON.stringify(db)));}'],
+    ["src/lib/db/client.ts", 'import * as schema from "./schema"; export const db = schema;'],
+    ["src/lib/db/schema/index.ts", 'export * from "./sample";'],
+    ["src/lib/db/schema/sample.ts", "export const schemaVersion = 1;"],
+    ["src/lib/db/migrations/0000_init.sql", "CREATE TABLE sample (id int);"],
+    ["src/lib/security/api-guard.ts", "export async function withApiGuard(request, options, handler) { return handler(); }"],
+    [negative.file, `import {test} from "node:test"; test(${JSON.stringify(negative.name)},()=>{});`],
+    [dbNegative.file, `import {test} from "node:test"; test(${JSON.stringify(dbNegative.name)},()=>{});`],
+  ]);
+  const files = new Map(baseFiles);
+  files.set("src/lib/db/schema/sample.ts", "export const schemaVersion = 2;");
+  const graph = sourceGraph(files);
+  const schemaDigest = graph.entries.get(SCHEMA_ENTRY).digest;
+  const affectedRoutes = [...graph.entries.keys()]
+    .filter(item => item !== SCHEMA_ENTRY && graph.filesFor(item).some(file => file.startsWith("src/lib/db/schema/")))
+    .sort();
+  const affectedRoutesSha256 = createHash("sha256").update(affectedRoutes.join("\n")).digest("hex");
+  const policy = {
+    version: 1,
+    unit: "api",
+    baseline: {},
+    regressionMatrix: Object.fromEntries(matrix.api.map(name => [name, [negative]])),
+    reviews: [{
+      entry: SCHEMA_ENTRY,
+      sha256: schemaDigest,
+      scope: "Isolated schema expansion fixture: review covers migration, constraints, PII, rollback and affected routes.",
+      migrationPlan: "Apply the additive migration, verify constraints and replay behavior before enabling any reader.",
+      rollbackPlan: "Keep new tables and nullable columns in place; roll back application code without dropping business data.",
+      dataImpact: "No existing row is rewritten and no PII column is added; old rows keep null schema fields.",
+      affectedRoutesSha256,
+      affectedRoutes,
+      controls: Object.fromEntries(SCHEMA_CONTROLS.map(control => [control, `not-applicable: isolated schema fixture for ${control} has no runtime HTTP entry and no business data.`])),
+      negativeTests: [dbNegative, negative],
+    }],
+  };
+  return { baseFiles, files, policy, schemaDigest, dbNegative, affectedRoutes, affectedRoutesSha256 };
+}
+
+test("schema-only changes use one schema review instead of every route review", () => {
+  const { baseFiles, files, policy } = schemaGateFixture();
+  assert.deepEqual(checkInheritance(files, policy, {}, "api", baseFiles), []);
+});
+
+test("schema-only changes fail closed when the schema review is missing", () => {
+  const { baseFiles, files, policy } = schemaGateFixture();
+  policy.reviews = [];
+  const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+  assert.ok(errors.some(message => message.includes(SCHEMA_ENTRY + ": new/affected entry")));
+  assert.equal(errors.some(message => message.includes(entry + ": schema-only change")), false);
+});
+
+test("route changes next to a schema change still require route security evidence", () => {
+  const { baseFiles, files, policy } = schemaGateFixture();
+  files.set(entry, files.get(entry) + "\n// route change");
+  const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+  assert.ok(errors.some(message => message.startsWith(entry + ": new/affected entry")));
+});
+
+test("any schema or migration SQL change invalidates the previous schema review digest", () => {
+  for (const [file, content] of [
+    ["src/lib/db/schema/sample.ts", "export const schemaVersion = 3;"],
+    ["src/lib/db/migrations/0000_init.sql", "CREATE TABLE sample (id int, name text);"],
+  ]) {
+    const { baseFiles, files, policy } = schemaGateFixture();
+    files.set(file, content);
+    const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+    assert.ok(errors.some(message => message.startsWith(SCHEMA_ENTRY + ": new/affected entry")), file);
+  }
+});
+
+test("schema review requires structured migration evidence and a database test", () => {
+  const { baseFiles, files, policy } = schemaGateFixture();
+  policy.reviews[0].scope = "";
+  policy.reviews[0].migrationPlan = "";
+  policy.reviews[0].rollbackPlan = "";
+  policy.reviews[0].dataImpact = "";
+  policy.reviews[0].affectedRoutes = ["src/app/api/not-real/route.ts"];
+  policy.reviews[0].affectedRoutesSha256 = "0".repeat(64);
+  policy.reviews[0].negativeTests = [negative];
+  const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete scope")));
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete migrationPlan")));
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete rollbackPlan")));
+  assert.ok(errors.some(message => message.includes("schema review needs a concrete dataImpact")));
+  assert.ok(errors.some(message => message.includes("affectedRoutesSha256 does not match")));
+  assert.ok(errors.some(message => message.includes("affectedRoutes contains entries not in the current schema dependency graph")));
+  assert.ok(errors.some(message => message.includes("schema review needs an executable database negative test")));
+});
+
+test("removing the whole schema directory requires an explicit schemaRemoval review", () => {
+  const { baseFiles, policy } = schemaGateFixture();
+  const files = new Map(baseFiles);
+  for (const file of [...files.keys()]) {
+    if (file.startsWith("src/lib/db/schema/") || file.startsWith("src/lib/db/migrations/")) files.delete(file);
+  }
+  const errors = checkInheritance(files, policy, {}, "api", baseFiles);
+  assert.ok(errors.some(message => message.includes("schema removal requires explicit schemaRemoval review")));
 });
 
 test("security inheritance resolves the real official award and club command guards", () => {
@@ -222,15 +343,56 @@ test("SAST gate rejects high findings, failed analysis and malformed reports", (
   assert.ok(checkSarif(report, {}).length);
 });
 
-test("PR security workflow has isolated credentials, immutable scanners and required failures", () => {
+test("approval-gated security workflow has isolated credentials, immutable scanners and required failures", () => {
   const workflow = fs.readFileSync(".github/workflows/ci.yml", "utf8");
-  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /pull_request_review:/);
+  assert.match(workflow, /types: \[submitted\]/);
   assert.doesNotMatch(workflow, /pull_request_target|secrets\.|contents: write|id-token: write|self-hosted/);
   assert.match(workflow, /security-events: write/);
   assert.match(workflow, /gitleaks_8\.30\.1_linux_x64/);
   assert.match(workflow, /551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb/);
   assert.match(workflow, /check-security\.mjs sarif/);
-  assert.match(workflow, /SECURITY_RESULT/);
+  assert.match(workflow, /SECURITY_INHERITANCE_RESULT/);
+  assert.match(workflow, /DEPENDENCY_AUDIT_RESULT/);
+  assert.match(workflow, /SECRET_SCANNING_RESULT/);
   assert.match(workflow, /SAST_RESULT/);
   for (const [, ref] of workflow.matchAll(/uses:\s+[^\s@]+@([^\s#]+)/g)) assert.match(ref, /^[a-f0-9]{40}$/);
+});
+
+test("security categories run independently and every job is required even after a failure", () => {
+  const workflow = fs.readFileSync(".github/workflows/ci.yml", "utf8").replaceAll("\r\n", "\n");
+  const source = workflow.slice(workflow.indexOf("\njobs:\n"));
+  const starts = [...source.matchAll(/^  ([\w-]+):\n/gm)];
+  const jobs = Object.fromEntries(starts.map((match, index) => [match[1], source.slice(match.index, starts[index + 1]?.index)]));
+  for (const id of ["security-inheritance", "dependency-audit", "secret-scanning", "sast"]) {
+    assert.ok(jobs[id], id);
+    assert.match(jobs[id], /needs: \[plan\]/);
+    assert.match(jobs[id], /github\.event\.review\.state == .approved./);
+    assert.doesNotMatch(jobs[id], /continue-on-error:\s*true/);
+  }
+  assert.match(jobs["security-inheritance"], /run: pnpm run security:check/);
+  assert.doesNotMatch(jobs["security-inheritance"], /pnpm audit|gitleaks|codeql-action/);
+  assert.match(jobs["dependency-audit"], /pnpm audit --json/);
+  assert.match(jobs["dependency-audit"], /check-security\.mjs audit/);
+  assert.doesNotMatch(jobs["dependency-audit"], /run security:check|gitleaks|codeql-action/);
+  assert.match(jobs["secret-scanning"], /gitleaks.*git \. --log-opts/);
+  assert.doesNotMatch(jobs["secret-scanning"], /pnpm|setup-node|codeql-action/);
+  for (const id of ["security-inheritance", "secret-scanning"]) {
+    assert.ok(jobs[id].includes("ref: ${{ needs.plan.outputs.head_sha }}"));
+    assert.match(jobs[id], /fetch-depth: 0/);
+    assert.ok(jobs[id].includes("SECURITY_BASE_SHA: ${{ needs.plan.outputs.base_sha }}"));
+  }
+  assert.match(jobs.sast, /codeql-action\/analyze/);
+  assert.match(jobs.sast, /check-security\.mjs sarif/);
+  assert.ok(jobs.required.includes("if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved') }}"));
+  const requiredIds = jobs.required.match(/needs: \[([^\]]+)\]/)[1].split(",").map(id => id.trim()).sort();
+  const allIds = ["plan", "modules", "quality", "build", "database", "security-inheritance", "dependency-audit", "secret-scanning", "sast"].sort();
+  assert.ok(jobs["report-reviewed-sha"].includes("needs: [plan, required]"));
+  assert.ok(jobs["report-reviewed-sha"].includes("statuses: write"));
+  assert.ok(jobs["report-reviewed-sha"].includes("context:'CI approved'"));
+  assert.deepEqual(requiredIds, allIds);
+  const results = [...jobs.required.matchAll(/([A-Z_]+_RESULT): \$\{\{ needs\.([\w-]+)\.result \}\}/g)];
+  assert.deepEqual(results.map(([, , id]) => id).sort(), allIds);
+  for (const [, variable] of results) assert.ok(jobs.required.includes(`"\${${variable}}" != "success"`), variable);
+  assert.doesNotMatch(jobs.required, /continue-on-error/);
 });

@@ -243,7 +243,15 @@ function apiRequest(route: string, init: RequestInit = {}) {
 }
 
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
+  const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
+  // The initial view_home write is asynchronous; wait for it before measuring the three concurrent
+  // requests, otherwise it can land after startedAt and appear as a fourth row.
+  for (let attempt=0;attempt<50;attempt++) {
+    const { rows } = await pool.query("SELECT 1 FROM event_log WHERE event_type='view_home' AND user_id IS NULL AND source_page='/api/homepage' AND created_at >= $1", [initialRequestAt]);
+    if (rows.length) break;
+    await delay(50);
+  }
   await pool.query(`CREATE FUNCTION perf_delay_home_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='view_home' THEN PERFORM pg_sleep(1.2); END IF; RETURN NEW; END $$`);
   await pool.query("CREATE TRIGGER perf_delay_home_event BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION perf_delay_home_event()");
   try {

@@ -26,6 +26,8 @@
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/database/award-members.test.ts",
+    "tests/database/hall-of-fame.test.ts",
+    "tests/database/hall-of-fame-migration.test.ts",
     "tests/runtime/security-http.test.ts",
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
@@ -236,7 +238,9 @@
     "profiles": {
       "paths": [
         "src/lib/contracts/profiles.ts",
+        "src/lib/contracts/hall-of-fame.ts",
         "src/lib/constants/user-titles.ts",
+        "src/lib/constants/hall-of-fame.ts",
         "src/server/repositories/profile-",
         "src/server/repositories/me-profile-",
         "src/server/repositories/award-",
@@ -255,11 +259,14 @@
         "src/app/api/admin/experience-posts/",
         "src/app/api/awards/",
         "src/app/api/hall-of-fame/",
-        "src/app/api/profiles/"
+        "src/app/api/profiles/",
+        "src/lib/contracts/award-gallery.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/profiles.ts",
+        "src/lib/contracts/hall-of-fame.ts",
         "src/lib/constants/user-titles.ts",
+        "src/lib/constants/hall-of-fame.ts",
         "src/server/services/user-title-service.ts",
         "src/server/repositories/profile-repository.ts",
         "src/server/repositories/award-showcase-repository.ts",
@@ -273,7 +280,11 @@
         "registrations",
         "portal"
       ],
-      "unitTests": ["tests/unit/award-level.test.ts"],
+      "unitTests": [
+        "tests/unit/award-gallery.test.ts",
+        "tests/unit/award-level.test.ts",
+        "tests/unit/hall-of-fame-contract.test.ts"
+      ],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
           "getHallOfFameEntries"

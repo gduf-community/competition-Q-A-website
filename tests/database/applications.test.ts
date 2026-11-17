@@ -1,4 +1,4 @@
-import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
+import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
 import { register } from "@/instrumentation";
@@ -1426,7 +1426,10 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     const id=userIds[0];
     await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,false,false,false)",[id]);
     await query('UPDATE "user" SET image=$2,college=$3 WHERE id=$1',[id,"/synthetic.png","隐藏学院"]);
-    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[id]);
+    // user_id 唯一后，同一用户不能同时有 active 与 candidate；用独立用户验证 candidate 不进入公开集合。
+    const candidate=await query('INSERT INTO "user"(name,email) VALUES ($1,$2) RETURNING id',["不公开候选人",`${prefix}candidate@example.invalid`]);
+    const candidateId=candidate.rows[0].id as string;
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[candidateId]);
     statements.length=0;
     const publicRows=await getHallOfFameEntries();
     assert.equal(statements.length,1);
@@ -1434,6 +1437,7 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     const publicRow=publicRows.find(row=>row.userId===id)!;
     assert.equal(publicRow.userImage,null);assert.equal(publicRow.college,null);assert.equal(publicRow.tag,"");
     assert.equal(publicRows.filter(row=>row.userId===id).length,1);
+    assert.equal(publicRows.filter(row=>row.userId===candidateId).length,0);
     // The normal FK prevents orphans. Disable triggers only inside this disposable test transaction.
     const client=await testPool.connect();
     try {
@@ -1458,9 +1462,17 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
   const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
   const original = appPool.query;
   const statements: string[] = [];
+  const assetRows: number[] = [];
   appPool.query = function(this: Pool, ...args: unknown[]) {
-    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text);
-    return Reflect.apply(original, this, args);
+    const statement = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+    statements.push(statement);
+    const result = Reflect.apply(original, this, args);
+    return /AS images FROM award_certificate/.test(statement)
+      ? result.then((response: { rows: unknown[] }) => {
+        assetRows.push(response.rows.length);
+        return response;
+      })
+      : result;
   } as typeof appPool.query;
   try {
     for (const size of [1, 100, 1000]) {
@@ -1489,17 +1501,24 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
       }
     }
     const shared = key(1);
+    const legacy = `https://example.invalid/api/uploads?key=${encodeURIComponent(shared).replace("1-thumb", "%2531-thumb")}`;
     await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
-      VALUES($1,$2,'同对象第二个合法引用','approved',$3)`, [user, competition, shared]);
+      VALUES($1,$2,'同对象第二个合法引用','approved',$3),
+            ($1,$2,'待审核引用','pending',$4),
+            ($1,$2,'前缀相同但不同对象','approved',$4 || '.bak')`, [user, competition, legacy, shared]);
     const before = await getPublicAssetVersion(shared);
+    assert.equal((await getAssetReferences(shared)).length, 3);
+    assetRows.length = 0;
     const bulk = await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: `/api/uploads?key=${encodeURIComponent(shared)}` });
+    assert.deepEqual(assetRows, [2]);
     assert.equal(new URL(bulk.imageUrl, "http://localhost").searchParams.get("version"), before);
     assert.equal(bulk.imageUrl, bulk.imageLargeUrl);
     await query("DELETE FROM award_certificate WHERE competition_title='同对象第二个合法引用' AND competition_id=$1", [competition]);
     assert.notEqual(await getPublicAssetVersion(shared), before);
     await query("UPDATE award_certificate SET status='rejected' WHERE competition_id=$1", [competition]);
     assert.deepEqual(await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: key(1, "large") }), { imageUrl: "", imageLargeUrl: "" });
-    await query("UPDATE award_certificate SET status='approved',image_thumb_url=$2 WHERE competition_id=$1", [competition, key(9999)]);
+    await query(`UPDATE award_certificate SET status='approved',image_thumb_url=$2
+      WHERE competition_id=$1 AND competition_title='批量合成奖状'`, [competition, key(9999)]);
     assert.equal((await resolvePublicAssetUrls({ imageUrl: shared })).imageUrl, "");
     const cross = `uploads/public/award/${randomUUID()}/cross.png`;
     await query("UPDATE award_certificate SET image_url=$2 WHERE competition_id=$1", [competition, cross]);
