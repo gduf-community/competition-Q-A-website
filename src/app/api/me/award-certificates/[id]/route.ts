@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AWARD_LEVEL_MAX_LENGTH, AWARD_LEVEL_TEXT_MAX_LENGTH } from "@/lib/contracts/profiles";
+import {
+  AWARD_LEVEL_MAX_LENGTH,
+  AWARD_LEVEL_TEXT_MAX_LENGTH,
+  MAX_AWARD_YEAR,
+  MIN_AWARD_YEAR,
+} from "@/lib/contracts/profiles";
 
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
@@ -20,7 +25,7 @@ const AWARD_SCOPES = ["亚洲级", "世界级", "国家级", "省级", "校级",
 const updateAwardLevelSchema = z.object({
   awardScope: z.enum(AWARD_SCOPES),
   awardLevel: z.string().trim().min(1).max(AWARD_LEVEL_MAX_LENGTH),
-  awardYear: z.number().int().min(1900).max(2100),
+  awardYear: z.number().int().min(MIN_AWARD_YEAR).max(MAX_AWARD_YEAR),
   awardLevelText: z.string().optional(),
 });
 
@@ -42,6 +47,10 @@ function mapUpdateError(error: unknown) {
 
   if (error instanceof Error && error.message === "AWARD_LEVEL_TEXT_TOO_LONG") {
     return { status: 400, message: `显示奖项等级不能超过 ${AWARD_LEVEL_TEXT_MAX_LENGTH} 字符。` };
+  }
+
+  if (error instanceof Error && error.message === "AWARD_LEVEL_REQUIRED") {
+    return { status: 400, message: "请选择获奖等级。" };
   }
 
   const message = error instanceof Error ? error.message : "保存失败。";
@@ -73,7 +82,18 @@ export async function PATCH(request: Request, ctx: RouteContext) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await ctx.params;
-      const body = updateAwardLevelSchema.parse(await guardedRequest.json());
+      const raw = await guardedRequest.json();
+      const awardLevel =
+        raw && typeof raw === "object" && typeof (raw as { awardLevel?: unknown }).awardLevel === "string"
+          ? sanitizeOptionalText((raw as { awardLevel: string }).awardLevel, {
+              allowNewline: false,
+              emptyToNull: true,
+            }) ?? ""
+          : (raw as { awardLevel?: unknown } | null)?.awardLevel;
+      if (awardLevel === "") throw new Error("AWARD_LEVEL_REQUIRED");
+      const body = updateAwardLevelSchema.parse(
+        raw && typeof raw === "object" ? { ...raw, awardLevel } : raw,
+      );
 
       const awardLevelText =
         sanitizeOptionalText(body.awardLevelText ?? "", {

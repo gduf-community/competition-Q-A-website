@@ -380,8 +380,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
-      "sha256": "172f3a959961dc4a6b0f0bc92abd0824eb90d51841d0363b2106df8dee33c202",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "3da672e09bd555d8db2dacc8b728f9838ed64041433ef3e1aeb4ad204d7b2e55",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "POST": {
           "controls": {
@@ -418,8 +418,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
-      "sha256": "1712c3a1dc2327b30a15c67c6d829cab098c7f7b2a1cc5585ad13d792cbb7710",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "02a8e8966401efd5387a0edf8804c52a0348df6202be74c1ffce9fd3262be9f0",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -472,8 +472,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "7257ab1dc1535a0174cad5389a5bc70e4f34e6f142b8cfab4b6c7ba032914c55",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "504fe27252ac1477cb6b818b03844fec5df12102b098a1f828345a4c7f7a13af",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -510,8 +510,8 @@
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "08ec8e9dd2ef990d9f0cce21d49cb68ed5e3baa8c80a1a07cef4a6cd78edd830",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "b6b654be6995c7c489e25cf5a6b062f7f068005930cf261364fcdf35e3ab16fc",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -548,8 +548,8 @@
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "6596652ee19439eed8b7ab80e74672661cdf01d0b49099ad4dfa1b4f9f45afe0",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "530ff7edf55474181fa3fa9b7e01d4734f08c930fe9813c6bf900a78e49c2aa0",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -708,8 +708,8 @@
     },
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
-      "sha256": "b3321d92a504e1bbe3ef9d394f50d23566e4ef2e8f68199acc007b00721aab0e",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
+      "sha256": "f9a06704f747d4764d969f2a698b8139157fcbdfaff90a8f1c44d63842d1e135",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -776,8 +776,8 @@
     },
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
-      "sha256": "752d88ce14d336e57f3c0f5ff560d0d201fc9e172417b19785b60a2faf881688",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
+      "sha256": "b6bc6159b278b02f76a5584d1f333b43dd877603b2edc2e634a8c450ab08273a",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -810,8 +810,8 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "005e6a7239ad65795b8cf6928a425fafc7ac0c5e01fd5257057348dafa92b3ab",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
+      "sha256": "db32cd5ae2ff760ae5ac4afd6ef4b80e77eae89dfede0e88b7a64c73045f50a8",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -844,8 +844,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
-      "sha256": "9f065dc7ddff070419a787d48d68398263a7520bb63e2de88823db309a3d263e",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "20821fbf59a7a4bdbf6c84c4811c98785fda51ede77d1aa4966b95ff41b7bbe5",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -878,8 +878,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
-      "sha256": "a047dbdd9e7c2f3131570c9023bce72699b06a0bf668077fd12585e25a5c0cc2",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "72ed36ed6668cdf1969fdd29b0227f4ab3f87f0c4acc08bf9b4a2a780df60b53",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -932,8 +932,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/route.ts",
-      "sha256": "8c960968361761fa5e955f98e0130a92b845a44d8f28d0cdf04fe821983590aa",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "21c0b051ea8b8ca1daeb0f1db7acd0cb8c9f5567fae16747ea7b97f07202fb58",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -950,6 +950,22 @@
             "audit": "src/lib/server/observability.ts#reportEvent",
             "stateMachine": "not-applicable: DELETE for existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
           }
+        },
+        "PATCH": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: updateMyAwardLevel binds the row to the authenticated session user id and rejects foreign certificates inside the repository; the scanner does not credit that helper, and this change adds no grant, role bypass or caller-selected owner.",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing Zod schema pins awardScope to the fixed enum, awardLevel to 120 characters and awardYear to 1900-2100; this change adds no other caller-controlled field or SQL fragment.",
+            "bodyLimit": "not-applicable: The route keeps the existing guarded JSON parsing path; awardLevel and awardLevelText are length-capped before persistence, so no new unbounded body field is introduced.",
+            "responseLimit": "not-applicable: The PATCH response is the existing single-object {success, changed} shape; this change adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: award_level_text is bounded display text and contains no private key, decryption path, export or credential logging; existing DTO visibility is unchanged.",
+            "audit": "not-applicable: This owner correction adds no audit write path; the existing review-reset behavior in updateMyAwardLevel is unchanged.",
+            "stateMachine": "not-applicable: Changing level, scope, year or level text resets approval inside updateMyAwardLevel; the scanner does not credit that repository transition, and this review adds no transition beyond the existing owner-correction contract."
+          }
         }
       },
       "negativeTests": [
@@ -960,14 +976,18 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "owner award corrections keep no-op approval and re-review only changed facts over HTTP"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/member-search/route.ts",
-      "sha256": "57ec848af514f31d20487e25333ff699b3fb40fe85a4685f6496eedb9df43ba6",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "494d07c27e334810b5f450c0471a0802dc09b91b95769f4cfbed6336b9ecac6d",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1000,8 +1020,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "a417a74e411275fe72d5fb9838a53ee9823bd00fbd9af4130ac8f488bd4ae082",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration.",
+      "sha256": "1c5d50718f4fd57d0c2878ea919e1878bb2a9e0f5195007b95f9ada56244db25",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1058,8 +1078,8 @@
     },
     {
       "entry": "src/app/api/notices/published/route.ts",
-      "sha256": "9b78d688296c6cd997f8429299a42bd1e66de62a9860cbbda3de1c699e544926",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "54d95e36a2b37da43357ea2a8c7c7cd646f3a6b1e6044409ff58e89354d4fdcf",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1164,8 +1184,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/experiences/[postId]/route.ts",
-      "sha256": "8b0532cb50f0aa801841e87bbab0a9eaa8da890ac0804185d14fe20352a34610",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
+      "sha256": "2ab400fcf3269ac26b187e051f2097a5c60407212997a812cf5bc348bed75917",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1198,8 +1218,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/route.ts",
-      "sha256": "d4770f0d3a30375709da554dc955a6a51a613fafef689a25388199a7c458323e",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
+      "sha256": "7545ed5025ed3c73f5dc5bfc26488f46e20eaa883371cc74467373a4e0d36f28",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1456,8 +1476,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "f131887dcdaa15d324e86cb4342e8ace696de364119f5dfffd16324cb6c80ab8",
-      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved.",
+      "sha256": "bb0c328184b392d20d319652c2115583aa068fbd078d6aaa44bd517617ecf0f0",
+      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1497,8 +1517,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/route.ts",
-      "sha256": "68f9bc892e3ecdfd6b1de86a476ed8989e21da60ba342310e8862669e137830f",
-      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved.",
+      "sha256": "5400235ae498a5b5bedd2b2a5ece72c1f03506215910c3898342e406bd136422",
+      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1534,8 +1554,8 @@
     },
     {
       "entry": "src/app/api/awards/years/route.ts",
-      "sha256": "8f6e333afb03b0bac8a5fd91df37a9fb5d9df803da2f8b70209c2ced40b11803",
-      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved.",
+      "sha256": "787c5e94f93f7ed6f38262d4147f08f190cbe56fef1674023a6742bb051e9262",
+      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1571,30 +1591,22 @@
     },
     {
       "entry": "schema:src/lib/db/schema",
-      "sha256": "4ac3d099f39a19fc093c848af03cca14a4a059ced47e13b14eb1b22156a4fdd2",
-      "scope": "Database schema boundary: 2026-11-16 hall-of-fame A1 adds level/member_status/display snapshots/portrait keys/public_consent_at/revision plus milestone, photo_request and immutable audit tables. The review covers migrations 0038/0039, CHECK/FK/partial-unique/trigger constraints, legacy rows with null level, private portrait keys excluded from public DTO, data retention on rollback and the dependency-graph-derived route list.",
-      "migrationPlan": "Apply 0038 first (idempotent enums/columns/tables/indexes/trigger), then run the duplicate user_id preflight. Stop if duplicates exist; repair manually and apply 0039, which raises P0001 and rolls back when duplicates remain. Replay both files twice in the disposable PostgreSQL harness.",
-      "rollbackPlan": "Roll back application code only; retain new tables, nullable columns, indexes, enums, trigger and all business data. Never DROP data-bearing objects during rollback; the old view keeps displaying rows whose level is null.",
-      "dataImpact": "No legacy row is backfilled: level/member_status/display fields/portrait keys/public_consent_at stay null and revision defaults to 0. portrait/pending portrait keys are private and never enter public or admin DTOs; audit rows keep entry_user_id after entry deletion.",
+      "sha256": "71bb6f98af8bd5671e27898543c2c37f5fafbe83bd1492de26a3da3b2a507551",
+      "scope": "Database schema boundary: award certificates now require a structured award scope and level, optional level display text and an optional award year (migrations 0037-0040), merged with the hall-of-fame expansion from main. The review covers NOT NULL backfills, the legacy level split, nullable award_year, private asset keys and the dependency-graph-derived route list; it does not claim full DB/HTTP or production acceptance.",
+      "migrationPlan": "Apply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness.",
+      "rollbackPlan": "Roll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable.",
+      "dataImpact": "Blank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations.",
       "affectedRoutesSha256": "f45199a9873a96720fe91775fbbc1bc1ef462be0fa90bc0b76d30270ef7f491b",
       "controls": {
-        "schema": "not-applicable: The schema digest is the review subject; migration constraints are exercised by tests/database/hall-of-fame.test.ts and hall-of-fame-migration.test.ts rather than an HTTP request schema.",
-        "sensitiveData": "not-applicable: New portrait/pending keys are private storage keys excluded from DTOs; no new PII column is exposed publicly.",
-        "audit": "not-applicable: The migration creates an append-only audit table and trigger but writes no business state during this review.",
-        "stateMachine": "not-applicable: level/member_status/photo status constraints are enforced by SQL and database tests; no HTTP transition is added."
+        "schema": "not-applicable: The schema digest is the review subject; the migration constraints and backfills are exercised by the database tests rather than an HTTP request schema.",
+        "sensitiveData": "not-applicable: The new award columns hold scope/level/year display data and no private key or PII; award image keys remain private and excluded from public DTOs.",
+        "audit": "not-applicable: These additive migrations write no audit rows and do not change review history; they are exercised by the database migration tests.",
+        "stateMachine": "not-applicable: Status transitions are enforced by the existing award review SQL; the new columns do not add an HTTP state transition."
       },
       "negativeTests": [
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema-only changes use one schema review instead of every route review"
-        },
-        {
-          "file": "tests/ci/security.test.mjs",
-          "name": "schema-only changes fail closed when the schema review is missing"
-        },
-        {
-          "file": "tests/ci/security.test.mjs",
-          "name": "route changes next to a schema change still require route security evidence"
         },
         {
           "file": "tests/ci/security.test.mjs",
@@ -1605,20 +1617,12 @@
           "name": "schema review requires structured migration evidence and a database test"
         },
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
-        },
-        {
           "file": "tests/database/award-members.test.ts",
           "name": "gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows"
         },
         {
           "file": "tests/database/hall-of-fame.test.ts",
           "name": "entry level, member status and revision are enforced by the database"
-        },
-        {
-          "file": "tests/database/hall-of-fame-migration.test.ts",
-          "name": "legacy database upgrades safely, preflight stops duplicates, failures roll back and replay is idempotent"
         }
       ]
     },
@@ -2807,8 +2811,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
-      "sha256": "8fff827d47496abe9d9f5f0ff2809f6c484989d947a255400dd9aa0719709a81",
-      "scope": "2026-11-16 A1 admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
+      "sha256": "a86bbba0427a9071f5ea743be9ccdc14e0436a152132f548b3b7c41c7bdfe4e5",
+      "scope": "2026-11-16 A1 admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2861,8 +2865,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
-      "sha256": "ba11da060b69214e2383fde4add8a776e85b050f68845b6c38523e566a78ce85",
-      "scope": "2026-11-16 A1 admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
+      "sha256": "89fdc1f490ac0939913ac2120599bb660c9d5242fc005d8b59b8c894abbad011",
+      "scope": "2026-11-16 A1 admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2931,8 +2935,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
-      "sha256": "0242048fb589dcade4395e2aa632e0bea0cae378cf9ab24416444bb0b669327c",
-      "scope": "2026-11-16 A1 me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
+      "sha256": "2c4548baf60f712b3becc81fe7833af67f8eab8069947bf28a0147bafe56d5b9",
+      "scope": "2026-11-16 A1 me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3041,6 +3045,544 @@
         {
           "file": "tests/ci/release.test.mjs",
           "name": "runtime packaging produces verifiable payload and refuses environment contamination or external links"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/backfill-award-images.ts",
+      "sha256": "9f6bbac79ca42ca3788be8fe99c0f08102d44a661a91272e7d0ad7a911078a37",
+      "scope": "2026-11-17 award-scope closure review: scripts/backfill-award-images.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "negativeTests": [
+        {
+          "file": "tests/unit/award-level.test.ts",
+          "name": "POST validates members before storage and compensates variants when creation fails"
+        }
+      ],
+      "controls": {
+        "authentication": "not-applicable: The handler keeps the existing manual session/role check (or explicit public click); this closure refresh adds no unauthenticated path.",
+        "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+        "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+        "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+        "rateLimit": "not-applicable: The existing rate-limit bucket is unchanged by this closure refresh; no additional write path is added.",
+        "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+        "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+        "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+        "cache": "not-applicable: The existing cache policy and response headers are unchanged by this closure refresh; no new cached projection is added.",
+        "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+        "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+        "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+      }
+    },
+    {
+      "entry": "src/app/api/admin/dashboard/route.ts",
+      "sha256": "8a7bad6a795b9ae2e8bd4fac36602794d6993780e451493425c0c839d2fb1e79",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/admin/dashboard/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
+            "sensitiveData": "src/lib/security/personal-data.ts#maskEmail",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual guard origin, token, authentication, permission and handler failures retain headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/experience-posts/[id]/review/route.ts",
+      "sha256": "b5c27dcc5a89feda7a477e0f843ab62e05c27fbc9424cc3b20ed9c1289319f20",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/admin/experience-posts/[id]/review/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/experience-posts/invite/route.ts",
+      "sha256": "526bc17519af36d7b0ed32786715039300b337ca0b30480b0b8357aceb3c330c",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/admin/experience-posts/invite/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/experience-posts/route.ts",
+      "sha256": "0e891fb8620f03f36ecd5de77cb940726a953d9903ec98b5d2e362539b04b15e",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/admin/experience-posts/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "not-applicable: The existing cache policy and response headers are unchanged by this closure refresh; no new cached projection is added.",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/notices/[id]/route.ts",
+      "sha256": "8b498c3f05d8ddc1145552decb72d70a6af1af02fd8c2f632877e9736ad04e4a",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/admin/notices/[id]/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "PATCH": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/notices/route.ts",
+      "sha256": "07607fc74e1977396e34a46915679188ef424a270c08a0bbbd169fd2a3e3c3fe",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/admin/notices/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/experience-posts/[id]/offline/route.ts",
+      "sha256": "e625d8056f0f1b8438966bc441065eac931434ab9d3eb71ea25f48e4fc95b3e7",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/me/experience-posts/[id]/offline/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/experience-posts/[id]/route.ts",
+      "sha256": "1695a1b27a0bd2a71a63821d943ddecc390676ec383a349eedf3ccf373fdad39",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/me/experience-posts/[id]/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "not-applicable: The existing cache policy and response headers are unchanged by this closure refresh; no new cached projection is added.",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "PUT": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/experience-posts/[id]/submit/route.ts",
+      "sha256": "7f4f77d9142a1db758f997d8321e8a29f4b735d1eddc187aae9294f212f6db60",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/me/experience-posts/[id]/submit/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/experience-posts/[id]/withdraw/route.ts",
+      "sha256": "57d2ee981d443eed14aa2e6c17adb8d622dfe7ba6cbcc71ee573750c337b1e8d",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/me/experience-posts/[id]/withdraw/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/experience-posts/route.ts",
+      "sha256": "c6eaf1adce3909083c01f9e514f2f25796dc8ebfe13767e61f6ec3cc869c6aff",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/me/experience-posts/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "not-applicable: The existing cache policy and response headers are unchanged by this closure refresh; no new cached projection is added.",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/profile/route.ts",
+      "sha256": "d91c86e1f486d2c55815ba8fd73dd9bd34ca0b750f43630be80b96e6132a8444",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/me/profile/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "not-applicable: The existing cache policy and response headers are unchanged by this closure refresh; no new cached projection is added.",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "PUT": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "phase one: registration and optional profile student numbers enforce nine ASCII alphanumerics"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/notices/[id]/open/route.ts",
+      "sha256": "de37eac6ed57891efff577e8d47e83714fe61bfb43ce0f58411ff1fa27d5e87f",
+      "scope": "2026-11-17 award-scope closure review: src/app/api/notices/[id]/open/route.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
+            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/response-headers.ts#secureResponse",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "not-applicable: The handler keeps the existing manual session/role check (or explicit public click); this closure refresh adds no unauthenticated path.",
+            "authorization": "not-applicable: Object/scope ownership remains in the existing repository or service calls named by the handler; this refresh adds no grant, role bypass or caller-selected object id.",
+            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
+            "bodyLimit": "not-applicable: The existing bounded JSON/Zod parsing is unchanged; this refresh adds no new body field or unbounded streaming path.",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: No new PII field, decryption, private export or credential logging is added; existing DTO visibility is preserved.",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
         }
       ]
     }

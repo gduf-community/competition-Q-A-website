@@ -14,10 +14,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ year
     if (year === null || competitionId === null) return missing();
     const query = new URL(request.url).searchParams;
     const levels = parseAwardLevelFilters(query.getAll("levels"));
+    const excludeLevels = parseAwardLevelFilters(query.getAll("excludeLevels"));
     const selection = { year, competitionId, limit: query.get("limit") ?? undefined, cursor: query.get("cursor") ?? undefined,
-      page: query.get("page") ?? undefined, levels: levels?.length ? levels : undefined };
+      page: query.get("page") ?? undefined, levels: levels?.length ? levels : undefined,
+      excludeLevels: excludeLevels?.length ? excludeLevels : undefined };
     try {
-      if (levels === null || [...query.keys()].some(key => !["limit", "cursor", "page", "levels"].includes(key)) || query.getAll("limit").length > 1 || query.getAll("cursor").length > 1 || query.getAll("page").length > 1) throw new InvalidAwardPageError();
+      if (levels === null || excludeLevels === null || (selection.levels && selection.excludeLevels) ||
+        [...query.keys()].some(key => !["limit", "cursor", "page", "levels", "excludeLevels"].includes(key)) ||
+        query.getAll("limit").length > 1 || query.getAll("cursor").length > 1 || query.getAll("page").length > 1) throw new InvalidAwardPageError();
       parseAwardPage(selection);
     } catch (error) {
       if (error instanceof InvalidAwardPageError) return Response.json({ message: error.message, code: "INVALID_AWARD_PAGE" }, { status: 400 });
@@ -31,7 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ year
     if (data.page.pageCount !== null && data.page.pageNumber !== null && data.page.pageNumber > data.page.pageCount) return missing();
     const resolved = await resolvePublicAssetUrls(data);
     const assets = performance.now();
-    const current = await finalizeAwardCompetitionPage(resolved, selection.levels);
+    const current = await finalizeAwardCompetitionPage(resolved, { levels: selection.levels, excludeLevels: selection.excludeLevels });
     return current ? Response.json(current, { headers: { "Cache-Control": "no-store", "Server-Timing": `query;dur=${(queried-start).toFixed(1)}, assets;dur=${(assets-queried).toFixed(1)}, eligibility;dur=${(performance.now()-assets).toFixed(1)}` } }) : missing();
   });
 }

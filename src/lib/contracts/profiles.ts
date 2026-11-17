@@ -2,6 +2,9 @@
 // 与 Web profiles 契约保持一致；按 JS/HTML 的 UTF-16 长度计数，不静默截断。
 export const AWARD_LEVEL_TEXT_MAX_LENGTH = 120;
 export const AWARD_LEVEL_MAX_LENGTH = 120;
+/** Cross-repo award year window; keep the Web input options aligned. */
+export const MIN_AWARD_YEAR = 1900;
+export const MAX_AWARD_YEAR = 2100;
 
 export type AwardStatus = "pending" | "approved" | "rejected";
 

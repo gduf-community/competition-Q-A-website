@@ -8,11 +8,14 @@ export class InvalidAwardPageError extends Error {
   constructor() { super("无效的证书分页参数。"); }
 }
 export interface AwardCursor {
-  version: 2;
+  /** v2 predates structured award scope and falls back to the level label. */
+  version: 2 | 3;
   year: number;
   competitionId: string;
   direction: "after" | "before";
   level: string;
+  /** Structured award scope for v3; absent on legacy v2 cursors. */
+  scope?: string | null;
   displayOrder: number;
   createdAt: string;
   id: string;
@@ -33,7 +36,10 @@ export function parseAwardPage(input: { year: number; competitionId: string; lim
     const raw: unknown = JSON.parse(Buffer.from(input.cursor, "base64url").toString("utf8"));
     if (!raw || typeof raw !== "object") throw new InvalidAwardPageError();
     const c = raw as AwardCursor;
-    if (c.version !== 2 || c.year !== input.year || c.competitionId !== input.competitionId ||
+    const hasScope = Object.prototype.hasOwnProperty.call(c, "scope");
+    if ((c.version !== 2 && c.version !== 3) || (c.version === 3 && !hasScope) ||
+      (hasScope && c.scope !== null && (typeof c.scope !== "string" || [...c.scope].length > 120 || c.scope.includes("\0"))) ||
+      c.year !== input.year || c.competitionId !== input.competitionId ||
       typeof c.level !== "string" || !c.level || [...c.level].length > 120 || c.level.includes("\0") ||
       !["after", "before"].includes(c.direction) || !Number.isInteger(c.displayOrder) || c.displayOrder < -2147483648 || c.displayOrder > 2147483647 ||
       typeof c.id !== "string" || parseAwardCompetitionId(c.id) !== c.id || typeof c.createdAt !== "string" ||
