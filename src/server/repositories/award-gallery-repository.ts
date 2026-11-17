@@ -19,19 +19,19 @@ function count(value: string | number) {
   if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error("Invalid public award count");
   return parsed;
 }
-type SummaryRow = { year: number; competitionId: string; competitionTitle: string; category: string; certificateCount: string | number };
+type SummaryRow = { year: number; competitionId: string; competitionTitle: string; certificateCount: string | number };
 type LevelRow = SummaryRow & { level: string };
 
 /** Aggregate in PostgreSQL. A never retrieves certificate images or individual records. */
 export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
   const { rows } = await database().execute<SummaryRow>(sql`
     SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
-      c.category AS category, count(*)::text AS "certificateCount"
+      count(*)::text AS "certificateCount"
     FROM award_certificate a
     JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
     WHERE a.status = 'approved'
-    GROUP BY c.competition_year, c.id, c.title, c.category
+    GROUP BY c.competition_year, c.id, c.title
     ORDER BY c.competition_year DESC, c.title ASC, c.id ASC
   `);
   const years = new Map<number, AwardYearSummaries["years"][number]>();
@@ -40,7 +40,7 @@ export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
   for (const row of rows) {
     const entry = years.get(row.year) ?? { year: row.year, competitionCount: 0, certificateCount: 0, competitions: [] };
     const total = count(row.certificateCount);
-    entry.competitions.push({ competitionId: row.competitionId, competitionTitle: row.competitionTitle, category: row.category, certificateCount: total });
+    entry.competitions.push({ competitionId: row.competitionId, competitionTitle: row.competitionTitle, certificateCount: total });
     entry.competitionCount++;
     entry.certificateCount += total;
     certificateCount += total;
@@ -54,21 +54,20 @@ export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
 export async function listAwardCompetitionsByYear(year: number): Promise<AwardYearCompetitions | null> {
   const { rows } = await database().execute<LevelRow>(sql`
     SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
-      c.category AS category,
       coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
       count(*)::text AS "certificateCount"
     FROM award_certificate a
     JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
     WHERE a.status = 'approved' AND c.competition_year = ${year}
-    GROUP BY c.competition_year, c.id, c.title, c.category, level
+    GROUP BY c.competition_year, c.id, c.title, level
     ORDER BY c.title ASC, c.id ASC
   `);
   if (!rows.length) return null;
   const competitions = new Map<string, AwardYearCompetitions["competitions"][number]>();
   let certificateCount = 0;
   for (const row of rows) {
-    const entry = competitions.get(row.competitionId) ?? { competitionId: row.competitionId, competitionTitle: row.competitionTitle, category: row.category, certificateCount: 0, levels: [] };
+    const entry = competitions.get(row.competitionId) ?? { competitionId: row.competitionId, competitionTitle: row.competitionTitle, certificateCount: 0, levels: [] };
     const total = count(row.certificateCount);
     entry.levels.push({ level: row.level, certificateCount: total });
     entry.certificateCount += total;
@@ -82,17 +81,16 @@ type Scope = { year: number; competitionId: string };
 export async function getAwardCompetitionSummary(input: Scope) {
   const { rows } = await database().execute<LevelRow>(sql`
     SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
-      c.category AS category,
       coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
       count(*)::text AS "certificateCount"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
     WHERE a.status = 'approved' AND c.competition_year = ${input.year} AND a.competition_id = ${input.competitionId}
-    GROUP BY c.competition_year, c.id, c.title, c.category, level
+    GROUP BY c.competition_year, c.id, c.title, level
   `);
   if (!rows.length) return null;
   const levels = rows.map(row => ({ level: row.level, certificateCount: count(row.certificateCount) })).sort(compareAwardLevels);
-  return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle, category: rows[0].category, certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0), levels };
+  return { year: input.year, competitionId: input.competitionId, competitionTitle: rows[0].competitionTitle, certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0), levels };
 }
 
 function levelRank(words: string[]) {
