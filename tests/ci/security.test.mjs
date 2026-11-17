@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { controls, matrix, workingFiles, revisionFiles, sourceGraph, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS } from "../../scripts/check-security.mjs";
+import { controls, matrix, workingFiles, revisionFiles, sourceGraph, inheritedBaseline, checkInheritance, checkAudit, checkSarif, SCHEMA_ENTRY, SCHEMA_CONTROLS } from "../../scripts/check-security.mjs";
 
 test("security baseline reads real git blobs and refuses option-like revisions", () => {
   const root = process.cwd(), head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -113,6 +113,65 @@ test("schema-only changes fail closed when the schema review is missing", () => 
   const errors = checkInheritance(files, policy, {}, "api", baseFiles);
   assert.ok(errors.some(message => message.includes(SCHEMA_ENTRY + ": new/affected entry")));
   assert.equal(errors.some(message => message.includes(entry + ": schema-only change")), false);
+});
+
+test("trusted schema-only approvals remain inheritable on a later unchanged PR", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy } = schemaGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {
+    [entry]: sourceGraph(previousFiles).entries.get(entry).digest,
+  }, reviews: [] };
+  const graph = sourceGraph(files);
+  const baseline = inheritedBaseline(basePolicy, graph.entries, files, { baseFiles: files, previousFiles, previousPolicy });
+  assert.equal(baseline[entry], graph.entries.get(entry).digest);
+  assert.deepEqual(checkInheritance(files, basePolicy, baseline, "api", files), []);
+
+  const candidate = new Map(files);
+  candidate.set("src/lib/db/client.ts", candidate.get("src/lib/db/client.ts") + "\nexport const bypass = true;");
+  assert.ok(checkInheritance(candidate, basePolicy, baseline, "api", files).some(error => error.startsWith(entry + ": new/affected")));
+});
+
+test("schema history cannot inherit unapproved entries or non-schema helper changes", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy } = schemaGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {}, reviews: [] };
+  const options = { baseFiles: files, previousFiles, previousPolicy };
+  assert.equal(inheritedBaseline(basePolicy, sourceGraph(files).entries, files, options)[entry], undefined);
+  previousPolicy.baseline[entry] = sourceGraph(previousFiles).entries.get(entry).digest;
+  const changed = new Map(files);
+  changed.set("src/lib/db/client.ts", changed.get("src/lib/db/client.ts") + "\nexport const unreviewed = true;");
+  assert.notEqual(inheritedBaseline(basePolicy, sourceGraph(changed).entries, changed, { ...options, baseFiles: changed })[entry], sourceGraph(changed).entries.get(entry).digest);
+});
+
+test("schema history refuses stale approvals and deleted or skipped dedicated evidence", () => {
+  const { baseFiles: previousFiles, files, policy: basePolicy, dbNegative } = schemaGateFixture();
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {
+    [entry]: sourceGraph(previousFiles).entries.get(entry).digest,
+  }, reviews: [] };
+  const graph = sourceGraph(files), options = { baseFiles: files, previousFiles, previousPolicy };
+  for (const replacement of [undefined, `test(${JSON.stringify(dbNegative.name)}, {skip:true},()=>{});`]) {
+    const candidate = new Map(files);
+    if (replacement === undefined) candidate.delete(dbNegative.file); else candidate.set(dbNegative.file, replacement);
+    assert.notEqual(inheritedBaseline(basePolicy, graph.entries, candidate, options)[entry], graph.entries.get(entry).digest);
+  }
+  const stale = structuredClone(basePolicy); stale.reviews[0].sha256 = "0".repeat(64);
+  assert.notEqual(inheritedBaseline(stale, graph.entries, files, options)[entry], graph.entries.get(entry).digest);
+});
+
+test("schema history requires the older route review's own negative evidence", () => {
+  const { baseFiles: older, files: base, policy: basePolicy } = schemaGateFixture();
+  const dedicated = { file: "tests/unit/schema-old-entry.test.ts", name: "older route still rejects unauthorized access" };
+  const source = `test(${JSON.stringify(dedicated.name)},()=>{});`;
+  const previousFiles = new Map(older); previousFiles.set(dedicated.file, source);
+  const baseFiles = new Map(base); baseFiles.set(dedicated.file, source);
+  const previousPolicy = { ...structuredClone(basePolicy), baseline: {}, reviews: [{
+    entry, sha256: sourceGraph(previousFiles).entries.get(entry).digest, negativeTests: [dedicated],
+  }] };
+  const graph = sourceGraph(baseFiles), options = { baseFiles, previousFiles, previousPolicy };
+  assert.equal(inheritedBaseline(basePolicy, graph.entries, baseFiles, options)[entry], graph.entries.get(entry).digest);
+  for (const replacement of [undefined, `test(${JSON.stringify(dedicated.name)},{skip:true},()=>{});`]) {
+    const candidate = new Map(baseFiles);
+    if (replacement === undefined) candidate.delete(dedicated.file); else candidate.set(dedicated.file, replacement);
+    assert.notEqual(inheritedBaseline(basePolicy, graph.entries, candidate, options)[entry], graph.entries.get(entry).digest);
+  }
 });
 
 test("route changes next to a schema change still require route security evidence", () => {
@@ -241,6 +300,8 @@ test("boolean role predicates prove authorization only when the rejected branch 
   for (const [predicate, denial] of [
     ["canAccessDashboard", 'return new Response("denied",{status:403});'],
     ["isAdminRole", 'throw new Error("Forbidden.");'],
+    ["canManageUserRoles", 'throw new Error("Forbidden.");'],
+    ["canDeleteUsers", 'throw new Error("Forbidden.");'],
   ]) {
     const route = `import {withApiGuard} from "@/lib/security/api-guard";
       import {${predicate}} from "@/lib/auth/authorization";
@@ -254,6 +315,127 @@ test("boolean role predicates prove authorization only when the rejected branch 
     policy.reviews[0].handlers.POST.controls.authorization = `src/lib/auth/authorization.ts#${predicate}`;
     assert.deepEqual(checkInheritance(files, policy, {}, "api"), [], predicate);
   }
+});
+
+test("user administration predicates lose authorization credit when denial is bypassed", () => {
+  for (const predicate of ["canManageUserRoles", "canDeleteUsers"]) {
+    for (const condition of [`!${predicate}(sessionUser) && false`, `${predicate}(sessionUser)`]) {
+      const { files, policy } = fixture(`import {withApiGuard} from "@/lib/security/api-guard";
+        import {${predicate}} from "@/lib/auth/authorization";
+        export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+          if (${condition}) throw new Error("Forbidden.");
+          return new Response("private");
+        });}`);
+      files.set("src/lib/auth/authorization.ts", `export function ${predicate}(){return false;}`);
+      policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+      policy.reviews[0].handlers.POST.controls.authorization = `src/lib/auth/authorization.ts#${predicate}`;
+      assert.ok(checkInheritance(files, policy, {}, "api").some(error => error.includes("authorization evidence")));
+    }
+  }
+});
+
+test("club review capabilities stay on the concrete called mechanism and HTTP method", () => {
+  const repository = "src/server/repositories/club-repository.ts";
+  const schema = "src/lib/validation/club-content-schema.ts";
+  for (const [file, symbol, capabilities] of [
+    [repository, "assertCurrentClubWriteAuthorization", ["authorization", "currentPermissions"]],
+    ...["createClubContentRecord", "updateClubContentRecord", "changeClubContentStatusRecord"].map(symbol => [repository, symbol, ["stateMachine", "audit", "responseLimit"]]),
+    [repository, "bindClubAdmin", ["stateMachine", "audit"]],
+    [repository, "upsertClubContacts", ["audit"]],
+    ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts"].map(symbol => [repository, symbol, ["responseLimit", "sensitiveData"]]),
+    [repository, "getPublishedClubContentById", ["authorization", "currentPermissions", "responseLimit"]],
+    [repository, "listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
+    ...["createClubContentSchema", "getUpdateClubContentSchema", "clubContentCommandSchema", "upsertContactsSchema"].map(symbol => [schema, symbol, ["schema"]]),
+  ]) {
+    const route = `import {${symbol} as reviewed} from "@/${file.slice(4).replace(/\.ts$/, "")}";
+      export function POST(){return reviewed();} export function GET(){return new Response("empty");}`;
+    const files = new Map([[entry, route], [file, `export function ${symbol}(){return null;}`]]);
+    const graph = sourceGraph(files), proof = `${file}#${symbol}`;
+    assert.deepEqual([...graph.witnesses(entry, "POST").get(proof)].sort(), [...capabilities].sort(), proof);
+    assert.equal(graph.witnesses(entry, "GET").has(proof), false, proof + " cannot credit an unrelated method");
+    files.set(entry, route.replace("return reviewed();", "return new Response('bypassed');"));
+    assert.equal(sourceGraph(files).witnesses(entry, "POST").has(proof), false, proof + " must actually be called");
+  }
+});
+
+test("compound role guards must reject whenever the role predicate is false", () => {
+  const predicate = "canAccessDashboard(sessionUser)";
+  const proof = "src/lib/auth/authorization.ts#canAccessDashboard";
+  for (const [condition, rejects] of [
+    [`!${predicate}`, true],
+    [`!!!(${predicate})`, true],
+    [`!${predicate} || extra`, true],
+    [`!(${predicate} && extra)`, true],
+    [`!${predicate} && true`, true],
+    [`false || !${predicate}`, true],
+    [`!${predicate} && false`, false],
+    [`false && !${predicate}`, false],
+    [`!${predicate} && extra`, false],
+    [`!(${predicate} || extra)`, false],
+    [`extra ? !${predicate} : false`, false],
+  ]) {
+    const { files, policy } = fixture(`import {withApiGuard} from "@/lib/security/api-guard";
+      import {canAccessDashboard} from "@/lib/auth/authorization";
+      export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+        if (${condition}) return new Response("denied",{status:403});
+        return new Response("private");
+      });}`);
+    files.set("src/lib/auth/authorization.ts", "export function canAccessDashboard(){return false;}");
+    policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+    policy.reviews[0].handlers.POST.controls.authorization = proof;
+    const errors = checkInheritance(files, policy, {}, "api");
+    assert.equal(errors.some(error => error.includes("authorization evidence")), !rejects, condition);
+    if (rejects) assert.deepEqual(errors, [], condition);
+  }
+});
+
+test("trusted prior reviews inherit only exact snapshots, never candidate self-approval or changed dependencies", () => {
+  const route = `import {withApiGuard} from "@/lib/security/api-guard";
+    import {canAccessDashboard} from "@/lib/auth/authorization";
+    export function POST(request){return withApiGuard(request,{auth:true},async ({sessionUser})=>{
+      if (!canAccessDashboard(sessionUser) && false) return new Response("denied",{status:403});
+      return new Response("private");
+    });}`;
+  const { files, policy } = fixture(route);
+  const helper = "src/lib/auth/authorization.ts";
+  files.set(helper, "export function canAccessDashboard(){return false;}");
+  policy.reviews[0].sha256 = sourceGraph(files).entries.get(entry).digest;
+  policy.reviews[0].handlers.POST.controls.authorization = helper + "#canAccessDashboard";
+  const dedicated = { file: "tests/unit/entry-only.test.ts", name: "denies this entry" };
+  const testSource = `test(${JSON.stringify(dedicated.name)},()=>{});`;
+  files.set(dedicated.file, testSource);
+  policy.reviews[0].negativeTests.push(dedicated);
+  const baseEntries = sourceGraph(files).entries;
+  const trustedPolicy = structuredClone(policy);
+  const baseline = inheritedBaseline(trustedPolicy, baseEntries, files);
+  assert.deepEqual(checkInheritance(files, policy, baseline, "api"), []);
+
+  const staleReview = structuredClone(trustedPolicy);
+  staleReview.reviews[0].sha256 = "1".repeat(64);
+  assert.equal(inheritedBaseline(staleReview, baseEntries, files)[entry], undefined);
+
+  for (const source of [undefined, `test(${JSON.stringify(dedicated.name)},{skip:true},()=>{});`]) {
+    if (source === undefined) files.delete(dedicated.file);
+    else files.set(dedicated.file, source);
+    const missingTestBaseline = inheritedBaseline(trustedPolicy, baseEntries, files);
+    assert.equal(missingTestBaseline[entry], undefined, "deleting or skipping a dedicated negative test cannot inherit approval");
+    assert.ok(checkInheritance(files, policy, missingTestBaseline, "api").some(error => error.includes("missing executable negative test evidence")));
+  }
+  files.set(dedicated.file, testSource);
+
+  files.set(helper, files.get(helper) + "\nexport const changed = true;");
+  const changedDigest = sourceGraph(files).entries.get(entry).digest;
+  assert.notEqual(changedDigest, baseline[entry]);
+  policy.baseline = { [entry]: changedDigest };
+  policy.reviews[0].sha256 = changedDigest;
+  assert.ok(checkInheritance(files, policy, baseline, "api").some(error => error.includes("authorization evidence")));
+
+  const added = "src/app/api/another/route.ts";
+  files.set(added, route);
+  const review = structuredClone(policy.reviews[0]);
+  review.entry = added; review.sha256 = sourceGraph(files).entries.get(added).digest;
+  policy.reviews.push(review); policy.baseline[added] = review.sha256;
+  assert.ok(checkInheritance(files, policy, baseline, "api").some(error => error.startsWith(added + "#POST: authorization evidence")));
 });
 
 test("guard options fail closed across aliases, overrides and mixed calls", () => {

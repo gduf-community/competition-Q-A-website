@@ -29,6 +29,7 @@
     "test:db": "node --import tsx --test tests/database/*.test.ts",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test",
     "test:http": "node --import tsx --test tests/runtime/*.test.ts",
+    "test:contracts": "node --import tsx --test tests/contracts/*.test.ts",
     "test:modules": "node scripts/module-ci.mjs test",
     "ci:plan": "node scripts/module-ci.mjs plan",
     "test:ci": "node --test tests/ci/*.test.mjs",

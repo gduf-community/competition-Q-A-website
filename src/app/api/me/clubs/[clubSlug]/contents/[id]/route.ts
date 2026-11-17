@@ -14,7 +14,7 @@ import {
   getClubContentById,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError } from "@/server/errors/club-errors";
-import { createClubErrorHandler } from "@/app/api/club-error-response";
+import { createClubErrorHandler, readBoundedJson } from "@/app/api/club-error-response";
 
 export async function GET(
   request: Request,
@@ -70,7 +70,7 @@ export async function PATCH(
         id,
         actor,
         clubSlug,
-        await guardedRequest.json(),
+        await readBoundedJson(guardedRequest),
         {
           ipAddress: resolveClientIp(guardedRequest),
           userAgent: guardedRequest.headers.get("user-agent"),
