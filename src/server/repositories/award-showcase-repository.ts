@@ -90,7 +90,10 @@ function toAwardForReviewRow(
     userImage: string | null;
     competitionId: string;
     competitionTitle: string;
+    awardScope: string | null;
     awardLevel: string | null;
+    awardLevelText: string | null;
+    awardYear: number | null;
     imageUrl: string;
     imageLargeUrl: string | null;
     status: string;
@@ -108,7 +111,10 @@ function toAwardForReviewRow(
     userImage: row.userImage,
     competitionId: row.competitionId,
     competitionTitle: row.competitionTitle,
+    awardScope: row.awardScope,
     awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -136,7 +142,10 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
         userName: users.name,
         competitionId: awardCertificates.competitionId,
         competitionTitle: awardCertificates.competitionTitle,
+        awardScope: awardCertificates.awardScope,
         awardLevel: awardCertificates.awardLevel,
+        awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
       })
@@ -167,7 +176,10 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
         memberNames: memberNamesByAward.get(row.id) ?? [],
         competitionId: row.competitionId,
         competitionTitle: row.competitionTitle,
+        awardScope: row.awardScope,
         awardLevel: row.awardLevel,
+        awardLevelText: row.awardLevelText,
+        awardYear: row.awardYear,
         imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
       }))
       .filter((row) => row.imageUrl);
@@ -192,7 +204,10 @@ export async function getVisibleAwardById(
         userName: users.name,
         competitionId: awardCertificates.competitionId,
         competitionTitle: awardCertificates.competitionTitle,
+        awardScope: awardCertificates.awardScope,
         awardLevel: awardCertificates.awardLevel,
+        awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
         imageLargeUrl: awardCertificates.imageLargeUrl,
@@ -232,7 +247,10 @@ export async function getVisibleAwardById(
       memberNames: memberNamesByAward.get(row.id) ?? [],
       competitionId: row.competitionId,
       competitionTitle: row.competitionTitle,
+      awardScope: row.awardScope,
       awardLevel: row.awardLevel,
+      awardLevelText: row.awardLevelText,
+      awardYear: row.awardYear,
       imageUrl,
       imageLargeUrl: row.imageLargeUrl
         ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -260,7 +278,10 @@ export async function listApprovedAwardsForGallery(): Promise<
       competitionId: awardCertificates.competitionId,
       competitionTitle: awardCertificates.competitionTitle,
       competitionYear: competitions.competitionYear,
+      awardScope: awardCertificates.awardScope,
       awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
       imageThumbUrl: awardCertificates.imageThumbUrl,
       imageUrl: awardCertificates.imageUrl,
       imageLargeUrl: awardCertificates.imageLargeUrl,
@@ -293,7 +314,10 @@ export async function listApprovedAwardsForGallery(): Promise<
     competitionId: row.competitionId,
     competitionTitle: row.competitionTitle,
     competitionYear: row.competitionYear,
+    awardScope: row.awardScope,
     awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -345,7 +369,10 @@ export async function listAwardsForReview(
       userImage: users.image,
       competitionId: awardCertificates.competitionId,
       competitionTitle: awardCertificates.competitionTitle,
+      awardScope: awardCertificates.awardScope,
       awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
       imageUrl: awardCertificates.imageUrl,
       imageLargeUrl: awardCertificates.imageLargeUrl,
       status: awardCertificates.status,
@@ -380,7 +407,10 @@ export async function getAwardForReviewById(
       userImage: users.image,
       competitionId: awardCertificates.competitionId,
       competitionTitle: awardCertificates.competitionTitle,
+      awardScope: awardCertificates.awardScope,
       awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
       imageUrl: awardCertificates.imageUrl,
       imageLargeUrl: awardCertificates.imageLargeUrl,
       status: awardCertificates.status,
@@ -462,15 +492,34 @@ export async function reviewAward(
 
 export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
   const db = assertDb();
-  const ownedRows = await db.query.awardCertificates.findMany({
-    where: eq(awardCertificates.userId, userId),
-    orderBy: desc(awardCertificates.createdAt),
-  });
+  // 用 select API 而非 db.query：drizzle 的 query API 在 dev server 首次创建客户端时固化 schema，
+  // 新增列后热重载不会重建该缓存，db.query.awardCertificates 会一直缺失 award_scope 列。
+  const awardColumns = {
+    id: awardCertificates.id,
+    userId: awardCertificates.userId,
+    competitionId: awardCertificates.competitionId,
+    competitionTitle: awardCertificates.competitionTitle,
+    awardScope: awardCertificates.awardScope,
+    awardLevel: awardCertificates.awardLevel,
+    awardLevelText: awardCertificates.awardLevelText,
+    awardYear: awardCertificates.awardYear,
+    imageUrl: awardCertificates.imageUrl,
+    imageLargeUrl: awardCertificates.imageLargeUrl,
+    status: awardCertificates.status,
+    showOnHomepage: awardCertificates.showOnHomepage,
+    reviewComment: awardCertificates.reviewComment,
+    displayOrder: awardCertificates.displayOrder,
+    createdAt: awardCertificates.createdAt,
+  };
+
+  const ownedRows = await db
+    .select(awardColumns)
+    .from(awardCertificates)
+    .where(eq(awardCertificates.userId, userId))
+    .orderBy(desc(awardCertificates.createdAt));
 
   let memberLinks: Array<{ awardCertificateId: string }> = [];
   try {
-    // 用 select API 而非 db.query：drizzle 的 query API 在 dev server 首次创建客户端时固化 schema，
-    // 新增表后热重载不会重建该缓存，db.query.awardCertificateMembers 会一直为 undefined。
     // 仅核验通过的成员关联才计入「我的成果」：被加入名单但未随奖状审核核验的成员端完全无感知。
     memberLinks = await db
       .select({ awardCertificateId: awardCertificateMembers.awardCertificateId })
@@ -490,14 +539,17 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
   const memberAwardIds = memberLinks.map((link) => link.awardCertificateId);
   let memberRows: typeof ownedRows = [];
   if (memberAwardIds.length > 0) {
-    memberRows = await db.query.awardCertificates.findMany({
-      where: and(
-        inArray(awardCertificates.id, memberAwardIds),
-        ne(awardCertificates.userId, userId),
-        eq(awardCertificates.status, "approved"),
-      ),
-      orderBy: desc(awardCertificates.createdAt),
-    });
+    memberRows = await db
+      .select(awardColumns)
+      .from(awardCertificates)
+      .where(
+        and(
+          inArray(awardCertificates.id, memberAwardIds),
+          ne(awardCertificates.userId, userId),
+          eq(awardCertificates.status, "approved"),
+        ),
+      )
+      .orderBy(desc(awardCertificates.createdAt));
   }
 
   const combined = [
@@ -548,7 +600,10 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
     userId: row.userId,
     competitionId: row.competitionId,
     competitionTitle: row.competitionTitle,
+    awardScope: row.awardScope,
     awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -682,7 +737,10 @@ export async function createAwardWithMembers(input: {
   userId: string;
   competitionId: string;
   competitionTitle: string;
-  awardLevel: string | null;
+  awardScope: string;
+  awardLevel: string;
+  awardLevelText?: string | null;
+  awardYear: number;
   imageUrl: string;
   imageThumbUrl: string;
   imageLargeUrl: string;
@@ -696,7 +754,10 @@ export async function createAwardWithMembers(input: {
         userId: input.userId,
         competitionId: input.competitionId,
         competitionTitle: input.competitionTitle,
+        awardScope: input.awardScope,
         awardLevel: input.awardLevel,
+        awardLevelText: input.awardLevelText ?? null,
+        awardYear: input.awardYear,
         imageUrl: input.imageUrl,
         imageThumbUrl: input.imageThumbUrl,
         imageLargeUrl: input.imageLargeUrl,
@@ -738,6 +799,78 @@ export async function createAwardWithMembers(input: {
     }
 
     return { id: row.id };
+  });
+}
+
+/**
+ * 更新个人奖状（范围/等级/年份/展示文案）：仅上传者可改。
+ * 实际变更才退回待审核并隐藏首页展示，保留上次审核痕迹；重复保存不写入。
+ */
+export async function updateMyAwardLevel(
+  awardId: string,
+  ownerId: string,
+  input: {
+    awardScope: string;
+    awardLevel: string;
+    awardLevelText: string | null;
+    awardYear: number;
+  },
+): Promise<boolean> {
+  const db = assertDb();
+
+  return db.transaction(async (tx) => {
+    const [award] = await tx
+      .select({
+        id: awardCertificates.id,
+        userId: awardCertificates.userId,
+        status: awardCertificates.status,
+        awardScope: awardCertificates.awardScope,
+        awardLevel: awardCertificates.awardLevel,
+        awardLevelText: awardCertificates.awardLevelText,
+        awardYear: awardCertificates.awardYear,
+      })
+      .from(awardCertificates)
+      .where(eq(awardCertificates.id, awardId))
+      .limit(1)
+      .for("update");
+
+    if (!award) {
+      throw new Error("奖状记录不存在。");
+    }
+    if (award.userId !== ownerId) {
+      throw new Error("无权操作该奖状记录。");
+    }
+
+    if (award.awardScope === input.awardScope &&
+        award.awardLevel === input.awardLevel &&
+        award.awardLevelText === input.awardLevelText &&
+        award.awardYear === input.awardYear) {
+      return false;
+    }
+
+    await tx
+      .update(awardCertificates)
+      .set({
+        awardScope: input.awardScope,
+        awardLevel: input.awardLevel,
+        awardLevelText: input.awardLevelText,
+        awardYear: input.awardYear,
+        updatedAt: new Date(),
+      })
+      .where(eq(awardCertificates.id, awardId));
+
+    // 已通过/已驳回的奖状变更获奖等级 → 退回待审核：公开墙立即隐藏，需管理员重新审核。
+    if (award.status !== "pending") {
+      await tx
+        .update(awardCertificates)
+        .set({
+          status: "pending",
+          showOnHomepage: false,
+          updatedAt: new Date(),
+        })
+        .where(eq(awardCertificates.id, awardId));
+    }
+    return true;
   });
 }
 

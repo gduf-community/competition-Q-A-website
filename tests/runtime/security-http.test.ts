@@ -1241,6 +1241,8 @@ test("award upload validates members transactionally and leaves no orphan certif
     form.set("file", new File([new Uint8Array(bytes)], "certificate.png", { type: "image/png" }));
     form.set("competitionId", competitionId);
     form.set("awardLevel", "一等奖");
+    form.set("awardScope", "国家级");
+    form.set("awardYear", "2026");
     return form;
   };
   const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf };
@@ -1261,6 +1263,31 @@ test("award upload validates members transactionally and leaves no orphan certif
   const row = (await listing()).find((award) => award.id === id);
   assert.equal(row?.status, "pending");
   assert.equal(row?.members.length, 1);
+});
+
+test("owner award corrections keep no-op approval and re-review only changed facts over HTTP", async () => {
+  const id = randomUUID();
+  await pool.query(`INSERT INTO award_certificate(id,user_id,competition_id,competition_title,award_scope,award_level,award_year,image_url,status,show_on_homepage,updated_at)
+    VALUES($1,$2,'synthetic-competition','HTTP奖级更正','国家级','金奖',2026,'/images/static.png','approved',true,'2020-01-01')`, [id, studentId]);
+  const body = { awardScope: "国家级", awardLevel: "金奖", awardYear: 2026, awardLevelText: "" };
+  const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const send = (value: object, cookie = studentCookie) => apiRequest(`/api/me/award-certificates/${id}`, {
+    method: "PATCH", headers: { ...headers, cookie }, body: JSON.stringify(value),
+  });
+  const before = (await pool.query("SELECT * FROM award_certificate WHERE id=$1", [id])).rows[0];
+  const unchanged = await send(body);
+  assert.equal(unchanged.status, 200);
+  assert.deepEqual(await unchanged.json(), { success: true, changed: false });
+  assert.deepEqual((await pool.query("SELECT * FROM award_certificate WHERE id=$1", [id])).rows[0], before);
+  assert.equal((await send(body, adminCookie)).status, 403);
+  assert.equal((await send({ ...body, awardLevelText: "奖".repeat(121) })).status, 400);
+  const changed = await send({ ...body, awardLevel: "特别贡献奖" });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(await changed.json(), { success: true, changed: true });
+  const after = (await pool.query("SELECT * FROM award_certificate WHERE id=$1", [id])).rows[0];
+  assert.equal(after.status, "pending");
+  assert.equal(after.show_on_homepage, false);
+  assert.equal(after.award_level, "特别贡献奖");
 });
 
 test("changing an approved roster reverts the certificate to review and hides it publicly", async () => {

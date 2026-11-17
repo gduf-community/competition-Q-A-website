@@ -1,5 +1,6 @@
 import { processUploadedImage } from "@/lib/image/process";
 import { saveUploadedFile } from "@/lib/storage/storage-driver";
+import { deleteUploadedFile } from "@/lib/storage/upload-deletion";
 
 interface SaveAwardImageVariantsInput {
   bytes: Buffer;
@@ -39,7 +40,7 @@ export async function saveAwardImageVariants(
   const variants = await processUploadedImage(input.bytes);
   const baseName = getBaseName(input.fileName);
 
-  const [thumb, medium, large] = await Promise.all([
+  const saved = await Promise.allSettled([
     saveUploadedFile({
       file: buildVariantFile(baseName, "thumb", variants.thumb),
       scope: "award",
@@ -59,10 +60,27 @@ export async function saveAwardImageVariants(
       mimeType: "image/webp",
     }),
   ]);
+  const failure = saved.find((result): result is PromiseRejectedResult => result.status === "rejected");
+  if (failure) {
+    // A partial variant write is unreachable: remove whichever siblings already landed.
+    const written = saved.flatMap(result => result.status === "fulfilled" ? [result.value.storageKey] : []);
+    await Promise.allSettled(written.map(key => deleteUploadedFile(key)));
+    throw failure.reason;
+  }
+  const [thumb, medium, large] = saved.map(result => (result as PromiseFulfilledResult<{ storageKey: string }>).value);
 
   return {
     imageUrl: medium.storageKey,
     imageThumbUrl: thumb.storageKey,
     imageLargeUrl: large.storageKey,
   };
+}
+
+/**
+ * Best-effort compensation after the award row fails to commit. Cleanup errors
+ * must not replace the original write failure.
+ */
+export async function deleteAwardImageVariants(variants: SavedAwardImageVariants) {
+  const keys = new Set([variants.imageUrl, variants.imageThumbUrl, variants.imageLargeUrl]);
+  await Promise.allSettled([...keys].map(key => deleteUploadedFile(key)));
 }

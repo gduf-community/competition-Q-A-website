@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  AWARD_LEVEL_MAX_LENGTH,
+  AWARD_LEVEL_TEXT_MAX_LENGTH,
+  MAX_AWARD_YEAR,
+  MIN_AWARD_YEAR,
+} from "@/lib/contracts/profiles";
 
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { isMissingRelationError } from "@/lib/db/errors";
@@ -12,12 +18,13 @@ import {
   listMyAwards,
 } from "@/server/repositories/award-showcase-repository";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
-import { saveAwardImageVariants } from "@/server/services/award-image-service";
+import { deleteAwardImageVariants, saveAwardImageVariants } from "@/server/services/award-image-service";
 
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
 const MAX_MEMBERS = 20;
 
+const AWARD_SCOPES = ["亚洲级", "世界级", "国家级", "省级", "校级", "其他"] as const;
 async function readAwardFormData(request: Request) {
   if (!request.body) throw new Error("AWARD_FILE_REQUIRED");
   let bytes = 0;
@@ -35,7 +42,10 @@ async function readAwardFormData(request: Request) {
 
 const awardUploadSchema = z.object({
   competitionId: z.string().min(1, "请提供比赛 ID。"),
-  awardLevel: z.string().trim().max(120).optional(),
+  awardScope: z.enum(AWARD_SCOPES),
+  awardLevel: z.string().trim().min(1).max(AWARD_LEVEL_MAX_LENGTH),
+  awardYear: z.number().int().min(MIN_AWARD_YEAR).max(MAX_AWARD_YEAR),
+  awardLevelText: z.string().optional(),
 });
 
 function mapUploadError(error: unknown) {
@@ -52,6 +62,21 @@ function mapUploadError(error: unknown) {
   }
 
   if (error instanceof Error) {
+    if (error.message === "AWARD_LEVEL_REQUIRED") {
+      return { status: 400, message: "请选择获奖等级。" };
+    }
+    if (error.message === "AWARD_SCOPE_REQUIRED") {
+      return { status: 400, message: "请选择范围。" };
+    }
+    if (error.message === "AWARD_YEAR_REQUIRED") {
+      return { status: 400, message: "请选择获奖年份。" };
+    }
+    if (error.message === "AWARD_YEAR_INVALID") {
+      return { status: 400, message: "获奖年份不合法。" };
+    }
+    if (error.message === "AWARD_LEVEL_TEXT_TOO_LONG") {
+      return { status: 400, message: `显示奖项等级不能超过 ${AWARD_LEVEL_TEXT_MAX_LENGTH} 字符。` };
+    }
     if (error.message === "AWARD_FILE_REQUIRED") {
       return { status: 400, message: "请选择奖状图片。" };
     }
@@ -113,24 +138,58 @@ export async function POST(request: Request) {
         throw new Error("AWARD_FILE_TOO_LARGE");
       }
 
+      const awardScopeRaw = formData.get("awardScope");
+      const awardScope =
+        typeof awardScopeRaw === "string" ? awardScopeRaw.trim() : "";
+      if (!awardScope) {
+        throw new Error("AWARD_SCOPE_REQUIRED");
+      }
+
+      const awardLevelRaw = formData.get("awardLevel");
+      // Same text contract as the optional display label: strip control characters
+      // and HTML brackets before validating emptiness and length.
+      const awardLevel =
+        typeof awardLevelRaw === "string"
+          ? sanitizeOptionalText(awardLevelRaw, {
+              allowNewline: false,
+              emptyToNull: true,
+            }) ?? ""
+          : "";
+      if (!awardLevel) {
+        throw new Error("AWARD_LEVEL_REQUIRED");
+      }
+
+      const awardYearRaw = formData.get("awardYear");
+      const awardYearText =
+        typeof awardYearRaw === "string" ? awardYearRaw.trim() : "";
+      if (!awardYearText) {
+        throw new Error("AWARD_YEAR_REQUIRED");
+      }
+      const awardYear = Number(awardYearText);
+      if (!Number.isInteger(awardYear) || awardYear < MIN_AWARD_YEAR || awardYear > MAX_AWARD_YEAR) {
+        throw new Error("AWARD_YEAR_INVALID");
+      }
+
       const body = awardUploadSchema.parse({
         competitionId: String(formData.get("competitionId") ?? ""),
-        awardLevel:
-          typeof formData.get("awardLevel") === "string"
-            ? formData.get("awardLevel")
-            : undefined,
+        awardScope,
+        awardLevel,
+        awardYear,
+        awardLevelText: formData.get("awardLevelText") ?? undefined,
       });
+
+      const awardLevelText = sanitizeOptionalText(
+        body.awardLevelText ?? "",
+        { allowNewline: false, emptyToNull: true },
+      );
+      if (awardLevelText != null && awardLevelText.length > AWARD_LEVEL_TEXT_MAX_LENGTH) {
+        throw new Error("AWARD_LEVEL_TEXT_TOO_LONG");
+      }
 
       const competition = await getCompetitionById(body.competitionId);
       if (!competition) {
         throw new Error("COMPETITION_NOT_FOUND");
       }
-
-      const variants = await saveAwardImageVariants({
-        bytes: Buffer.from(await file.arrayBuffer()),
-        competitionId: body.competitionId,
-        fileName: file.name,
-      });
 
       // 严格校验成员参数：超限或非法 UUID 直接 400，不再静默忽略。
       const memberIds = [
@@ -148,21 +207,33 @@ export async function POST(request: Request) {
         throw new Error("成员参数不合法。");
       }
 
-      // 奖状与成员名单在同一事务内创建：成员校验失败整体回滚，不留孤儿记录。
-      const row = await createAwardWithMembers({
-        userId: sessionUser.id!,
+      // Validate everything that can fail cheaply before writing object storage.
+      const variants = await saveAwardImageVariants({
+        bytes: Buffer.from(await file.arrayBuffer()),
         competitionId: body.competitionId,
-        competitionTitle: competition.title,
-        awardLevel:
-          sanitizeOptionalText(body.awardLevel, {
-            allowNewline: false,
-            emptyToNull: true,
-          }) ?? null,
-        imageUrl: variants.imageUrl,
-        imageThumbUrl: variants.imageThumbUrl,
-        imageLargeUrl: variants.imageLargeUrl,
-        memberIds,
+        fileName: file.name,
       });
+
+      // 奖状与成员名单在同一事务内创建；数据库失败时补偿清理已写入的图片变体。
+      let row;
+      try {
+        row = await createAwardWithMembers({
+          userId: sessionUser.id!,
+          competitionId: body.competitionId,
+          competitionTitle: competition.title,
+          awardScope: body.awardScope,
+          awardLevel: body.awardLevel,
+          awardYear: body.awardYear,
+          awardLevelText,
+          imageUrl: variants.imageUrl,
+          imageThumbUrl: variants.imageThumbUrl,
+          imageLargeUrl: variants.imageLargeUrl,
+          memberIds,
+        });
+      } catch (error) {
+        await deleteAwardImageVariants(variants);
+        throw error;
+      }
 
       await reportEvent({
         userId: sessionUser.id!,
