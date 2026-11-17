@@ -30,7 +30,7 @@ node scripts/check-docs.mjs
 
 ## CI 与协作
 
-[API CI](./.github/workflows/ci.yml)自动检查 PR/main push，保留手动完整验收、模块、PostgreSQL 和固定 companion Web HTTP。`CI required` 汇总质量、构建、数据库、安全继承、全依赖审计、Gitleaks 与 CodeQL；[门禁维护](./docs/CI与Zeabur发布.md)说明入口证据和限时例外。普通 CI 不部署、不使用生产凭据。
+[API CI](./.github/workflows/ci.yml)在 PR 获批准或手动触发后，核验并检查批准的精确 HEAD，运行模块、PostgreSQL 和固定 companion Web HTTP。`CI required` 汇总质量、构建、数据库、安全继承、全依赖审计、Gitleaks 与 CodeQL；[门禁维护](./docs/CI与Zeabur发布.md)说明入口证据和限时例外。普通 CI 不部署、不使用生产凭据。
 
 [Project #2](https://github.com/orgs/gduf-community/projects/2)统一管理两仓 issue，实施范围为 `Web`、`API`、`Web/API`。按主导职责归仓，跨仓 PR 分别交付并关联原任务；原 Web → API 编号见[任务索引](./docs/公开协作与任务拆分.md)。
 
@@ -53,4 +53,6 @@ API 在会话、地域和数据库前恒时验证 Web 服务身份；缺少、�
 构建产物、测试、浏览器、远程 CI 与生产证据分别记录。停止 GitHub CD 不等于已改 Zeabur 自身触发配置；平台边界见[CI 与 Zeabur](./docs/CI与Zeabur发布.md)，运行和历史部署记录见[物理拆分](./docs/Web与API运行拆分.md)。
 
 
-当前框架固定 Next.js/eslint-config-next **16.3.8**，React/react-dom **19.2.3**。冻结安装后执行 `pnpm run check:framework`（已接入 CI），再运行既有质量、构建和 runtime 校验；[兼容依赖与环境影响](./docs/开发环境与生产环境差异.md)记录官方依据。
+当前框架固定 Next.js/eslint-config-next **16.4.6**，React/react-dom **19.2.3**。冻结安装后执行 `pnpm run check:framework`（已接入 CI），再运行既有质量、构建和 runtime 校验；[兼容依赖与环境影响](./docs/开发环境与生产环境差异.md)记录官方依据。
+
+[第六轮治理记录](./docs/代码治理第六轮-2026-11-17.md)汇总各轮组合、安全与行为边界、配对版本及验证层级；本地交付不代表远端CI或生产发布。
