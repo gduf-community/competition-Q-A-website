@@ -63,7 +63,9 @@ test("A/B aggregate only, same-name IDs remain separate, level totals normalize 
   assert.equal(a.totals.certificateCount, 26); assert.equal(a.totals.competitionCount, 2);
   const b = await api.listAwardCompetitionsByYear(2030);
   assert.equal(b?.certificateCount, 25);
-  for (const query of queries) { assert.match(query.sql, /GROUP BY/); assert.match(query.sql, /a.status = 'approved'/); assert.doesNotMatch(query.sql, /image_url|u.name|show_on_homepage/); }
+  for (const query of queries) { assert.match(query.sql, /GROUP BY/); assert.match(query.sql, /a.status = 'approved'/); assert.doesNotMatch(query.sql, /image_url|u.name|show_on_homepage/); assert.match(query.sql, /coalesce\(a\.award_year, c\.competition_year\)/); }
+  assert.match(queries[1].sql, /coalesce\(a\.award_year, c\.competition_year\) = \$\d+/);
+  assert.deepEqual(queries[1].params, [2030]);
 });
 test("page resolves at most 24 members and excludes lookahead/private fields", async () => {
   const { api, queries, memberReads } = repository([[summary], Array.from({ length: 25 }, (_, i) => row(i + 1))]);
@@ -75,7 +77,9 @@ test("page resolves at most 24 members and excludes lookahead/private fields", a
   assert.equal(data?.page.previousCursor, null); assert.ok(data?.page.nextCursor);
   assert.doesNotMatch(JSON.stringify(data), /private-marker|displayOrder|createdAt/);
   assert.match(queries[1].sql, /a.id ASC LIMIT/); assert.equal(queries[1].params.at(-1), 25);
+  assert.match(queries[1].sql, /coalesce\(a\.award_year, c\.competition_year\) = \$\d+/);
   assert.deepEqual(queries[0].params, [2030, competitionId]);
+  assert.match(queries[0].sql, /coalesce\(a\.award_year, c\.competition_year\) = \$\d+/);
 });
 test("backward cursor reverses SQL order then returns canonical ordering", async () => {
   const cursor = cursors.encodeAwardCursor({ version: 2, ...scope, direction: "before", ...row(25) });

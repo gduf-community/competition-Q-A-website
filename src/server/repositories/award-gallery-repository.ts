@@ -22,17 +22,20 @@ function count(value: string | number) {
 type SummaryRow = { year: number; competitionId: string; competitionTitle: string; certificateCount: string | number };
 type LevelRow = SummaryRow & { level: string };
 
+/** Certificates group by their own award year; legacy rows without one fall back to the competition year. */
+const awardYear = sql`coalesce(a.award_year, c.competition_year)`;
+
 /** Aggregate in PostgreSQL. A never retrieves certificate images or individual records. */
 export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
   const { rows } = await database().execute<SummaryRow>(sql`
-    SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
+    SELECT ${awardYear} AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
       count(*)::text AS "certificateCount"
     FROM award_certificate a
     JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
     WHERE a.status = 'approved'
-    GROUP BY c.competition_year, c.id, c.title
-    ORDER BY c.competition_year DESC, c.title ASC, c.id ASC
+    GROUP BY ${awardYear}, c.id, c.title
+    ORDER BY ${awardYear} DESC, c.title ASC, c.id ASC
   `);
   const years = new Map<number, AwardYearSummaries["years"][number]>();
   const competitionIds = new Set<string>();
@@ -53,14 +56,14 @@ export async function listAwardYearSummaries(): Promise<AwardYearSummaries> {
 /** Only level aggregates for the requested year. B never retrieves certificate payloads. */
 export async function listAwardCompetitionsByYear(year: number): Promise<AwardYearCompetitions | null> {
   const { rows } = await database().execute<LevelRow>(sql`
-    SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
+    SELECT ${awardYear} AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
       coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
       count(*)::text AS "certificateCount"
     FROM award_certificate a
     JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
-    WHERE a.status = 'approved' AND c.competition_year = ${year}
-    GROUP BY c.competition_year, c.id, c.title, level
+    WHERE a.status = 'approved' AND ${awardYear} = ${year}
+    GROUP BY ${awardYear}, c.id, c.title, level
     ORDER BY c.title ASC, c.id ASC
   `);
   if (!rows.length) return null;
@@ -80,13 +83,13 @@ export async function listAwardCompetitionsByYear(year: number): Promise<AwardYe
 type Scope = { year: number; competitionId: string };
 export async function getAwardCompetitionSummary(input: Scope) {
   const { rows } = await database().execute<LevelRow>(sql`
-    SELECT c.competition_year AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
+    SELECT ${awardYear} AS year, c.id::text AS "competitionId", c.title AS "competitionTitle",
       coalesce(nullif(regexp_replace(a.award_level, '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level,
       count(*)::text AS "certificateCount"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
-    WHERE a.status = 'approved' AND c.competition_year = ${input.year} AND a.competition_id = ${input.competitionId}
-    GROUP BY c.competition_year, c.id, c.title, level
+    WHERE a.status = 'approved' AND ${awardYear} = ${input.year} AND a.competition_id = ${input.competitionId}
+    GROUP BY ${awardYear}, c.id, c.title, level
   `);
   if (!rows.length) return null;
   const levels = rows.map(row => ({ level: row.level, certificateCount: count(row.certificateCount) })).sort(compareAwardLevels);
@@ -129,7 +132,7 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
       '^[[:space:]]+|[[:space:]]+$', '', 'g'), ''), '未标注等级') AS level) AS normalized
     CROSS JOIN LATERAL (SELECT ${levelRank(AWARD_GRADE_WORDS)} AS grade,
       ${levelRank(AWARD_SCOPE_WORDS)} AS scope) AS ranks
-    WHERE a.status = 'approved' AND c.competition_year = ${input.year} AND a.competition_id = ${input.competitionId}
+    WHERE a.status = 'approved' AND ${awardYear} = ${input.year} AND a.competition_id = ${input.competitionId}
       AND ${cursorCondition(cursor)}
     ORDER BY ranks.grade ${direction}, ranks.scope ${direction}, normalized.level COLLATE "C" ${direction},
       a.display_order ${direction}, a.created_at ${time}, a.id ${direction} LIMIT ${limit + 1}
@@ -158,7 +161,7 @@ export async function finalizeAwardCompetitionPage(data: AwardCompetitionCertifi
   const rows = ids.length ? (await database().execute<{ id: string }>(sql`
     SELECT a.id::text FROM award_certificate a JOIN "user" u ON u.id = a.user_id
     JOIN competition c ON c.id::text = a.competition_id
-    WHERE a.status = 'approved' AND c.competition_year = ${data.year} AND a.competition_id = ${data.competitionId}
+    WHERE a.status = 'approved' AND ${awardYear} = ${data.year} AND a.competition_id = ${data.competitionId}
       AND a.id = ANY(${sql.param(ids)}::uuid[])
   `)).rows : [];
   const approved = new Set(rows.map(row => row.id));
