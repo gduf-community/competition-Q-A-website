@@ -692,8 +692,8 @@
     },
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
-      "sha256": "9e9e13a94af78fafa1f38e88cfc69bf83bf61e91056551592a3c0de7648ae2d4",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "b3321d92a504e1bbe3ef9d394f50d23566e4ef2e8f68199acc007b00721aab0e",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -760,8 +760,8 @@
     },
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
-      "sha256": "9c1aae63a939ba87924377f89266def67e3686aa049bc358e64af17b72a24091",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "752d88ce14d336e57f3c0f5ff560d0d201fc9e172417b19785b60a2faf881688",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -794,8 +794,8 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "8b55eed9afb30b5ccefdd1e39db7d7bc809ed7a2f203e5af3753796fc4b4ff64",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "005e6a7239ad65795b8cf6928a425fafc7ac0c5e01fd5257057348dafa92b3ab",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1148,8 +1148,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/experiences/[postId]/route.ts",
-      "sha256": "4af3af87adc4ac3e1806533e19c7d047ecd1fc0a184b5da46183322d68d6d742",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "8b0532cb50f0aa801841e87bbab0a9eaa8da890ac0804185d14fe20352a34610",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1182,8 +1182,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/route.ts",
-      "sha256": "89bf9526ea2ef2347c177845695c49d8600b581df33d835c4bf1a564ee1d44f3",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "d4770f0d3a30375709da554dc955a6a51a613fafef689a25388199a7c458323e",
+      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1555,17 +1555,17 @@
     },
     {
       "entry": "schema:src/lib/db/schema",
-      "sha256": "e56c4530960c342077fa4a41246def3ed83bd8e470ddbb6f7c1344a5ccd47aa0",
-      "scope": "Database schema boundary: this entry covers src/lib/db/schema and src/lib/db/migrations SQL. Any schema-only change requires one current schema review instead of re-reviewing every route that imports the shared Drizzle schema. The review must cover migrations, constraints, legacy rows, PII/field classification, rollback, and a dependency-graph-derived affected route digest. Route/repository code changes still require normal route reviews.",
-      "migrationPlan": "Apply additive, replay-safe SQL in the documented order; run the disposable PostgreSQL migration harness twice and verify constraints, foreign keys and legacy rows before enabling readers.",
-      "rollbackPlan": "Roll back application code only; retain new tables, nullable columns, triggers, indexes and business data. Do not drop data-bearing objects during rollback.",
-      "dataImpact": "No existing row is rewritten by this gate change; future schema reviews must classify every new field as public, private, internal or PII and state the public DTO impact.",
+      "sha256": "4ac3d099f39a19fc093c848af03cca14a4a059ced47e13b14eb1b22156a4fdd2",
+      "scope": "Database schema boundary: 2026-11-16 hall-of-fame A1 adds level/member_status/display snapshots/portrait keys/public_consent_at/revision plus milestone, photo_request and immutable audit tables. The review covers migrations 0038/0039, CHECK/FK/partial-unique/trigger constraints, legacy rows with null level, private portrait keys excluded from public DTO, data retention on rollback and the dependency-graph-derived route list.",
+      "migrationPlan": "Apply 0038 first (idempotent enums/columns/tables/indexes/trigger), then run the duplicate user_id preflight. Stop if duplicates exist; repair manually and apply 0039, which raises P0001 and rolls back when duplicates remain. Replay both files twice in the disposable PostgreSQL harness.",
+      "rollbackPlan": "Roll back application code only; retain new tables, nullable columns, indexes, enums, trigger and all business data. Never DROP data-bearing objects during rollback; the old view keeps displaying rows whose level is null.",
+      "dataImpact": "No legacy row is backfilled: level/member_status/display fields/portrait keys/public_consent_at stay null and revision defaults to 0. portrait/pending portrait keys are private and never enter public or admin DTOs; audit rows keep entry_user_id after entry deletion.",
       "affectedRoutesSha256": "f45199a9873a96720fe91775fbbc1bc1ef462be0fa90bc0b76d30270ef7f491b",
       "controls": {
-        "schema": "not-applicable: The schema digest is the review subject; migration/constraint checks are executable database tests and docs, not an HTTP request schema.",
-        "sensitiveData": "not-applicable: This seed review adds no field; future schema reviews must list PII/field classification and public DTO impact before approving.",
-        "audit": "not-applicable: The gate change writes no business state; schema reviews must add audit/rollback notes when a migration introduces mutable state.",
-        "stateMachine": "not-applicable: The gate change adds no business transition; schema reviews must describe status/level constraints when a migration introduces them."
+        "schema": "not-applicable: The schema digest is the review subject; migration constraints are exercised by tests/database/hall-of-fame.test.ts and hall-of-fame-migration.test.ts rather than an HTTP request schema.",
+        "sensitiveData": "not-applicable: New portrait/pending keys are private storage keys excluded from DTOs; no new PII column is exposed publicly.",
+        "audit": "not-applicable: The migration creates an append-only audit table and trigger but writes no business state during this review.",
+        "stateMachine": "not-applicable: level/member_status/photo status constraints are enforced by SQL and database tests; no HTTP transition is added."
       },
       "negativeTests": [
         {
@@ -1595,6 +1595,14 @@
         {
           "file": "tests/database/award-members.test.ts",
           "name": "gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows"
+        },
+        {
+          "file": "tests/database/hall-of-fame.test.ts",
+          "name": "entry level, member status and revision are enforced by the database"
+        },
+        {
+          "file": "tests/database/hall-of-fame-migration.test.ts",
+          "name": "legacy database upgrades safely, preflight stops duplicates, failures roll back and replay is idempotent"
         }
       ]
     },
@@ -2780,6 +2788,216 @@
           "name": "framework gate rejects the vulnerable cache release even with matching exact pins"
         }
       ]
+    },
+    {
+      "entry": "src/app/api/admin/hall-of-fame/route.ts",
+      "sha256": "8fff827d47496abe9d9f5f0ff2809f6c484989d947a255400dd9aa0719709a81",
+      "scope": "2026-11-16 A1 admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: GET keeps the existing manual getSessionUser + 403 branch; A1 adds no new guard or login path",
+            "authorization": "not-applicable: GET keeps the existing manual isSuperAdminRole/hasRole check; A1 only adds nullable display fields",
+            "currentPermissions": "not-applicable: GET does not set requireCurrentAuthorization; it reads only the already-authorized list",
+            "origin": "not-applicable: GET is read-only and does not mutate; the existing origin policy is unchanged",
+            "rateLimit": "not-applicable: GET is read-only with no new write or paid call; no new bucket is added",
+            "cache": "not-applicable: GET keeps the existing NextResponse.json behavior; no new cache directive is added",
+            "schema": "not-applicable: GET has no request body; A1 adds no query parameter",
+            "bodyLimit": "not-applicable: GET consumes no business body",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: The existing route permission/session boundary throws Forbidden for non-owner or non-admin; A1 adds no new grant or bypass",
+            "currentPermissions": "not-applicable: The existing route does not set requireCurrentAuthorization; A1 adds no permission source",
+            "schema": "not-applicable: The existing Zod/request schema is unchanged; A1 accepts no new request fields",
+            "bodyLimit": "not-applicable: A1 adds no body field; the existing body handling is unchanged",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual guard origin, token, authentication, permission and handler failures retain headers"
+        },
+        {
+          "file": "tests/database/hall-of-fame.test.ts",
+          "name": "admin hall mapping exposes display snapshots and photo status without private keys"
+        }
+      ],
+      "reviewNotes": "admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged"
+    },
+    {
+      "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
+      "sha256": "ba11da060b69214e2383fde4add8a776e85b050f68845b6c38523e566a78ce85",
+      "scope": "2026-11-16 A1 admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "not-applicable: GET keeps the existing manual getSessionUser + 403 branch; A1 adds no new guard or login path",
+            "authorization": "not-applicable: GET keeps the existing manual isSuperAdminRole/hasRole check; A1 only adds nullable display fields",
+            "currentPermissions": "not-applicable: GET does not set requireCurrentAuthorization; it reads only the already-authorized list",
+            "origin": "not-applicable: GET is read-only and does not mutate; the existing origin policy is unchanged",
+            "rateLimit": "not-applicable: GET is read-only with no new write or paid call; no new bucket is added",
+            "cache": "not-applicable: GET keeps the existing NextResponse.json behavior; no new cache directive is added",
+            "schema": "not-applicable: GET has no request body; A1 adds no query parameter",
+            "bodyLimit": "not-applicable: GET consumes no business body",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        },
+        "PUT": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: The existing route permission/session boundary throws Forbidden for non-owner or non-admin; A1 adds no new grant or bypass",
+            "currentPermissions": "not-applicable: The existing route does not set requireCurrentAuthorization; A1 adds no permission source",
+            "schema": "not-applicable: The existing Zod/request schema is unchanged; A1 accepts no new request fields",
+            "bodyLimit": "not-applicable: A1 adds no body field; the existing body handling is unchanged",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: The existing route permission/session boundary throws Forbidden for non-owner or non-admin; A1 adds no new grant or bypass",
+            "currentPermissions": "not-applicable: The existing route does not set requireCurrentAuthorization; A1 adds no permission source",
+            "schema": "not-applicable: The existing Zod/request schema is unchanged; A1 accepts no new request fields",
+            "bodyLimit": "not-applicable: A1 adds no body field; the existing body handling is unchanged",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual guard origin, token, authentication, permission and handler failures retain headers"
+        },
+        {
+          "file": "tests/database/hall-of-fame.test.ts",
+          "name": "admin hall mapping exposes display snapshots and photo status without private keys"
+        }
+      ],
+      "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
+    },
+    {
+      "entry": "src/app/api/me/hall-of-fame/route.ts",
+      "sha256": "0242048fb589dcade4395e2aa632e0bea0cae378cf9ab24416444bb0b669327c",
+      "scope": "2026-11-16 A1 me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: GET uses withApiGuard without a rateLimit option; the existing read path has no per-request bucket to prove",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: The existing route permission/session boundary throws Forbidden for non-owner or non-admin; A1 adds no new grant or bypass",
+            "currentPermissions": "not-applicable: The existing route does not set requireCurrentAuthorization; A1 adds no permission source",
+            "schema": "not-applicable: GET has no request body; A1 adds no query parameter",
+            "bodyLimit": "not-applicable: GET consumes no business body",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "authorization": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "currentPermissions": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "origin": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "rateLimit": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "schema": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "bodyLimit": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "responseLimit": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "cache": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "sensitiveData": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "audit": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition",
+            "stateMachine": "not-applicable: POST returns the existing fixed 403 invite-only response; A1 adds no body, grant, rate limit or state transition"
+          }
+        },
+        "PUT": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: The existing route permission/session boundary throws Forbidden for non-owner or non-admin; A1 adds no new grant or bypass",
+            "currentPermissions": "not-applicable: The existing route does not set requireCurrentAuthorization; A1 adds no permission source",
+            "schema": "not-applicable: The existing Zod/request schema is unchanged; A1 accepts no new request fields",
+            "bodyLimit": "not-applicable: A1 adds no body field; the existing body handling is unchanged",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "not-applicable: The existing route permission/session boundary throws Forbidden for non-owner or non-admin; A1 adds no new grant or bypass",
+            "currentPermissions": "not-applicable: The existing route does not set requireCurrentAuthorization; A1 adds no permission source",
+            "schema": "not-applicable: The existing Zod/request schema is unchanged; A1 accepts no new request fields",
+            "bodyLimit": "not-applicable: A1 adds no body field; the existing body handling is unchanged",
+            "responseLimit": "not-applicable: The existing response shape is unchanged; A1 adds no binary export or caller-selected projection",
+            "sensitiveData": "not-applicable: The admin DTO excludes private portrait keys; A1 adds only display snapshots and a derived photo status",
+            "audit": "not-applicable: A1 adds no audit write path; the existing create/update/delete behavior is unchanged",
+            "stateMachine": "not-applicable: A1 changes no status transition; it adds nullable display fields and revision storage only"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual guard origin, token, authentication, permission and handler failures retain headers"
+        },
+        {
+          "file": "tests/database/hall-of-fame.test.ts",
+          "name": "admin hall mapping exposes display snapshots and photo status without private keys"
+        }
+      ],
+      "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
     }
   ],
   "auditExceptions": [],

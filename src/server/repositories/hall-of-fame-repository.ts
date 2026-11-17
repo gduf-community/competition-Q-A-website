@@ -1,4 +1,5 @@
 import type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
+import type { AdminHallOfFameEntry } from "@/lib/contracts/hall-of-fame";
 export type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
 import { asc, eq } from "drizzle-orm";
 
@@ -24,6 +25,45 @@ export interface UpdateHallOfFameInput {
   displayOrder?: number;
 }
 
+type ContractField<K extends keyof AdminHallOfFameEntry> = Exclude<
+  AdminHallOfFameEntry[K],
+  undefined
+>;
+
+export type HallOfFameLevel = ContractField<"level">;
+export type HallOfFameMemberStatus = ContractField<"memberStatus">;
+export type HallOfFamePhotoStatus = ContractField<"photoStatus">;
+
+/**
+ * 管理端读取的过渡行：在旧 HallOfFameRow 上追加 A1 展示快照字段。
+ * 类型取自 #187 C0 合同；私有 portrait/pendingPortrait key 不进入该行，
+ * 正式 URL/预览由 A3 生成。publicConsentAt 在仓储层保留 Date，HTTP 序列化为 ISO。
+ */
+export interface HallOfFameAdminRow extends HallOfFameRow {
+  level: HallOfFameLevel;
+  memberStatus: HallOfFameMemberStatus;
+  displayName: ContractField<"displayName">;
+  displayGrade: ContractField<"displayGrade">;
+  displayCollege: ContractField<"displayCollege">;
+  displayMajor: ContractField<"displayMajor">;
+  publicConsentAt: Date | null;
+  revision: ContractField<"revision">;
+  photoStatus: HallOfFamePhotoStatus;
+}
+
+function normalizeLevel(level: number | null): HallOfFameLevel {
+  return level === 1 || level === 2 || level === 3 ? level : null;
+}
+
+function resolvePhotoStatus(row: {
+  portraitKey: string | null;
+  pendingPortraitKey: string | null;
+}): HallOfFamePhotoStatus {
+  if (row.pendingPortraitKey) return "pending";
+  if (row.portraitKey) return "published";
+  return "unsubmitted";
+}
+
 function assertDb() {
   if (isDemoDataEnabled()) {
     throw new Error("Database is not configured.");
@@ -39,7 +79,7 @@ const showcaseInvitationStatuses = new Set<HallOfFameStatus>([
 
 async function enrichRow(
   row: typeof hallOfFameEntries.$inferSelect,
-): Promise<HallOfFameRow> {
+): Promise<HallOfFameAdminRow> {
   const db = getDb();
   const userRow = await db.query.users.findFirst({
     where: eq(users.id, row.userId),
@@ -56,12 +96,21 @@ async function enrichRow(
     adminBio: row.adminBio,
     status: row.status,
     displayOrder: row.displayOrder,
+    level: normalizeLevel(row.level),
+    memberStatus: row.memberStatus,
+    displayName: row.displayName,
+    displayGrade: row.displayGrade,
+    displayCollege: row.displayCollege,
+    displayMajor: row.displayMajor,
+    publicConsentAt: row.publicConsentAt,
+    revision: row.revision,
+    photoStatus: resolvePhotoStatus(row),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
-export async function listAllAdmin(): Promise<HallOfFameRow[]> {
+export async function listAllAdmin(): Promise<HallOfFameAdminRow[]> {
   const db = assertDb();
   const rows = await db.query.hallOfFameEntries.findMany({
     orderBy: asc(hallOfFameEntries.displayOrder),
@@ -69,7 +118,7 @@ export async function listAllAdmin(): Promise<HallOfFameRow[]> {
   return Promise.all(rows.map(enrichRow));
 }
 
-export async function getOneAdmin(id: string): Promise<HallOfFameRow | null> {
+export async function getOneAdmin(id: string): Promise<HallOfFameAdminRow | null> {
   const db = assertDb();
   const row = await db.query.hallOfFameEntries.findFirst({
     where: eq(hallOfFameEntries.id, id),
@@ -80,7 +129,7 @@ export async function getOneAdmin(id: string): Promise<HallOfFameRow | null> {
 export async function createHallOfFameEntry(
   input: CreateHallOfFameInput,
   createdBy?: string,
-): Promise<HallOfFameRow> {
+): Promise<HallOfFameAdminRow> {
   const db = assertDb();
   const [row] = await db
     .insert(hallOfFameEntries)
@@ -101,7 +150,7 @@ export async function createHallOfFameEntry(
 export async function updateHallOfFameEntry(
   id: string,
   input: UpdateHallOfFameInput,
-): Promise<HallOfFameRow> {
+): Promise<HallOfFameAdminRow> {
   const db = assertDb();
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (input.tag !== undefined) updates.tag = input.tag;
