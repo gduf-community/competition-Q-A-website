@@ -271,20 +271,21 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "6d790d50fecca55529aed9f7dd45da8b1ddc9d22872314396745a5359e941671",
+      "sha256": "cb9bc8e57d971227642c745b04680b60a9293c68bcb11361ce90c127aa10b465",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Read-only local/CI gate merges prior Boolean/inherited-baseline and Schema-boundary reviews. Registers only concrete reader/schema/collection/DTO/transaction/public-SQL/method-local mechanisms. User predicates count only when false enters rejecting branch. Closure and exact digest inheritance are finite syntax, not general authorization/all-path proof. Independent schema:src/lib/db/schema review is preserved.",
       "controls": {
-        "authentication": "not-applicable: CI-only read-only tooling; runner identity is repository read access and never a production user session.",
-        "authorization": "not-applicable: CI tooling has no business object authority or production credentials; repository reviewers authorize policy changes.",
-        "currentPermissions": "not-applicable: No persisted business grants are consumed; workflow permissions are independently constrained and tested.",
-        "origin": "not-applicable: No HTTP entry or browser cookies are accepted; the input is a local checkout on an isolated runner.",
-        "rateLimit": "not-applicable: No public request endpoint exists; the workflow uses an explicit ten-minute execution timeout and bounded subprocess output.",
-        "schema": "not-applicable: This read-only CI tool has no HTTP payload Schema; its policy and scanner report checks are covered by dedicated unit tests.",
-        "bodyLimit": "not-applicable: No HTTP body is consumed; git source reads use a 32 MiB subprocess output limit and only repository-tracked source paths.",
-        "responseLimit": "not-applicable: No business response or export is emitted; the gate prints finding identifiers and status without source snippets.",
-        "cache": "not-applicable: The scanner has no shared data cache; PR checkout does not persist repository credentials or production data.",
-        "sensitiveData": "not-applicable: The tool emits finding identifiers and statuses, not business records or credential values; no PII transformation occurs.",
-        "audit": "not-applicable: This scanner does not mutate auditable business state; it reports its outcomes through ordinary CI logs.",
-        "stateMachine": "not-applicable: Read-only checks do not mutate business state, user grants, migrations or production services."
+        "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
+        "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
+        "currentPermissions": "not-applicable: No persisted user grants or object scopes are consumed; the checker only compares source-closure digests.",
+        "origin": "not-applicable: The command has no browser request, cookie, Origin header, redirect or HTTP response path.",
+        "rateLimit": "not-applicable: CI invokes the checker once per run; it has no public request loop, per-user quota or external paid request.",
+        "schema": "not-applicable: The checker validates policy/source structure, not request bodies; the new schema review path is covered by tests/ci/security.test.mjs.",
+        "bodyLimit": "not-applicable: The checker consumes repository source and git objects; it does not parse HTTP bodies, multipart or uploads.",
+        "responseLimit": "not-applicable: It emits a pass/fail message and a problem list only; no business response, list or export is produced.",
+        "cache": "not-applicable: No session, business DTO or publication eligibility is cached; only in-memory source maps are used for one run.",
+        "sensitiveData": "not-applicable: It reads repository source and digests only; it does not query or emit PII, secrets, tokens or production data.",
+        "audit": "not-applicable: The checker mutates no business state; CI logs and the process exit status are the only evidence.",
+        "stateMachine": "not-applicable: The gate change adds no business transition; it only classifies source-closure changes for review."
       },
       "negativeTests": [
         {
@@ -306,9 +307,60 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "trusted prior reviews inherit only exact snapshots, never candidate self-approval or changed dependencies"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema-only changes use one schema review instead of every route review"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema-only changes fail closed when the schema review is missing"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "route changes next to a schema change still require route security evidence"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "any schema or migration SQL change invalidates the previous schema review digest"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "schema review requires structured migration evidence and a database test"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "boolean role predicates prove authorization only when the rejected branch denies access"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "user administration predicates lose authorization credit when denial is bypassed"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "club review capabilities stay on the concrete called mechanism and HTTP method"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "guard options fail closed across aliases, overrides and mixed calls"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "security inheritance checks each HTTP method and changed helper closure"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "barrel re-exports retain HTTP methods, guards and transitive invalidation"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "ordinary entry and helper symbols cannot prove any security control"
         }
-      ],
-      "scope": "2026-11-16 governance: finite Boolean analysis rejects non-enforcing compound role guards. Only exact entry/dependency digests from the trusted base policy's existing baseline and reviews are inherited; candidate self-approval, changed dependencies and new entries remain subject to strict checks. No business route, stored baseline or exception changes; old upload object authorization is inherited, not newly proven. New negative tests and historical replay recorded separately. 2026-11-16 round 3: explicitly recognize the private buffered-read service as authorization/currentPermissions/sensitiveData only; request session and scope/reference policy run before and after storage, covered by live route negative oracles. No inference from arbitrary session readers or ordinary helper names, no baseline changes."
+      ]
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
@@ -526,24 +578,25 @@
     },
     {
       "entry": "src/app/api/clubs/[slug]/contents/[id]/route.ts",
-      "sha256": "4745a7d686f455d6a416ce82556dea00dfe58db2e6470bb22ce7e5f5b4fd4b91",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "34a34455262a11e08b88fe794365d4a3b06b3d15415f6be953e8bdb1b8a30cca",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. One public published row, path/object club match, explicit public whitelist, current-generation cache and revalidated asset links.",
       "handlers": {
         "GET": {
           "controls": {
-            "authentication": "not-applicable: GET exposes one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
-            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "origin": "not-applicable: GET is a read-only public or bodyless capability; service identity/canonical ingress are enforced before the handler, and no cookie-authenticated mutation is performed",
-            "rateLimit": "not-applicable: GET for one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "src/lib/storage/storage-key.ts#parseUploadStorageKey",
-            "bodyLimit": "not-applicable: GET consumes no business body for one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "authentication": "not-applicable: Public fixed-club metadata intentionally supports anonymous visitors. Trusted API ingress is separate; no user-management/grant capability is exposed.",
+            "authorization": "src/server/repositories/club-repository.ts#getPublishedClubContentById",
+            "currentPermissions": "src/server/repositories/club-repository.ts#getPublishedClubContentById",
+            "origin": "not-applicable: Public GET is read-only and performs no cookie-authenticated mutation. Origin/CSRF is not authorization; trusted service/canonical ingress remains before the handler.",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: No JSON/mutable-field body or free-form filter schema is consumed. Fixed slugs are checked against clubsData where applicable; IDs use parameterized equality lookup, not caller-selected SQL.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#getPublishedClubContentById",
             "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "audit": "not-applicable: GET is read-only for one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
+            "sensitiveData": "src/app/api/clubs/[slug]/contents/[id]/route.ts#toPublicClubContent",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Fixed slug must match actual published-only SQL row or404. Local toPublicClubContent whitelist drops authorId/reviewerId/reviewComment/reviewedAt; internal toClubContentRow is not public-field evidence. Cache checks current clubs generation before/after lookup; assets revalidate. No global transactional visibility snapshot or historical rich-text byte cap is claimed."
         }
       },
       "negativeTests": [
@@ -554,30 +607,34 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "public cache generation changes with publication, visibility and contact updates"
         }
-      ],
-      "reviewNotes": "one published, non-archived content row in the fixed club slug; no author/reviewer metadata in public DTO"
+      ]
     },
     {
       "entry": "src/app/api/clubs/[slug]/contents/route.ts",
-      "sha256": "377254f1a277e969b65348848a3e8ba01cb5fe01c0ef89209f3f63d702dee26b",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries.",
+      "sha256": "e2e22aa8f2eedee1b67d1a9a944f452cbf4ddf35e945e8e925621116da0081a1",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Public summary list retains published eligibility, bounded SQL pagination, exact summary projection and identity-free generation cache.",
       "handlers": {
         "GET": {
           "controls": {
-            "authentication": "not-applicable: GET exposes published, non-archived club content filtered by the existing content-type enum; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
-            "authorization": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "currentPermissions": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "origin": "not-applicable: GET is a read-only public or bodyless capability; service identity/canonical ingress are enforced before the handler, and no cookie-authenticated mutation is performed",
-            "rateLimit": "not-applicable: GET for published, non-archived club content filtered by the existing content-type enum preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
+            "authentication": "not-applicable: Public fixed-club metadata intentionally supports anonymous visitors. Trusted API ingress is separate; no user-management/grant capability is exposed.",
+            "authorization": "src/server/repositories/club-repository.ts#listPublishedClubContents",
+            "currentPermissions": "src/server/repositories/club-repository.ts#listPublishedClubContents",
+            "origin": "not-applicable: Public GET is read-only and performs no cookie-authenticated mutation. Origin/CSRF is not authorization; trusted service/canonical ingress remains before the handler.",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
             "schema": "src/app/api/clubs/[slug]/contents/route.ts#queryTypeSchema",
-            "bodyLimit": "not-applicable: GET consumes no business body for published, non-archived club content filtered by the existing content-type enum; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: published, non-archived club content filtered by the existing content-type enum; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#listPublishedClubContents",
             "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
-            "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
-            "audit": "not-applicable: GET is read-only for published, non-archived club content filtered by the existing content-type enum, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for published, non-archived club content filtered by the existing content-type enum does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentSummaryRow",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Published SQL and fixed slug scope records. Type enum parsed; finite positive limit clamps100, offset nonnegative integer. SQL selects summary columns without body/author/reviewer; total is one aggregate. Cache checks generation before/after loader with no user identity cache input. Row count is not total byte or constant-cost generation-query budget."
         }
       },
       "negativeTests": [
@@ -588,43 +645,50 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "public cache generation changes with publication, visibility and contact updates"
         }
-      ],
-      "reviewNotes": "published, non-archived club content filtered by the existing content-type enum"
+      ]
     },
     {
       "entry": "src/app/api/clubs/[slug]/route.ts",
-      "sha256": "651fd06b00212dc266e171880b7f2fba8a189edb98d884a19a55d0d92d7ef60a",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.",
+      "sha256": "65690a29bf79675fec9db4b4c5efb83baddf21e1193afc2e0a00980920a43197",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Public club detail is versioned static configuration plus at most50 intentional public contact DTOs and precise overflow mapping.",
       "handlers": {
         "GET": {
           "controls": {
-            "authentication": "not-applicable: GET exposes fixed public club configuration, published content and public contacts; no club administration data; anonymous/public or deliberately conditional file access is part of the inherited contract, not a mandatory login on every branch",
-            "authorization": "not-applicable: fixed public club configuration, published content and public contacts; no club administration data; fixed public-directory/read projection has no private management operation",
-            "currentPermissions": "not-applicable: fixed public club configuration, published content and public contacts; no club administration data; no additional persisted user grant is introduced by this public read",
-            "origin": "not-applicable: GET is a read-only public or bodyless capability; service identity/canonical ingress are enforced before the handler, and no cookie-authenticated mutation is performed",
-            "rateLimit": "not-applicable: GET for fixed public club configuration, published content and public contacts; no club administration data preserves its existing read quota model; no new mutation, paid external request, regex mode or per-object parallel query is introduced",
-            "schema": "not-applicable: GET for fixed public club configuration, published content and public contacts; no club administration data adds no request-body fields; inherited path IDs are bound SQL values or fixed slugs, and this change does not interpret them as publication grants",
-            "bodyLimit": "not-applicable: GET consumes no business body for fixed public club configuration, published content and public contacts; no club administration data; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: fixed public club configuration, published content and public contacts; no club administration data; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "authentication": "not-applicable: Public fixed-club metadata intentionally supports anonymous visitors. Trusted API ingress is separate; no user-management/grant capability is exposed.",
+            "authorization": "not-applicable: Only a known fixed club and intentional public contact channels are exposed. No private content/user/grant/registration object is read; unknown slug returns404.",
+            "currentPermissions": "not-applicable: No user grant governs these explicit public fixed-club/contact fields. Shared cache verifies current contact generation around the loader; private identity never enters cache.",
+            "origin": "not-applicable: Public GET is read-only and performs no cookie-authenticated mutation. Origin/CSRF is not authorization; trusted service/canonical ingress remains before the handler.",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: No JSON/mutable-field body or free-form filter schema is consumed. Fixed slugs are checked against clubsData where applicable; IDs use parameterized equality lookup, not caller-selected SQL.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#getClubContacts",
             "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
-            "sensitiveData": "not-applicable: fixed public club configuration, published content and public contacts; no club administration data; this helper change adds no PII column, decryption, private export or raw credential logging; current DTO visibility is checked by the linked negative tests",
-            "audit": "not-applicable: GET is read-only for fixed public club configuration, published content and public contacts; no club administration data, with no new fact, grant or administrative state mutation requiring a new audit record",
-            "stateMachine": "not-applicable: GET for fixed public club configuration, published content and public contacts; no club administration data does not accept a caller-selected publication transition; reads, initial pending creation, and explicitly authorized deletion keep the existing state contract"
-          }
+            "sensitiveData": "src/server/repositories/club-repository.ts#getClubContacts",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Unknown slug404; static club fields and contactType/label/value projected explicitly. Contacts probe51 and reject>50; collection overflow maps413 rather than500. Generation checks cover edits, without per-user permission caching."
         }
       },
       "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club contact collections keep 50 complete rows and reject historical overflow"
+        },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
         },
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss"
+          "file": "tests/database/applications.test.ts",
+          "name": "public cache generation changes with publication, visibility and contact updates"
         }
-      ],
-      "reviewNotes": "fixed public club configuration, published content and public contacts; no club administration data"
+      ]
     },
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
@@ -1535,47 +1599,1185 @@
       ]
     },
     {
-      "entry": "scripts/check-security.mjs",
-      "sha256": "92c045e96f67fa05645c7f4dd7ab24b2c095f18a9e44440f740aae7c7f86cc6a",
-      "scope": "CI security inheritance checker: adds a dedicated schema entry over schema code and migration SQL, a base-commit comparison, a dependency-graph affected-route digest, structured schema review fields and removal fail-closed behavior. The checker remains read-only over repository sources and git blobs.",
-      "controls": {
-        "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
-        "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
-        "currentPermissions": "not-applicable: No persisted user grants or object scopes are consumed; the checker only compares source-closure digests.",
-        "origin": "not-applicable: The command has no browser request, cookie, Origin header, redirect or HTTP response path.",
-        "rateLimit": "not-applicable: CI invokes the checker once per run; it has no public request loop, per-user quota or external paid request.",
-        "schema": "not-applicable: The checker validates policy/source structure, not request bodies; the new schema review path is covered by tests/ci/security.test.mjs.",
-        "bodyLimit": "not-applicable: The checker consumes repository source and git objects; it does not parse HTTP bodies, multipart or uploads.",
-        "responseLimit": "not-applicable: It emits a pass/fail message and a problem list only; no business response, list or export is produced.",
-        "cache": "not-applicable: No session, business DTO or publication eligibility is cached; only in-memory source maps are used for one run.",
-        "sensitiveData": "not-applicable: It reads repository source and digests only; it does not query or emit PII, secrets, tokens or production data.",
-        "audit": "not-applicable: The checker mutates no business state; CI logs and the process exit status are the only evidence.",
-        "stateMachine": "not-applicable: The gate change adds no business transition; it only classifies source-closure changes for review."
+      "entry": "src/app/api/admin/clubs/[clubSlug]/admins/[userId]/route.ts",
+      "sha256": "4077bdeb5f1887a0b3c1f1dcc9757fb1e75f0d01d92c59da79f6fcb50a4d84ae",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Legacy assignment DELETE remains410 after current platform permission; ignores target/body and calls no assignment mutation.",
+      "handlers": {
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubAdmins",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Retired assignment entry rejects every authorized call with fixed410 before parsing or database writes. No expensive body processing or live mutation exists to quota; ingress remains separate.",
+            "schema": "not-applicable: Retired entry accepts no live payload; after current identity/permission preflight it throws retirement410 before JSON or mutable-field schema evaluation.",
+            "bodyLimit": "not-applicable: Retired method returns410 before reading even oversized body streams. Other factory action branches are not credited as executed parsing here.",
+            "responseLimit": "not-applicable: Only one fixed retirement410 message/code object is emitted; no collection, user DTO, attachment or export is produced.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Only a fixed retirement message/code is returned; object preflight state stays internal and no author/reviewer/contact/user/grant row is emitted.",
+            "audit": "not-applicable: Retired entry writes no content, grant or log-backed business mutation; guard denial/error observability remains, without successful mutation audit credit.",
+            "stateMachine": "not-applicable: Every former transition on this entry is retired;410 precedes mutation service, so no publication, membership or assignment state can change."
+          }
+        }
       },
       "negativeTests": [
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "schema-only changes use one schema review instead of every route review"
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
         },
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "schema-only changes fail closed when the schema review is missing"
+          "file": "tests/database/applications.test.ts",
+          "name": "club assignment commands preserve other grants, compare IDs and refresh current capabilities"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/admins/route.ts",
+      "sha256": "f18f88ec26c36adc70d3935f9e01111ebac2368a198712d9ffcf7a187aa8c01c",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. GET checks fixed club and emits intended administrative assignment fields plus decrypted email only to current global admins. SQL probes1001 and rejects>1000 before complete output. POST is separately retired/bodyless.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubAdmins",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: No JSON/mutable-field body or free-form filter schema is consumed. Fixed slugs are checked against clubsData where applicable; IDs use parameterized equality lookup, not caller-selected SQL.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#listClubAdmins",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#listClubAdmins",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubAdmins",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Retired assignment entry rejects every authorized call with fixed410 before parsing or database writes. No expensive body processing or live mutation exists to quota; ingress remains separate.",
+            "schema": "not-applicable: Retired entry accepts no live payload; after current identity/permission preflight it throws retirement410 before JSON or mutable-field schema evaluation.",
+            "bodyLimit": "not-applicable: Retired method returns410 before reading even oversized body streams. Other factory action branches are not credited as executed parsing here.",
+            "responseLimit": "not-applicable: Only one fixed retirement410 message/code object is emitted; no collection, user DTO, attachment or export is produced.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Only a fixed retirement message/code is returned; object preflight state stays internal and no author/reviewer/contact/user/grant row is emitted.",
+            "audit": "not-applicable: Retired entry writes no content, grant or log-backed business mutation; guard denial/error observability remains, without successful mutation audit credit.",
+            "stateMachine": "not-applicable: Every former transition on this entry is retired;410 precedes mutation service, so no publication, membership or assignment state can change."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club administrator collections keep 1000 complete decrypted rows and reject overflow"
         },
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "route changes next to a schema change still require route security evidence"
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
         },
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "any schema or migration SQL change invalidates the previous schema review digest"
+          "file": "tests/database/applications.test.ts",
+          "name": "club assignment commands preserve other grants, compare IDs and refresh current capabilities"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/contacts/route.ts",
+      "sha256": "bbc6bc67957245af0e7bc80b63e8277f4f9a68dc7e8178b358813c297f067de1",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. GET and PUT separately preserve complete<=50 list and fail-closed overflow. Contact channels are intentionally public values, not arbitrary user profile projection.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubAdmins",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: No JSON/mutable-field body or free-form filter schema is consumed. Fixed slugs are checked against clubsData where applicable; IDs use parameterized equality lookup, not caller-selected SQL.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#getClubContacts",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#getClubContacts",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          }
+        },
+        "PUT": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubAdmins",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#upsertContactsSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#getClubContacts",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#getClubContacts",
+            "audit": "src/server/repositories/club-repository.ts#upsertClubContacts",
+            "stateMachine": "not-applicable: Replace-all contacts have no publication/revision lifecycle command. DELETE/INSERT plus mandatory audit metadata supplied by this caller run in one transaction; no content status transition is accepted."
+          },
+          "reviewNotes": "Current global admin and fixed club precede1MiB reader. Schema max50 and sanitation run before replace-all transaction with contacts_update log. Repository audit parameter is optional, but this caller always supplies it. Follow-up read probes51 and rejects historical>50."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club contact collections keep 50 complete rows and reject historical overflow"
         },
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "schema review requires structured migration evidence and a database test"
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
         },
         {
-          "file": "tests/ci/security.test.mjs",
-          "name": "removing the whole schema directory requires an explicit schemaRemoval review"
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contacts PUT rejects oversized streamed JSON before replacing contacts"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/route.ts",
+      "sha256": "fb9a6536c9c0e6a4db029bfabd0eeeba1d65a166a9b7385f3ff01e934f1af432",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Management catalog is fixed configuration; current permission assertions in both branches plus per-item filtering govern access.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanReviewClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: Directory accepts no body/filter/mutable field; input is current actor and output IDs come only from fixed clubsData.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "not-applicable: Only fixed versioned clubsData is filtered/mapped; no database collection, runtime catalog expansion or caller-selected item count exists. Configuration size is reviewed in source.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Explicit catalog fields are slug/name/shortName/slogan/theme/focusAreas and capability booleans. No database user, contact email, grant ID or author/reviewer/content field is emitted.",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Both permission branches reject: scoped actor uses assertCanManageClubContent for its first current scope; otherwise assertCanReviewClubContent. Unchanged per-item filter retains current scope visibility. Only fixed static fields/capabilities are returned."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual club and experience adapters retain ownership, conflict status and shared security headers"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club directory rejects unscoped actors and retains scoped and global visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/users/[id]/route.ts",
+      "sha256": "5dff18dcc9397f1f516670b1b3f2d8898475a54752a1f9cd4049308aa9111bf8",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. PATCH and DELETE reviewed separately; response cardinality and current identity controls do not imply bounded global DB work or atomic global-role/status audit.",
+      "handlers": {
+        "PATCH": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/lib/auth/authorization.ts#canManageUserRoles",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/app/api/admin/users/[id]/route.ts#updateUserSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/app/api/admin/users/[id]/route.ts#assertUserRoleAssignmentLimit",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/lib/security/personal-data.ts#maskEmail",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "src/server/repositories/club-repository.ts#bindClubAdmin"
+          },
+          "reviewNotes": "Strict current super-admin session and rejecting false predicate precede JSON. Input and returned roleAssignment cardinality are capped at1000, not whole-table query/memory. bindClubAdmin state/CAS/audit credit only applies to clubAssignment branch. Existing status/global-role writes remain separate and reportEvent is best-effort; no universal atomic user-admin transaction is claimed. Concurrent post-write expansion can fail the response after writes committed."
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/lib/auth/authorization.ts#canDeleteUsers",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: DELETE consumes no mutable-field body; target ID is a parameterized repository lookup and self/protected-account checks reject before deletion.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "not-applicable: Response is one constant success/error status message, never the looked-up user or roleAssignment collection.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Only a fixed status message is returned. Deleted name and hashed/masked email go to internal events; raw user/assignment records are not HTTP fields.",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "not-applicable: Existing authorized hard deletion accepts no lifecycle status/expectedRevision protocol. Explicit self-delete/protected-admin denial precedes mutation; no new transition/CAS guarantee is introduced."
+          },
+          "reviewNotes": "Current-grant rebuild distinguishes store503, disabled401 and revoked403. Self-delete400 and protected-account403 precede mutation. reportEvent is best-effort outside deletion transaction, not fail-closed durable audit. Target lookup still loads the full administrative directory."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users PATCH preserves 413 for oversized JSON before any user mutation"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users DELETE rejects revoked current grants before target lookup or deletion"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users DELETE rejects disabled current users before target lookup or deletion"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users DELETE returns 503 for current authorization-store failure without deletion"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users DELETE preserves self-delete and protected-account denial under current authorization"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club assignment commands preserve other grants, compare IDs and refresh current capabilities"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users PATCH rejects oversized existing or requested role collections before mutation"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "users PATCH can reduce an oversized historical role collection to a bounded result"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/archive/route.ts",
+      "sha256": "6a34a234eb2ce1c485ab45fe0416b1e9ff7abe86c58332bc9f19fe1dfc247c0d",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanArchiveClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/offline/route.ts",
+      "sha256": "0940bcdc7f7798206450d4d6c34dc835696e09eee5bb18b8c5fd139068cc02ed",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/publish/route.ts",
+      "sha256": "cfe888cc37626c967777db45eea8456b61639d90c9a0f3a7efed25c177a71d5b",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/route.ts",
+      "sha256": "ce923ad4736db089388f4ceb1d06dd3ede92b26eea15f43241369ed3c7ee20af",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Scoped GET/PATCH/DELETE keep method separation through admin aliases; update/delete preserve revision and current commit authorization.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: No JSON/mutable-field body or free-form filter schema is consumed. Fixed slugs are checked against clubsData where applicable; IDs use parameterized equality lookup, not caller-selected SQL.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#getClubContentById",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Current scoped manager, then actual content.clubSlug must match path or404. One authorized internal DTO adds allowedActions/canEdit; reviewer fields are not public."
+        },
+        "PATCH": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanEditContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#getUpdateClubContentSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#updateClubContentRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#updateClubContentRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#updateClubContentRecord"
+          },
+          "reviewNotes": "Persisted contentType selects strict update schema. Merge/time/status rules, expectedRevision/xmin and current grants are checked with update/audit in transaction; response is this command's committed row."
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete. Only allowed draft/offline content is deletable."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contents PATCH rejects oversized streamed JSON before updating content"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/[clubSlug]/contents/route.ts",
+      "sha256": "275ad97622eb032f98602ed3df52c7c4f9661d6b0ba0a0faf9c13f2de32f28ce",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Scoped GET/POST reviewed separately through admin re-export aliases; no controls inferred from file/factory names.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "src/app/api/me/clubs/[clubSlug]/contents/route.ts#listQuerySchema",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#listClubContents",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#listClubContents",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Current scoped manager and type/status schema precede SQL1001 probe; overflow fails before Promise.all hydration. This intentionally returns full internal ClubContentRow, not public summary."
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#createClubContentSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#createClubContentRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#createClubContentRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#createClubContentRecord"
+          },
+          "reviewNotes": "Current scoped manager before1MiB reader. Strict schema preserves80,000-character escaped body. Creation returns transaction row; command replay accepts only unchanged revision1 draft; commit-time current grants and same-transaction audit retained."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club content collections keep 1000 complete rows and reject overflow before body hydration"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contents POST rejects oversized streamed JSON before creating content"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contents POST accepts the existing 80000-character Unicode escaped body"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club creation command retries return the original record and reject changed input"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/contents/[id]/archive/route.ts",
+      "sha256": "a5072e33dd3dc875c65c4b2317c3006487a411d3dbde7b436683f49bef735dab",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanArchiveClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/contents/[id]/offline/route.ts",
+      "sha256": "4169a58926ff859fde2f763c444d9af56a45061e39dde9a4bc4e33cb01a4ad78",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanReviewClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/contents/[id]/review/route.ts",
+      "sha256": "4614717587238a7596ff2352791f5a136b96132cb38cc5da81bb390550657d6b",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Review/submit/withdraw stay410 and consume no body; no old workflow is restored.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanReviewClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: Retired entry accepts no live payload; after current identity/permission preflight it throws retirement410 before JSON or mutable-field schema evaluation.",
+            "bodyLimit": "not-applicable: Retired method returns410 before reading even oversized body streams. Other factory action branches are not credited as executed parsing here.",
+            "responseLimit": "not-applicable: Only one fixed retirement410 message/code object is emitted; no collection, user DTO, attachment or export is produced.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Only a fixed retirement message/code is returned; object preflight state stays internal and no author/reviewer/contact/user/grant row is emitted.",
+            "audit": "not-applicable: Retired entry writes no content, grant or log-backed business mutation; guard denial/error observability remains, without successful mutation audit credit.",
+            "stateMachine": "not-applicable: Every former transition on this entry is retired;410 precedes mutation service, so no publication, membership or assignment state can change."
+          },
+          "reviewNotes": "Current identity, role and actual object/path scope precede action=retired410; JSON/service are not executed, despite other action branches in syntactic reachability."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "retired club command keeps 410 without consuming even oversized body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/clubs/contents/route.ts",
+      "sha256": "93aa93cafd54aba142d40165b1784cbcd939af60f35c89a695ae99de768ad817",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Read-only global governance list retains reviewer authorization, complete<=1000 results and fail-closed overflow.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanReviewClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "src/app/api/admin/clubs/contents/route.ts#queryStatusSchema",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#listContentsForReview",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Current global reviewer rejects before DB. Status enum defaults published; optional slug is parameterized. SQL probes1001 and fails413 before body hydration. Full author/review fields are intended for this authorized management audience."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club content collections keep 1000 complete rows and reject overflow before body hydration"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/offline/route.ts",
+      "sha256": "c2ba7dc4cefb62627282a234d80af4c869af7feb4b1506cc6e0c5aa94b1cc268",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/publish/route.ts",
+      "sha256": "e80f5e27ae660c03c973b485227d2b2a6964694960bcf5a8fa608d518ab98d6b",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/route.ts",
+      "sha256": "ad62055336ff2088c81f5b46387f6435f454db1ba98ba3c6ba1dc3ccfe613cb9",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Scoped GET/PATCH/DELETE keep method separation through admin aliases; update/delete preserve revision and current commit authorization.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "not-applicable: No JSON/mutable-field body or free-form filter schema is consumed. Fixed slugs are checked against clubsData where applicable; IDs use parameterized equality lookup, not caller-selected SQL.",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#getClubContentById",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Current scoped manager, then actual content.clubSlug must match path or404. One authorized internal DTO adds allowedActions/canEdit; reviewer fields are not public."
+        },
+        "PATCH": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanEditContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#getUpdateClubContentSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#updateClubContentRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#updateClubContentRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#updateClubContentRecord"
+          },
+          "reviewNotes": "Persisted contentType selects strict update schema. Merge/time/status rules, expectedRevision/xmin and current grants are checked with update/audit in transaction; response is this command's committed row."
+        },
+        "DELETE": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#clubContentCommandSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#changeClubContentStatusRecord"
+          },
+          "reviewNotes": "Factory action reviewed per route: actual content/path slug match; scoped manager or global reviewer; archive additionally platform-admin. expectedRevision/row lock/current grants/state/CAS/audit are in the concrete transaction. Return is this command's single committed row or null for delete. Only allowed draft/offline content is deletable."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contents PATCH rejects oversized streamed JSON before updating content"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club command rejects oversized streamed JSON before executing the action"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club direct publish, edit, offline and retry share a revision without changing visibility"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/submit/route.ts",
+      "sha256": "1042c8727798a8f2eb6a66b7448741789d56e26ea32e3e71c921b3e48672f620",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Review/submit/withdraw stay410 and consume no body; no old workflow is restored.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: Retired entry accepts no live payload; after current identity/permission preflight it throws retirement410 before JSON or mutable-field schema evaluation.",
+            "bodyLimit": "not-applicable: Retired method returns410 before reading even oversized body streams. Other factory action branches are not credited as executed parsing here.",
+            "responseLimit": "not-applicable: Only one fixed retirement410 message/code object is emitted; no collection, user DTO, attachment or export is produced.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Only a fixed retirement message/code is returned; object preflight state stays internal and no author/reviewer/contact/user/grant row is emitted.",
+            "audit": "not-applicable: Retired entry writes no content, grant or log-backed business mutation; guard denial/error observability remains, without successful mutation audit credit.",
+            "stateMachine": "not-applicable: Every former transition on this entry is retired;410 precedes mutation service, so no publication, membership or assignment state can change."
+          },
+          "reviewNotes": "Current identity, role and actual object/path scope precede action=retired410; JSON/service are not executed, despite other action branches in syntactic reachability."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "retired club command keeps 410 without consuming even oversized body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/withdraw/route.ts",
+      "sha256": "5b274a49625d7c1a73e98cbf13784a4724fc9f4b8dbb540c874dc14ef28a95f0",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Review/submit/withdraw stay410 and consume no body; no old workflow is restored.",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: Retired entry accepts no live payload; after current identity/permission preflight it throws retirement410 before JSON or mutable-field schema evaluation.",
+            "bodyLimit": "not-applicable: Retired method returns410 before reading even oversized body streams. Other factory action branches are not credited as executed parsing here.",
+            "responseLimit": "not-applicable: Only one fixed retirement410 message/code object is emitted; no collection, user DTO, attachment or export is produced.",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "not-applicable: Only a fixed retirement message/code is returned; object preflight state stays internal and no author/reviewer/contact/user/grant row is emitted.",
+            "audit": "not-applicable: Retired entry writes no content, grant or log-backed business mutation; guard denial/error observability remains, without successful mutation audit credit.",
+            "stateMachine": "not-applicable: Every former transition on this entry is retired;410 precedes mutation service, so no publication, membership or assignment state can change."
+          },
+          "reviewNotes": "Current identity, role and actual object/path scope precede action=retired410; JSON/service are not executed, despite other action branches in syntactic reachability."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "retired club command keeps 410 without consuming even oversized body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/me/clubs/[clubSlug]/contents/route.ts",
+      "sha256": "54e7476ec94a419677b8c0f2f2e693d1bb83e3a879cc0f123c0db72f5dbd4dc5",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Scoped GET/POST reviewed separately through admin re-export aliases; no controls inferred from file/factory names.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "not-applicable: Read-only metadata lookup has bounded rows or a fixed versioned catalog, no write, paid service or regex mode. Endpoint-specific read throttling is absent; traffic/load acceptance remains separate.",
+            "schema": "src/app/api/me/clubs/[clubSlug]/contents/route.ts#listQuerySchema",
+            "bodyLimit": "not-applicable: This method never consumes a request body; no JSON, multipart or upload parsing/allocation runs on its actual path.",
+            "responseLimit": "src/server/repositories/club-repository.ts#listClubContents",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#listClubContents",
+            "audit": "not-applicable: This read-only lookup changes no content, grant or user state and has no required persisted read-audit/export contract. Guard security/error events remain; no mutation audit is inferred from reads.",
+            "stateMachine": "not-applicable: Read-only method accepts no transition command. Publication filtering and scope checks are reviewed separately; no optimistic-write lifecycle state machine runs here."
+          },
+          "reviewNotes": "Current scoped manager and type/status schema precede SQL1001 probe; overflow fails before Promise.all hydration. This intentionally returns full internal ClubContentRow, not public summary."
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/club-permissions.ts#assertCanManageClubContent",
+            "currentPermissions": "src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/validation/club-content-schema.ts#createClubContentSchema",
+            "bodyLimit": "src/app/api/club-error-response.ts#readBoundedJson",
+            "responseLimit": "src/server/repositories/club-repository.ts#createClubContentRecord",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/repositories/club-repository.ts#toClubContentRow",
+            "audit": "src/server/repositories/club-repository.ts#createClubContentRecord",
+            "stateMachine": "src/server/repositories/club-repository.ts#createClubContentRecord"
+          },
+          "reviewNotes": "Current scoped manager before1MiB reader. Strict schema preserves80,000-character escaped body. Creation returns transaction row; command replay accepts only unchanged revision1 draft; commit-time current grants and same-transaction audit retained."
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club content collections keep 1000 complete rows and reject overflow before body hydration"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "real JSON routes enforce auth origin CSRF and authorization-store failures before body or writes"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club create commands contacts and users PATCH reject unprivileged actors before body"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contents POST rejects oversized streamed JSON before creating content"
+        },
+        {
+          "file": "tests/unit/bounded-json.test.ts",
+          "name": "club contents POST accepts the existing 80000-character Unicode escaped body"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club scope and experience ownership are denied before object writes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club commit rejects revoked grants after object preparation and preserves published bytes"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club audit failure rolls back creation and update while recording unreferenced objects"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club creation command retries return the original record and reject changed input"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/migrate-club-workflow.ts",
+      "sha256": "33cc65b4c70b037944644c8e18889008a2105715032ab566513c4f97f2266eb7",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Operator-only explicit DB connection; defaults dry-run. Remote flag plus external release-window authorization required. UUID/mode/batch validation, advisory lock, per-batch transactions, row hash/revision CAS, ledger and invariants reviewed. Full inventory, grants, issue arrays and afterRows remain unbounded in memory; batchSize is NOT a total memory/report cap. No production or globally atomic multi-batch execution claimed.",
+      "controls": {
+        "authentication": "not-applicable: No HTTP/user session. Caller supplies selected PostgreSQL client or CLUB_MIGRATION_DATABASE_URL and authenticates with database credentials; application session is not operator DB identity.",
+        "authorization": "not-applicable: Operator-only maintenance, not application object API. Remote flag plus external release-window approval and least-privilege DB credentials are required; no user role bypass is granted.",
+        "currentPermissions": "not-applicable: CLI trusts no JWT/application grant to execute. It inventories persisted assignment validity/hashes, but operator DB privilege and change-window authorization remain independent.",
+        "origin": "not-applicable: No browser cookie, Origin, CSRF, redirect or HTTP response; local CLI selects its database client explicitly.",
+        "rateLimit": "not-applicable: No public endpoint. batchSize1..1000, advisory lock and lock_timeout limit write batches, not total runtime/memory or HTTP quota.",
+        "schema": "scripts/migrate-club-workflow.ts#migrateClubWorkflow",
+        "bodyLimit": "not-applicable: CLI consumes validated flags plus database/storage inventory rather than HTTP body. Full-table/object reads remain an operator capacity risk, without a total byte bound.",
+        "responseLimit": "not-applicable: No HTTP response contract. Stdout is summary; opt-in local report can include unbounded issue/changed/conflict ID arrays and inventory remains in memory. Batch size does not bound totals.",
+        "cache": "not-applicable: Current DB/storage inventory is read directly, without shared user/public DTO cache. Hash snapshots are replay/invariant evidence, not cached authorization.",
+        "sensitiveData": "not-applicable: No public HTTP DTO. Stdout has counts/runId; optional0600 report has internal content IDs/reasons/hashes and needs operator file access control. No masking/constant-size/secure-deletion guarantee inferred.",
+        "audit": "scripts/migrate-club-workflow.ts#migrateClubWorkflow",
+        "stateMachine": "scripts/migrate-club-workflow.ts#migrateClubWorkflow"
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club workflow inventory, apply replay and rollback preserve bodies, grants and history"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "club cover validation rejects missing, empty, foreign and unavailable assets before writes"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/check-framework.mjs",
+      "sha256": "849f14ea82573895e3db8d32e3bdcae9639bd3b3ff693c46422ab6388be88e62",
+      "scope": "2026-11-17: read-only local/CI framework gate. Reads this checkout manifest and installed package versions only, rejects vulnerable Next releases even with matching pins. No network, env credentials, business state or production writes. Full subprocess negative oracle executes the actual checker against exact matching vulnerable and patched manifests.",
+      "controls": {
+        "authentication": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "authorization": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "currentPermissions": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "origin": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "rateLimit": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "schema": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "bodyLimit": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "responseLimit": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "cache": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "sensitiveData": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "audit": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted.",
+        "stateMachine": "not-applicable: Local read-only package-version assertions accept no HTTP requests, sessions, business data or mutable operations; only fixed installed package metadata and success/failure status are read or emitted."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/toolchain.test.mjs",
+          "name": "framework gate rejects the vulnerable cache release even with matching exact pins"
         }
       ]
     }

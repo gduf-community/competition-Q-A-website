@@ -24,6 +24,8 @@ const guardedRolePredicates = new Set([
   "src/lib/auth/authorization.ts#isAdminRole",
   "src/lib/auth/authorization.ts#canAccessDashboard",
   "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
+  "src/lib/auth/authorization.ts#canManageUserRoles",
+  "src/lib/auth/authorization.ts#canDeleteUsers",
 ]);
 function rejectsUnauthorized(statement) {
   const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
@@ -83,6 +85,30 @@ const mechanismControls = new Map([
   ["src/lib/security/response-headers.ts#jsonWithPrivateNoStore", ["cache"]],
   ["src/lib/security/response-headers.ts#withPrivateNoStoreHeaders", ["cache"]],
   ["src/app/api/official-awards-command.ts#readOfficialAwardJson", ["bodyLimit"]],
+  // Round six: reviewed byte reader and concrete club queries/transactions only.
+  // Optional audit arguments are checked at the reviewed callers, not inferred
+  // for arbitrary services merely because they import this repository.
+  ["src/app/api/club-error-response.ts#readBoundedJson", ["bodyLimit"]],
+  ["src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization", ["authorization", "currentPermissions"]],
+  ...["createClubContentRecord", "updateClubContentRecord", "changeClubContentStatusRecord"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["stateMachine", "audit", "responseLimit"]]),
+  ["src/server/repositories/club-repository.ts#bindClubAdmin", ["stateMachine", "audit"]],
+  ["src/server/repositories/club-repository.ts#upsertClubContacts", ["audit"]],
+  ["src/server/repositories/club-repository.ts#getClubContentById", ["responseLimit"]],
+  ...["toClubContentRow", "toClubContentSummaryRow", "toContactRow"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["sensitiveData"]]),
+  ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["responseLimit", "sensitiveData"]]),
+  ["src/server/repositories/club-repository.ts#getPublishedClubContentById", ["authorization", "currentPermissions", "responseLimit"]],
+  ["src/server/repositories/club-repository.ts#listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
+  ["src/app/api/clubs/[slug]/contents/[id]/route.ts#toPublicClubContent", ["sensitiveData"]],
+  ["src/app/api/admin/users/[id]/route.ts#assertUserRoleAssignmentLimit", ["responseLimit"]],
+  ["scripts/migrate-club-workflow.ts#migrateClubWorkflow", ["schema", "audit", "stateMachine"]],
+  ...["createClubContentSchema", "getUpdateClubContentSchema", "clubContentCommandSchema", "upsertContactsSchema"].map(symbol =>
+    [`src/lib/validation/club-content-schema.ts#${symbol}`, ["schema"]]),
+  ["src/app/api/me/clubs/[clubSlug]/contents/route.ts#listQuerySchema", ["schema"]],
+  ["src/app/api/admin/clubs/contents/route.ts#queryStatusSchema", ["schema"]],
+  ["src/app/api/admin/users/[id]/route.ts#updateUserSchema", ["schema"]],
   ["src/lib/registration-policy.ts#assertRegistrationTransition", ["stateMachine"]],
   ["src/lib/server/observability.ts#reportEvent", ["audit"]],
   // Concrete existing mechanisms reviewed for the awards/helper change. These are

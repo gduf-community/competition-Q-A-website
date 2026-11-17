@@ -280,9 +280,12 @@ test("club review capabilities stay on the concrete called mechanism and HTTP me
   const schema = "src/lib/validation/club-content-schema.ts";
   for (const [file, symbol, capabilities] of [
     [repository, "assertCurrentClubWriteAuthorization", ["authorization", "currentPermissions"]],
-    ...["createClubContentRecord", "updateClubContentRecord", "changeClubContentStatusRecord", "bindClubAdmin"].map(symbol => [repository, symbol, ["stateMachine", "audit"]]),
+    ...["createClubContentRecord", "updateClubContentRecord", "changeClubContentStatusRecord"].map(symbol => [repository, symbol, ["stateMachine", "audit", "responseLimit"]]),
+    [repository, "bindClubAdmin", ["stateMachine", "audit"]],
     [repository, "upsertClubContacts", ["audit"]],
-    ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts", "getPublishedClubContentById", "listPublishedClubContents"].map(symbol => [repository, symbol, ["responseLimit"]]),
+    ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts"].map(symbol => [repository, symbol, ["responseLimit", "sensitiveData"]]),
+    [repository, "getPublishedClubContentById", ["authorization", "currentPermissions", "responseLimit"]],
+    [repository, "listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
     ...["createClubContentSchema", "getUpdateClubContentSchema", "clubContentCommandSchema", "upsertContactsSchema"].map(symbol => [schema, symbol, ["schema"]]),
   ]) {
     const route = `import {${symbol} as reviewed} from "@/${file.slice(4).replace(/\.ts$/, "")}";
