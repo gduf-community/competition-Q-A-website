@@ -6,6 +6,8 @@ import { isMissingRelationError } from "@/lib/db/errors";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanReviewClubContent, buildClubPermissionActor, getAllowedClubContentActions } from "@/server/permissions/club-permissions";
 import { listContentsForReview } from "@/server/repositories/club-repository";
+import { ClubValidationError } from "@/server/errors/club-errors";
+import { clubApiErrorResponse } from "@/app/api/club-error-response";
 
 const queryStatusSchema = z
   .enum(["draft", "pending_review", "published", "rejected", "archived", "offline"])
@@ -23,6 +25,7 @@ export async function GET(request: Request) {
       requireCurrentAuthorization: true,
       permission: (sessionUser) => assertCanReviewClubContent(sessionUser),
       onError(error) {
+        if (error instanceof ClubValidationError) return clubApiErrorResponse(error, "获取社团内容失败。");
         if (isMissingRelationError(error)) {
           return NextResponse.json({ data: [] });
         }
@@ -44,7 +47,7 @@ export async function GET(request: Request) {
           { status: 400 },
         );
       }
-      // 默认只看待审核队列，除非显式指定其他状态
+      // 默认只列已发布内容，除非显式指定其他状态。
       const statusFilter = parsedStatus.data ?? "published";
 
       const contents = await listContentsForReview(clubSlug, statusFilter);

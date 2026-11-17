@@ -79,6 +79,8 @@ export interface UpsertContactInput {
 
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
+const MAX_CLUB_COLLECTION_SIZE = 1000;
+const MAX_CLUB_CONTACTS = 50;
 
 function assertDb() {
   if (isDemoDataEnabled()) {
@@ -211,7 +213,12 @@ export async function listClubAdmins(
         isNull(roleAssignments.revokedAt),
       ),
     )
-    .orderBy(desc(roleAssignments.createdAt));
+    .orderBy(desc(roleAssignments.createdAt))
+    .limit(MAX_CLUB_COLLECTION_SIZE + 1);
+
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) {
+    throw new ClubValidationError("社团管理员数量超过1000人，无法返回完整列表。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
 
   return rows.map((row) => ({
     id: row.id,
@@ -348,7 +355,11 @@ export async function listClubContents(
   const rows = await db.query.clubContents.findMany({
     where: and(...conditions),
     orderBy: [desc(clubContents.updatedAt), desc(clubContents.id)],
+    limit: MAX_CLUB_COLLECTION_SIZE + 1,
   });
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) {
+    throw new ClubValidationError("社团内容数量超过1000条，请缩小筛选范围。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
   return Promise.all(rows.map(toClubContentRow));
 }
 
@@ -685,7 +696,12 @@ export async function listContentsForReview(
     .from(clubContents)
     .innerJoin(users, eq(clubContents.authorId, users.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(asc(clubContents.createdAt), asc(clubContents.id));
+    .orderBy(asc(clubContents.createdAt), asc(clubContents.id))
+    .limit(MAX_CLUB_COLLECTION_SIZE + 1);
+
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) {
+    throw new ClubValidationError("社团治理内容数量超过1000条，请缩小筛选范围。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
 
   const hydrated = await Promise.all(
     rows.map((row) => toClubContentRow(row.content)),
@@ -712,7 +728,11 @@ export async function getClubContacts(
   const rows = await db.query.clubContacts.findMany({
     where: eq(clubContacts.clubSlug, clubSlug),
     orderBy: [asc(clubContacts.displayOrder), asc(clubContacts.id)],
+    limit: MAX_CLUB_CONTACTS + 1,
   });
+  if (rows.length > MAX_CLUB_CONTACTS) {
+    throw new ClubValidationError("社团联系方式超过50条，请联系管理员整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
   return rows.map(toContactRow);
 }
 
