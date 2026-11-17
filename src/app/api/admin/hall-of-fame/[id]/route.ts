@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
+import { HALL_OF_FAME_ERROR_STATUS, hallOfFameRevisionSchema } from "@/lib/contracts/hall-of-fame";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
@@ -14,13 +15,16 @@ import {
   getOneAdmin,
   updateHallOfFameEntry,
 } from "@/server/repositories/hall-of-fame-repository";
+import { activateHallOfFame, HallEnrollmentError, readEnrollmentJson } from "@/server/services/hall-of-fame-enrollment-service";
+import { HallPortraitError } from "@/server/services/hall-of-fame-portrait-service";
 
 const updateSchema = z.object({
   tag: z.string().max(120).optional(),
   bio: z.string().max(2000).optional(),
   adminBio: z.string().max(2000).nullable().optional(),
   status: z.enum(["invited", "candidate", "active"]).optional(),
-  displayOrder: z.number().int().optional(),
+  displayOrder: z.number().int().min(-2147483648).max(2147483647).optional(),
+  expectedRevision: hallOfFameRevisionSchema.optional(),
 });
 
 interface RouteContext {
@@ -31,6 +35,10 @@ function mapHallOfFameMutationError(
   error: unknown,
   fallbackMessage: string,
 ) {
+  if (error instanceof HallEnrollmentError) {
+    return { code: error.code, status: HALL_OF_FAME_ERROR_STATUS[error.code], message: error.message };
+  }
+  if (error instanceof HallPortraitError) return { status: error.status, message: error.message };
   if (error instanceof z.ZodError) {
     const message = error.issues.map((issue) => issue.message).join("；");
     return { status: 400, message };
@@ -90,6 +98,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
       scope: "api:admin:hall-of-fame:update",
       auth: true,
       requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       permission(sessionUser) {
         if (!isSuperAdminRole(sessionUser)) {
           throw new Error("Forbidden.");
@@ -104,26 +113,20 @@ export async function PUT(request: Request, ctx: RouteContext) {
       onError(error) {
         const mapped = mapHallOfFameMutationError(error, "更新失败。");
         return NextResponse.json(
-          { message: mapped.message },
+          { code: mapped.code, message: mapped.message },
           { status: mapped.status },
         );
       },
     },
-    async ({ request: guardedRequest }) => {
-      const { id } = await ctx.params;
-      const body = updateSchema.parse(await guardedRequest.json());
+    async ({ request: guardedRequest, sessionUser }) => {
+      const id = z.string().uuid().parse((await ctx.params).id);
+      const body = updateSchema.parse(await readEnrollmentJson(guardedRequest));
       const existing = await getOneAdmin(id);
       if (!existing) {
         return NextResponse.json({ message: "条目不存在。" }, { status: 404 });
       }
 
       const nextStatus = body.status ?? existing.status;
-      if (nextStatus === "active" && existing.status !== "active") {
-        return NextResponse.json(
-          { code: "INVALID_STATE", message: "首次发布需要在照片及公开同意验证流程中完成。" },
-          { status: 409 },
-        );
-      }
       const nextTag =
         body.tag === undefined
           ? existing.tag
@@ -136,16 +139,22 @@ export async function PUT(request: Request, ctx: RouteContext) {
         );
       }
 
-      const entry = await updateHallOfFameEntry(id, {
+      const edits = {
         tag: nextTag,
         bio:
           body.bio === undefined ? undefined : sanitizePlainText(body.bio),
         adminBio: sanitizeOptionalText(body.adminBio, {
           emptyToNull: true,
         }),
+        displayOrder: body.displayOrder,
+      };
+      if (nextStatus === "active" && existing.status !== "active") {
+        return NextResponse.json({ data: await activateHallOfFame(id, sessionUser.id!, body.expectedRevision, edits) });
+      }
+      const entry = await updateHallOfFameEntry(id, {
+        ...edits,
         // Keep an already active entry active through data edits without reactivating a hidden one.
         status: nextStatus === "active" ? undefined : body.status,
-        displayOrder: body.displayOrder,
       });
 
       return NextResponse.json({ data: entry });
