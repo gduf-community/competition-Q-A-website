@@ -497,6 +497,72 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   assert.equal((await pool.query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [newEntry.id])).rowCount, 1);
 });
 
+test("hall of fame 193 directory keeps three full groups and revalidates public edits", async () => {
+  const path = "/api/hall-of-fame";
+  for (const query of ["?view=other", "?view=level&level=01", "?view=names&level=1", "?view=names&view=level"]) {
+    assert.equal((await apiRequest(path + query)).status, 400);
+  }
+  if (process.env.HALL_OF_FAME_LEVELS_ENABLED !== "1") {
+    assert.equal((await apiRequest(path + "?view=names")).status, 503);
+    assert.equal((await apiRequest(path)).status, 200);
+    return;
+  }
+  const ids = Array.from({ length: 23 }, () => randomUUID());
+  for (const [index, id] of ids.entries()) {
+    await pool.query('INSERT INTO "user"(id,name,email,college) VALUES($1,$2,$3,$4)',
+      [id, "合成账号姓名", `${id}@example.invalid`, "合成账号学院"]);
+    await pool.query(`INSERT INTO hall_of_fame_entry(user_id,tag,status,level,member_status,display_name,display_grade,
+      display_college,display_major,public_consent_at,display_order) VALUES($1,'合成标签','active',2,$2,$3,'2025','合成展示学院','合成专业',now(),0)`,
+      [id, index % 2 ? "honorary" : "serving", index < 2 ? "合成同名" : `合成名单${index}`]);
+  }
+  const schemas = await import("@/lib/contracts/hall-of-fame");
+  const namesPath = path + "?view=names";
+  const levelPath = path + "?view=level&level=2";
+  const names = async () => {
+    const response = await apiRequest(namesPath);
+    assert.equal(response.status, 200, await response.clone().text());
+    return schemas.publicHallOfFameNamesOverviewSchema.parse(await response.json());
+  };
+  const level = async () => schemas.publicHallOfFameLevelDetailSchema.parse(await (await apiRequest(levelPath)).json());
+  const overview = await names();
+  assert.deepEqual(overview.levels.map(group => group.level), [1,2,3]);
+  assert.equal(overview.levels[1].totalCount, 23);
+  assert.equal(overview.levels[2].totalCount, 0);
+  assert.deepEqual((await level()).counts, { total: 23, serving: 12, honorary: 11 });
+  assert.match(JSON.stringify(overview), /合成同名/);
+  assert.doesNotMatch(JSON.stringify(overview), /合成标签|example.invalid|portrait/);
+  assert.deepEqual((await names()).levels[1].members.map(m => m.id), overview.levels[1].members.map(m => m.id));
+  const member = ids[0];
+  const { rows: [{ id }] } = await pool.query("SELECT id FROM hall_of_fame_entry WHERE user_id=$1", [member]);
+  await pool.query(`INSERT INTO hall_of_fame_milestone(entry_id,event_type,from_level,to_level,achievement_year,event_year,reason)
+    VALUES($1,'inducted',NULL,1,2023,2024,'合成履历一'),($1,'promoted',1,2,2024,2025,'合成历史晋级')`, [id]);
+  const profilePath = `/api/profiles/${member}`;
+  const profile = schemas.publicProfileResponseSchema.parse(await (await apiRequest(profilePath)).json()).profile;
+  assert.equal(profile.college, "合成展示学院");
+  assert.equal(profile.hallOfFame.milestones?.length, 2);
+  const defaultEntry = schemas.hallOfFameEntriesResponseSchema.parse(await (await apiRequest(path)).json())
+    .entries.find(item => item.userId === member);
+  assert.equal(defaultEntry?.userName, profile.name);
+  assert.equal(defaultEntry?.college, profile.college);
+  assert.equal((await level()).counts.total, 23);
+  await pool.query("UPDATE hall_of_fame_entry SET display_name='合成新名称',member_status='honorary',revision=1 WHERE id=$1", [id]);
+  assert.equal((await names()).levels[1].members.find(m => m.userId === member)?.displayName, "合成新名称");
+  assert.deepEqual((await level()).counts, { total: 23, serving: 11, honorary: 12 });
+  await pool.query("INSERT INTO user_profile(user_id,public_show_college_major,public_show_titles) VALUES($1,false,false)", [member]);
+  const privateProfile = schemas.publicProfileResponseSchema.parse(await (await apiRequest(profilePath)).json()).profile;
+  assert.equal(privateProfile.college, null);
+  assert.equal(privateProfile.hallOfFame.tag, "");
+  assert.equal((await level()).members.find(m => m.userId === member)?.displayCollege, null);
+  await pool.query("UPDATE hall_of_fame_entry SET status='hidden' WHERE id=$1", [id]);
+  assert.equal((await apiRequest(profilePath)).status, 404);
+  assert.equal((await names()).levels[1].totalCount, 22);
+  const legacy = await piiOperator([]);
+  await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'旧成员','active')", [legacy.id]);
+  assert.equal((await apiRequest(namesPath)).status, 503);
+  const list = schemas.hallOfFameEntriesResponseSchema.parse(await (await apiRequest(path)).json());
+  assert.ok(list.entries.some(entry => entry.userId === legacy.id));
+});
+
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
   const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
