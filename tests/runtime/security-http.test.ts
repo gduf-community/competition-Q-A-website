@@ -563,6 +563,92 @@ test("hall of fame 193 directory keeps three full groups and revalidates public 
   assert.ok(list.entries.some(entry => entry.userId === legacy.id));
 });
 
+test("hall of fame 194 private photo review protects ownership, current revision and a single decision", async () => {
+  const member = await piiOperator([]);
+  const supervisor = await piiOperator([{ role: "supervisor" }]);
+  const reviewer = await piiOperator([{ role: "temporary_admin", expiresAt: new Date(Date.now() + 60 * 60_000) }]);
+  const secondReviewer = await piiOperator([{ role: "super_admin" }]);
+  const me = "/api/me/hall-of-fame/photo-requests";
+  const admin = "/api/admin/hall-of-fame/photo-requests";
+  const call = (path: string, cookie: string, method = "GET", body?: object) =>
+    apiRequest(path, { method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { origin, cookie, "x-csrf-token": csrf, "content-type": "application/json" } });
+  const schema = await import("@/lib/contracts/hall-of-fame");
+  const upload = async (color: string) => {
+    const png = await sharp({ create: { width: 100, height: 60, channels: 3, background: color } }).png().toBuffer();
+    const form = new FormData();
+    form.set("scope", "hall_portrait");
+    form.set("files", new File([new Uint8Array(png)], "fixture.png", { type: "image/png" }));
+    const result = await apiRequest("/api/uploads", { method: "POST", body: form,
+      headers: { origin, cookie: member.cookie, "x-csrf-token": csrf } });
+    assert.equal(result.status, 201, await result.clone().text());
+    const { files: [ref] } = schema.hallPortraitUploadResponseSchema.parse(await result.json());
+    return { photoKey: ref.photoKey, photoThumbKey: ref.photoThumbKey };
+  };
+  const { rows: [entry] } = await pool.query(`INSERT INTO hall_of_fame_entry(user_id,tag,status,level,member_status,display_name,
+    public_consent_at,revision) VALUES($1,'合成标签','active',1,'serving','合成展示名',now(),1) RETURNING id`, [member.id]);
+  const old = await upload("#285a90");
+  const replacement = await upload("#3b5460");
+  await pool.query("UPDATE hall_of_fame_entry SET portrait_key=$2,portrait_thumb_key=$3 WHERE id=$1", [entry.id, old.photoKey, old.photoThumbKey]);
+  const body = { ...replacement, expectedRevision: 1 };
+  assert.equal((await call(me, studentCookie, "POST", body)).status, 403);
+  assert.equal((await call(me, member.cookie, "POST", { ...body, expectedRevision: 0 })).status, 409);
+  const applications = await Promise.all([call(me, member.cookie, "POST", body), call(me, member.cookie, "POST", body)]);
+  assert.deepEqual(applications.map(item => item.status).sort(), [201,409]);
+  const { data: pending } = schema.meHallOfFamePhotoRequestCreateResponseSchema.parse(
+    await applications.find(item => item.status === 201)!.json());
+  assert.equal(await getPublicAssetVersion(replacement.photoKey), null);
+  assert.equal((await call(`${me}/${pending.id}`, studentCookie, "DELETE")).status, 404);
+  const preview = `${admin}/${pending.id}/preview`;
+  assert.equal((await call(preview, supervisor.cookie)).status, 403);
+  const image = await call(preview, reviewer.cookie);
+  assert.equal(image.status, 200, await image.clone().text());
+  assert.match(image.headers.get("cache-control") ?? "", /private.*no-store/);
+  const listing = await call(admin + "?status=pending&pageSize=1", supervisor.cookie);
+  const list = schema.adminHallOfFamePhotoRequestsResponseSchema.parse(await listing.json());
+  assert.equal(list.permissions?.canViewPreview, false);
+  assert.equal(list.data[0]?.previewUrl, null);
+  const review = `${admin}/${pending.id}/review`;
+  assert.equal((await call(review, supervisor.cookie, "POST", { action: "approve", expectedRevision: 1 })).status, 403);
+  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [reviewer.id]);
+  assert.equal((await call(preview, reviewer.cookie)).status, 403);
+  await pool.query("UPDATE hall_of_fame_entry SET revision=2 WHERE id=$1", [entry.id]);
+  assert.equal((await call(review, adminCookie, "POST", { action: "approve", expectedRevision: 1 })).status, 409);
+  assert.ok(await getPublicAssetVersion(old.photoKey));
+  const denied = await call(review, adminCookie, "POST", { action: "reject", expectedRevision: 2, reason: "合成驳回原因" });
+  assert.equal(denied.status, 200, await denied.clone().text());
+  assert.equal(schema.adminHallOfFamePhotoReviewResponseSchema.parse(await denied.json()).data.request.status, "rejected");
+  const selfList = schema.meHallOfFamePhotoRequestsResponseSchema.parse(await (await call(me, member.cookie)).json());
+  assert.equal(selfList.requests[0]?.rejectionReason, "合成驳回原因");
+  const nextResponse = await call(me, member.cookie, "POST", { ...body, expectedRevision: 2 });
+  assert.equal(nextResponse.status, 201, await nextResponse.clone().text());
+  const next = schema.meHallOfFamePhotoRequestCreateResponseSchema.parse(await nextResponse.json()).data;
+  const oldVersion = await getPublicAssetVersion(old.photoKey);
+  const oldUrl = `/api/portal/assets?key=${encodeURIComponent(old.photoKey)}&version=${oldVersion}`;
+  const approval = { action: "approve", expectedRevision: 2 };
+  const reviews = await Promise.all([
+    call(`${admin}/${next.id}/review`, adminCookie, "POST", approval),
+    call(`${admin}/${next.id}/review`, secondReviewer.cookie, "POST", approval),
+  ]);
+  assert.deepEqual(reviews.map(item => item.status).sort(), [200,409]);
+  assert.equal((await call(`${me}/${next.id}`, member.cookie, "DELETE")).status, 409);
+  assert.ok(await getPublicAssetVersion(replacement.photoKey));
+  assert.equal((await apiRequest(oldUrl, { headers: { "if-none-match": "*" } })).status, 404);
+  assert.equal((await pool.query("SELECT id FROM hall_of_fame_audit_log WHERE photo_request_id=$1 AND action='photo_approve'", [next.id])).rowCount, 1);
+  const finalPhoto = await upload("#26643b");
+  const again = await call(me, member.cookie, "POST", { ...finalPhoto, expectedRevision: 3 });
+  assert.equal(again.status, 201, await again.clone().text());
+  const { data: last } = schema.meHallOfFamePhotoRequestCreateResponseSchema.parse(await again.json());
+  const boundary = await Promise.all([
+    call(`${admin}/${last.id}/review`, adminCookie, "POST", { action: "approve", expectedRevision: 3 }),
+    call(`${me}/${last.id}`, member.cookie, "DELETE"),
+  ]);
+  assert.deepEqual(boundary.map(result => result.status).sort(), [200,409]);
+  const finalStatus = (await pool.query("SELECT status FROM hall_of_fame_photo_request WHERE id=$1", [last.id])).rows[0].status;
+  assert.equal(finalStatus, boundary[0].status === 200 ? "approved" : "withdrawn");
+  assert.equal(Boolean(await getPublicAssetVersion(finalPhoto.photoKey)), finalStatus === "approved");
+});
+
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
   const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
