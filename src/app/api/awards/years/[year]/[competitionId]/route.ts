@@ -13,9 +13,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ year
     const missing = () => Response.json({ message: "该年度赛事暂无公开获奖记录。" }, { status: 404, headers: { "Cache-Control": "no-store" } });
     if (year === null || competitionId === null) return missing();
     const query = new URL(request.url).searchParams;
-    const selection = { year, competitionId, limit: query.get("limit") ?? undefined, cursor: query.get("cursor") ?? undefined };
+    const selection = { year, competitionId, limit: query.get("limit") ?? undefined, cursor: query.get("cursor") ?? undefined, page: query.get("page") ?? undefined };
     try {
-      if ([...query.keys()].some(key => !["limit", "cursor"].includes(key)) || query.getAll("limit").length > 1 || query.getAll("cursor").length > 1) throw new InvalidAwardPageError();
+      if ([...query.keys()].some(key => !["limit", "cursor", "page"].includes(key)) || query.getAll("limit").length > 1 || query.getAll("cursor").length > 1 || query.getAll("page").length > 1) throw new InvalidAwardPageError();
       parseAwardPage(selection);
     } catch (error) {
       if (error instanceof InvalidAwardPageError) return Response.json({ message: error.message, code: "INVALID_AWARD_PAGE" }, { status: 400 });
@@ -25,6 +25,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ year
     const data = await listAwardsByCompetition(selection);
     const queried = performance.now();
     if (!data) return missing();
+    // A numbered page beyond the last page is missing, not an empty success.
+    if (data.page.pageCount !== null && data.page.pageNumber !== null && data.page.pageNumber > data.page.pageCount) return missing();
     const resolved = await resolvePublicAssetUrls(data);
     const assets = performance.now();
     const current = await finalizeAwardCompetitionPage(resolved);
