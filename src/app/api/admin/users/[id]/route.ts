@@ -103,14 +103,15 @@ export async function PATCH(
         return NextResponse.json({ message: "用户不存在" }, { status: 404 });
       }
 
-      assertUserRoleAssignmentLimit(existing.roleAssignments.length);
       if (body.roleAssignments) {
         const retainedClubGrants = existing.roleAssignments.filter(item => item.scopeType === "club").length;
-        assertUserRoleAssignmentLimit(retainedClubGrants + body.roleAssignments.length);
-      }
-      if (body.clubAssignment?.action === "grant" && !existing.roleAssignments.some(item =>
-        item.scopeType === "club" && item.clubSlug === body.clubAssignment?.clubSlug)) {
-        assertUserRoleAssignmentLimit(existing.roleAssignments.length + 1);
+        assertUserRoleAssignmentLimit(retainedClubGrants + Math.max(1, body.roleAssignments.length));
+      } else if (body.clubAssignment?.action === "revoke") {
+        assertUserRoleAssignmentLimit(existing.roleAssignments.filter(item => item.id !== body.clubAssignment?.expectedAssignmentId).length);
+      } else {
+        const newClubGrant = body.clubAssignment?.action === "grant" && !existing.roleAssignments.some(item =>
+          item.scopeType === "club" && item.clubSlug === body.clubAssignment?.clubSlug);
+        assertUserRoleAssignmentLimit(existing.roleAssignments.length + (newClubGrant ? 1 : 0));
       }
 
       let updated = existing;
