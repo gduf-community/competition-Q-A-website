@@ -5,7 +5,7 @@ import { buildClubPermissionActor, assertCanManageClubContent, assertCanReviewCl
 import { executeClubContentAction } from "@/server/services/club-content-service";
 import { getClubContentWriteState } from "@/server/repositories/club-repository";
 import { ClubValidationError, ClubNotFoundError } from "@/server/errors/club-errors";
-import { createClubErrorHandler } from "./club-error-response";
+import { createClubErrorHandler, readBoundedJson } from "./club-error-response";
 
 export function clubContentCommand(action: "publish" | "offline" | "delete" | "archive" | "retired") {
   return async (request: Request, context: { params: Promise<{ id: string; clubSlug?: string }> }) => {
@@ -22,7 +22,7 @@ export function clubContentCommand(action: "publish" | "offline" | "delete" | "a
       const current = await getClubContentWriteState(id);
       if (!current || (pathSlug && current.clubSlug !== pathSlug)) throw new ClubNotFoundError("内容不存在。");
       if (action === "retired") throw new ClubValidationError("社团审核流程已退役，请进入后台直接发布。", "WORKFLOW_RETIRED", 410);
-      const data = await executeClubContentAction(id, actor, pathSlug ?? current.clubSlug, action, await guardedRequest.json(), {
+      const data = await executeClubContentAction(id, actor, pathSlug ?? current.clubSlug, action, await readBoundedJson(guardedRequest), {
         ipAddress: resolveClientIp(guardedRequest), userAgent: guardedRequest.headers.get("user-agent"), operatorName: sessionUser.name,
       });
       return jsonWithPrivateNoStore({ data });

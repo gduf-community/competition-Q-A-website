@@ -24,6 +24,8 @@ const guardedRolePredicates = new Set([
   "src/lib/auth/authorization.ts#isAdminRole",
   "src/lib/auth/authorization.ts#canAccessDashboard",
   "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
+  "src/lib/auth/authorization.ts#canManageUserRoles",
+  "src/lib/auth/authorization.ts#canDeleteUsers",
 ]);
 function rejectsUnauthorized(statement) {
   const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
@@ -33,17 +35,40 @@ function rejectsUnauthorized(statement) {
     /\bstatus\s*:\s*(?:401|403)\b/.test(last.expression.getText());
 }
 function isRejectingPredicateGuard(call) {
-  let node = call, negations = 0;
+  let node = call;
   while (node.parent && !ts.isIfStatement(node.parent)) {
     const parent = node.parent;
-    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) negations++;
+    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) { /* boolean negation */ }
     else if (ts.isParenthesizedExpression(parent)) { /* grouping only */ }
     else if (ts.isBinaryExpression(parent) &&
       [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind)) { /* composed guard */ }
     else return false;
     node = parent;
   }
-  return negations % 2 === 1 && node.parent && ts.isIfStatement(node.parent) &&
+  // With this predicate denied, the rejecting condition must be true even when
+  // other expressions are unknown. Counting ! alone accepts !role && false.
+  function whenDenied(expression) {
+    if (expression === call || expression.kind === ts.SyntaxKind.FalseKeyword) return false;
+    if (expression.kind === ts.SyntaxKind.TrueKeyword) return true;
+    if (ts.isParenthesizedExpression(expression)) return whenDenied(expression.expression);
+    if (ts.isPrefixUnaryExpression(expression) && expression.operator === ts.SyntaxKind.ExclamationToken) {
+      const value = whenDenied(expression.operand);
+      return value === undefined ? undefined : !value;
+    }
+    if (ts.isBinaryExpression(expression)) {
+      const left = whenDenied(expression.left), right = whenDenied(expression.right);
+      if (expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+        if (left === false || right === false) return false;
+        if (left === true && right === true) return true;
+      }
+      if (expression.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+        if (left === true || right === true) return true;
+        if (left === false && right === false) return false;
+      }
+    }
+    return undefined;
+  }
+  return whenDenied(node) === true && node.parent && ts.isIfStatement(node.parent) &&
     node.parent.expression === node && rejectsUnauthorized(node.parent.thenStatement);
 }
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
@@ -60,6 +85,30 @@ const mechanismControls = new Map([
   ["src/lib/security/response-headers.ts#jsonWithPrivateNoStore", ["cache"]],
   ["src/lib/security/response-headers.ts#withPrivateNoStoreHeaders", ["cache"]],
   ["src/app/api/official-awards-command.ts#readOfficialAwardJson", ["bodyLimit"]],
+  // Round six: reviewed byte reader and concrete club queries/transactions only.
+  // Optional audit arguments are checked at the reviewed callers, not inferred
+  // for arbitrary services merely because they import this repository.
+  ["src/app/api/club-error-response.ts#readBoundedJson", ["bodyLimit"]],
+  ["src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization", ["authorization", "currentPermissions"]],
+  ...["createClubContentRecord", "updateClubContentRecord", "changeClubContentStatusRecord"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["stateMachine", "audit", "responseLimit"]]),
+  ["src/server/repositories/club-repository.ts#bindClubAdmin", ["stateMachine", "audit"]],
+  ["src/server/repositories/club-repository.ts#upsertClubContacts", ["audit"]],
+  ["src/server/repositories/club-repository.ts#getClubContentById", ["responseLimit"]],
+  ...["toClubContentRow", "toClubContentSummaryRow", "toContactRow"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["sensitiveData"]]),
+  ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["responseLimit", "sensitiveData"]]),
+  ["src/server/repositories/club-repository.ts#getPublishedClubContentById", ["authorization", "currentPermissions", "responseLimit"]],
+  ["src/server/repositories/club-repository.ts#listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
+  ["src/app/api/clubs/[slug]/contents/[id]/route.ts#toPublicClubContent", ["sensitiveData"]],
+  ["src/app/api/admin/users/[id]/route.ts#assertUserRoleAssignmentLimit", ["responseLimit"]],
+  ["scripts/migrate-club-workflow.ts#migrateClubWorkflow", ["schema", "audit", "stateMachine"]],
+  ...["createClubContentSchema", "getUpdateClubContentSchema", "clubContentCommandSchema", "upsertContactsSchema"].map(symbol =>
+    [`src/lib/validation/club-content-schema.ts#${symbol}`, ["schema"]]),
+  ["src/app/api/me/clubs/[clubSlug]/contents/route.ts#listQuerySchema", ["schema"]],
+  ["src/app/api/admin/clubs/contents/route.ts#queryStatusSchema", ["schema"]],
+  ["src/app/api/admin/users/[id]/route.ts#updateUserSchema", ["schema"]],
   ["src/lib/registration-policy.ts#assertRegistrationTransition", ["stateMachine"]],
   ["src/lib/server/observability.ts#reportEvent", ["audit"]],
   // Concrete existing mechanisms reviewed for the awards/helper change. These are
@@ -71,6 +120,8 @@ const mechanismControls = new Map([
   ["src/app/api/me/award-certificates/route.ts#readAwardFormData", ["bodyLimit"]],
   ["src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent", ["authorization"]],
   ["src/server/services/public-asset-service.ts#getPublicAssetVersion", ["authorization", "currentPermissions", "sensitiveData"]],
+  // Private object policy owns every scope and revalidates the request session and references after I/O.
+  ["src/server/services/upload-download-service.ts#readPrivateUploadService", ["authorization", "currentPermissions", "sensitiveData"]],
   ["src/server/repositories/award-showcase-repository.ts#filterCurrentlyApprovedAwards", ["authorization", "currentPermissions"]],
   ...["listAwardMembersForUser", "listMyAwards", "deleteMyAward"].map(symbol =>
     [`src/server/repositories/award-showcase-repository.ts#${symbol}`, ["authorization"]]),
@@ -319,6 +370,42 @@ function testEvidence(files, evidence) {
   visit(ast); return found;
 }
 
+// Only call this with the policy read from the trusted base revision. A prior
+// review preserves that exact entry/dependency snapshot, not future changes.
+export function inheritedBaseline(basePolicy, baseEntries, currentFiles, history = {}) {
+  const baseline = { ...basePolicy.baseline,
+    ...Object.fromEntries((basePolicy.reviews ?? [])
+      .filter(review => baseEntries.get(review.entry)?.digest === review.sha256 &&
+        review.negativeTests?.length && review.negativeTests.every(item => testEvidence(currentFiles, item)))
+      .map(review => [review.entry, review.sha256])) };
+  const { baseFiles, previousFiles, previousPolicy } = history;
+  if (!baseFiles || !previousFiles || !previousPolicy) return baseline;
+  const graph = sourceGraph(baseFiles);
+  if (!graph.entries.has(SCHEMA_ENTRY)) return baseline;
+  // Isolate validation of the trusted base's schema review. Other entries do
+  // not gain approval here: each still needs an exact approved older snapshot
+  // and proof that only schema/SQL bytes changed in its dependency closure.
+  const schemaOnlyBaseline = Object.fromEntries([...graph.entries]
+    .filter(([entry]) => entry !== SCHEMA_ENTRY).map(([entry, state]) => [entry, state.digest]));
+  const validationFiles = new Map(baseFiles);
+  for (const file of baseFiles.keys()) if (file.startsWith("tests/")) {
+    if (currentFiles.has(file)) validationFiles.set(file, currentFiles.get(file));
+    else validationFiles.delete(file);
+  }
+  if (checkInheritance(validationFiles, basePolicy, schemaOnlyBaseline, basePolicy.unit).length) return baseline;
+  const previousGraph = sourceGraph(previousFiles);
+  const approved = inheritedBaseline(previousPolicy, previousGraph.entries, currentFiles);
+  for (const [entry, state] of graph.entries) {
+    if (entry === SCHEMA_ENTRY || approved[entry] !== previousGraph.entries.get(entry)?.digest) continue;
+    const changed = [...new Set([...graph.filesFor(entry), ...previousGraph.filesFor(entry)])]
+      .filter(file => baseFiles.get(file) !== previousFiles.get(file));
+    if (changed.length && changed.every(file => file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")))) {
+      baseline[entry] = state.digest;
+    }
+  }
+  return baseline;
+}
+
 export function checkInheritance(files, policy, baseline, unit, baseFiles) {
   const problems = [], graph = sourceGraph(files);
   const baseGraph = baseFiles ? sourceGraph(baseFiles) : null;
@@ -427,18 +514,37 @@ export function main(root, args = process.argv.slice(2)) {
     const names = fs.readdirSync(directory).filter(name => name.endsWith(".sarif"));
     errors = names.length ? names.flatMap(name => checkSarif(JSON.parse(fs.readFileSync(path.join(directory, name), "utf8")), policy)) : ["No SAST result files"];
   } else {
+    const files = workingFiles(root);
     const base = process.env.SECURITY_BASE_SHA || git(root, ["rev-parse", "HEAD"]).trim();
     if (!/^[a-f0-9]{40}$/.test(base)) throw new Error("Security base must be a complete commit SHA");
     const baseFiles = revisionFiles(root, base);
     let baseline;
     const exists = git(root, ["ls-tree", "--name-only", base, "--", policyPath]).trim();
-    if (exists) baseline = JSON.parse(git(root, ["show", `${base}:${policyPath}`])).baseline;
+    if (exists) {
+      const basePolicy = JSON.parse(git(root, ["show", `${base}:${policyPath}`]));
+      const baseGraph = sourceGraph(baseFiles);
+      baseline = inheritedBaseline(basePolicy, baseGraph.entries, files);
+      const uncovered = () => [...baseGraph.entries].some(([entry, state]) =>
+        entry !== SCHEMA_ENTRY && baseline[entry] !== state.digest && baseGraph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX)));
+      if (baseGraph.entries.has(SCHEMA_ENTRY) && uncovered()) {
+        // These are ancestors of the trusted ref, never candidate-selected refs.
+        // Bound the search; failure to find an approval remains fail-closed.
+        const revisions = git(root, ["log", "-12", "--format=%H", base, "--", policyPath]).trim().split("\n");
+        for (const revision of revisions) {
+          if (!uncovered()) break;
+          const previousFiles = revisionFiles(root, revision);
+          const previousPolicy = JSON.parse(git(root, ["show", `${revision}:${policyPath}`]));
+          const inherited = inheritedBaseline(basePolicy, baseGraph.entries, files, { baseFiles, previousFiles, previousPolicy });
+          for (const [entry, digest] of Object.entries(inherited)) if (baseGraph.entries.get(entry)?.digest === digest) baseline[entry] = digest;
+        }
+      }
+    }
     else {
       // The first gate PR must match its actual base, never its own invented baseline.
       const graph = sourceGraph(baseFiles);
       baseline = Object.fromEntries([...graph.entries].map(([name, state]) => [name, state.digest]));
     }
-    errors = checkInheritance(workingFiles(root), policy, baseline, policy.unit, baseFiles);
+    errors = checkInheritance(files, policy, baseline, policy.unit, baseFiles);
   }
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`Security ${args[0] ?? "inheritance"} passed`);

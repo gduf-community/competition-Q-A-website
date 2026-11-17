@@ -13,7 +13,7 @@ import {
 import {
   listClubContents,
 } from "@/server/repositories/club-repository";
-import { createClubErrorHandler } from "@/app/api/club-error-response";
+import { createClubErrorHandler, readBoundedJson } from "@/app/api/club-error-response";
 import { createClubContentSchema } from "@/lib/validation/club-content-schema";
 
 const listQuerySchema = z.object({
@@ -85,7 +85,7 @@ export async function POST(
       const actor = buildClubPermissionActor(sessionUser);
       assertCanManageClubContent(actor, clubSlug);
 
-      const rawBody = await guardedRequest.json();
+      const rawBody = await readBoundedJson(guardedRequest);
       const body = createClubContentSchema.parse(rawBody);
 
       const content = await createClubContent(

@@ -31,10 +31,14 @@ const setupPool = new Pool({ connectionString: rawUrl, connectionTimeoutMillis: 
 url.pathname = `/${databaseName}`;
 const testPool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
 let databaseCreated = false;
+let restrictViolationCode = "23503";
 
 before(async () => {
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
+  // PG18 distinguishes RESTRICT from NO ACTION with restrict_violation.
+  const version = Number((await testPool.query("SHOW server_version_num")).rows[0].server_version_num);
+  restrictViolationCode = version >= 180000 ? "23001" : "23503";
   process.env.DATABASE_URL = url.toString();
   process.env.PG_SSL = "false";
   const client = await testPool.connect();
@@ -74,18 +78,20 @@ async function query(text: string, values: unknown[] = []) {
   return testPool.query(text, values);
 }
 
-function pgCode(error: unknown): string | undefined {
-  let current = error as { code?: unknown; cause?: unknown } | null | undefined;
+function pgError(error: unknown) {
+  let current = error as { code?: unknown; constraint?: unknown; cause?: unknown } | null | undefined;
   while (current) {
-    if (typeof current.code === "string") return current.code;
+    if (typeof current.code === "string") return current;
     current = current.cause as typeof current;
   }
   return undefined;
 }
 
-async function rejectsWithCode(run: () => Promise<unknown>, code: string) {
+async function rejectsWithCode(run: () => Promise<unknown>, code: string, constraint?: string) {
   await assert.rejects(run, (error: unknown) => {
-    assert.equal(pgCode(error), code);
+    const actual = pgError(error);
+    assert.equal(actual?.code, code);
+    if (constraint) assert.equal(actual?.constraint, constraint);
     return true;
   });
 }
@@ -360,7 +366,7 @@ test("milestone constraints, stable ordering and entry deletion protection", asy
         values,
       ),
       (error: unknown) => {
-        assert.equal(pgCode(error), "23514", name);
+        assert.equal(pgError(error)?.code, "23514", name);
         return true;
       },
     );
@@ -395,9 +401,11 @@ test("milestone constraints, stable ordering and entry deletion protection", asy
   );
   assert.equal(indexRows.length, 1);
 
-  await rejectsWithCode(() => query("DELETE FROM hall_of_fame_entry WHERE id = $1", [entryId]), "23503");
-  await rejectsWithCode(() => deleteHallOfFameEntry(entryId), "23503");
-  await rejectsWithCode(() => withdrawHallOfFameApplication(userId), "23503");
+  const protectedHistory = "hall_of_fame_milestone_entry_id_fkey";
+  await rejectsWithCode(() => query("DELETE FROM hall_of_fame_entry WHERE id = $1", [entryId]), restrictViolationCode, protectedHistory);
+  await rejectsWithCode(() => deleteHallOfFameEntry(entryId), restrictViolationCode, protectedHistory);
+  await rejectsWithCode(() => withdrawHallOfFameApplication(userId), restrictViolationCode, protectedHistory);
+  assert.equal((await query("SELECT count(*)::int AS count FROM hall_of_fame_entry WHERE id=$1", [entryId])).rows[0].count, 1);
 });
 
 test("photo request status, expected revision and one-pending-per-entry are enforced", async () => {
@@ -476,7 +484,8 @@ test("photo request status, expected revision and one-pending-per-entry are enfo
     "23503",
   );
 
-  await rejectsWithCode(() => query("DELETE FROM hall_of_fame_entry WHERE id = $1", [entryId]), "23503");
+  await rejectsWithCode(() => query("DELETE FROM hall_of_fame_entry WHERE id = $1", [entryId]), restrictViolationCode, "hall_of_fame_photo_request_entry_id_fkey");
+  assert.equal((await query("SELECT count(*)::int AS count FROM hall_of_fame_entry WHERE id=$1", [entryId])).rows[0].count, 1);
   assert.equal(replacement.length, 1);
 });
 
