@@ -21,6 +21,7 @@ const VALID_UPLOAD_SCOPES = [
   "notice",
   "competition",
   "avatar",
+  "hall_portrait",
   "experience_cover",
   "award",
   "rich_text",
@@ -30,6 +31,7 @@ const VALID_UPLOAD_SCOPES = [
 const PRIVATE_SCOPES = new Set<string>([
   "registration",
   "avatar",
+  "hall_portrait",
   "experience_cover",
   "rich_text",
 ]);
@@ -95,6 +97,9 @@ export function parseUploadStorageKey(
   }
 
   if (!VALID_UPLOAD_SCOPE_SET.has(scope as UploadStorageScope)) {
+    return null;
+  }
+  if (scope === "hall_portrait" && (isLegacy || visibility !== "private")) {
     return null;
   }
 

@@ -9,6 +9,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
   enforceRateLimit,
+  RateLimitConfigurationError,
   RateLimitExceededError,
   resolveRateLimitClientKey,
 } from "@/lib/security/rate-limit";
@@ -24,8 +25,11 @@ import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
 import { readPrivateUploadService } from "@/server/services/upload-download-service";
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
+import { HallPortraitError, uploadHallPortrait } from "@/server/services/hall-of-fame-portrait-service";
+import { getShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
+import { MAX_HALL_PORTRAIT_BYTES } from "@/lib/storage/upload-policy";
 
-const scopeSchema = z.enum(["notice", "competition", "avatar", "club"]);
+const scopeSchema = z.enum(["notice", "competition", "avatar", "club", "hall_portrait"]);
 const storageKeySchema = z.string().trim().min(1).max(512);
 const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set([
   "notice",
@@ -36,6 +40,7 @@ const PUBLIC_DOWNLOAD_SCOPE_CANDIDATES = new Set([
 const ALWAYS_PRIVATE_SCOPES = new Set([
   "registration",
   "avatar",
+  "hall_portrait",
   "experience_cover",
   "rich_text",
 ]);
@@ -329,6 +334,22 @@ async function postUpload(request: Request) {
           return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
         }
 
+        if (scope === "hall_portrait") {
+          await enforceRateLimit({
+            namespace: "api:uploads:hall-portrait", key: currentUser.id, limit: 5, windowMs: 60_000,
+            requireDistributedInProduction: true,
+          });
+          if (!(await getShowcaseInvitationForUser(currentUser.id))) {
+            throw new HallPortraitError(403, "仅受邀或正式成员可上传照片。");
+          }
+          if ([...formData.keys()].some(key => key !== "scope") || files.length !== 1) {
+            throw new HallPortraitError(400, "请仅上传一张本人的照片。");
+          }
+          const [file] = files;
+          if (file.size > MAX_HALL_PORTRAIT_BYTES) throw new HallPortraitError(413, "照片大小不能超过 5 MiB。");
+          return NextResponse.json({ files: [await uploadHallPortrait(file, currentUser.id, signal)] }, { status: 201 });
+        }
+
         for (const file of files) {
           assertUploadAllowedForScope(scope, file.name, file.size);
         }
@@ -414,6 +435,16 @@ async function postUpload(request: Request) {
 
         return NextResponse.json({ files: uploaded }, { status: 201 });
       } catch (error) {
+        if (error instanceof RateLimitExceededError) {
+          return NextResponse.json({ message: error.message },
+            { status: 429, headers: { "Retry-After": String(error.retryAfterSeconds) } });
+        }
+        if (error instanceof RateLimitConfigurationError) {
+          return NextResponse.json({ message: "上传限流暂不可用。" }, { status: 503 });
+        }
+        if (error instanceof HallPortraitError) {
+          return NextResponse.json({ message: error.message }, { status: error.status });
+        }
         if (signal?.aborted) {
           await logUploadRejected({ request: guardedRequest, userId: sessionUser.id, reason: "upload_aborted" });
           return NextResponse.json({ code: "UPLOAD_ABORTED" }, { status: 408 });

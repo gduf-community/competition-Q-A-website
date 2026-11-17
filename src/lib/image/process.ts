@@ -82,3 +82,22 @@ async function processSize(
     .webp({ quality: opts.quality })
     .toBuffer();
 }
+
+export async function processHallPortrait(input: Buffer) {
+  const type = await fileTypeFromBuffer(input);
+  if (!type || !ALLOWED_IMAGE_MIME.has(type.mime)) {
+    throw new Error("不支持的图片格式");
+  }
+  const image = sharp(input, { limitInputPixels: 12_000_000, failOn: "warning" });
+  const metadata = await image.metadata();
+  if ((metadata.pages ?? 1) !== 1) throw new Error("仅支持单帧照片");
+
+  // Decode sequentially to bound working memory. Re-encoding drops EXIF and other metadata.
+  const photo = await image.clone().autoOrient().resize({
+    width: 960, height: 960, fit: "inside", withoutEnlargement: true,
+  }).webp({ quality: 82 }).toBuffer();
+  const thumb = await image.autoOrient().resize({
+    width: 320, height: 320, fit: "inside", withoutEnlargement: true,
+  }).webp({ quality: 76 }).toBuffer();
+  return { photo, thumb };
+}
