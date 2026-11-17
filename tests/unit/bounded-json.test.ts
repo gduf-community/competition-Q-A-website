@@ -27,7 +27,7 @@ type Kind = "create" | "update" | "command" | "contacts" | "users";
 
 // Execute the actual route, guard, origin/CSRF, permissions and session resolver.
 // Auth.js token extraction, persisted rows and business writes are external fixtures.
-function fixture(mode: Mode = "active", role = "super_admin") {
+function fixture(mode: Mode = "active", role = "super_admin", clubScopes: string[] = []) {
   const state = { writes: 0, targetReads: 0, currentUserReads: 0, targetRoles: ["student_user"] };
   const storedUser = { id: actorId, name: "合成管理员", status: mode === "disabled" ? "disabled" : "active", sessionVersion: 3 };
   const target = () => ({ id: targetId, name: "合成目标", status: "active", roleAssignments: state.targetRoles.map(role => ({ role })) });
@@ -44,7 +44,10 @@ function fixture(mode: Mode = "active", role = "super_admin") {
         if (mode === "store-error") throw new Error("SyntheticAuthorizationStoreFailure");
         return storedUser;
       } } },
-      select: () => ({ from: () => ({ where: async () => mode === "revoked" ? [] : [{ role, scopeType: "global", revokedAt: null, expiresAt: null }] }) }),
+      select: () => ({ from: () => ({ where: async () => mode === "revoked" ? [] : [
+        { role, scopeType: "global", revokedAt: null, expiresAt: null },
+        ...clubScopes.map(clubSlug => ({ role: "club_admin", scopeType: "club", clubSlug, revokedAt: null, expiresAt: null })),
+      ] }) }),
     }) },
     "@/lib/security/personal-data": { resolveStoredEmail: () => "synthetic@example.invalid" },
     "@/lib/data/clubs": { clubsData: [{ id: clubSlug }] },
@@ -103,6 +106,19 @@ function fixture(mode: Mode = "active", role = "super_admin") {
 const validHeaders = {
   origin: "https://synthetic.invalid", cookie: "competition_csrf_token=synthetic", "x-csrf-token": "synthetic",
 };
+
+test("club directory rejects unscoped actors and retains scoped and global visibility", async () => {
+  for (const [role, scopes, status] of [
+    ["student_user", [], 403], ["student_user", [clubSlug], 200],
+    ["super_admin", [], 200], ["business_admin", [], 200],
+  ] as const) {
+    const f = fixture("active", role, [...scopes]);
+    const response = await f.load<Route>("src/app/api/admin/clubs/route.ts").GET(
+      new Request("https://synthetic.invalid/api/admin/clubs", { headers: validHeaders }), context());
+    assert.equal(response.status, status, role);
+    if (status === 200) assert.deepEqual((await response.json()).data.map((club: { slug: string }) => club.slug), [clubSlug]);
+  }
+});
 const methods: Record<Kind, string> = { create: "POST", update: "PATCH", command: "POST", contacts: "PUT", users: "PATCH" };
 const validBodies: Record<Kind, string> = {
   create: JSON.stringify({ contentType: "announcement", title: "合成公告", coverImage: "https://synthetic.invalid/cover.png", content: "合成正文" }),
