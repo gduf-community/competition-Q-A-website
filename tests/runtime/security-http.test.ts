@@ -436,10 +436,10 @@ test("actual regional API block returns JSON; page redirects belong only to Web"
   }
 });
 
-test("actual authenticated download preserves private caching and MIME", async () => {
+test("actual authenticated download preserves private no-store caching and MIME", async () => {
   const response = await request(`/api/uploads?key=${encodeURIComponent(avatarKey)}`, { headers: { cookie: studentCookie } });
   assert.equal(response.status, 200); assertSecurity(response);
-  assert.equal(response.headers.get("cache-control"), "private, max-age=60");
+  assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
   assert.equal(response.headers.get("content-type"), "image/png");
   assert.ok(response.headers.get("content-disposition")?.includes("http.png"));
   assert.ok((await response.arrayBuffer()).byteLength > 0);
@@ -1352,10 +1352,18 @@ test("public cache cold/hot reads isolate identities and invalidate current publ
   assert.equal((await apiRequest(routes[1])).status,200);
   const cacheDir=path.join(runtimeDirectory, ".next/standalone/build/api/.next/cache/fetch-cache");
   const coldEntries=[];
-  for (const file of await readdir(cacheDir)) {
-    const fullPath=path.join(cacheDir,file);
-    const cached=JSON.parse(await readFile(fullPath,"utf8"));
-    if (cached.kind === "FETCH" && cached.data.body.includes(title)) coldEntries.push({fullPath,mtime:(await stat(fullPath)).mtimeMs});
+  // Next schedules the persistent cache write after returning the response.
+  // Wait for actual bytes, retaining the requirement that a cold entry exists.
+  const persistDeadline = Date.now() + 2000;
+  while (!coldEntries.length && Date.now() < persistDeadline) {
+    for (const file of await readdir(cacheDir)) {
+      const fullPath=path.join(cacheDir,file);
+      let cached;
+      try { cached=JSON.parse(await readFile(fullPath,"utf8")); }
+      catch (error) { if (error instanceof SyntaxError) continue; throw error; }
+      if (cached.kind === "FETCH" && cached.data.body.includes(title)) coldEntries.push({fullPath,mtime:(await stat(fullPath)).mtimeMs});
+    }
+    if (!coldEntries.length) await delay(25);
   }
   assert.ok(coldEntries.length>0,"cold read must persist a Next public DTO cache entry");
   const views=Number((await pool.query("SELECT count(*) FROM event_log WHERE event_type='view_home'")).rows[0].count);
