@@ -31,12 +31,12 @@ function portraitPairId(key: string, owner: string, size: "photo" | "thumb") {
 export async function verifyHallPortrait(reference: Pick<HallPortraitUploadFile, "photoKey" | "photoThumbKey">, owner: string) {
   const { photoKey, photoThumbKey } = reference;
   const pair = portraitPairId(photoKey, owner, "photo");
-  if (!pair || (photoThumbKey && pair !== portraitPairId(photoThumbKey, owner, "thumb"))) {
-    throw new HallPortraitError(400, "照片无法绑定，请重新上传。");
+  // 每次上传都会生成两种尺寸，绑定时必须校验这对文件都可用。
+  if (!pair || !photoThumbKey || pair !== portraitPairId(photoThumbKey, owner, "thumb")) {
+    throw new HallPortraitError(400, "照片与缩略图无法配对，请重新上传。");
   }
   const signal = AbortSignal.timeout(5_000);
   for (const [key, limit] of [[photoKey, 960], [photoThumbKey, 320]] as const) {
-    if (!key) continue;
     let bytes: Buffer;
     try {
       bytes = await readUploadedFile(key, signal);
