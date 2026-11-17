@@ -1,6 +1,6 @@
 # 数据库迁移目录说明
 
-2026-10-27 补录既有成员迁移；2026-11-16 #188 新增 0038/0039 后当前源码共 47 份 SQL。2026-11-16 交付迁移与对应 Schema/管理仓储映射，没有执行生产迁移；生产应用状态须核验实际账本及 Schema。
+2026-10-27 补录既有成员迁移；2026-11-16 #188 新增 0038/0039；合并个人奖状分类增量后当前源码共 51 份 SQL。交付迁移与对应 Schema/管理仓储映射，没有执行生产迁移；生产应用状态须核验实际账本及 Schema。
 
 ## 0038/0039 名人堂数据模型（2026-11-16）
 
@@ -12,6 +12,17 @@
 | `0039_hall_of_fame_unique_user.sql` | 重复检测后建 `hall_of_fame_entry_user_unique` |
 
 只读预检在 `preflight/` 子目录（`hall_of_fame_duplicate_user.sql`、`hall_of_fame_missing_fields.sql`）；runner 和 `check-docs` 只处理顶层 `.sql`，预检需人工执行。`MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true` 不能跳过 0039 的重复检查。回退保留新表/列/触发器/数据，禁止 DROP；生产未执行。
+
+## 个人奖状分类增量（2026-10-28）
+
+| 文件 | 个人奖状分类增量 |
+| --- | --- |
+| `0037_add_award_scope.sql` | 范围列及历史空奖级默认值 |
+| `0038_add_award_scope_required.sql` | 范围默认值与非空约束 |
+| `0039_add_award_level_text.sql` | 展示文案与明确前缀分类回填，保留原文 |
+| `0040_add_award_year.sql` | 获奖年份；历史NULL |
+
+2026-10-28 个人奖状分类（API #159 / Web #158，追踪 #170）：新增 `0037_add_award_scope.sql`、`0038_add_award_scope_required.sql`、`0039_add_award_level_text.sql`、`0040_add_award_year.sql`。按该顺序显式应用所需增量；0039拆分明确范围前缀并保留原奖级文案，未知奖级不折算；历史年份NULL。生产未执行；先数据库/API后Web，回退保留字段与数据。完整发布边界见[迁移说明](../../../../docs/服务器迁移说明.md)。
 
 | 文件 | 既有个人奖状成员迁移 |
 | --- | --- |
@@ -47,7 +58,7 @@
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：`0039_hall_of_fame_unique_user.sql`
+- 当前最新 SQL：`0040_add_award_year.sql`
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共47份，0038/0039 等新增文件尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
