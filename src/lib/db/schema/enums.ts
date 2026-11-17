@@ -149,6 +149,21 @@ export const hallOfFameStatusEnum = pgEnum("hall_of_fame_status", [
   "hidden",
 ]);
 
+export const hallOfFameMemberStatusEnum = pgEnum("hall_of_fame_member_status", [
+  "serving",
+  "honorary",
+]);
+
+export const hallOfFamePhotoRequestStatusEnum = pgEnum(
+  "hall_of_fame_photo_request_status",
+  ["pending", "approved", "rejected", "withdrawn"],
+);
+
+export const hallOfFameMilestoneEventTypeEnum = pgEnum(
+  "hall_of_fame_milestone_event_type",
+  ["inducted", "promoted"],
+);
+
 export const awardStatusEnum = pgEnum("award_status", [
   "pending",
   "approved",
