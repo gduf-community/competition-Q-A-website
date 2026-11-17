@@ -271,8 +271,8 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "6bfe40df7c7a0c7397d141138d7cef628358e78b5a965c928ba21f3f40aec324",
-      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Read-only local/CI gate merges prior Boolean/inherited-baseline and Schema-boundary reviews. Registers only concrete reader/schema/collection/DTO/transaction/public-SQL/method-local mechanisms. User predicates count only when false enters rejecting branch. Closure and exact digest inheritance are finite syntax, not general authorization/all-path proof. Independent schema:src/lib/db/schema review is preserved. PR synchronization with main 95be49e includes the separately tested schema-history inheritance repair. The checker additionally inherits schema-only snapshots only from trusted base policy ancestors, requiring an approved old exact route digest, a valid current base schema review, unchanged non-schema closure and still executable dedicated evidence; the candidate cannot select ancestor refs. History search is bounded at 12 policy commits and fails closed.",
+      "sha256": "18e7818bf8cd0d8f2cc64532eb061920cc0ff6cfb82b1afc379a692f1668e1df",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Read-only local/CI gate merges prior Boolean/inherited-baseline and Schema-boundary reviews. Registers only concrete reader/schema/collection/DTO/transaction/public-SQL/method-local mechanisms. User predicates count only when false enters rejecting branch. Closure and exact digest inheritance are finite syntax, not general authorization/all-path proof. Independent schema:src/lib/db/schema review is preserved. PR synchronization with main 95be49e includes the separately tested schema-history inheritance repair. The checker additionally inherits schema-only snapshots only from trusted base policy ancestors, requiring an approved old exact route digest, a valid current base schema review, unchanged non-schema closure and still executable dedicated evidence; the candidate cannot select ancestor refs. History search is bounded at 12 policy commits and fails closed. 2026-11-17 shared security boundary extension: exactly storage-key, private-upload and public-asset; full dependency digests, recognized implementation controls, complete consumer graph binding and hashed module/consumer tests. Consumer inheritance requires trusted exact prior approval and no other source changes; history validates both boundary and older consumer evidence. This record covers the checker implementation only and does not pre-approve shared authorization changes.",
       "controls": {
         "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
         "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
@@ -375,6 +375,46 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema history requires the older route review's own negative evidence"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "reviewed shared security boundaries preserve only approved unchanged consumers"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared approval cannot hide changed route authorization or another dependency"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared boundary reviews require current code, consumer graph and concrete controls"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared reviews bind negative and consumer tests to executable current test files"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared digests cover dependencies without granting dependency or removal exemptions"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "new shared consumers and candidate baselines cannot inherit old route approval"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "trusted shared boundary approvals remain inheritable after merge and reject stale evidence"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared history preserves the older route review's dedicated negative tests"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared and schema changes together require both boundary reviews"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "shared history does not require a new review for unchanged unrelated schema"
         }
       ]
     },
