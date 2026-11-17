@@ -242,6 +242,70 @@ function apiRequest(route: string, init: RequestInit = {}) {
   return fetch(apiOrigin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 
+test("hall of fame 189 HTTP enforces current permission, bounds invites and prevents direct activation", async () => {
+  const { adminHallOfFameEntryResponseSchema, hallOfFameCandidatesResponseSchema } = await import("@/lib/contracts/hall-of-fame");
+  const candidate = await piiOperator([]);
+  const oldCandidate = await piiOperator([]);
+  const oldEmail = `${oldCandidate.id}@example.invalid`;
+  const manager = await piiOperator([{ role: "temporary_admin", expiresAt: new Date(Date.now() + 3600_000) }]);
+  const expired = await piiOperator([{ role: "temporary_admin", expiresAt: new Date(0) }]);
+  const revoked = await piiOperator([{ role: "temporary_admin", revokedAt: new Date() }]);
+  const supervisor = await piiOperator([{ role: "supervisor" }]);
+  const name = `合成候选${candidate.id}`;
+  await pool.query('UPDATE "user" SET name=$2, grade=$3 WHERE id=$1', [candidate.id, name, "2025"]);
+  const adminPath = "/api/admin/hall-of-fame";
+  const searchPath = `${adminPath}/candidates?q=${encodeURIComponent(name)}`;
+  const newRequest = {
+    userId: candidate.id, level: 1, memberStatus: "serving",
+    achievementYear: 2024, eventYear: 2025, inductionReason: "合成入选理由",
+  };
+  const search = (cookie?: string, path = searchPath) => apiRequest(path, { headers: cookie ? { cookie } : undefined });
+  const send = (cookie: string, body: object | string, path = adminPath, method = "POST") =>
+    apiRequest(path, { method, headers: { cookie, origin, "x-csrf-token": csrf, "content-type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body) });
+  assert.equal((await search()).status, 401);
+  for (const { cookie } of [candidate, expired, revoked, supervisor]) {
+    assert.equal((await search(cookie)).status, 403);
+    assert.equal((await send(cookie, newRequest)).status, 403);
+  }
+  for (const query of ["q=", "q=%20", "q=" + "a".repeat(51), "q=one&q=two"]) {
+    assert.equal((await search(manager.cookie, `${adminPath}/candidates?${query}`)).status, 400);
+  }
+  const response = await search(manager.cookie);
+  assert.equal(response.status, 200);
+  assertSecurity(response, true);
+  const candidates = hallOfFameCandidatesResponseSchema.parse(await response.json());
+  assert.deepEqual(candidates.users.map((row) => [row.id, row.grade, row.alreadyInvited]), [[candidate.id, "2025", false]]);
+  for (const invalid of [
+    { ...newRequest, email: oldEmail }, { ...newRequest, level: 4 },
+    { ...newRequest, achievementYear: 2101 }, { ...newRequest, userId: "invalid" },
+    { ...newRequest, inductionReason: "" }, { email: oldEmail, status: "active" },
+  ]) {
+    assert.equal((await send(manager.cookie, invalid)).status, 400);
+  }
+  assert.equal((await send(manager.cookie, JSON.stringify({ pad: "x".repeat(33_000) }))).status, 413);
+  const race = await Promise.all([send(adminCookie, newRequest), send(manager.cookie, newRequest)]);
+  assert.deepEqual(race.map((item) => item.status).sort(), [201, 409]);
+  const saved = adminHallOfFameEntryResponseSchema.parse(await race.find((item) => item.status === 201)!.json()).data;
+  assert.equal(saved.status, "invited");
+  assert.equal((await race.find((item) => item.status === 409)!.json()).code, "ALREADY_INVITED");
+  const old = await send(adminCookie, { email: oldEmail, status: "candidate", tag: "合成标签" });
+  assert.equal(old.status, 201, await old.clone().text());
+  const oldEntry = adminHallOfFameEntryResponseSchema.parse(await old.json()).data;
+  assert.equal((await send(adminCookie, { status: "active" }, `${adminPath}/${oldEntry.id}`, "PUT")).status, 409);
+  assert.equal((await apiRequest(`/api/profiles/${oldCandidate.id}`)).status, 404);
+
+  let limited: Response | undefined;
+  for (let attempt = 0; attempt < 31 && !limited; attempt++) {
+    const result = await search(manager.cookie);
+    if (result.status === 429) limited = result;
+    else await result.body?.cancel();
+  }
+  assert.ok(limited?.headers.get("retry-after"));
+  assertSecurity(limited!, true);
+  assert.ok(!(await limited!.text()).includes(name));
+});
+
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
   const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
