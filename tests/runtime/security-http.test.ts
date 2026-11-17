@@ -735,14 +735,23 @@ test("award review list and private downloads reject anonymous, foreign and revo
 });
 
 test("actual guarded rate-limit response retains Retry-After and private headers", async () => {
-  for (let attempt = 0; attempt < 13; attempt++) {
-    const response = await request("/api/uploads", { method: "POST", body: new FormData(),
-      headers: { origin, cookie: studentCookie, "x-csrf-token": csrf } });
-    assertSecurity(response, true);
-    assert.equal(response.status, attempt < 12 ? 400 : 429, await response.text());
-    if (attempt === 12) assert.ok(Number(response.headers.get("retry-after")) > 0);
+  // Dedicated session: earlier portrait cases must not consume this quota.
+  const rateUserId = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)',
+    [rateUserId, "HTTP限流测试用户", `${rateUserId}@example.invalid`]);
+  const rateCookie = `${cookieName}=${await encode({ token: { uid: rateUserId }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  try {
+    for (let attempt = 0; attempt < 13; attempt++) {
+      const response = await request("/api/uploads", { method: "POST", body: new FormData(),
+        headers: { origin, cookie: rateCookie, "x-csrf-token": csrf } });
+      assertSecurity(response, true);
+      assert.equal(response.status, attempt < 12 ? 400 : 429, await response.text());
+      if (attempt === 12) assert.ok(Number(response.headers.get("retry-after")) > 0);
+    }
+    assert.equal(redisRequests, 0, "HTTP tests must never contact the inherited Redis endpoint");
+  } finally {
+    await pool.query('DELETE FROM "user" WHERE id=$1', [rateUserId]);
   }
-  assert.equal(redisRequests, 0, "HTTP tests must never contact the inherited Redis endpoint");
 });
 
 test("submission and resubmission return actionable 400s for competition policy errors", async () => {
