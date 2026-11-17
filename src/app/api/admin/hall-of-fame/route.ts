@@ -2,17 +2,25 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
-import { getSessionUser } from "@/lib/auth/session";
-import { HALL_OF_FAME_ERROR_STATUS, hallOfFameInviteRequestUnionSchema } from "@/lib/contracts/hall-of-fame";
+import { parseHallOfFameLevelSegment } from "@/lib/constants/hall-of-fame";
+import {
+  HALL_OF_FAME_ERROR_STATUS, hallOfFameInviteRequestUnionSchema,
+  hallOfFameMemberStatusSchema, hallOfFameStatusSchema,
+} from "@/lib/contracts/hall-of-fame";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import {
   createHallOfFameEntry,
   HallOfFameInvitationError,
-  listAllAdmin,
 } from "@/server/repositories/hall-of-fame-repository";
+import { listHallOfFameAdmin } from "@/server/services/hall-of-fame-management-service";
 
 const maxInviteBodyBytes = 32_768;
+const filtersSchema = z.strictObject({
+  level: z.enum(["1", "2", "3"]).transform(value => parseHallOfFameLevelSegment(value)!).optional(),
+  memberStatus: hallOfFameMemberStatusSchema.optional(),
+  status: hallOfFameStatusSchema.optional(),
+});
 
 async function readInviteBody(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
@@ -59,33 +67,27 @@ function mapCreateError(error: unknown) {
   return { status: 500, message: "创建失败。" };
 }
 
-export async function GET() {
-  try {
-    const sessionUser = await getSessionUser();
-    if (
-      !sessionUser.id ||
-      (!isSuperAdminRole(sessionUser) && !hasRole(sessionUser, "supervisor"))
-    ) {
-      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
+export async function GET(request: Request) {
+  return withApiGuard(request, {
+    scope: "api:admin:hall-of-fame:list", auth: true,
+    requireCurrentAuthorization: true, redactErrorDetails: true,
+    permission(user) {
+      if (!isSuperAdminRole(user) && !hasRole(user, "supervisor")) throw new Error("Forbidden.");
+    },
+    onError() {
+      return NextResponse.json({ code: "UNAVAILABLE", message: "暂时无法获取名人堂列表。" }, { status: 503 });
+    },
+  }, async ({ request: guarded, sessionUser }) => {
+    const params = new URL(guarded.url).searchParams;
+    const parsed = filtersSchema.safeParse(Object.fromEntries(params));
+    if (!parsed.success || [...params.keys()].some(key => params.getAll(key).length !== 1)) {
+      return NextResponse.json({ code: "INVALID_INPUT", message: "请核对筛选条件。" }, { status: 400 });
     }
-
-    const entries = await listAllAdmin();
     return NextResponse.json({
-      data: entries,
-      permissions: {
-        canManage: isSuperAdminRole(sessionUser),
-      },
+      data: await listHallOfFameAdmin(parsed.data),
+      permissions: { canManage: isSuperAdminRole(sessionUser) },
     });
-  } catch (error) {
-    if (isMissingRelationError(error)) {
-      return NextResponse.json({ data: [] });
-    }
-    console.error("[admin/hall-of-fame:GET]", error);
-    return NextResponse.json(
-      { message: "获取名人堂列表失败。" },
-      { status: 500 },
-    );
-  }
+  });
 }
 
 export async function POST(request: Request) {

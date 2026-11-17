@@ -9,7 +9,7 @@ import {
 import { isDatabaseConfigured } from "@/lib/db/config";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { withdrawHallOfFameApplication } from "@/server/repositories/hall-of-fame-repository";
+import { withdrawUnpublishedHallEntry } from "@/server/services/hall-of-fame-management-service";
 import {
   getMyHallOfFame,
   HallEnrollmentError,
@@ -95,6 +95,8 @@ export async function DELETE(request: Request) {
     {
       scope: "api:me:hall-of-fame:withdraw",
       auth: true,
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       rateLimit: {
         namespace: "api:me:hall-of-fame:withdraw",
         limit: 10,
@@ -104,7 +106,7 @@ export async function DELETE(request: Request) {
       onError(error) {
         const mapped = mapHallOfFameSelfServiceError(error, "撤回失败。");
         return NextResponse.json(
-          { message: mapped.message },
+          { code: mapped.code, message: mapped.message },
           { status: mapped.status },
         );
       },
@@ -114,7 +116,7 @@ export async function DELETE(request: Request) {
         return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
       }
 
-      await withdrawHallOfFameApplication(sessionUser.id!);
+      await withdrawUnpublishedHallEntry({ userId: sessionUser.id! }, sessionUser.id!);
       return NextResponse.json({ success: true });
     },
   );

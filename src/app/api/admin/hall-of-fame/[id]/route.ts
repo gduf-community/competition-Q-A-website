@@ -2,30 +2,27 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
-import { getSessionUser } from "@/lib/auth/session";
-import { HALL_OF_FAME_ERROR_STATUS, hallOfFameRevisionSchema } from "@/lib/contracts/hall-of-fame";
+import {
+  adminHallOfFameDeleteRequestSchema,
+  HALL_OF_FAME_ERROR_STATUS,
+  hallOfFameAdminUpdateRequestSchema,
+  hallOfFameRevisionSchema,
+} from "@/lib/contracts/hall-of-fame";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
-import {
-  sanitizeOptionalText,
-  sanitizePlainText,
-} from "@/lib/security/text-sanitize";
-import {
-  deleteHallOfFameEntry,
-  getOneAdmin,
-  updateHallOfFameEntry,
-} from "@/server/repositories/hall-of-fame-repository";
-import { activateHallOfFame, HallEnrollmentError, readEnrollmentJson } from "@/server/services/hall-of-fame-enrollment-service";
+import { HallEnrollmentError, readEnrollmentJson } from "@/server/services/hall-of-fame-enrollment-service";
+import { editHallOfFameAdmin, getHallOfFameAdmin, withdrawUnpublishedHallEntry } from "@/server/services/hall-of-fame-management-service";
 import { HallPortraitError } from "@/server/services/hall-of-fame-portrait-service";
 
-const updateSchema = z.object({
+const legacyUpdateSchema = z.strictObject({
   tag: z.string().max(120).optional(),
   bio: z.string().max(2000).optional(),
   adminBio: z.string().max(2000).nullable().optional(),
-  status: z.enum(["invited", "candidate", "active"]).optional(),
+  status: z.literal("active").optional(),
   displayOrder: z.number().int().min(-2147483648).max(2147483647).optional(),
   expectedRevision: hallOfFameRevisionSchema.optional(),
 });
+const updateSchema = z.union([hallOfFameAdminUpdateRequestSchema, legacyUpdateSchema]);
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -62,33 +59,22 @@ function mapHallOfFameMutationError(
   return { status: 500, message: fallbackMessage };
 }
 
-export async function GET(_request: Request, ctx: RouteContext) {
-  try {
-    const sessionUser = await getSessionUser();
-    if (
-      !sessionUser.id ||
-      (!isSuperAdminRole(sessionUser) && !hasRole(sessionUser, "supervisor"))
-    ) {
-      return NextResponse.json({ message: "无权访问。" }, { status: 403 });
-    }
-
-    const { id } = await ctx.params;
-    const entry = await getOneAdmin(id);
-    if (!entry) {
-      return NextResponse.json({ message: "条目不存在。" }, { status: 404 });
-    }
-
-    return NextResponse.json({ data: entry });
-  } catch (error) {
-    if (isMissingRelationError(error)) {
-      return NextResponse.json(
-        { message: "名人堂功能尚未初始化，请先执行数据库迁移。" },
-        { status: 503 },
-      );
-    }
-    console.error("[admin/hall-of-fame/[id]:GET]", error);
-    return NextResponse.json({ message: "获取失败。" }, { status: 500 });
-  }
+export async function GET(request: Request, ctx: RouteContext) {
+  return withApiGuard(request, {
+    scope: "api:admin:hall-of-fame:read", auth: true,
+    requireCurrentAuthorization: true, redactErrorDetails: true,
+    permission(user) {
+      if (!isSuperAdminRole(user) && !hasRole(user, "supervisor")) throw new Error("Forbidden.");
+    },
+    onError(error) {
+      const mapped = mapHallOfFameMutationError(error, "获取失败。");
+      return NextResponse.json({ code: mapped.code, message: mapped.message }, { status: mapped.status });
+    },
+  }, async ({ sessionUser }) => {
+    const id = z.string().uuid().parse((await ctx.params).id);
+    const entry = await getHallOfFameAdmin(id, isSuperAdminRole(sessionUser));
+    return entry ? NextResponse.json({ data: entry }) : NextResponse.json({ code: "NOT_FOUND", message: "条目不存在。" }, { status: 404 });
+  });
 }
 
 export async function PUT(request: Request, ctx: RouteContext) {
@@ -108,6 +94,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
         namespace: "api:admin:hall-of-fame:update",
         limit: 20,
         windowMs: 60_000,
+        requireDistributedInProduction: true,
         message: "更新操作过于频繁，请稍后再试。",
       },
       onError(error) {
@@ -120,44 +107,11 @@ export async function PUT(request: Request, ctx: RouteContext) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const id = z.string().uuid().parse((await ctx.params).id);
-      const body = updateSchema.parse(await readEnrollmentJson(guardedRequest));
-      const existing = await getOneAdmin(id);
-      if (!existing) {
-        return NextResponse.json({ message: "条目不存在。" }, { status: 404 });
+      const { expectedRevision, ...edit } = updateSchema.parse(await readEnrollmentJson(guardedRequest));
+      if (edit.displayOrder !== undefined && (edit.displayOrder < -2147483648 || edit.displayOrder > 2147483647)) {
+        return NextResponse.json({ code: "INVALID_INPUT", message: "排序值超出范围。" }, { status: 400 });
       }
-
-      const nextStatus = body.status ?? existing.status;
-      const nextTag =
-        body.tag === undefined
-          ? existing.tag
-          : sanitizePlainText(body.tag, { allowNewline: false });
-
-      if (nextStatus !== "invited" && !nextTag.trim()) {
-        return NextResponse.json(
-          { message: "非邀请状态必须填写名人堂标签。" },
-          { status: 400 },
-        );
-      }
-
-      const edits = {
-        tag: nextTag,
-        bio:
-          body.bio === undefined ? undefined : sanitizePlainText(body.bio),
-        adminBio: sanitizeOptionalText(body.adminBio, {
-          emptyToNull: true,
-        }),
-        displayOrder: body.displayOrder,
-      };
-      if (nextStatus === "active" && existing.status !== "active") {
-        return NextResponse.json({ data: await activateHallOfFame(id, sessionUser.id!, body.expectedRevision, edits) });
-      }
-      const entry = await updateHallOfFameEntry(id, {
-        ...edits,
-        // Keep an already active entry active through data edits without reactivating a hidden one.
-        status: nextStatus === "active" ? undefined : body.status,
-      });
-
-      return NextResponse.json({ data: entry });
+      return NextResponse.json({ data: await editHallOfFameAdmin(id, sessionUser.id!, edit, expectedRevision) });
     },
   );
 }
@@ -168,6 +122,8 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:admin:hall-of-fame:delete",
       auth: true,
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       permission(sessionUser) {
         if (!isSuperAdminRole(sessionUser)) {
           throw new Error("Forbidden.");
@@ -177,19 +133,21 @@ export async function DELETE(request: Request, ctx: RouteContext) {
         namespace: "api:admin:hall-of-fame:delete",
         limit: 10,
         windowMs: 60_000,
+        requireDistributedInProduction: true,
         message: "删除操作过于频繁，请稍后再试。",
       },
       onError(error) {
         const mapped = mapHallOfFameMutationError(error, "删除失败。");
         return NextResponse.json(
-          { message: mapped.message },
+          { code: mapped.code, message: mapped.message },
           { status: mapped.status },
         );
       },
     },
-    async () => {
-      const { id } = await ctx.params;
-      await deleteHallOfFameEntry(id);
+    async ({ request: guardedRequest, sessionUser }) => {
+      const id = z.string().uuid().parse((await ctx.params).id);
+      const { expectedRevision } = adminHallOfFameDeleteRequestSchema.parse(await readEnrollmentJson(guardedRequest));
+      await withdrawUnpublishedHallEntry({ id, expectedRevision }, sessionUser.id!);
       return NextResponse.json({ success: true });
     },
   );

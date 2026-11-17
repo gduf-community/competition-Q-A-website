@@ -438,6 +438,65 @@ test("hall of fame 191 candidate submission and activation keep photo, consent a
     ["invite", "submit", "activate", "edit_own_bio"].map(action => [action, member.id]));
 });
 
+test("hall of fame 192 concurrent edits and withdrawal preserve current records and history", async () => {
+  const member = await piiOperator([]);
+  const supervisor = await piiOperator([{ role: "supervisor" }]);
+  const { rows: [entry] } = await pool.query(
+    "INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'合成标签','active') RETURNING id", [member.id],
+  );
+  const path = `/api/admin/hall-of-fame/${entry.id}`;
+  const call = (url: string, cookie: string, method = "GET", body?: object) =>
+    apiRequest(url, { method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { origin, cookie, "x-csrf-token": csrf, "content-type": "application/json" } });
+  const induction = {
+    eventType: "inducted", fromLevel: null, toLevel: 1, achievementYear: 2024, eventYear: 2025,
+    reason: "合成补录证据", expectedRevision: 0,
+  };
+  assert.equal((await call(`${path}/milestones`, supervisor.cookie, "POST", induction)).status, 403);
+  assert.equal((await call(`${path}/milestones`, adminCookie, "POST", induction)).status, 400);
+  const inducted = await call(`${path}/milestones`, adminCookie, "POST", { ...induction, memberStatus: "serving" });
+  assert.equal(inducted.status, 201, await inducted.clone().text());
+  assert.equal((await inducted.json()).data.revision, 1);
+  const disabledPromotion = { ...induction, eventType: "promoted", fromLevel: 1, toLevel: 2, expectedRevision: 1 };
+  assert.equal((await call(`${path}/milestones`, adminCookie, "POST", disabledPromotion)).status, 409);
+  const edit = {
+    expectedRevision: 1, displayName: "合成维护成员", memberStatus: "honorary",
+    status: "active", displayOrder: 50, tag: "合成标签", bio: "合成简介",
+  };
+  assert.equal((await call(path, adminCookie, "PUT", { ...edit, level: 2 })).status, 400);
+  assert.equal((await call(path, supervisor.cookie, "PUT", edit)).status, 403);
+  const requests = await Promise.all([call(path, adminCookie, "PUT", edit), call(path, adminCookie, "PUT", edit)]);
+  assert.deepEqual(requests.map(r => r.status).sort(), [200,409]);
+  const { adminHallOfFameEntryResponseSchema, adminHallOfFameListResponseSchema } = await import("@/lib/contracts/hall-of-fame");
+  const active = adminHallOfFameEntryResponseSchema.parse(await (await call(path, supervisor.cookie)).json()).data;
+  assert.equal(active.revision, 2);
+  assert.equal(active.level, 1);
+  assert.equal(active.memberStatus, "honorary");
+  assert.equal(active.milestones?.length, 1);
+  const list = await call("/api/admin/hall-of-fame?level=1&memberStatus=honorary&status=active", supervisor.cookie);
+  const filtered = adminHallOfFameListResponseSchema.parse(await list.json());
+  assert.equal(filtered.permissions?.canManage, false);
+  assert.ok(filtered.data.some(row => row.id === entry.id));
+  assert.equal((await call(path, adminCookie, "DELETE")).status, 400);
+  assert.equal((await call(path, adminCookie, "DELETE", { expectedRevision: 2 })).status, 409);
+  assert.equal((await call("/api/me/hall-of-fame", member.cookie, "DELETE")).status, 409);
+  const hidden = await call(path, adminCookie, "PUT", { ...edit, expectedRevision: 2, status: "hidden" });
+  assert.equal(hidden.status, 200, await hidden.clone().text());
+  assert.equal((await apiRequest(`/api/profiles/${member.id}`)).status, 404);
+  assert.equal((await pool.query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [entry.id])).rowCount, 1);
+  assert.equal((await pool.query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1", [entry.id])).rowCount, 3);
+
+  const invitee = await piiOperator([]);
+  const invite = await call("/api/admin/hall-of-fame", adminCookie, "POST", {
+    userId: invitee.id, level: 1, memberStatus: "serving", achievementYear: 2024, eventYear: 2025, inductionReason: "合成邀请",
+  });
+  assert.equal(invite.status, 201);
+  const { data: newEntry } = await invite.json();
+  assert.equal((await call("/api/me/hall-of-fame", invitee.cookie, "DELETE")).status, 200);
+  assert.equal((await pool.query("SELECT status FROM hall_of_fame_entry WHERE id=$1", [newEntry.id])).rows[0].status, "hidden");
+  assert.equal((await pool.query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [newEntry.id])).rowCount, 1);
+});
+
 test("homepage after writes retain concurrent identity and occurrence time without blocking the response", async () => {
   const initialRequestAt = new Date();
   assert.equal((await apiRequest("/api/homepage")).status,200);
