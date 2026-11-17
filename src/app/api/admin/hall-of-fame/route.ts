@@ -1,44 +1,56 @@
-import { eq, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/client";
+import { HALL_OF_FAME_ERROR_STATUS, hallOfFameInviteRequestUnionSchema } from "@/lib/contracts/hall-of-fame";
 import { isMissingRelationError } from "@/lib/db/errors";
-import { users } from "@/lib/db/schema";
 import { withApiGuard } from "@/lib/security/api-guard";
-import { hashEmailLookup } from "@/lib/security/personal-data";
-import {
-  sanitizeOptionalText,
-  sanitizePlainText,
-} from "@/lib/security/text-sanitize";
 import {
   createHallOfFameEntry,
+  HallOfFameInvitationError,
   listAllAdmin,
 } from "@/server/repositories/hall-of-fame-repository";
 
-const createSchema = z.object({
-  email: z.string().email("请输入有效邮箱地址。"),
-  tag: z.string().max(120).optional().default(""),
-  bio: z.string().max(2000).optional(),
-  adminBio: z.string().max(2000).nullable().optional(),
-  status: z.enum(["invited", "candidate", "active"]).optional(),
-  displayOrder: z.number().int().optional(),
-});
+const maxInviteBodyBytes = 32_768;
+
+async function readInviteBody(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) throw new SyntaxError();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > maxInviteBodyBytes) {
+        void reader.cancel().catch(() => undefined);
+        throw new HallOfFameInvitationError("PAYLOAD_TOO_LARGE", "邀请请求过大。");
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch (error) {
+    if (error instanceof TypeError) throw new SyntaxError();
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 function mapCreateError(error: unknown) {
-  if (error instanceof z.ZodError) {
-    const message = error.issues.map((issue) => issue.message).join("；");
-    return { status: 400, message };
+  if (error instanceof HallOfFameInvitationError) {
+    return { code: error.code, status: HALL_OF_FAME_ERROR_STATUS[error.code], message: error.message };
   }
-
-  if (error instanceof SyntaxError) {
-    return { status: 400, message: "请求体格式不正确。" };
+  if (error instanceof z.ZodError || error instanceof SyntaxError) {
+    return { code: "INVALID_INPUT", status: 400, message: "请核对邀请对象、等级、年份与入选理由。" };
   }
 
   if (isMissingRelationError(error)) {
     return {
+      code: "UNAVAILABLE",
       status: 503,
       message: "名人堂功能尚未初始化，请先执行数据库迁移。",
     };
@@ -82,6 +94,8 @@ export async function POST(request: Request) {
     {
       scope: "api:admin:hall-of-fame:create",
       auth: true,
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       permission(sessionUser) {
         if (!isSuperAdminRole(sessionUser)) {
           throw new Error("Forbidden.");
@@ -91,58 +105,25 @@ export async function POST(request: Request) {
         namespace: "api:admin:hall-of-fame:create",
         limit: 10,
         windowMs: 60_000,
+        requireDistributedInProduction: true,
         message: "创建操作过于频繁，请稍后再试。",
       },
       onError(error) {
         const mapped = mapCreateError(error);
         return NextResponse.json(
-          { message: mapped.message },
+          { code: mapped.code, message: mapped.message },
           { status: mapped.status },
         );
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const body = createSchema.parse(await guardedRequest.json());
-      const nextStatus = body.status ?? "invited";
-      if (nextStatus !== "invited" && !body.tag.trim()) {
-        return NextResponse.json(
-          { message: "非邀请状态必须填写名人堂标签。" },
-          { status: 400 },
-        );
+      const body = hallOfFameInviteRequestUnionSchema.parse(await readInviteBody(guardedRequest));
+      if (("userId" in body && !z.uuid().safeParse(body.userId).success) ||
+          ("displayOrder" in body && body.displayOrder !== undefined &&
+            (body.displayOrder < -2_147_483_648 || body.displayOrder > 2_147_483_647))) {
+        return NextResponse.json({ code: "INVALID_INPUT", message: "邀请对象或排序无效。" }, { status: 400 });
       }
-
-      const db = getDb();
-      const userRow = await db.query.users.findFirst({
-        where: or(
-          eq(users.emailHash, hashEmailLookup(body.email)),
-          eq(users.email, body.email),
-        ),
-      });
-
-      if (!userRow) {
-        return NextResponse.json(
-          { message: "未找到对应用户，请确认该邮箱已完成注册。" },
-          { status: 404 },
-        );
-      }
-
-      const entry = await createHallOfFameEntry(
-        {
-          userId: userRow.id,
-          tag: sanitizePlainText(body.tag, { allowNewline: false }),
-          bio:
-            sanitizeOptionalText(body.bio, {
-              emptyToNull: true,
-            }) ?? undefined,
-          adminBio: sanitizeOptionalText(body.adminBio, {
-            emptyToNull: true,
-          }),
-          status: nextStatus,
-          displayOrder: body.displayOrder,
-        },
-        sessionUser.id!,
-      );
-
+      const entry = await createHallOfFameEntry(body, sessionUser.id!);
       return NextResponse.json({ data: entry }, { status: 201 });
     },
   );

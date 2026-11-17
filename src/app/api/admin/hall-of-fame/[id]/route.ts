@@ -89,6 +89,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
     {
       scope: "api:admin:hall-of-fame:update",
       auth: true,
+      requireCurrentAuthorization: true,
       permission(sessionUser) {
         if (!isSuperAdminRole(sessionUser)) {
           throw new Error("Forbidden.");
@@ -117,6 +118,12 @@ export async function PUT(request: Request, ctx: RouteContext) {
       }
 
       const nextStatus = body.status ?? existing.status;
+      if (nextStatus === "active" && existing.status !== "active") {
+        return NextResponse.json(
+          { code: "INVALID_STATE", message: "首次发布需要在照片及公开同意验证流程中完成。" },
+          { status: 409 },
+        );
+      }
       const nextTag =
         body.tag === undefined
           ? existing.tag
@@ -136,7 +143,8 @@ export async function PUT(request: Request, ctx: RouteContext) {
         adminBio: sanitizeOptionalText(body.adminBio, {
           emptyToNull: true,
         }),
-        status: nextStatus,
+        // Keep an already active entry active through data edits without reactivating a hidden one.
+        status: nextStatus === "active" ? undefined : body.status,
         displayOrder: body.displayOrder,
       });
 
