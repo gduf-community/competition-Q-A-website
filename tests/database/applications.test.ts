@@ -27,10 +27,11 @@ import { clubsData } from "@/lib/data/clubs";
 import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage, executeClubContentAction } from "@/server/services/club-content-service";
 import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
-import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
+import { getClubContentById, getClubContacts, listClubAdmins, listClubContents, listContentsForReview, submitClubContentForReview } from "@/server/repositories/club-repository";
 import { createExperiencePost, updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
 import { getMyExperiencePost, submitExperiencePost } from "@/server/repositories/experience-post-repository";
-import { ClubForbiddenError, ClubStatusConflictError } from "@/server/errors/club-errors";
+import { ClubForbiddenError, ClubStatusConflictError, ClubValidationError } from "@/server/errors/club-errors";
+import { buildProtectedUserFields } from "@/lib/security/personal-data";
 import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
@@ -39,7 +40,7 @@ import { resolveRichTextContent, storeRichTextContent } from "@/server/services/
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { Pool } from "pg";
 import { searchPublicCompetitions, updateCompetitionInTransaction } from "@/server/repositories/competition-repository";
 import { makeSearchProjection } from "@/lib/server/search-sql";
@@ -390,6 +391,99 @@ after(async () => {
 async function query(text: string, values: unknown[] = []) {
   return testPool.query(text, values);
 }
+
+function observeClubCollectionQueries(t: TestContext) {
+  const pool = getDb().$client as Pool;
+  const execute = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rows: unknown[] }>;
+  const observed: { text: string; values: unknown[]; rowCount: number }[] = [];
+  t.mock.method(pool, "query", (async (...args: unknown[]) => {
+    const result = await execute(...args);
+    const input = args[0] as string | { text: string; values?: unknown[] };
+    observed.push({ text: typeof input === "string" ? input : input.text,
+      values: (args[1] ?? (typeof input === "string" ? [] : input.values) ?? []) as unknown[], rowCount: result.rows.length });
+    return result;
+  }) as Pool["query"]);
+  return observed;
+}
+
+test("club content collections keep 1000 complete rows and reject overflow before body hydration", async t => {
+  const input = await fixture();
+  const slug = `bounded-content-${randomUUID()}`;
+  t.after(() => query("DELETE FROM club_content WHERE club_slug=$1", [slug]));
+  await query(`INSERT INTO club_content(club_slug,author_id,content_type,title,content,status,created_at,updated_at)
+    SELECT $1,$2,'announcement','边界内容-'||n,'<p>完整正文-'||n||'</p>','published',
+      '2030-01-01'::timestamptz+n*interval '1 second','2030-01-01'::timestamptz+n*interval '1 second'
+    FROM generate_series(1,1000) n`, [slug, input.applicantUserId]);
+  const observed = observeClubCollectionQueries(t);
+  const contents = await listClubContents(slug, "announcement", "published");
+  const review = await listContentsForReview(slug, "published");
+  assert.equal(contents.length, 1000); assert.equal(review.length, 1000);
+  assert.equal(contents[0].title, "边界内容-1000"); assert.equal(contents[999].title, "边界内容-1");
+  assert.equal(contents[0].content, "<p>完整正文-1000</p>");
+  assert.equal(review[0].title, "边界内容-1"); assert.equal(review[999].title, "边界内容-1000");
+  await query(`INSERT INTO club_content(club_slug,author_id,content_type,title,content,status)
+    VALUES($1,$2,'announcement','超限内容','不能读取的正文','published')`, [slug, input.applicantUserId]);
+  // Hydration of any selected row would fail before producing the required collection error.
+  await query("UPDATE club_content SET content_storage_key='invalid-body-reference' WHERE club_slug=$1", [slug]);
+  for (const read of [() => listClubContents(slug, "announcement", "published"), () => listContentsForReview(slug, "published")]) {
+    await assert.rejects(read(), error => error instanceof ClubValidationError && error.status === 413 && error.code === "COLLECTION_LIMIT_EXCEEDED");
+  }
+  assert.equal(observed.length, 4);
+  for (const statement of observed) {
+    const limit = statement.text.match(/\blimit\s+\$(\d+)/i);
+    assert.ok(limit, "the actual PostgreSQL collection query must have a SQL limit");
+    assert.equal(statement.values[Number(limit[1]) - 1], 1001);
+    assert.ok(statement.rowCount <= 1001);
+  }
+});
+
+test("club administrator collections keep 1000 complete decrypted rows and reject overflow", async t => {
+  const slug = `bounded-admins-${randomUUID()}`;
+  const email = "bounded-admin@example.invalid";
+  const protectedEmail = buildProtectedUserFields({ email });
+  const prefix = randomUUID();
+  t.after(async () => {
+    await query("DELETE FROM role_assignment WHERE club_slug=$1", [slug]);
+    await query('DELETE FROM "user" WHERE email LIKE $1', [`${prefix}%`]);
+  });
+  const members = await query(`INSERT INTO "user"(name,email,email_ciphertext)
+    SELECT '边界管理员-'||n,$1||n||'@example.invalid',$2 FROM generate_series(1,1000) n RETURNING id`, [prefix, protectedEmail.emailCiphertext]);
+  await query(`INSERT INTO role_assignment(user_id,role,scope_type,club_slug)
+    SELECT id,'club_admin','club',$2 FROM unnest($1::uuid[]) AS members(id)`, [members.rows.map(row => row.id), slug]);
+  const observed = observeClubCollectionQueries(t);
+  const admins = await listClubAdmins(slug);
+  assert.equal(admins.length, 1000); assert.equal(new Set(admins.map(row => row.userId)).size, 1000);
+  assert.ok(admins.every(row => row.userEmail === email));
+  const extra = await query('INSERT INTO "user"(name,email) VALUES (\'超限管理员\',$1) RETURNING id', [`${prefix}1001@example.invalid`]);
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES($1,'club_admin','club',$2)", [extra.rows[0].id, slug]);
+  await assert.rejects(listClubAdmins(slug), error => error instanceof ClubValidationError && error.status === 413 && error.code === "COLLECTION_LIMIT_EXCEEDED");
+  assert.equal(observed.length, 2);
+  for (const statement of observed) {
+    const limit = statement.text.match(/\blimit\s+\$(\d+)/i);
+    assert.ok(limit, "the actual PostgreSQL administrator query must have a SQL limit");
+    assert.equal(statement.values[Number(limit[1]) - 1], 1001);
+    assert.ok(statement.rowCount <= 1001);
+  }
+});
+
+test("club contact collections keep 50 complete rows and reject historical overflow", async t => {
+  const slug = `bounded-contacts-${randomUUID()}`;
+  t.after(() => query("DELETE FROM club_contact WHERE club_slug=$1", [slug]));
+  await query(`INSERT INTO club_contact(club_slug,contact_type,label,value,display_order)
+    SELECT $1,'email','联系人-'||n,'contact-'||n||'@example.invalid',n FROM generate_series(1,50) n`, [slug]);
+  const observed = observeClubCollectionQueries(t);
+  const contacts = await getClubContacts(slug);
+  assert.equal(contacts.length, 50); assert.equal(contacts[0].label, "联系人-1"); assert.equal(contacts[49].label, "联系人-50");
+  await query("INSERT INTO club_contact(club_slug,contact_type,value,display_order) VALUES($1,'email','overflow@example.invalid',51)", [slug]);
+  await assert.rejects(getClubContacts(slug), error => error instanceof ClubValidationError && error.status === 413 && error.code === "COLLECTION_LIMIT_EXCEEDED");
+  assert.equal(observed.length, 2);
+  for (const statement of observed) {
+    const limit = statement.text.match(/\blimit\s+\$(\d+)/i);
+    assert.ok(limit, "the actual PostgreSQL contact query must have a SQL limit");
+    assert.equal(statement.values[Number(limit[1]) - 1], 51);
+    assert.ok(statement.rowCount <= 51);
+  }
+});
 
 async function fixture(): Promise<SubmitApplicationInput> {
   const userId = randomUUID();
