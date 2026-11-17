@@ -164,6 +164,23 @@ test("club command rejects oversized streamed JSON before executing the action",
 test("club contacts PUT rejects oversized streamed JSON before replacing contacts", async () => { await assertRouteLimit("contacts"); });
 test("users PATCH preserves 413 for oversized JSON before any user mutation", async () => { await assertRouteLimit("users"); });
 
+test("users PATCH rejects oversized existing or requested role collections before mutation", async () => {
+  const historical = fixture();
+  historical.state.targetRoles = Array.from({ length: 1001 }, () => "student_user");
+  const historyResponse = await historical.handler("users")(
+    request("PATCH", [bytes('{"status":"active"}')]).req, context());
+  assert.equal(historyResponse.status, 413);
+  assert.equal((await historyResponse.json()).code, "COLLECTION_LIMIT_EXCEEDED");
+  assert.equal(historical.state.writes, 0);
+
+  const requested = fixture();
+  const body = JSON.stringify({ roleAssignments: Array.from({ length: 1001 }, () => ({ role: "student_user" })) });
+  const requestedResponse = await requested.handler("users")(request("PATCH", [bytes(body)]).req, context());
+  assert.equal(requestedResponse.status, 422);
+  assert.equal(requested.state.targetReads, 0);
+  assert.equal(requested.state.writes, 0);
+});
+
 test("bounded JSON counts actual chunks with absent or forged Content-Length and cancels overflow", async () => {
   const read = fixture().reader();
   for (const headers of [{}, { "content-length": "1" }, { "content-length": "not-a-length" }] as Record<string, string>[]) {
