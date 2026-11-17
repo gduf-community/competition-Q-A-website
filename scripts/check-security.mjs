@@ -372,12 +372,38 @@ function testEvidence(files, evidence) {
 
 // Only call this with the policy read from the trusted base revision. A prior
 // review preserves that exact entry/dependency snapshot, not future changes.
-export function inheritedBaseline(basePolicy, baseEntries, currentFiles) {
-  return { ...basePolicy.baseline,
+export function inheritedBaseline(basePolicy, baseEntries, currentFiles, history = {}) {
+  const baseline = { ...basePolicy.baseline,
     ...Object.fromEntries((basePolicy.reviews ?? [])
       .filter(review => baseEntries.get(review.entry)?.digest === review.sha256 &&
         review.negativeTests?.length && review.negativeTests.every(item => testEvidence(currentFiles, item)))
       .map(review => [review.entry, review.sha256])) };
+  const { baseFiles, previousFiles, previousPolicy } = history;
+  if (!baseFiles || !previousFiles || !previousPolicy) return baseline;
+  const graph = sourceGraph(baseFiles);
+  if (!graph.entries.has(SCHEMA_ENTRY)) return baseline;
+  // Isolate validation of the trusted base's schema review. Other entries do
+  // not gain approval here: each still needs an exact approved older snapshot
+  // and proof that only schema/SQL bytes changed in its dependency closure.
+  const schemaOnlyBaseline = Object.fromEntries([...graph.entries]
+    .filter(([entry]) => entry !== SCHEMA_ENTRY).map(([entry, state]) => [entry, state.digest]));
+  const validationFiles = new Map(baseFiles);
+  for (const file of baseFiles.keys()) if (file.startsWith("tests/")) {
+    if (currentFiles.has(file)) validationFiles.set(file, currentFiles.get(file));
+    else validationFiles.delete(file);
+  }
+  if (checkInheritance(validationFiles, basePolicy, schemaOnlyBaseline, basePolicy.unit).length) return baseline;
+  const previousGraph = sourceGraph(previousFiles);
+  const approved = inheritedBaseline(previousPolicy, previousGraph.entries, currentFiles);
+  for (const [entry, state] of graph.entries) {
+    if (entry === SCHEMA_ENTRY || approved[entry] !== previousGraph.entries.get(entry)?.digest) continue;
+    const changed = [...new Set([...graph.filesFor(entry), ...previousGraph.filesFor(entry)])]
+      .filter(file => baseFiles.get(file) !== previousFiles.get(file));
+    if (changed.length && changed.every(file => file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")))) {
+      baseline[entry] = state.digest;
+    }
+  }
+  return baseline;
 }
 
 export function checkInheritance(files, policy, baseline, unit, baseFiles) {
@@ -494,7 +520,25 @@ export function main(root, args = process.argv.slice(2)) {
     const baseFiles = revisionFiles(root, base);
     let baseline;
     const exists = git(root, ["ls-tree", "--name-only", base, "--", policyPath]).trim();
-    if (exists) baseline = inheritedBaseline(JSON.parse(git(root, ["show", `${base}:${policyPath}`])), sourceGraph(baseFiles).entries, files);
+    if (exists) {
+      const basePolicy = JSON.parse(git(root, ["show", `${base}:${policyPath}`]));
+      const baseGraph = sourceGraph(baseFiles);
+      baseline = inheritedBaseline(basePolicy, baseGraph.entries, files);
+      const uncovered = () => [...baseGraph.entries].some(([entry, state]) =>
+        entry !== SCHEMA_ENTRY && baseline[entry] !== state.digest && baseGraph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX)));
+      if (baseGraph.entries.has(SCHEMA_ENTRY) && uncovered()) {
+        // These are ancestors of the trusted ref, never candidate-selected refs.
+        // Bound the search; failure to find an approval remains fail-closed.
+        const revisions = git(root, ["log", "-12", "--format=%H", base, "--", policyPath]).trim().split("\n");
+        for (const revision of revisions) {
+          if (!uncovered()) break;
+          const previousFiles = revisionFiles(root, revision);
+          const previousPolicy = JSON.parse(git(root, ["show", `${revision}:${policyPath}`]));
+          const inherited = inheritedBaseline(basePolicy, baseGraph.entries, files, { baseFiles, previousFiles, previousPolicy });
+          for (const [entry, digest] of Object.entries(inherited)) if (baseGraph.entries.get(entry)?.digest === digest) baseline[entry] = digest;
+        }
+      }
+    }
     else {
       // The first gate PR must match its actual base, never its own invented baseline.
       const graph = sourceGraph(baseFiles);
