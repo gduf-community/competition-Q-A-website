@@ -222,7 +222,8 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          GITHUB_SHA: ${{ needs.plan.outputs.head_sha }}
+          # GITHUB_SHA is the workflow event SHA (PR merge ref on reviews), not the checked-out candidate.
+          CI_CANDIDATE_SHA: ${{ needs.plan.outputs.head_sha }}
           COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '284b1841358febfb5844b56a3bf5e618bd1eb911' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest

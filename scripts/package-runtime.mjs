@@ -122,9 +122,19 @@ async function verifyRuntime(root, manifest) {
   }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // PR review events use a merge-ref GITHUB_SHA, whereas the workflow checks out a pinned PR head.
+  const candidateSha = process.env.CI_CANDIDATE_SHA || process.env.GITHUB_SHA;
+  if (!/^[a-f0-9]{40}$/.test(candidateSha ?? "")) throw new Error("Missing or invalid runtime candidate SHA");
   const head = spawnSync("git", ["rev-parse", "HEAD"], {encoding:"utf8", windowsHide:true});
+  if (head.status !== 0) throw new Error("Could not read runtime source HEAD");
+  const actualSha = head.stdout.trim();
+  if (actualSha !== candidateSha) throw new Error(`Runtime source SHA mismatch: expected ${candidateSha}, checked out ${actualSha}`);
   const clean = spawnSync("git", ["diff", "--exit-code", "HEAD", "--"], {encoding:"utf8", windowsHide:true});
-  if (head.status !== 0 || head.stdout.trim() !== process.env.GITHUB_SHA || clean.status !== 0) throw new Error("Runtime source must be the unchanged exact candidate SHA");
-  const manifest = packageRuntime(process.cwd(), process.argv[2], process.env.GITHUB_SHA, process.env.GITHUB_REPOSITORY, process.env.COMPANION_WEB_SHA);
+  if (clean.status !== 0) {
+    const changed = spawnSync("git", ["diff", "--name-only", "HEAD", "--"], {encoding:"utf8", windowsHide:true});
+    const files = changed.status === 0 ? changed.stdout.trim().split("\n").filter(Boolean).slice(0, 20).join(", ") : "(unable to list changed files)";
+    throw new Error(`Runtime source has modified tracked files after build (git diff exit ${clean.status}): ${files || "(none listed)"}`);
+  }
+  const manifest = packageRuntime(process.cwd(), process.argv[2], candidateSha, process.env.GITHUB_REPOSITORY, process.env.COMPANION_WEB_SHA);
   await verifyRuntime(process.cwd(), manifest);
 }
