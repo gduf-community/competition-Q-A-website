@@ -114,8 +114,8 @@ function cursorCondition(cursor: AwardCursor | null) {
       OR (a.created_at = ${cursor.createdAt}::timestamptz AND a.id ${order} ${cursor.id}::uuid))))`;
 }
 type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; level: string; imageUrl: string; displayOrder: number; createdAt: string };
-export async function listAwardsByCompetition(input: Scope & { limit?: string; cursor?: string }): Promise<AwardCompetitionCertificates | null> {
-  const { limit, cursor } = parseAwardPage(input);
+export async function listAwardsByCompetition(input: Scope & { limit?: string; cursor?: string; page?: string }): Promise<AwardCompetitionCertificates | null> {
+  const { limit, cursor, page } = parseAwardPage(input);
   const summary = await getAwardCompetitionSummary(input);
   if (!summary) return null;
   const backwards = cursor?.direction === "before";
@@ -136,6 +136,7 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
       AND ${cursorCondition(cursor)}
     ORDER BY ranks.grade ${direction}, ranks.scope ${direction}, normalized.level COLLATE "C" ${direction},
       a.display_order ${direction}, a.created_at ${time}, a.id ${direction} LIMIT ${limit + 1}
+      OFFSET ${page === null ? 0 : (page - 1) * limit}
   `);
   // The look-ahead record never reaches member or image resolution.
   const selected = rows.slice(0, limit);
@@ -145,11 +146,14 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
     version: 2, year: input.year, competitionId: input.competitionId, direction,
     level: row.level, displayOrder: row.displayOrder, createdAt: row.createdAt, id: row.id,
   });
+  const pageCount = page === null ? null : Math.max(1, Math.ceil(summary.certificateCount / limit));
+  const hasPrevious = backwards ? rows.length > limit : page !== null ? page > 1 : cursor !== null;
+  const hasNext = backwards ? cursor !== null : page !== null ? page < pageCount! : rows.length > limit;
   return { ...summary, awards: selected.map(row => ({ id: row.id, userName: row.userName ?? "匿名", memberNames: members.get(row.id) ?? [],
     competitionTitle: row.competitionTitle, awardLevel: row.awardLevel, level: row.level, imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl })),
-    page: { limit,
-      previousCursor: selected.length && (backwards ? rows.length > limit : cursor !== null) ? makeCursor(selected[0], "before") : null,
-      nextCursor: selected.length && (backwards ? cursor !== null : rows.length > limit) ? makeCursor(selected[selected.length - 1], "after") : null,
+    page: { limit, pageNumber: page, pageCount,
+      previousCursor: selected.length && hasPrevious ? makeCursor(selected[0], "before") : null,
+      nextCursor: selected.length && hasNext ? makeCursor(selected[selected.length - 1], "after") : null,
     } };
 }
 
