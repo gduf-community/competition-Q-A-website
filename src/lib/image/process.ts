@@ -1,7 +1,11 @@
 import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 
+import { HALL_OF_FAME_PHOTO_ALLOWED_TYPES } from "@/lib/constants/hall-of-fame";
+
 import { ALLOWED_IMAGE_MIME, COMPRESSION_SIZES } from "./config";
+
+const hallPortraitMimeTypes = new Set<string>(HALL_OF_FAME_PHOTO_ALLOWED_TYPES);
 
 export interface ProcessedImageResult {
   thumb: Buffer;
@@ -85,7 +89,7 @@ async function processSize(
 
 export async function processHallPortrait(input: Buffer) {
   const type = await fileTypeFromBuffer(input);
-  if (!type || !ALLOWED_IMAGE_MIME.has(type.mime)) {
+  if (!type || !hallPortraitMimeTypes.has(type.mime)) {
     throw new Error("不支持的图片格式");
   }
   const image = sharp(input, { limitInputPixels: 12_000_000, failOn: "warning" });
