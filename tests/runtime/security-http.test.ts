@@ -457,8 +457,10 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   const inducted = await call(`${path}/milestones`, adminCookie, "POST", { ...induction, memberStatus: "serving" });
   assert.equal(inducted.status, 201, await inducted.clone().text());
   assert.equal((await inducted.json()).data.revision, 1);
-  const disabledPromotion = { ...induction, eventType: "promoted", fromLevel: 1, toLevel: 2, expectedRevision: 1 };
-  assert.equal((await call(`${path}/milestones`, adminCookie, "POST", disabledPromotion)).status, 409);
+  // Promoted is enabled but only from the member's current level along a
+  // configured direction; a stale fromLevel is rejected without changing state.
+  const stalePromotion = { ...induction, eventType: "promoted", fromLevel: 2, toLevel: 3, expectedRevision: 1 };
+  assert.equal((await call(`${path}/milestones`, adminCookie, "POST", stalePromotion)).status, 409);
   const edit = {
     expectedRevision: 1, displayName: "合成维护成员", memberStatus: "honorary",
     status: "active", displayOrder: 50, tag: "合成标签", bio: "合成简介",
