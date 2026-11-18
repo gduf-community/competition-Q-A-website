@@ -292,7 +292,8 @@
       ],
       "unitTests": [
         "tests/unit/award-gallery.test.ts",
-        "tests/unit/hall-of-fame-contract.test.ts"
+        "tests/unit/hall-of-fame-contract.test.ts",
+        "tests/unit/hall-of-fame-portrait.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
