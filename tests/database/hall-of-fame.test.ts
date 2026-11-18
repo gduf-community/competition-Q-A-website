@@ -15,6 +15,8 @@ import {
   withdrawHallOfFameApplication,
 } from "@/server/repositories/hall-of-fame-repository";
 import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
+import { HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
+import { addHallOfFameMilestone } from "@/server/services/hall-of-fame-management-service";
 
 // 与既有 DB harness 一样，只接受 loopback 的可丢弃 *_test 库。
 const rawUrl = process.env.TEST_DATABASE_URL;
@@ -407,6 +409,83 @@ test("milestone constraints, stable ordering and entry deletion protection", asy
   await rejectsWithCode(() => deleteHallOfFameEntry(entryId), restrictViolationCode, protectedHistory);
   await rejectsWithCode(() => withdrawHallOfFameApplication(userId), restrictViolationCode, protectedHistory);
   assert.equal((await query("SELECT count(*)::int AS count FROM hall_of_fame_entry WHERE id=$1", [entryId])).rows[0].count, 1);
+});
+
+test("addHallOfFameMilestone promotes members only along configured directions", async () => {
+  const actorId = await createUser("晋级操作管理员");
+  const promotedInput = (overrides: Partial<Parameters<typeof addHallOfFameMilestone>[2]> = {}) => ({
+    eventType: "promoted" as const,
+    fromLevel: 1 as const,
+    toLevel: 2 as const,
+    achievementYear: 2022,
+    eventYear: 2023,
+    reason: "省级一等奖",
+    expectedRevision: 0,
+    ...overrides,
+  });
+  const rejectsHall = (code: string) => (error: unknown) =>
+    error instanceof HallEnrollmentError && error.code === code;
+
+  // 一级 → 二级：member_status 保持不变，revision +1，写入 promoted 履历与审计。
+  const memberId = await createUser("晋级成员");
+  const entryId = await insertExtendedEntry(memberId); // level 1, serving, revision 0
+  const promoted = await addHallOfFameMilestone(entryId, actorId, promotedInput());
+  assert.equal(promoted.level, 2);
+  assert.equal(promoted.memberStatus, "serving");
+  assert.equal(promoted.revision, 1);
+
+  const row = await entryRow(entryId);
+  assert.equal(row.level, 2);
+  assert.equal(row.member_status, "serving");
+  assert.equal(row.revision, 1);
+
+  const { rows: milestones } = await query(
+    "SELECT event_type, from_level, to_level FROM hall_of_fame_milestone WHERE entry_id = $1 ORDER BY created_at, id",
+    [entryId],
+  );
+  assert.equal(milestones.length, 1);
+  assert.equal(milestones[0].event_type, "promoted");
+  assert.equal(milestones[0].from_level, 1);
+  assert.equal(milestones[0].to_level, 2);
+
+  const { rows: audits } = await query(
+    "SELECT action FROM hall_of_fame_audit_log WHERE entry_id = $1 AND action = 'promoted'",
+    [entryId],
+  );
+  assert.equal(audits.length, 1);
+
+  // 晋级缺少原等级 → INVALID_INPUT。
+  const missingFromId = await insertExtendedEntry(await createUser("缺原等级成员"));
+  await assert.rejects(
+    () => addHallOfFameMilestone(missingFromId, actorId, promotedInput({ fromLevel: null })),
+    rejectsHall("INVALID_INPUT"),
+  );
+
+  // 未定级成员不能晋级 → INVALID_STATE。
+  const legacyId = await insertLegacyEntry(await createUser("未定级成员"));
+  await assert.rejects(
+    () => addHallOfFameMilestone(legacyId, actorId, promotedInput({ fromLevel: 1, toLevel: 2 })),
+    rejectsHall("INVALID_STATE"),
+  );
+
+  // 原等级与当前等级不符 → VERSION_CONFLICT（并发语义）。
+  const mismatchId = await insertExtendedEntry(await createUser("等级不符成员"));
+  await assert.rejects(
+    () => addHallOfFameMilestone(mismatchId, actorId, promotedInput({ fromLevel: 2, toLevel: 3 })),
+    rejectsHall("VERSION_CONFLICT"),
+  );
+
+  // 方向不在配置内（二级 → 一级）→ INVALID_INPUT。
+  const { rows: level2Rows } = await query(
+    `INSERT INTO hall_of_fame_entry (user_id, tag, status, level, member_status, revision)
+     VALUES ($1, '二级成员', 'active', 2, 'serving', 0) RETURNING id`,
+    [await createUser("二级成员")],
+  );
+  const level2Id = level2Rows[0].id as string;
+  await assert.rejects(
+    () => addHallOfFameMilestone(level2Id, actorId, promotedInput({ fromLevel: 2, toLevel: 1 })),
+    rejectsHall("INVALID_INPUT"),
+  );
 });
 
 test("photo request status, expected revision and one-pending-per-entry are enforced", async () => {
