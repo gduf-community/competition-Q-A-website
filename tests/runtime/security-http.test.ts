@@ -707,13 +707,18 @@ test("homepage after writes retain concurrent identity and occurrence time witho
 test("homepage after write failures are logged and do not fail the response", async () => {
   await pool.query(`CREATE FUNCTION perf_fail_home_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='view_home' THEN RAISE EXCEPTION 'synthetic homepage event failure'; END IF; RETURN NEW; END $$`);
   await pool.query("CREATE TRIGGER perf_fail_home_event BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION perf_fail_home_event()");
+  // Exercise a full rolling diagnostic buffer; its offsets are not stable.
+  serverOutput = "x".repeat(6000);
+  let failureOutput = "";
+  const collectFailure = (data: Buffer) => { failureOutput += String(data); };
+  child!.stderr!.on("data", collectFailure);
   try {
-    const logStart=serverOutput.length;
     const response=await apiRequest("/api/homepage",{headers:{cookie:studentCookie}});
     assert.equal(response.status,200);await response.json();
-    for(let attempt=0;attempt<50;attempt++) {if(serverOutput.slice(logStart).includes("[observability] write event log failed:"))break;await delay(100);}
-    assert.ok(serverOutput.slice(logStart).includes("[observability] write event log failed:"));
+    for(let attempt=0;attempt<50;attempt++) {if(failureOutput.includes("[observability] write event log failed:"))break;await delay(100);}
+    assert.ok(failureOutput.includes("[observability] write event log failed:"));
   } finally {
+    child!.stderr!.off("data", collectFailure);
     await pool.query("DROP TRIGGER perf_fail_home_event ON event_log");
     await pool.query("DROP FUNCTION perf_fail_home_event()");
   }

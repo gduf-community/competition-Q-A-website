@@ -90,6 +90,10 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 
 Dependabot 每周检查 npm/pnpm 和 Actions，框架与认证依赖分别分组。为使门禁可用，本阶段将 Next/ESLint 升至 16.4.6（修复 GHSA-mfr8-8qww-v76h；此前为 16.4.1）、Auth.js beta.32、Zod 4.6.6、sanitize-html 2.18.x，修复锁文件中的已知漏洞；API 另升级 Drizzle/Sharp，SheetJS 使用官方 0.20.3 tarball（锁文件固定 integrity），并限定旧版工具传递依赖的安全修复版本。该环境变化影响开发、CI 和今后构建的运行产物；**本次不改变现有生产实例**。
 
+2026-11-18 修复手动运行 [44208560638](https://github.com/gduf-community/competition-Q-A-website/actions/runs/44208560638)：名人堂集成改变了入口依赖闭包，但安全记录仍指向集成前摘要。补齐各入口的精确摘要、逐方法控制说明与实际负向用例，并更新 Schema 消费者摘要；历史入口同时记录其源码未变的受信提交。没有重写 baseline 或修改检查器规则。首页异步日志回归改为监听本次请求的 stderr，并显式填满滚动诊断缓冲区，避免旧偏移量因缓冲区截断产生假失败。
+
+[GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf) 在本次核对时尚无修复版（npm 最新 4.0.7 仍受影响）。`picomatch@2.3.2`、`4.0.4` 只由 ESLint 开发工具依赖，`pnpm why picomatch --prod` 无结果；其 glob 来自仓库配置，不接受业务 HTTP 输入。候选 policy 为这两个精确版本登记到 **2026-11-25** 的审查例外，届时必须采用上游修复或重新评估；不表示漏洞已修复。完整依赖扫描及扫描器异常拒绝继续执行，其他公告和版本不获豁免。本次只影响开发/CI，不修改生产实例。
+
 工作流汇总检查要求质量、构建/运行、安全继承/依赖/密钥与 SAST 全部成功；失败、取消、跳过均失败。按用户本轮范围，**不配置分支保护、Required Checks、CODEOWNERS 或独立受信任工作流**；这些仍是可由 PR 修改的自动检查，不宣称已建立不可绕过的合并门禁。测试文件/标题关联也仍是静态索引，本轮未加入测试实际执行及覆盖入口的动态证明。
 
 API 的 `regressionMatrix` 绑定现有匿名、普通用户、撤权/到期、赛事/社团 scope、他人对象、非法转换、重复/并发、大正文、上传下载和敏感导出测试；单元、PostgreSQL 和真实双仓 HTTP 作业执行这些测试。`CI required` 是工作流汇总名称，未设为 GitHub 分支必需状态检查。Gitleaks 仅对 security-policy 中符合完整源码路径和 64 位 hex 格式的摘要行豁免 generic key 误报，其他字段、文件和真实 token 仍扫描，不使用全文件忽略。
