@@ -3139,7 +3139,7 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
-      "sha256": "6b6d6a5368acefca0c2c4249cb577f17251a9e023fe3c219f0a9ab0182492308",
+      "sha256": "79f54dfa264ec5677914733281bd79ee4f2ba2851192640a5b7966db762d40b5",
       "scope": "2026-11-16 A1 admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below.",
       "handlers": {
         "GET": {
@@ -3201,7 +3201,7 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
-      "sha256": "9971b21941bce28b172c7e3c6ef99cfa2c9d09b3bc1ca7db70fed613eefd4d70",
+      "sha256": "39db61756aac3d43ee6afa3ead5b1567a6a566253d64761a82e554259c27249c",
       "scope": "2026-11-16 A1 admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below.",
       "handlers": {
         "GET": {
@@ -3279,7 +3279,7 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
-      "sha256": "289da7f075a051dbdde99db1261867033e151a8003977991e1d3a3fda39680c9",
+      "sha256": "5922651be88e379dd0cd6f4962f5526b96daedf0269af95144a071542ee589d4",
       "scope": "2026-11-16 A1 me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition. This review is limited to the additive admin display snapshots (level/memberStatus/display*/publicConsentAt/revision/photoStatus); it does not claim any new authentication, grant, rate limit or state transition. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below.",
       "handlers": {
         "GET": {
@@ -4436,7 +4436,7 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/milestones/route.ts",
-      "sha256": "ce397cf8f273468b2cb7e84df8e62e394abfd66336ddf6191f6f313b0ca7a663",
+      "sha256": "5292c9cb89ec7acd3a8a02c351f7ab9be7c5c2902bf66f65ea097f3c6d90c8bf",
       "scope": "2026-11-18 merged Hall of Fame review: traced src/app/api/admin/hall-of-fame/[id]/milestones/route.ts through current permission, C0 validation, session ownership, consent/photo references, revision conflicts and transactional audit. Dedicated production-mode HTTP cases below exercise denial, stale state and private visibility.",
       "handlers": {
         "POST": {
