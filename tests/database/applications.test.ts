@@ -392,6 +392,68 @@ async function query(text: string, values: unknown[] = []) {
   return testPool.query(text, values);
 }
 
+test("hall of fame 189 candidate search limits ordinary results and escapes SQL patterns", async () => {
+  const { searchHallOfFameCandidates } = await import("@/server/repositories/hall-of-fame-repository");
+  const name = `同名${randomUUID()}`;
+  const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const [exact, same, wildcard, disabled] = ids;
+  for (const [index, id] of ids.entries()) {
+    await query('INSERT INTO "user"(id,name,email,grade,college,major,status) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [id, name + (id === wildcard ? "%_!" : ""), `${id}@example.invalid`, String(2020 + index), "合成学院", "合成专业", id === disabled ? "disabled" : "active"]);
+  }
+  await query(`INSERT INTO "user"(name,email) SELECT $1||idx,$2||idx||'@example.invalid'
+    FROM generate_series(1,25) idx`, [name, randomUUID()]);
+  const matches = await searchHallOfFameCandidates(name);
+  assert.equal(matches.length, 20);
+  assert.deepEqual(matches.map((row) => row.id), (await searchHallOfFameCandidates(name)).map((row) => row.id));
+  assert.deepEqual(matches.slice(0, 2).map((row) => row.id).sort(), [exact, same].sort());
+  assert.equal(new Set(matches.slice(0, 2).map((row) => row.grade)).size, 2);
+  assert.ok(!matches.some((row) => row.id === disabled));
+  assert.deepEqual(Object.keys(matches[0]).sort(), ["alreadyInvited", "college", "grade", "id", "major", "name"]);
+  assert.deepEqual((await searchHallOfFameCandidates(name + "%_!")).map((row) => row.id), [wildcard]);
+  assert.deepEqual(await searchHallOfFameCandidates("合成'%_!"), []);
+});
+
+test("hall of fame 189 invite and audit are atomic even when two administrators race", async () => {
+  const { createHallOfFameEntry, searchHallOfFameCandidates } = await import("@/server/repositories/hall-of-fame-repository");
+  const { adminHallOfFameEntrySchema } = await import("@/lib/contracts/hall-of-fame");
+  const [member, disabled, legacy, rollback, actor, secondActor, blockedActor] = Array.from({ length: 7 }, () => randomUUID());
+  for (const id of [member, disabled, legacy, rollback, actor, secondActor, blockedActor]) {
+    await query('INSERT INTO "user"(id,name,email,college,status) VALUES($1,$2,$3,$4,$5)',
+      [id, id, `${id}@example.invalid`, "合成学院", id === disabled ? "disabled" : "active"]);
+  }
+  const body = {
+    userId: member, level: 2 as const, memberStatus: "serving" as const,
+    achievementYear: 2024, eventYear: 2025, inductionReason: "合成入选理由",
+  };
+  await assert.rejects(createHallOfFameEntry({ ...body, userId: disabled }, actor), { code: "NOT_FOUND" });
+  const race = await Promise.allSettled([createHallOfFameEntry(body, actor), createHallOfFameEntry(body, secondActor)]);
+  const saved = race.find((result) => result.status === "fulfilled");
+  assert.ok(saved);
+  assert.equal(race.find((result) => result.status === "rejected")?.reason.code, "ALREADY_INVITED");
+  assert.equal(race.filter((result) => result.status === "fulfilled").length, 1);
+  const entry = adminHallOfFameEntrySchema.parse(saved.value);
+  assert.equal(entry.status, "invited");
+  assert.equal(entry.displayCollege, "合成学院");
+  assert.equal((await searchHallOfFameCandidates(member))[0]?.alreadyInvited, true);
+  const histories = await query("SELECT event_type,achievement_year,event_year FROM hall_of_fame_milestone WHERE entry_id=$1", [entry.id]);
+  assert.deepEqual(histories.rows, [{ event_type: "inducted", achievement_year: 2024, event_year: 2025 }]);
+  assert.equal((await query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1", [entry.id])).rowCount, 1);
+
+  // Crash only audit insertion so the earlier entry and milestone must roll back.
+  await query(`ALTER TABLE hall_of_fame_audit_log ADD CONSTRAINT hall_invite_test_failed_audit CHECK (actor_id <> '${blockedActor}'::uuid)`);
+  try {
+    await assert.rejects(createHallOfFameEntry({ ...body, userId: rollback }, blockedActor), /hall_invite_test_failed_audit|Failed query/);
+  } finally {
+    await query("ALTER TABLE hall_of_fame_audit_log DROP CONSTRAINT hall_invite_test_failed_audit");
+  }
+  assert.equal((await query("SELECT id FROM hall_of_fame_entry WHERE user_id=$1", [rollback])).rowCount, 0);
+  const old = await createHallOfFameEntry({ email: `${legacy}@example.invalid`, status: "candidate", tag: "合成标签" }, actor);
+  assert.equal(old.status, "candidate");
+  assert.equal(old.level, null);
+  assert.equal((await query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [old.id])).rowCount, 0);
+});
+
 function observeClubCollectionQueries(t: TestContext) {
   const pool = getDb().$client as Pool;
   const execute = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rows: unknown[] }>;

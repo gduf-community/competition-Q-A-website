@@ -1,15 +1,15 @@
-import type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
+import type { PublicExperiencePost, PublicHallOfFameEntry } from "@/lib/contracts/profiles";
 export type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 
+import { getHallOfFameLevelMeta, HALL_OF_FAME_LEVEL_ORDER, type HallOfFameLevel } from "@/lib/constants/hall-of-fame";
+import type { PublicHallOfFameLevelDetail, PublicHallOfFameNamesOverview, PublicProfile as HallProfile } from "@/lib/contracts/hall-of-fame";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { users, userProfiles, hallOfFameEntries } from "@/lib/db/schema";
+import { users, userProfiles, hallOfFameEntries, hallOfFameMilestones } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import type { ExperiencePostRow } from "@/lib/contracts/profiles";
 import { getPublishedPostsForUser, getPublishedPostById } from "@/server/repositories/experience-post-repository";
-import type { HallOfFameRow } from "@/lib/contracts/profiles";
-import { getForUser } from "@/server/repositories/hall-of-fame-repository";
 import type { HallOfFameEntry, ExperiencePost } from "@/lib/types";
 import { users as mockUsers, hallOfFameEntries as mockHallOfFame, experiencePosts as mockExperience } from "@/lib/mock-data";
 
@@ -28,17 +28,13 @@ function mockHofToPublic(e: HallOfFameEntry): PublicHallOfFameEntry {
   };
 }
 
-function dbHofToPublic(r: HallOfFameRow): PublicHallOfFameEntry {
-  return {
-    id: r.id,
-    userId: r.userId,
-    userName: r.userName,
-    userImage: normalizeUploadPublicUrl(r.userImage),
-    college: r.college,
-    tag: r.tag,
-    bio: r.adminBio ?? r.bio,
-    displayOrder: r.displayOrder,
-  };
+const publicHallMember = and(eq(hallOfFameEntries.status, "active"), eq(users.status, "active"));
+const publicHallName = sql<string>`case when ${hallOfFameEntries.publicConsentAt} is not null
+  then coalesce(btrim(${hallOfFameEntries.displayName}), '')
+  else coalesce(nullif(btrim(${hallOfFameEntries.displayName}), ''), ${users.name}) end`;
+
+function toLevel(level: number | null) {
+  return level === 1 || level === 2 || level === 3 ? level : null;
 }
 
 function mockToPublicPost(p: ExperiencePost): PublicExperiencePost {
@@ -79,6 +75,8 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
     const rows = await getDb().select({
       id: hallOfFameEntries.id, userId: users.id, userName: users.name,
       userImage: users.image, college: users.college, tag: hallOfFameEntries.tag,
+      displayName: publicHallName, displayCollege: hallOfFameEntries.displayCollege,
+      photo: hallOfFameEntries.portraitKey, consent: hallOfFameEntries.publicConsentAt,
       bio: hallOfFameEntries.bio, adminBio: hallOfFameEntries.adminBio,
       displayOrder: hallOfFameEntries.displayOrder,
       publicShowAvatar: userProfiles.publicShowAvatar,
@@ -87,11 +85,11 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
     })
       .from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
       .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
-      .where(eq(hallOfFameEntries.status, "active")).orderBy(asc(hallOfFameEntries.displayOrder));
+      .where(publicHallMember).orderBy(asc(hallOfFameEntries.displayOrder), asc(hallOfFameEntries.id));
     return rows.map(row => ({
-      id: row.id, userId: row.userId, userName: row.userName,
-      userImage: row.publicShowAvatar === false ? null : normalizeUploadPublicUrl(row.userImage),
-      college: row.publicShowCollegeMajor === false ? null : row.college,
+      id: row.id, userId: row.userId, userName: row.consent ? row.displayName : row.userName,
+      userImage: row.publicShowAvatar === false ? null : row.consent ? row.photo : normalizeUploadPublicUrl(row.userImage),
+      college: row.publicShowCollegeMajor === false ? null : row.consent ? row.displayCollege : row.college,
       tag: row.publicShowTitles === false ? "" : row.tag,
       bio: row.adminBio ?? row.bio, displayOrder: row.displayOrder,
     }));
@@ -101,41 +99,107 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
     .map(mockHofToPublic);
 }
 
+async function assertDirectoryReady() {
+  if (isDemoDataEnabled()) throw new Error("Hall of fame directory requires database.");
+  const [incomplete] = await getDb().select({ id: hallOfFameEntries.id }).from(hallOfFameEntries)
+    .innerJoin(users, eq(users.id, hallOfFameEntries.userId))
+    .where(and(publicHallMember, or(isNull(hallOfFameEntries.level), isNull(hallOfFameEntries.memberStatus),
+      sql`btrim(${publicHallName}) = ''`))).limit(1);
+  if (incomplete) throw new Error("Hall of fame directory backfill incomplete.");
+}
+
+export async function getHallOfFameNames(): Promise<PublicHallOfFameNamesOverview> {
+  await assertDirectoryReady();
+  const rows = await getDb().select({
+    id: hallOfFameEntries.id, userId: hallOfFameEntries.userId,
+    displayName: publicHallName, level: hallOfFameEntries.level,
+  }).from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
+    .where(publicHallMember)
+    .orderBy(asc(hallOfFameEntries.displayOrder), asc(publicHallName), asc(hallOfFameEntries.id));
+  return { levels: HALL_OF_FAME_LEVEL_ORDER.map(level => {
+    const members = rows.filter(row => row.level === level).map(({ id, userId, displayName }) => ({ id, userId, displayName }));
+    return { level, name: getHallOfFameLevelMeta(level).name, totalCount: members.length, members };
+  }) };
+}
+
+export async function getHallOfFameLevel(level: HallOfFameLevel): Promise<PublicHallOfFameLevelDetail> {
+  await assertDirectoryReady();
+  const rows = await getDb().select({
+    id: hallOfFameEntries.id, userId: hallOfFameEntries.userId, displayName: publicHallName,
+    memberStatus: hallOfFameEntries.memberStatus, displayOrder: hallOfFameEntries.displayOrder,
+    tag: hallOfFameEntries.tag, displayGrade: hallOfFameEntries.displayGrade,
+    displayCollege: hallOfFameEntries.displayCollege, displayMajor: hallOfFameEntries.displayMajor,
+    consent: hallOfFameEntries.publicConsentAt, photo: hallOfFameEntries.portraitKey, thumb: hallOfFameEntries.portraitThumbKey,
+    college: users.college, showAvatar: userProfiles.publicShowAvatar,
+    showCollege: userProfiles.publicShowCollegeMajor, showTitles: userProfiles.publicShowTitles,
+  }).from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
+    .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .where(and(publicHallMember, eq(hallOfFameEntries.level, level)))
+    .orderBy(asc(hallOfFameEntries.displayOrder), asc(publicHallName), asc(hallOfFameEntries.id));
+  const members = rows.map(row => {
+    if (!row.memberStatus) throw new Error("Hall of fame directory member is incomplete.");
+    const college = row.showCollege !== false;
+    const image = row.consent && row.showAvatar !== false;
+    return {
+      id: row.id, userId: row.userId, displayName: row.displayName,
+      memberStatus: row.memberStatus, displayOrder: row.displayOrder,
+      tag: row.showTitles === false ? "" : row.tag,
+      displayGrade: college && row.consent ? row.displayGrade : null,
+      displayCollege: college ? row.consent ? row.displayCollege : row.college : null,
+      displayMajor: college && row.consent ? row.displayMajor : null,
+      portraitUrl: image ? row.photo : null, portraitThumbUrl: image ? row.thumb : null,
+    };
+  });
+  const serving = members.filter(row => row.memberStatus === "serving").length;
+  const { name, description } = getHallOfFameLevelMeta(level);
+  return { level, name, description, counts: { total: members.length, serving, honorary: members.length - serving }, members };
+}
+
 export async function getPublicProfile(
   userId: string,
-): Promise<PublicProfile | null> {
+): Promise<HallProfile | null> {
   const isUuid = UUID_RE.test(userId);
 
   if (!isDemoDataEnabled()) {
     if (!isUuid) return null;
-    const dbEntry = await getForUser(userId);
-    const hofEntry =
-      dbEntry && dbEntry.status === "active" ? dbHofToPublic(dbEntry) : null;
-    if (!hofEntry) return null;
-
     const db = getDb();
-    const userRow = await db.query.users.findFirst({
-      where: eq(users.id, userId),
-    });
-    if (!userRow) return null;
-
-    const profileRow = await db.query.userProfiles.findFirst({
-      where: eq(userProfiles.userId, userId),
-    });
-
-    const showCollege = profileRow?.publicShowCollegeMajor ?? true;
-    const showAvatar = profileRow?.publicShowAvatar ?? true;
-
-    const dbPosts = await getPublishedPostsForUser(userId);
-    const posts = dbPosts.map((p) => dbToPublicPost(p, userRow.name));
+    const [row] = await db.select({
+      entry: hallOfFameEntries, name: users.name, displayName: publicHallName,
+      college: users.college, image: users.image,
+      showCollege: userProfiles.publicShowCollegeMajor,
+      showAvatar: userProfiles.publicShowAvatar, showTitles: userProfiles.publicShowTitles,
+    }).from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
+      .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .where(and(publicHallMember, eq(users.id, userId)));
+    if (!row || !row.displayName.trim()) return null;
+    const entry = row.entry;
+    const consent = Boolean(entry.publicConsentAt);
+    const showCollege = row.showCollege !== false;
+    const showAvatar = row.showAvatar !== false;
+    const image = showAvatar ? consent ? entry.portraitKey : normalizeUploadPublicUrl(row.image) : null;
+    const college = showCollege ? consent ? entry.displayCollege : row.college : null;
+    const grade = consent && showCollege ? entry.displayGrade : null;
+    const major = consent && showCollege ? entry.displayMajor : null;
+    const [dbPosts, history] = await Promise.all([
+      getPublishedPostsForUser(userId),
+      consent ? db.select().from(hallOfFameMilestones).where(eq(hallOfFameMilestones.entryId, entry.id))
+        .orderBy(asc(hallOfFameMilestones.eventYear), asc(hallOfFameMilestones.createdAt), asc(hallOfFameMilestones.id)) : [],
+    ]);
 
     return {
-      id: userRow.id,
-      name: userRow.name,
-      college: showCollege ? userRow.college : null,
-      image: showAvatar ? normalizeUploadPublicUrl(userRow.image) : null,
-      hallOfFame: {...hofEntry, userImage: showAvatar ? hofEntry.userImage : null, college: showCollege ? hofEntry.college : null, tag: profileRow?.publicShowTitles === false ? "" : hofEntry.tag},
-      experiencePosts: posts,
+      id: userId, name: row.displayName, college, grade, major, image,
+      hallOfFame: {
+        id: entry.id, userId, userName: row.displayName, userImage: image, college,
+        displayOrder: entry.displayOrder, tag: row.showTitles === false ? "" : entry.tag,
+        bio: entry.adminBio ?? entry.bio, level: toLevel(entry.level), memberStatus: entry.memberStatus,
+        displayName: row.displayName, displayGrade: grade, displayCollege: college, displayMajor: major,
+        portraitUrl: consent ? image : null, portraitThumbUrl: consent && showAvatar ? entry.portraitThumbKey : null,
+        milestones: history.map(item => ({
+          id: item.id, eventType: item.eventType, fromLevel: toLevel(item.fromLevel), toLevel: toLevel(item.toLevel)!,
+          achievementYear: item.achievementYear, eventYear: item.eventYear, reason: item.reason,
+        })),
+      },
+      experiencePosts: dbPosts.map(post => dbToPublicPost(post, row.displayName)),
     };
   }
 
