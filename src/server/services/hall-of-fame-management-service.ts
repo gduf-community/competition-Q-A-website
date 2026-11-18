@@ -5,6 +5,7 @@ import type {
   HallOfFameAdminUpdateRequest,
   HallOfFameMilestoneCreateRequest,
 } from "@/lib/contracts/hall-of-fame";
+import { getAllowedPromotionTargets } from "@/lib/constants/hall-of-fame";
 import { getDb } from "@/lib/db/client";
 import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, users } from "@/lib/db/schema";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
@@ -149,18 +150,47 @@ export async function withdrawUnpublishedHallEntry(target: { id: string; expecte
 }
 
 export async function addHallOfFameMilestone(id: string, actorId: string, input: HallOfFameMilestoneCreateRequest) {
-  // 升级政策未确认。目前只接受有真实依据的首次等级补录。
-  if (input.eventType === "promoted") throw blocked("晋级暂未开放。");
-  if (input.fromLevel !== null) throw new HallEnrollmentError("INVALID_INPUT", "补录入选不得指定旧等级。");
   const reason = sanitizePlainText(input.reason).trim();
   if (!reason) throw new HallEnrollmentError("INVALID_INPUT", "请填写有效的入选理由。");
   return getDb().transaction(async (tx) => {
     const [current] = await tx.select().from(hallOfFameEntries).where(eq(hallOfFameEntries.id, id)).for("update");
     if (!current) throw new HallEnrollmentError("NOT_FOUND", "条目不存在。");
     if (current.revision !== input.expectedRevision) throw conflict();
+    if (current.status === "hidden") throw blocked("该条目已隐藏，不能定级或进阶。");
+
+    if (input.eventType === "promoted") {
+      if (input.fromLevel === null) {
+        throw new HallEnrollmentError("INVALID_INPUT", "晋级必须指定当前等级。");
+      }
+      const currentLevel = toLevel(current.level);
+      if (currentLevel === null) {
+        throw blocked("该成员尚未定级，请先补录首次等级。");
+      }
+      if (input.fromLevel !== currentLevel) throw conflict("成员等级已变化，请刷新后核对。");
+      const targets = getAllowedPromotionTargets(currentLevel);
+      if (!targets.includes(input.toLevel)) {
+        throw new HallEnrollmentError("INVALID_INPUT", "该等级不允许向此方向进阶。");
+      }
+      const [milestone] = await tx.insert(hallOfFameMilestones).values({
+        entryId: id, eventType: "promoted", fromLevel: input.fromLevel, toLevel: input.toLevel,
+        achievementYear: input.achievementYear, eventYear: input.eventYear, reason, createdBy: actorId,
+      }).returning();
+      const [entry] = await tx.update(hallOfFameEntries)
+        .set({ level: input.toLevel, revision: current.revision + 1, updatedAt: new Date() })
+        .where(eq(hallOfFameEntries.id, id)).returning();
+      await tx.insert(hallOfFameAuditLogs).values({
+        entryId: id, entryUserId: entry.userId, actorId, action: "promoted",
+        before: auditState(current), after: { ...auditState(entry), milestoneId: milestone.id },
+      });
+      const [account] = await tx.select({ userName: users.name, college: users.college }).from(users)
+        .where(eq(users.id, entry.userId));
+      return toAdminEntry(entry, account, [milestone]);
+    }
+
+    if (input.fromLevel !== null) throw new HallEnrollmentError("INVALID_INPUT", "补录入选不得指定旧等级。");
     const history = await tx.select().from(hallOfFameMilestones).where(eq(hallOfFameMilestones.entryId, id)).limit(1);
-    if (current.status === "hidden" || current.level !== null || history.length) {
-      throw blocked("该条目已有等级或履历，或者已隐藏。");
+    if (current.level !== null || history.length) {
+      throw blocked("该条目已有等级或履历。");
     }
     if (!input.memberStatus) {
       throw new HallEnrollmentError("INVALID_INPUT", "补录旧成员等级时，请明确选择现役或荣誉身份。");
