@@ -194,7 +194,8 @@ test("legacy active rows still render through the old repository and keep new co
   assert.equal((await entryRow(firstEntry)).tag, "更新后的旧标签");
   assert.equal((await entryRow(firstEntry)).revision, 0);
 
-  const created = await createHallOfFameEntry({ userId: await createUser("新建成员"), tag: "新建标签" });
+  const invitedUser = await createUser("新建成员");
+  const created = await createHallOfFameEntry({ email: `${invitedUser}@example.invalid`, tag: "新建标签" }, first);
   assert.equal((await entryRow(created.id)).revision, 0);
   assert.equal((await entryRow(created.id)).level, null);
   assert.equal((await entryRow(created.id)).member_status, null);

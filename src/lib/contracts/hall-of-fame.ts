@@ -281,6 +281,7 @@ export const hallOfFameMilestoneCreateRequestSchema = z
     eventType: hallOfFameMilestoneEventTypeSchema,
     fromLevel: hallOfFameLevelSchema.nullable(),
     toLevel: hallOfFameLevelSchema,
+    memberStatus: hallOfFameMemberStatusSchema.optional(),
     achievementYear: hallOfFameYearSchema,
     eventYear: hallOfFameYearSchema,
     reason: z
