@@ -6,7 +6,7 @@ import type {
   HallOfFameMilestoneCreateRequest,
 } from "@/lib/contracts/hall-of-fame";
 import { getDb } from "@/lib/db/client";
-import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, hallOfFamePhotoRequests, users } from "@/lib/db/schema";
+import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, users } from "@/lib/db/schema";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { activateHallOfFame, HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
@@ -133,24 +133,18 @@ export async function withdrawUnpublishedHallEntry(target: { id: string; expecte
     if (entry.status === "hidden" || entry.status === "active" || entry.portraitKey) {
       throw blocked("已有正式档案，请使用隐藏或归档流程。");
     }
-    const history = await tx.select({ id: hallOfFameMilestones.id }).from(hallOfFameMilestones)
-      .where(eq(hallOfFameMilestones.entryId, entry.id)).limit(1);
-    const photos = await tx.select({ id: hallOfFamePhotoRequests.id }).from(hallOfFamePhotoRequests)
-      .where(eq(hallOfFamePhotoRequests.entryId, entry.id)).limit(1);
-    // 未公开的邀请若已有履历或申请，归档可以保留这些记录及审计关联。
-    const preserve = history.length > 0 || photos.length > 0;
+    // The audit log is immutable and retains an entry_id FK. Deleting even a
+    // previously unrecorded invitation after writing its withdrawal audit would
+    // trigger ON DELETE SET NULL, which the audit immutability trigger rejects.
+    // Archive every withdrawal; preserve the identity, audit and any milestones.
+    await tx.update(hallOfFameEntries).set({
+      status: "hidden", publicConsentAt: null, pendingPortraitKey: null,
+      pendingPortraitThumbKey: null, revision: entry.revision + 1, updatedAt: new Date(),
+    }).where(eq(hallOfFameEntries.id, entry.id));
     await tx.insert(hallOfFameAuditLogs).values({
       entryId: entry.id, entryUserId: entry.userId, actorId, action: "withdraw",
-      before: auditState(entry), after: preserve ? { status: "hidden", revision: entry.revision + 1 } : null,
+      before: auditState(entry), after: { status: "hidden", revision: entry.revision + 1 },
     });
-    if (preserve) {
-      await tx.update(hallOfFameEntries).set({
-        status: "hidden", publicConsentAt: null, pendingPortraitKey: null,
-        pendingPortraitThumbKey: null, revision: entry.revision + 1, updatedAt: new Date(),
-      }).where(eq(hallOfFameEntries.id, entry.id));
-    } else {
-      await tx.delete(hallOfFameEntries).where(eq(hallOfFameEntries.id, entry.id));
-    }
   });
 }
 
