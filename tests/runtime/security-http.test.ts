@@ -495,6 +495,21 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   assert.equal((await call("/api/me/hall-of-fame", invitee.cookie, "DELETE")).status, 200);
   assert.equal((await pool.query("SELECT status FROM hall_of_fame_entry WHERE id=$1", [newEntry.id])).rows[0].status, "hidden");
   assert.equal((await pool.query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [newEntry.id])).rowCount, 1);
+
+  // Legacy invitation has no milestone, but its append-only audit still references
+  // the entry. A hard delete would violate the audit trigger's FK protection.
+  const legacyUser = await piiOperator([]);
+  const legacy = await call("/api/admin/hall-of-fame", adminCookie, "POST", {
+    email: `${legacyUser.id}@example.invalid`, tag: "旧版合成邀请",
+  });
+  assert.equal(legacy.status, 201, await legacy.clone().text());
+  const { data: legacyEntry } = await legacy.json();
+  const withdrawn = await call("/api/me/hall-of-fame", legacyUser.cookie, "DELETE");
+  assert.equal(withdrawn.status, 200, await withdrawn.clone().text());
+  assert.deepEqual((await pool.query("SELECT status,revision FROM hall_of_fame_entry WHERE id=$1", [legacyEntry.id])).rows[0],
+    { status: "hidden", revision: 1 });
+  assert.deepEqual((await pool.query("SELECT action FROM hall_of_fame_audit_log WHERE entry_id=$1 ORDER BY created_at", [legacyEntry.id]))
+    .rows.map(row => row.action), ["invite", "withdraw"]);
 });
 
 test("hall of fame 193 directory keeps three full groups and revalidates public edits", async () => {
@@ -887,14 +902,23 @@ test("award review list and private downloads reject anonymous, foreign and revo
 });
 
 test("actual guarded rate-limit response retains Retry-After and private headers", async () => {
-  for (let attempt = 0; attempt < 13; attempt++) {
-    const response = await request("/api/uploads", { method: "POST", body: new FormData(),
-      headers: { origin, cookie: studentCookie, "x-csrf-token": csrf } });
-    assertSecurity(response, true);
-    assert.equal(response.status, attempt < 12 ? 400 : 429, await response.text());
-    if (attempt === 12) assert.ok(Number(response.headers.get("retry-after")) > 0);
+  // Dedicated session: earlier portrait cases must not consume this quota.
+  const rateUserId = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)',
+    [rateUserId, "HTTP限流测试用户", `${rateUserId}@example.invalid`]);
+  const rateCookie = `${cookieName}=${await encode({ token: { uid: rateUserId }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  try {
+    for (let attempt = 0; attempt < 13; attempt++) {
+      const response = await request("/api/uploads", { method: "POST", body: new FormData(),
+        headers: { origin, cookie: rateCookie, "x-csrf-token": csrf } });
+      assertSecurity(response, true);
+      assert.equal(response.status, attempt < 12 ? 400 : 429, await response.text());
+      if (attempt === 12) assert.ok(Number(response.headers.get("retry-after")) > 0);
+    }
+    assert.equal(redisRequests, 0, "HTTP tests must never contact the inherited Redis endpoint");
+  } finally {
+    await pool.query('DELETE FROM "user" WHERE id=$1', [rateUserId]);
   }
-  assert.equal(redisRequests, 0, "HTTP tests must never contact the inherited Redis endpoint");
 });
 
 test("submission and resubmission return actionable 400s for competition policy errors", async () => {
