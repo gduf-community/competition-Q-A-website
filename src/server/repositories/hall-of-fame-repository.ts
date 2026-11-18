@@ -1,20 +1,19 @@
 import type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
-import type { AdminHallOfFameEntry } from "@/lib/contracts/hall-of-fame";
 export type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 
+import type { AdminHallOfFameEntry, HallOfFameCandidate, HallOfFameErrorCode, HallOfFameInviteRequestPayload } from "@/lib/contracts/hall-of-fame";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { hallOfFameEntries, users } from "@/lib/db/schema";
+import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, users } from "@/lib/db/schema";
+import { hashEmailLookup } from "@/lib/security/personal-data";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface CreateHallOfFameInput {
-  userId: string;
-  tag: string;
-  bio?: string;
-  adminBio?: string | null;
-  status?: HallOfFameStatus;
-  displayOrder?: number;
+export class HallOfFameInvitationError extends Error {
+  constructor(readonly code: HallOfFameErrorCode, message: string) {
+    super(message);
+  }
 }
 
 export interface UpdateHallOfFameInput {
@@ -126,25 +125,84 @@ export async function getOneAdmin(id: string): Promise<HallOfFameAdminRow | null
   return row ? enrichRow(row) : null;
 }
 
-export async function createHallOfFameEntry(
-  input: CreateHallOfFameInput,
-  createdBy?: string,
-): Promise<HallOfFameAdminRow> {
-  const db = assertDb();
-  const [row] = await db
-    .insert(hallOfFameEntries)
-    .values({
-      userId: input.userId,
-      tag: input.tag,
-      bio: input.bio ?? "",
-      adminBio: input.adminBio ?? null,
-      status: input.status ?? "invited",
-      displayOrder: input.displayOrder ?? 0,
-      createdBy: createdBy ?? null,
-    })
-    .returning();
+export async function searchHallOfFameCandidates(name: string): Promise<HallOfFameCandidate[]> {
+  // LIKE treats the input as a literal prefix, even when it contains %, _ or !.
+  const prefix = name.replace(/[!%_]/g, "!$&") + "%";
+  return assertDb().select({
+    id: users.id,
+    name: users.name,
+    grade: users.grade,
+    college: users.college,
+    major: users.major,
+    alreadyInvited: sql<boolean>`${hallOfFameEntries.id} IS NOT NULL`,
+  }).from(users)
+    .leftJoin(hallOfFameEntries, eq(hallOfFameEntries.userId, users.id))
+    .where(and(eq(users.status, "active"), sql`${users.name} LIKE ${prefix} ESCAPE '!'`))
+    .orderBy(sql`CASE WHEN ${users.name} = ${name} THEN 0 ELSE 1 END`, asc(users.name), asc(users.id))
+    .limit(20);
+}
 
-  return enrichRow(row);
+export async function createHallOfFameEntry(
+  input: HallOfFameInviteRequestPayload,
+  actorId: string,
+): Promise<AdminHallOfFameEntry> {
+  const invite = "userId" in input ? input : null;
+  const legacy = "email" in input ? input : null;
+  const reason = invite ? sanitizePlainText(invite.inductionReason).trim() : null;
+  const tag = sanitizePlainText(input.tag ?? "", { allowNewline: false }).trim();
+  if (invite && !reason) throw new HallOfFameInvitationError("INVALID_INPUT", "请填写有效的入选理由。");
+  if (legacy?.status === "candidate" && !tag) {
+    throw new HallOfFameInvitationError("INVALID_INPUT", "待审条目需要名人堂标签。");
+  }
+
+  const target = "userId" in input
+    ? eq(users.id, input.userId)
+    : or(eq(users.emailHash, hashEmailLookup(input.email)), eq(users.email, input.email));
+
+  // 成员条目、首条履历和邀请审计一起提交，避免重复邀请产生孤立履历。
+  return assertDb().transaction(async (tx) => {
+    const matches = await tx.select({
+      id: users.id, name: users.name, grade: users.grade, college: users.college, major: users.major,
+    }).from(users).where(and(eq(users.status, "active"), target)).orderBy(asc(users.id)).limit(2).for("share");
+    if (matches.length !== 1) throw new HallOfFameInvitationError("NOT_FOUND", "未找到可邀请的唯一有效账号。");
+    const [user] = matches;
+    const [entry] = await tx.insert(hallOfFameEntries).values({
+      userId: user.id,
+      tag,
+      bio: sanitizeOptionalText(legacy?.bio, { emptyToNull: true }) ?? "",
+      adminBio: sanitizeOptionalText(legacy?.adminBio, { emptyToNull: true }) ?? null,
+      status: legacy?.status ?? "invited",
+      displayOrder: legacy?.displayOrder ?? 0,
+      createdBy: actorId,
+      level: invite?.level,
+      memberStatus: invite?.memberStatus,
+      displayName: user.name,
+      displayGrade: user.grade,
+      displayCollege: user.college,
+      displayMajor: user.major,
+    }).onConflictDoNothing({ target: hallOfFameEntries.userId }).returning();
+    if (!entry) throw new HallOfFameInvitationError("ALREADY_INVITED", "该账号已有名人堂记录。");
+
+    if (invite && reason) {
+      await tx.insert(hallOfFameMilestones).values({
+        entryId: entry.id, eventType: "inducted", toLevel: invite.level,
+        achievementYear: invite.achievementYear, eventYear: invite.eventYear, reason, createdBy: actorId,
+      });
+    }
+    await tx.insert(hallOfFameAuditLogs).values({
+      entryId: entry.id, entryUserId: user.id, actorId, action: "invite",
+      after: { status: entry.status, level: entry.level, memberStatus: entry.memberStatus },
+    });
+
+    return {
+      id: entry.id, userId: entry.userId, userName: user.name, college: user.college, tag: entry.tag,
+      displayName: entry.displayName, displayGrade: entry.displayGrade,
+      displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
+      bio: entry.bio, adminBio: entry.adminBio, status: entry.status, level: normalizeLevel(entry.level),
+      memberStatus: entry.memberStatus, photoStatus: "unsubmitted", displayOrder: entry.displayOrder,
+      revision: entry.revision, updatedAt: entry.updatedAt.toISOString(),
+    };
+  });
 }
 
 export async function updateHallOfFameEntry(

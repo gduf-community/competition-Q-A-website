@@ -52,6 +52,7 @@ const ALLOWED_EXTENSIONS_BY_SCOPE: Record<UploadScope, string[]> = {
     ".jpeg",
   ],
   avatar: [".png", ".jpg", ".jpeg"],
+  hall_portrait: [".png", ".jpg", ".jpeg", ".webp"],
   experience_cover: [".png"],
   award: [".png", ".jpg", ".jpeg", ".webp"],
   rich_text: [".html"],
@@ -121,12 +122,16 @@ export function getAllowedExtensionsForScope(scope: UploadScope) {
 }
 
 export const MAX_CLUB_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+export const MAX_HALL_PORTRAIT_BYTES = 5 * 1024 * 1024;
 
 export function assertUploadAllowedForScope(
   scope: UploadScope,
   name: string,
   sizeBytes: number,
 ) {
+  if (scope === "hall_portrait" && sizeBytes > MAX_HALL_PORTRAIT_BYTES) {
+    throw new Error("Single file exceeds limit (5MB).");
+  }
   if (scope === "club") {
     if (sizeBytes <= 0) {
       throw new Error("Empty file is not allowed.");

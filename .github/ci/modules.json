@@ -256,6 +256,7 @@
         "src/server/repositories/experience-",
         "src/server/services/experience-",
         "src/server/services/award-",
+        "src/server/services/hall-of-fame-",
         "src/server/services/user-title-",
         "src/app/api/me/profile/",
         "src/app/api/me/experience-posts/",
@@ -279,6 +280,7 @@
         "src/server/repositories/profile-repository.ts",
         "src/server/repositories/award-showcase-repository.ts",
         "src/server/repositories/hall-of-fame-repository.ts",
+        "src/server/services/hall-of-fame-portrait-service.ts",
         "src/server/repositories/experience-post-repository.ts"
       ],
       "dependsOn": [
@@ -291,7 +293,8 @@
       "unitTests": [
         "tests/unit/award-gallery.test.ts",
         "tests/unit/award-level.test.ts",
-        "tests/unit/hall-of-fame-contract.test.ts"
+        "tests/unit/hall-of-fame-contract.test.ts",
+        "tests/unit/hall-of-fame-portrait.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
@@ -304,7 +307,13 @@
         "src/server/repositories/hall-of-fame-repository.ts": [
           "listAllAdmin",
           "listActive",
-          "HallOfFameRow"
+          "HallOfFameRow",
+          "getShowcaseInvitationForUser"
+        ],
+        "src/server/services/hall-of-fame-portrait-service.ts": [
+          "canReviewHallPhotoKey",
+          "HallPortraitError",
+          "uploadHallPortrait"
         ],
         "src/server/repositories/experience-post-repository.ts": [
           "listForReview",

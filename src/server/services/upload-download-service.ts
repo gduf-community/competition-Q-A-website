@@ -1,11 +1,12 @@
 import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
-import { canReadPrivateUserUploads, hasGlobalDashboardScope, hasRole } from "@/lib/auth/authorization";
+import { canReadPrivateUserUploads, hasGlobalDashboardScope, hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { parseUploadStorageKey, type ParsedUploadStorageKey } from "@/lib/storage/storage-key";
 import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
 import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { getAssetReferences } from "@/server/services/public-asset-service";
+import { canReviewHallPhotoKey } from "@/server/services/hall-of-fame-portrait-service";
 
 /** One exhaustive policy for private objects, including legacy keys and unbound editor previews. */
 async function canReadPrivateUpload(actor: SessionUser, key: ParsedUploadStorageKey): Promise<boolean> {
@@ -18,6 +19,9 @@ async function canReadPrivateUpload(actor: SessionUser, key: ParsedUploadStorage
         (key.bucket === `user-${actor.id}` || canReadPrivateUserUploads(actor));
     case "registration":
       return canUserDownloadRegistrationAttachment(actor, key.storageKey);
+    case "hall_portrait":
+      return key.bucket === `user-${actor.id}` ||
+        (isSuperAdminRole(actor) && await canReviewHallPhotoKey(key.storageKey, key.bucket));
     case "award": {
       const references = await getAssetReferences(key.storageKey);
       return references.length > 0 && (references.some(row => row.owner === actor.id) ||

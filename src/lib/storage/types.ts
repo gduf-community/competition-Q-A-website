@@ -11,6 +11,7 @@ export type UploadScope =
   | "notice"
   | "competition"
   | "avatar"
+  | "hall_portrait"
   | "experience_cover"
   | "award"
   | "rich_text"
