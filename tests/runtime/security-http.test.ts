@@ -342,10 +342,16 @@ test("hall of fame 190 portraits stay private until the current consented refere
     apiRequest(url, { method, headers: { ...(cookie ? { cookie } : {}), ...more } });
   for (const method of ["GET", "HEAD"]) {
     assert.equal((await get(ref.previewUrl, undefined, method)).status, 401);
-    for (const cookie of [studentCookie, supervisorCookie, reviewerCookie, adminCookie]) {
+    for (const cookie of [studentCookie, supervisorCookie]) {
       const denied = await get(ref.previewUrl, cookie, method);
       assert.equal(denied.status, 403);
       assert.match(denied.headers.get("cache-control") ?? "", /private.*no-store/);
+    }
+    // 两段式照片审核：super/temporary admin 可预览待审的首次照片，但只对 pending 引用生效。
+    for (const cookie of [reviewerCookie, adminCookie]) {
+      const previewed = await get(ref.previewUrl, cookie, method);
+      assert.equal(previewed.status, 200);
+      assert.match(previewed.headers.get("cache-control") ?? "", /private.*no-store/);
     }
   }
   const preview = await get(ref.previewUrl, ownerCookie);
@@ -400,7 +406,8 @@ test("hall of fame 191 candidate submission and activation keep photo, consent a
     method: "POST", body: form, headers: { cookie: member.cookie, origin, "x-csrf-token": csrf },
   });
   assert.equal(uploaded.status, 201, await uploaded.clone().text());
-  const { adminHallOfFameEntryResponseSchema, hallPortraitUploadResponseSchema, meHallOfFameResponseSchema } =
+  const { adminHallOfFameEntryResponseSchema, adminHallOfFamePhotoRequestsResponseSchema,
+    hallPortraitUploadResponseSchema, meHallOfFameResponseSchema } =
     await import("@/lib/contracts/hall-of-fame");
   const { files: [ref] } = hallPortraitUploadResponseSchema.parse(await uploaded.json());
   const profile = {
@@ -422,6 +429,17 @@ test("hall of fame 191 candidate submission and activation keep photo, consent a
   assert.equal((await apiRequest(`/api/profiles/${member.id}`)).status, 404);
   assert.equal((await send(adminPath, supervisor.cookie, { status: "active", expectedRevision: 1 })).status, 403);
   assert.equal((await send(adminPath, adminCookie, { status: "active", expectedRevision: 0 })).status, 409);
+  // 两段式：首次照片必须先通过照片申请，成员才能发布。
+  const pendingList = await apiRequest(`${admin}/photo-requests?status=pending&pageSize=10`, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(pendingList.status, 200);
+  const pendingRequest = adminHallOfFamePhotoRequestsResponseSchema.parse(await pendingList.json()).data
+    .find(item => item.entryId === id && item.status === "pending");
+  assert.ok(pendingRequest);
+  const photoApproved = await send(`${admin}/photo-requests/${pendingRequest.id}/review`, adminCookie,
+    { action: "approve", expectedRevision: 1 }, "POST");
+  assert.equal(photoApproved.status, 200, await photoApproved.clone().text());
   const activated = await send(adminPath, adminCookie, { status: "active", expectedRevision: 1 });
   assert.equal(activated.status, 200, await activated.clone().text());
   const data = adminHallOfFameEntryResponseSchema.parse(await activated.json()).data;
@@ -435,7 +453,7 @@ test("hall of fame 191 candidate submission and activation keep photo, consent a
   assert.equal((await pool.query('SELECT image FROM "user" WHERE id=$1', [member.id])).rows[0].image, null);
   const audit = await pool.query("SELECT action, entry_user_id FROM hall_of_fame_audit_log WHERE entry_id=$1 ORDER BY created_at", [id]);
   assert.deepEqual(audit.rows.map(({action, entry_user_id}) => [action, entry_user_id]),
-    ["invite", "submit", "activate", "edit_own_bio"].map(action => [action, member.id]));
+    ["invite", "photo_request", "submit", "photo_approve", "activate", "edit_own_bio"].map(action => [action, member.id]));
 });
 
 test("hall of fame 192 concurrent edits and withdrawal preserve current records and history", async () => {
@@ -611,9 +629,16 @@ test("hall of fame 194 private photo review protects ownership, current revision
   assert.equal((await call(me, studentCookie, "POST", body)).status, 403);
   assert.equal((await call(me, member.cookie, "POST", { ...body, expectedRevision: 0 })).status, 409);
   const applications = await Promise.all([call(me, member.cookie, "POST", body), call(me, member.cookie, "POST", body)]);
-  assert.deepEqual(applications.map(item => item.status).sort(), [201,409]);
-  const { data: pending } = schema.meHallOfFamePhotoRequestCreateResponseSchema.parse(
-    await applications.find(item => item.status === 201)!.json());
+  // 上传接口已创建 pending 申请；同一对照片的重复 POST 幂等返回同一条申请。
+  assert.deepEqual(applications.map(item => item.status), [201, 201]);
+  const created = await Promise.all(applications.map(async item =>
+    schema.meHallOfFamePhotoRequestCreateResponseSchema.parse(await item.json()).data));
+  assert.equal(created[0].id, created[1].id);
+  const pending = created[0];
+  const pendingCount = await pool.query(
+    "SELECT count(*)::int AS n FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status='pending'", [entry.id],
+  );
+  assert.equal(pendingCount.rows[0].n, 1);
   assert.equal(await getPublicAssetVersion(replacement.photoKey), null);
   assert.equal((await call(`${me}/${pending.id}`, studentCookie, "DELETE")).status, 404);
   const preview = `${admin}/${pending.id}/preview`;
