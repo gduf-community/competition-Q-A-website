@@ -167,8 +167,18 @@ test("legacy active rows still render through the old repository and keep new co
   const publicRows = await getHallOfFameEntries();
   assert.deepEqual(publicRows.map((row) => row.id), [firstEntry, secondEntry]);
   assert.deepEqual(Object.keys(publicRows[0]).sort(), [
-    "bio", "college", "displayOrder", "id", "tag", "userId", "userImage", "userName",
+    "bio", "college", "displayGrade", "displayMajor", "displayOrder", "id", "inductionYear",
+    "level", "memberStatus", "portraitThumbUrl", "portraitUrl", "tag", "userId", "userImage",
+    "userName",
   ]);
+  // Legacy rows keep every new public field empty; only consented, published photos expose keys.
+  assert.equal(publicRows[0].level, null);
+  assert.equal(publicRows[0].memberStatus, null);
+  assert.equal(publicRows[0].displayGrade, null);
+  assert.equal(publicRows[0].displayMajor, null);
+  assert.equal(publicRows[0].inductionYear, null);
+  assert.equal(publicRows[0].portraitUrl, null);
+  assert.equal(publicRows[0].portraitThumbUrl, null);
 
   const adminRows = await listAllAdmin();
   assert.deepEqual(adminRows.map((row) => row.id), [
