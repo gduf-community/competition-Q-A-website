@@ -319,9 +319,12 @@ const adminHallOfFameEntryBaseSchema = z.strictObject({
   level: hallOfFameLevelSchema.nullable().optional(),
   memberStatus: hallOfFameMemberStatusSchema.nullable().optional(),
   photoStatus: hallOfFamePhotoStatusSchema.optional(),
+  /** 最近一次照片申请的审核状态；首次照片和换照共用同一队列。 */
+  photoReviewStatus: z.enum(["unsubmitted", "pending", "approved", "rejected"]).optional(),
   portraitUrl: publicPortraitUrlSchema.nullable().optional(),
   portraitThumbUrl: publicPortraitUrlSchema.nullable().optional(),
   pendingPortraitUrl: z.string().nullable().optional(),
+  approvedPortraitUrl: z.string().nullable().optional(),
   publicConsentAt: z.string().nullable().optional(),
   displayOrder: z.number().int(),
   milestones: z.array(adminHallOfFameMilestoneSchema).optional(),
@@ -425,6 +428,10 @@ export const meHallOfFameEntrySchema = z.strictObject({
   tag: z.string().max(120),
   bio: z.string(),
   photoStatus: hallOfFamePhotoStatusSchema.optional(),
+  photoReviewStatus: z.enum(["unsubmitted", "pending", "approved", "rejected"]).optional(),
+  photoReviewComment: z.string().max(300).nullable().optional(),
+  photoReviewedAt: z.string().nullable().optional(),
+  photoRequestKind: z.enum(["initial", "rephoto"]).optional(),
   portraitUrl: z.string().nullable().optional(),
   portraitThumbUrl: z.string().nullable().optional(),
   pendingPortraitPreviewUrl: z.string().nullable().optional(),
@@ -437,16 +444,16 @@ export type MeHallOfFameEntry = z.infer<typeof meHallOfFameEntrySchema>;
 
 /** invited / candidate 的首次或未公开资料提交；照片与主动公开同意均为必填。 */
 export const meHallOfFameFirstSubmissionSchema = z.strictObject({
-  displayName: z.string().trim().min(1, "请填写展示姓名").max(100),
-  displayGrade: z.string().trim().min(1, "请填写展示年级").max(64),
-  displayCollege: z.string().trim().min(1, "请填写展示学院").max(120),
-  displayMajor: z.string().trim().min(1, "请填写展示专业").max(120),
-  tag: z.string().trim().min(1, "请填写你的竞赛标签").max(120),
-  bio: z.string().trim().max(500),
-  photoKey: z.string().trim().min(1, "请先上传本人照片"),
+  displayName: z.string({ error: "请填写展示姓名" }).trim().min(1, "请填写展示姓名").max(100),
+  displayGrade: z.string({ error: "请填写展示年级" }).trim().min(1, "请填写展示年级").max(64),
+  displayCollege: z.string({ error: "请填写展示学院" }).trim().min(1, "请填写展示学院").max(120),
+  displayMajor: z.string({ error: "请填写展示专业" }).trim().min(1, "请填写展示专业").max(120),
+  tag: z.string({ error: "请填写你的竞赛标签" }).trim().min(1, "请填写你的竞赛标签").max(120),
+  bio: z.string({ error: "简介为选填项" }).trim().max(500).default(""),
+  photoKey: z.string({ error: "请先上传本人照片" }).trim().min(1, "请先上传本人照片"),
   photoThumbKey: z.string().trim().min(1).nullable().optional(),
   publicConsent: z.literal(true, {
-    message: "请勾选同意公开展示你的名人堂资料与照片",
+    error: "请勾选同意公开展示你的名人堂资料与照片",
   }),
   expectedRevision: hallOfFameRevisionSchema.optional(),
 });
@@ -456,8 +463,8 @@ export type MeHallOfFameFirstSubmission = z.infer<
 
 /** active 成员只允许改 tag/bio；level、照片、status 只能走管理流程或照片申请。 */
 export const meHallOfFameActiveUpdateSchema = z.strictObject({
-  tag: z.string().trim().min(1, "请填写你的竞赛标签").max(120),
-  bio: z.string().trim().max(500),
+  tag: z.string({ error: "请填写你的竞赛标签" }).trim().min(1, "请填写你的竞赛标签").max(120),
+  bio: z.string({ error: "简介为选填项" }).trim().max(500).default(""),
   expectedRevision: hallOfFameRevisionSchema.optional(),
 });
 export type MeHallOfFameActiveUpdate = z.infer<
@@ -525,6 +532,9 @@ export const adminHallOfFamePhotoRequestSchema = z.strictObject({
   memberName: z.string(),
   level: hallOfFameLevelSchema.nullable().optional(),
   memberStatus: hallOfFameMemberStatusSchema.nullable().optional(),
+  /** 申请对应的成员状态；initial 表示首次照片，rephoto 表示 active 成员换照。 */
+  entryStatus: hallOfFameStatusSchema.optional(),
+  requestKind: z.enum(["initial", "rephoto"]).optional(),
   status: hallOfFamePhotoRequestStatusSchema,
   expectedRevision: hallOfFameRevisionSchema,
   currentPortraitUrl: z.string().nullable().optional(),
@@ -575,6 +585,9 @@ export const hallOfFamePhotoReviewRequestSchema = z.discriminatedUnion(
         .trim()
         .min(1, "请填写驳回原因")
         .max(300, "驳回原因最多 300 字"),
+    }),
+    z.strictObject({
+      action: z.literal("undo_approve"),
     }),
   ],
 );

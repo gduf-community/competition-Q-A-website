@@ -134,7 +134,7 @@ async function runApiGuard(
         ...contextMeta,
       },
     });
-    return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ code: "AUTH_REQUIRED", message: "请先登录。" }, { status: 401 });
   }
 
   if (options.rateLimit) {
@@ -169,7 +169,7 @@ async function runApiGuard(
         });
 
         return NextResponse.json(
-          { message: error.message },
+          { code: "RATE_LIMITED", message: error.message },
           {
             status: 429,
             headers: { "Retry-After": String(retryAfterSeconds) },
@@ -196,7 +196,7 @@ async function runApiGuard(
         userId: sessionUser.id ?? null,
         statusCode: 500,
       });
-      return NextResponse.json({ message: "Internal server error." }, { status: 500 });
+      return NextResponse.json({ code: "INTERNAL_ERROR", message: "服务暂不可用，请稍后重试。" }, { status: 500 });
     }
   }
 
@@ -217,9 +217,9 @@ async function runApiGuard(
       });
 
       if (isForbiddenError(error)) {
-        return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+        return NextResponse.json({ code: "FORBIDDEN", message: "无权执行此操作。" }, { status: 403 });
       }
-      return NextResponse.json({ message: "Permission denied." }, { status: 403 });
+      return NextResponse.json({ code: "FORBIDDEN", message: "无权执行此操作。" }, { status: 403 });
     }
   }
 

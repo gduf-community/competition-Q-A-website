@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 
 import type { HallPortraitUploadFile } from "@/lib/contracts/hall-of-fame";
 import { getDb } from "@/lib/db/client";
+import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFamePhotoRequests } from "@/lib/db/schema";
 import { processHallPortrait } from "@/lib/image/process";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { readUploadedFile, saveUploadedFile } from "@/lib/storage/storage-driver";
@@ -89,17 +90,68 @@ export async function uploadHallPortrait(file: UploadFile, owner: string, signal
   return { photoKey, photoThumbKey, previewUrl: buildUploadPublicUrlFromKey(photoThumbKey) };
 }
 
+/**
+ * 所有名人堂照片上传都进入同一个“照片申请”队列：首次照片和换照共用。
+ * 已有 pending 申请时用最新上传替换，保证管理员看到的始终是最后一张图。
+ * 与文件存储分离，便于单测只验证图片处理/存储链路。
+ */
+export async function enqueueHallPortraitPhotoRequest(
+  owner: string,
+  reference: Pick<HallPortraitUploadFile, "photoKey" | "photoThumbKey">,
+) {
+  const db = getDb();
+  const entry = await db.query.hallOfFameEntries.findFirst({
+    where: eq(hallOfFameEntries.userId, owner),
+  });
+  if (!entry) throw new HallPortraitError(403, "仅受邀或正式成员可上传照片。");
+  if (entry.status === "hidden") throw new HallPortraitError(403, "该条目已隐藏，不能上传照片。");
+  await db.transaction(async (tx) => {
+    const [pending] = await tx.select().from(hallOfFamePhotoRequests)
+      .where(and(
+        eq(hallOfFamePhotoRequests.entryId, entry.id),
+        eq(hallOfFamePhotoRequests.status, "pending"),
+      )).for("update");
+    if (pending) {
+      await tx.update(hallOfFamePhotoRequests).set({
+        photoKey: reference.photoKey,
+        photoThumbKey: reference.photoThumbKey,
+        expectedRevision: entry.revision,
+        requestKind: entry.status === "active" ? "rephoto" : "initial",
+        createdAt: new Date(),
+      }).where(eq(hallOfFamePhotoRequests.id, pending.id));
+      await tx.insert(hallOfFameAuditLogs).values({
+        entryId: entry.id, entryUserId: owner, actorId: owner, photoRequestId: pending.id,
+        action: "photo_request", after: { status: "pending", revision: entry.revision },
+      });
+      return;
+    }
+    const [row] = await tx.insert(hallOfFamePhotoRequests).values({
+      entryId: entry.id,
+      applicantId: owner,
+      photoKey: reference.photoKey,
+      photoThumbKey: reference.photoThumbKey,
+      status: "pending",
+      requestKind: entry.status === "active" ? "rephoto" : "initial",
+      expectedRevision: entry.revision,
+    }).returning({ id: hallOfFamePhotoRequests.id });
+    await tx.insert(hallOfFameAuditLogs).values({
+      entryId: entry.id, entryUserId: owner, actorId: owner, photoRequestId: row.id,
+      action: "photo_request", after: { status: "pending", revision: entry.revision },
+    });
+  });
+}
+
 export async function canReviewHallPhotoKey(key: string, ownerBucket: string) {
   const { rows } = await getDb().execute<{ allowed: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM hall_of_fame_entry h JOIN "user" u ON u.id = h.user_id
       WHERE 'user-' || h.user_id = ${ownerBucket} AND u.status = 'active' AND (
         (h.status = 'candidate' AND ${key} IN (h.pending_portrait_key, h.pending_portrait_thumb_key))
-        OR (h.status = 'active' AND EXISTS (
+        OR EXISTS (
           SELECT 1 FROM hall_of_fame_photo_request r
           WHERE r.entry_id = h.id AND r.applicant_id = h.user_id AND r.status = 'pending'
             AND ${key} IN (r.photo_key, r.photo_thumb_key)
-        ))
+        )
       )
     ) AS allowed
   `);
