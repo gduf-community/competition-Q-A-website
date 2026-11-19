@@ -76,7 +76,15 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
       id: hallOfFameEntries.id, userId: users.id, userName: users.name,
       userImage: users.image, college: users.college, tag: hallOfFameEntries.tag,
       displayName: publicHallName, displayCollege: hallOfFameEntries.displayCollege,
-      photo: hallOfFameEntries.portraitKey, consent: hallOfFameEntries.publicConsentAt,
+      displayGrade: hallOfFameEntries.displayGrade, displayMajor: hallOfFameEntries.displayMajor,
+      level: hallOfFameEntries.level, memberStatus: hallOfFameEntries.memberStatus,
+      inductionYear: sql<number | null>`(
+        SELECT m.event_year FROM hall_of_fame_milestone m
+        WHERE m.entry_id = ${hallOfFameEntries.id} AND m.event_type = 'inducted'
+        ORDER BY m.event_year, m.created_at, m.id LIMIT 1
+      )`,
+      photo: hallOfFameEntries.portraitKey, photoThumb: hallOfFameEntries.portraitThumbKey,
+      consent: hallOfFameEntries.publicConsentAt,
       bio: hallOfFameEntries.bio, adminBio: hallOfFameEntries.adminBio,
       displayOrder: hallOfFameEntries.displayOrder,
       publicShowAvatar: userProfiles.publicShowAvatar,
@@ -89,9 +97,16 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
     return rows.map(row => ({
       id: row.id, userId: row.userId, userName: row.consent ? row.displayName : row.userName,
       userImage: row.publicShowAvatar === false ? null : row.consent ? row.photo : normalizeUploadPublicUrl(row.userImage),
+      portraitUrl: row.consent && row.publicShowAvatar !== false ? normalizeUploadPublicUrl(row.photo) : null,
+      portraitThumbUrl: row.consent && row.publicShowAvatar !== false ? normalizeUploadPublicUrl(row.photoThumb) : null,
       college: row.publicShowCollegeMajor === false ? null : row.consent ? row.displayCollege : row.college,
       tag: row.publicShowTitles === false ? "" : row.tag,
       bio: row.adminBio ?? row.bio, displayOrder: row.displayOrder,
+      level: row.level === 1 || row.level === 2 || row.level === 3 ? row.level : null,
+      memberStatus: row.memberStatus,
+      displayGrade: row.displayGrade,
+      displayMajor: row.displayMajor,
+      inductionYear: row.inductionYear ?? null,
     }));
   }
   return [...mockHallOfFame]

@@ -153,6 +153,11 @@ export const hallOfFamePhotoRequests = pgTable(
       .notNull()
       .default("pending"),
     expectedRevision: integer("expected_revision").notNull(),
+    // 申请类型在提交时固定，避免成员发布后被误标为“换照申请”。
+    requestKind: varchar("request_kind", { length: 16 }).notNull().default("initial"),
+    // active 换照通过时保存旧正式照片，供“撤销误通过”恢复。
+    restorePhotoKey: varchar("restore_photo_key", { length: 512 }),
+    restorePhotoThumbKey: varchar("restore_photo_thumb_key", { length: 512 }),
     reviewerId: uuid("reviewer_id").references(() => users.id, {
       onDelete: "set null",
     }),

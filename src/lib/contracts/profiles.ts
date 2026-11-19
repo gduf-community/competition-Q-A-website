@@ -217,6 +217,13 @@ export interface PublicHallOfFameEntry {
   tag: string;
   bio: string;
   displayOrder: number;
+  level?: 1 | 2 | 3 | null;
+  memberStatus?: "serving" | "honorary" | null;
+  displayGrade?: string | null;
+  displayMajor?: string | null;
+  inductionYear?: number | null;
+  portraitUrl?: string | null;
+  portraitThumbUrl?: string | null;
 }
 
 export interface PublicProfile {

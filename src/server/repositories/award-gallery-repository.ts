@@ -5,7 +5,7 @@ import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import {
   AWARD_GRADE_WORDS, AWARD_SCOPE_RANKS, AWARD_SCOPE_WORDS, OTHER_AWARD_RANK,
   awardLevelRanks, awardScopeRank, compareAwardLevels,
-  type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates,
+  type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates, type AwardUserCertificates,
 } from "@/lib/contracts/award-gallery";
 import { listMemberNamesByAwardIds } from "./award-showcase-repository";
 import { encodeAwardCursor, parseAwardPage, type AwardCursor } from "./award-gallery-cursor";
@@ -193,6 +193,95 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
       previousCursor: selected.length && hasPrevious ? makeCursor(selected[0], "before") : null,
       nextCursor: selected.length && hasNext ? makeCursor(selected[selected.length - 1], "after") : null,
     } };
+}
+
+type UserScope = { userId: string; levels?: string[]; excludeLevels?: string[]; page?: string; limit?: string };
+export async function listAwardsByUser(input: UserScope): Promise<AwardUserCertificates | null> {
+  const parsedPage = parseAwardPage({
+    year: 2000,
+    competitionId: "00000000-0000-0000-0000-000000000000",
+    limit: input.limit ?? "12",
+    page: input.page,
+  });
+  const limit = parsedPage.limit;
+  const page = parsedPage.page ?? 1;
+  const levelFilter = input.levels?.length
+    ? sql`AND normalized.level = ANY(${sql.param(input.levels)}::text[])`
+    : input.excludeLevels?.length
+      ? sql`AND normalized.level <> ALL(${sql.param(input.excludeLevels)}::text[])`
+      : sql``;
+
+  const [user] = (await database().execute<{ name: string }>(sql`
+    SELECT name FROM "user" WHERE id = ${input.userId}::uuid AND status = 'active'
+  `)).rows;
+  if (!user) return null;
+
+  const summaryRows = (await database().execute<{ level: string; certificateCount: string | number }>(sql`
+    SELECT normalized.level AS level, count(*)::text AS "certificateCount"
+    FROM award_certificate a
+    JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    CROSS JOIN LATERAL (SELECT ${normalizedAwardLevel} AS level) AS normalized
+    WHERE a.status = 'approved' AND a.user_id = ${input.userId}::uuid
+    GROUP BY normalized.level
+  `)).rows;
+  if (!summaryRows.length) return null;
+  const levels = summaryRows
+    .map(row => ({ level: row.level, certificateCount: count(row.certificateCount) }))
+    .sort(compareAwardLevels);
+  const selected = input.levels?.length ? new Set(input.levels) : null;
+  const excluded = !selected && input.excludeLevels?.length ? new Set(input.excludeLevels) : null;
+  const filteredCertificateCount = levels.reduce((sum, row) =>
+    selected !== null ? (selected.has(row.level) ? sum + row.certificateCount : sum)
+      : excluded !== null ? (excluded.has(row.level) ? sum : sum + row.certificateCount)
+        : sum + row.certificateCount, 0);
+  const pageCount = Math.max(1, Math.ceil(filteredCertificateCount / limit));
+  if (page > pageCount) return null;
+
+  const { rows } = await database().execute<PageRow>(sql`
+    SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
+      a.award_level AS "awardLevel", a.award_scope AS "awardScope",
+      coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
+      normalized.level,
+      a.display_order AS "displayOrder", to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
+    FROM award_certificate a JOIN "user" u ON u.id = a.user_id
+    JOIN competition c ON c.id::text = a.competition_id
+    CROSS JOIN LATERAL (SELECT ${normalizedAwardLevel} AS level) AS normalized
+    CROSS JOIN LATERAL (SELECT ${levelRank(AWARD_GRADE_WORDS)} AS grade,
+      ${scopeRank()} AS scope) AS ranks
+    WHERE a.status = 'approved' AND a.user_id = ${input.userId}::uuid
+      ${levelFilter}
+    ORDER BY ranks.grade ASC, ranks.scope ASC, normalized.level COLLATE "C" ASC,
+      a.display_order ASC, a.created_at DESC, a.id ASC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `);
+  const members = await listMemberNamesByAwardIds(rows.map(row => row.id), { onlyVerified: true });
+  return {
+    userId: input.userId,
+    userName: user.name,
+    certificateCount: levels.reduce((sum, row) => sum + row.certificateCount, 0),
+    filteredCertificateCount,
+    levels,
+    awards: rows.map(row => ({
+      id: row.id, userName: row.userName ?? "匿名",
+      memberNames: members.get(row.id) ?? [],
+      competitionTitle: row.competitionTitle,
+      awardLevel: row.awardLevel, level: row.level,
+      imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl,
+    })),
+    page: { limit, pageNumber: page, pageCount },
+  };
+}
+
+export async function finalizeAwardUserPage(data: AwardUserCertificates): Promise<AwardUserCertificates | null> {
+  if (!data.awards.length) return data;
+  const rows = (await database().execute<{ id: string }>(sql`
+    SELECT a.id::text FROM award_certificate a
+    WHERE a.status = 'approved' AND a.user_id = ${data.userId}::uuid
+      AND a.id = ANY(${sql.param(data.awards.map(row => row.id))}::uuid[])
+  `)).rows;
+  const approved = new Set(rows.map(row => row.id));
+  return { ...data, awards: data.awards.filter(row => approved.has(row.id)) };
 }
 
 /** Final eligibility read after member/asset resolution; never return withdrawn record metadata. */
