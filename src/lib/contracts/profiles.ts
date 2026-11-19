@@ -222,6 +222,8 @@ export interface PublicHallOfFameEntry {
   displayGrade?: string | null;
   displayMajor?: string | null;
   inductionYear?: number | null;
+  portraitUrl?: string | null;
+  portraitThumbUrl?: string | null;
 }
 
 export interface PublicProfile {

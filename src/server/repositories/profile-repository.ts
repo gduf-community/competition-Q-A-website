@@ -83,7 +83,8 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
         WHERE m.entry_id = ${hallOfFameEntries.id} AND m.event_type = 'inducted'
         ORDER BY m.event_year, m.created_at, m.id LIMIT 1
       )`,
-      photo: hallOfFameEntries.portraitKey, consent: hallOfFameEntries.publicConsentAt,
+      photo: hallOfFameEntries.portraitKey, photoThumb: hallOfFameEntries.portraitThumbKey,
+      consent: hallOfFameEntries.publicConsentAt,
       bio: hallOfFameEntries.bio, adminBio: hallOfFameEntries.adminBio,
       displayOrder: hallOfFameEntries.displayOrder,
       publicShowAvatar: userProfiles.publicShowAvatar,
@@ -96,6 +97,8 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
     return rows.map(row => ({
       id: row.id, userId: row.userId, userName: row.consent ? row.displayName : row.userName,
       userImage: row.publicShowAvatar === false ? null : row.consent ? row.photo : normalizeUploadPublicUrl(row.userImage),
+      portraitUrl: row.consent && row.publicShowAvatar !== false ? normalizeUploadPublicUrl(row.photo) : null,
+      portraitThumbUrl: row.consent && row.publicShowAvatar !== false ? normalizeUploadPublicUrl(row.photoThumb) : null,
       college: row.publicShowCollegeMajor === false ? null : row.consent ? row.displayCollege : row.college,
       tag: row.publicShowTitles === false ? "" : row.tag,
       bio: row.adminBio ?? row.bio, displayOrder: row.displayOrder,
