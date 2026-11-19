@@ -46,6 +46,16 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.question"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.question"].columns.search_text.notNull, false);
   delete tables["public.question"].columns.search_text;
+  // Two-stage photo review adds the request kind and the restore snapshot; keep the
+  // original photo-request metadata hash and assert the new columns separately.
+  const photoRequestColumns = tables["public.hall_of_fame_photo_request"].columns;
+  assert.equal(photoRequestColumns.request_kind.type, "varchar(16)");
+  assert.equal(photoRequestColumns.request_kind.default, "'initial'");
+  assert.equal(photoRequestColumns.restore_photo_key.type, "varchar(512)");
+  assert.equal(photoRequestColumns.restore_photo_thumb_key.type, "varchar(512)");
+  delete photoRequestColumns.request_kind;
+  delete photoRequestColumns.restore_photo_key;
+  delete photoRequestColumns.restore_photo_thumb_key;
   // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.
   assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "e44b31b1a9e9f337e697e11f3796dde860e4bc43f7a7446e8e395faf86b8e4fa");
   assert.equal(tables["public.hall_of_fame_entry"].columns.revision.notNull, true);

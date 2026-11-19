@@ -312,6 +312,7 @@
         ],
         "src/server/services/hall-of-fame-portrait-service.ts": [
           "canReviewHallPhotoKey",
+          "enqueueHallPortraitPhotoRequest",
           "HallPortraitError",
           "uploadHallPortrait"
         ],
