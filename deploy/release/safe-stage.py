@@ -177,7 +177,7 @@ def stage_pair(inbox, staging, approval, now):
         m = json.loads((directory / 'runtime-manifest.json').read_bytes())
         expected = dict(version=1, unit=kind, repository=repo, sha=unit['sourceSha'], companionSha=unit['companionSha'],
                         payloadSha256=unit['payload']['sha256'], lockSha256=unit.get('lockSha256'),
-                        node='v22.23.3', platform='linux', arch='x64', server='build/api/server.js' if kind == 'api' else 'server.js')
+                        node='v22.23.5', platform='linux', arch='x64', server='build/api/server.js' if kind == 'api' else 'server.js')
         if not re.fullmatch('[a-f0-9]{64}', unit.get('lockSha256', '')) or any(m.get(k) != v for k, v in expected.items()):
             raise ValueError('ManifestRejected')
     if total > MAX_PAIR or shutil.disk_usage(staging).free < MAX_EXPANDED + 512 * 1024 * 1024:

@@ -45,7 +45,7 @@ class StageTests(unittest.TestCase):
             payload = (directory / 'runtime.tar.gz').read_bytes()
             repo = 'gduf-community/' + ('competition-Q-A-website' if kind == 'api' else 'ai-data-competitions-ui')
             manifest = dict(version=1, unit=kind, repository=repo, sha=sha, companionSha=peer,
-                            payloadSha256=h(payload), lockSha256='d'*64, node='v22.23.3', platform='linux', arch='x64', server=server)
+                            payloadSha256=h(payload), lockSha256='d'*64, node='v22.23.5', platform='linux', arch='x64', server=server)
             raw = json.dumps(manifest).encode()
             (directory / 'runtime-manifest.json').write_bytes(raw)
             units.append(dict(unit=kind, repository=repo, sourceSha=sha, companionSha=peer, lockSha256='d'*64,
