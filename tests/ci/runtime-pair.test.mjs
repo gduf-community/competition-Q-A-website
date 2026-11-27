@@ -13,3 +13,8 @@ test("activation gate requires trusted SHA identity and reciprocal companions on
   assert.throws(() => verifyPair({ ...api, companionSha: null }, web, apiSha, webSha));
   assert.throws(() => verifyPair(api, web, "d".repeat(40), webSha));
 });
+
+test("pair verification rejects the previous Node on either side", () => {
+  assert.throws(() => verifyPair({ ...api, node: "v22.23.3" }, web, apiSha, webSha), /Invalid runtime identity/);
+  assert.throws(() => verifyPair(api, { ...web, node: "v22.23.3" }, apiSha, webSha), /Invalid runtime identity/);
+});
