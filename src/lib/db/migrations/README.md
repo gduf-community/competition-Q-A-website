@@ -1,6 +1,14 @@
 # 数据库迁移目录说明
 
-2026-10-27 补录既有成员迁移；2026-11-16 #188 新增 0038/0039；合并个人奖状分类增量后当前源码共 51 份 SQL。交付迁移与对应 Schema/管理仓储映射，没有执行生产迁移；生产应用状态须核验实际账本及 Schema。
+既有照片流程还包括 `0041_backfill_hall_initial_photo_requests.sql`、`0042_hall_photo_request_restore_snapshot.sql`、`0043_hall_photo_request_kind.sql`：分别补录历史首次申请、保留撤销恢复快照、固定申请类型并回填已有 active 待审申请。源码登记不代表生产已应用；按实际账本逐文件迁移，应用回退保留字段和数据，见[服务器说明](../../../../docs/服务器迁移说明.md)。
+
+| 既有增量 | 行为 |
+| --- | --- |
+| `0041_backfill_hall_initial_photo_requests.sql` | 幂等补录历史首次照片申请 |
+| `0042_hall_photo_request_restore_snapshot.sql` | 保留误通过撤销的恢复快照 |
+| `0043_hall_photo_request_kind.sql` | 固定申请类型并回填 active 待审申请 |
+
+2026-11-27 按当前源码补齐照片申请迁移登记，共 54 份 SQL。交付迁移与对应 Schema/管理仓储映射，没有执行生产迁移；生产应用状态须核验实际账本及 Schema。
 
 ## 0038/0039 名人堂数据模型（2026-11-16）
 
@@ -58,8 +66,8 @@
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：`0040_add_award_year.sql`
-- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共47份，0038/0039 等新增文件尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
+- 当前最新 SQL：`0043_hall_photo_request_kind.sql`；当前源码共 54 份 SQL。
+- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
 0029 仅补齐代码中已有的 supervisor 枚举，不给任何账号赋权。0014 修改不撤销已持久化的业务授权；来源审查由维护者完成。
