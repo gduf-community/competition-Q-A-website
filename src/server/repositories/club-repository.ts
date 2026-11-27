@@ -4,11 +4,13 @@ import { and, asc, desc, eq, gt, or, isNull, sql, getTableColumns } from "drizzl
 
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
+import { getAdminUserById } from "@/server/repositories/user-repository";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   clubContacts,
   clubContentLogs,
   clubContents,
+  eventLogs,
   roleAssignments,
   users,
 } from "@/lib/db/schema";
@@ -273,12 +275,12 @@ export async function bindClubAdmin(
   grantedBy: string,
   audit?: AuditLogMeta,
   command?: { action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null },
-): Promise<void> {
+) {
   if (!command) throw new ClubValidationError("请在统一用户管理提交带赋权 ID 的社团命令。", "ASSIGNMENT_ENTRY_RETIRED", 410);
   if (!clubsData.some(club => club.id === clubSlug)) throw new ClubNotFoundError("社团不存在。");
   if (command?.expiresAt && new Date(command.expiresAt).getTime() <= Date.now()) throw new ClubValidationError("授权到期时间必须在未来。");
   const db = assertDb();
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Serialize changes for this user's assignment set, including the no-grant case.
     const lockedUsers = await tx.select().from(users).where(or(eq(users.id, userId), eq(users.id, grantedBy))).orderBy(asc(users.id)).for("update");
     await assertCurrentClubWriteAuthorization(tx, grantedBy, clubSlug, "grant");
@@ -286,6 +288,7 @@ export async function bindClubAdmin(
     if (!targetUser) {
       throw new ClubNotFoundError("用户不存在。");
     }
+    const before = await getAdminUserById(userId, tx);
     const existing = await tx.query.roleAssignments.findFirst({
       where: and(
         eq(roleAssignments.scopeType, "club"),
@@ -297,7 +300,11 @@ export async function bindClubAdmin(
       ),
     });
     if (command && (existing?.id ?? null) !== command.expectedAssignmentId) throw new ClubStatusConflictError("授权已变更，请刷新后重试。");
-    if (command?.action === "revoke" && !existing) return;
+    if (command?.action === "revoke" && !existing) {
+      const snapshot = await getAdminUserById(userId, tx);
+      if (!snapshot || snapshot.roleAssignments.length > 1000) throw new ClubValidationError("用户赋权超过1000项，请先整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+      return snapshot;
+    }
 
     if (existing) {
       await tx.update(roleAssignments).set(command?.action === "revoke" ? { revokedAt: new Date() } : { expiresAt: command?.expiresAt ? new Date(command.expiresAt) : null }).where(eq(roleAssignments.id, existing.id));
@@ -330,6 +337,14 @@ export async function bindClubAdmin(
       });
     }
     await assertCurrentClubWriteAuthorization(tx, grantedBy, clubSlug, "grant");
+    const snapshot = await getAdminUserById(userId, tx);
+    if (!snapshot || snapshot.roleAssignments.length > 1000) throw new ClubValidationError("用户赋权超过1000项，请先整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+    await tx.insert(eventLogs).values({
+      userId: grantedBy, eventType: "admin.user.updated", targetType: "user", targetId: userId, sourcePage: "/api/admin/users/[id]",
+      metadataJson: { method: "PATCH", fromStatus: targetUser.status, toStatus: snapshot.status,
+        fromRoles: before?.roleAssignments.map(item => item.role) ?? [], toRoles: snapshot.roleAssignments.map(item => item.role) },
+    });
+    return snapshot;
   });
 }
 

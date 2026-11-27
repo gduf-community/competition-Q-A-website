@@ -66,9 +66,8 @@ function fixture(mode: Mode = "active", role = "super_admin", clubScopes: string
     },
     "@/server/repositories/user-repository": {
       getAdminUserById: async () => { state.targetReads++; return target(); },
-      updateUserStatus: async () => { state.writes++; return target(); },
-      replaceUserRoleAssignments: async (input: { assignments: { role: string }[] }) => {
-        state.writes++; state.targetRoles = input.assignments.map(item => item.role); return target();
+      updateAdminUser: async (input: { assignments?: { role: string }[] }) => {
+        state.writes++; if (input.assignments) state.targetRoles = input.assignments.map(item => item.role); return target();
       },
       deleteUserWithRelatedData: async () => { state.writes++; return { name: "合成目标", emailHash: "synthetic", emailMasked: "s***" }; },
     },

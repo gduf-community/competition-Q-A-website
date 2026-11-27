@@ -36,6 +36,20 @@ test("gallery security evidence follows current SQL and rejects bypassed final q
   assert.ok(checkInheritance(changed, policy, policy.baseline, "api").some(message => message.startsWith(route + ": new/affected")));
 });
 const waiver = "not-applicable: This isolated read-only synthetic fixture has no business data or state to mutate.";
+test("user update evidence requires a reachable transaction and invalidates bypassed commands", () => {
+  const files = workingFiles(process.cwd()), route = "src/app/api/admin/users/[id]/route.ts";
+  const ref = "src/server/repositories/user-repository.ts#updateAdminUser";
+  const graph = sourceGraph(files);
+  assert.ok(graph.witnesses(route, "PATCH").get(ref)?.has("audit"));
+  assert.ok(graph.witnesses(route, "PATCH").get(ref)?.has("responseLimit"));
+  const changed = new Map(files);
+  changed.set(route, files.get(route).replace("await updateAdminUser({", "await bypassedUserCommand({"));
+  const bypass = sourceGraph(changed);
+  assert.notEqual(bypass.entries.get(route).digest, graph.entries.get(route).digest);
+  assert.ok(!bypass.witnesses(route, "PATCH").get(ref)?.has("audit"));
+  const policy = JSON.parse(fs.readFileSync(".github/security-policy.json", "utf8"));
+  assert.ok(checkInheritance(changed, policy, policy.baseline, "api").some(message => message.startsWith(route + ": new/affected")));
+});
 function fixture(route = 'import { withApiGuard as guarded } from "@/lib/security/api-guard"; export async function POST(request) { return guarded(request,{auth:true},async()=>new Response("ok")); }') {
   const files = new Map([[entry, route], ["src/lib/security/api-guard.ts", "export async function withApiGuard(request, options, handler) { return handler(); }"], [negative.file, `import {test} from "node:test"; test(${JSON.stringify(negative.name)},()=>{});`]]);
   const proof = { controls: { ...Object.fromEntries(controls.map(name => [name, waiver])), authentication: guard } };

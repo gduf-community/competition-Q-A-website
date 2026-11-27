@@ -78,7 +78,7 @@
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
-          "listAdminUsers"
+          "listAdminUsers", "getAdminUserById"
         ],
         "src/server/repositories/observability-repository.ts": [
           "listApiErrorLogs",
