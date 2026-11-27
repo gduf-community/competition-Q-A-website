@@ -1622,10 +1622,24 @@ test("split Web question pages show current commands, scoped capabilities and pa
 });
 
 test("split management Web preserves all existing page routes and API-owned capabilities", {skip: !webDirectory}, async () => {
-  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/clubs/reviews", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation", "/me/clubs", "/me/clubs/" + clubsData[0].id]) {
+  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation"]) {
     const response = await request(route, {headers: {cookie: adminCookie}});
     assert.equal(response.status, 200, route); assertSecurity(response, true);
     const html = await response.text(); assert.ok(!html.includes("服务暂不可用"), route);
+  }
+  // Legacy URLs must resolve to the one current workbench, including streamed redirects.
+  for (const [route, target] of [["/me/clubs", "/admin/clubs"], ["/admin/clubs/reviews", "/admin/clubs"],
+    ["/me/clubs/" + clubsData[0].id, "/admin/clubs/" + clubsData[0].id + "/contents"]]) {
+    const response = await request(route, { headers: { cookie: adminCookie } });
+    assertSecurity(response, true);
+    if (response.status === 307) assert.equal(new URL(response.headers.get("location")!, origin).pathname, target);
+    else {
+      assert.equal(response.status, 200, route);
+      assert.ok((await response.text()).includes(`NEXT_REDIRECT;replace;${target};307;`), route);
+    }
+    const destination = await request(target, { headers: { cookie: adminCookie } });
+    assert.equal(destination.status, 200, target); assertSecurity(destination, true);
+    assert.ok(!(await destination.text()).includes("服务暂不可用"), target);
   }
   const student = await request("/admin", {headers: {cookie: studentCookie}});
   const forbiddenPage = async (response: Response) => {
