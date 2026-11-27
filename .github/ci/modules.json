@@ -24,6 +24,7 @@
     ".env.example"
   ],
   "globalTests": [
+    "tests/ci/feature-verification.test.mjs",
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/database/award-members.test.ts",
