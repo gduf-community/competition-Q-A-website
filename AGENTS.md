@@ -7,7 +7,7 @@
 
 本仓是学院竞赛管理与问答平台 API：src/app/api、src/server、src/lib、scripts、tests、data 和 docs。完整页面、组件、SSR、BFF 与前端测试归 gduf-community/ai-data-competitions-ui，禁止 UI 或 Server Actions 回流。
 
-Node.js 22.23.3、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-only；start 不执行迁移。迁移由单一 release runner 显式 db:migrate，SQL 与权限变更同步对应文档。
+Node.js 22.23.5、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-only；start 不执行迁移。迁移由单一 release runner 显式 db:migrate，SQL 与权限变更同步对应文档。
 
 保留现有业务权限、当前有效赋权、对象归属、状态机、事务与 HTTP 契约；菜单不能授权。优先修改既有入口，不做无关重构或预先抽象。
 

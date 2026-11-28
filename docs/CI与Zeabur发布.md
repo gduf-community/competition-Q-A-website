@@ -8,7 +8,7 @@ API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运�
 
 [workflow](../.github/workflows/ci.yml)响应批准的 `pull_request_review` 或 `workflow_dispatch`。批准事件核对review提交、事件head/base与当前live PR一致，所有checkout、产物与 `CI approved` 状态绑定批准的精确HEAD；新提交不能沿用旧批准。手动 `base_sha` 填完整40位SHA做模块影响分析，留空检查全部模块。保留 plan、modules、quality、build、database，安全检查分别由 security-inheritance、dependency-audit、secret-scanning 和 sast 执行；`CI required` 要求全部成功。
 
-固定 Node.js 22.23.3、pnpm 10.34.5，冻结唯一锁文件。`pnpm run ci` 执行 lint/API 边界、typecheck、权限/单元/CI 规则回归与 API build；模块矩阵检查登记的后端源码与专项测试。
+固定 Node.js 22.23.5、pnpm 10.34.5，冻结唯一锁文件。`pnpm run ci` 执行 lint/API 边界、typecheck、权限/单元/CI 规则回归与 API build；模块矩阵检查登记的后端源码与专项测试。
 
 PostgreSQL job 使用本次随机创建的 loopback 合成测试库，验证迁移、事务、身份、权限与对象边界；构建 API 和工作流内固定 companion Web SHA 后执行双进程 HTTP 回归。单独 API 的 Web 专项跳过须单列，不以单测替代 DB/HTTP 证据。CI 不读取生产密钥或连接。
 
