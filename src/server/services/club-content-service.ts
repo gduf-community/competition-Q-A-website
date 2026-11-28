@@ -18,7 +18,7 @@ import { bindClubAdmin, createClubContentRecord, updateClubContentRecord, change
 export async function updateClubAdminAssignment(actor: ClubPermissionActor, userId: string, command: { clubSlug: string; action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null }, meta: OperationMeta = {}) {
   actor = await currentClubActor(actor.userId);
   assertCanManageClubAdmins(actor);
-  await bindClubAdmin(command.clubSlug, userId, actor.userId, { ...meta, operatorId: actor.userId }, command);
+  return bindClubAdmin(command.clubSlug, userId, actor.userId, { ...meta, operatorId: actor.userId }, command);
 }
 
 async function currentClubActor(userId: string) {

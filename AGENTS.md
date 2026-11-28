@@ -24,6 +24,7 @@ Node.js 22.23.5、pnpm 10.34.5、唯一冻结锁文件。build/start 默认 API-
 | 官方获奖 Schema 变化须与指定 Web 实际适配器、命令、查询和 BFF 对拍；不能用旧 companion 缺能力为由绿色跳过 | `pnpm test:contracts` 要求显式绝对 `TEST_WEB_DIRECTORY`，缺配置/模块失败；CI 配对 job 必跑；实际 DB/HTTP 继续验证生产者与消费者 |
 | 社团命令只能确认本次事务提交的行版本，创建重放不能接受他人后续修订 | `club-repository` 返回事务行快照；`tests/database/applications.test.ts` 的 COMMIT 后交错测试与 `tests/runtime/security-http.test.ts` 的创建重放/409 通过 `pnpm test:db`、`pnpm test:http` 和 PostgreSQL CI 执行 |
 | 社团及用户JSON写入先鉴权，再按实际字节限1MiB；退役命令不消费body，删除用户严格刷新当前授权 | `readBoundedJson` 与 `tests/unit/bounded-json.test.ts` 覆盖分块/伪长度/取消/合法最大正文/撤权/503，由clubs模块和全量CI执行；真实HTTP补验无业务副作用 |
-| 完整集合不能静默截断：社团内容/管理员最多1000、联系方式50、用户响应赋权1000；允许历史超量数据向限内收敛 | 具体仓储SQL MAX+1在hydrate/解密前拒绝；用户PATCH预检与响应限制；DB/HTTP/真实route oracle执行，未宣称全库内存预算或用户修改原子性 |
+| 完整集合不能静默截断：社团内容/管理员最多1000、联系方式50、用户响应赋权1000；允许历史超量数据向限内收敛 | 具体仓储SQL MAX+1在hydrate/解密前拒绝；用户PATCH预检及事务内返回快照限制；DB/HTTP/真实route oracle执行，未宣称全库内存预算 |
+| 用户 PATCH 的状态与非社团角色、返回快照和审计必须同事务；社团命令单独提交，响应不能包含他人提交后的赋权 | `updateAdminUser` 与 `bindClubAdmin` 锁定用户并形成限内快照；`user commands` DB 回归覆盖 COMMIT 后交错、超限回滚/收敛和锁等待撤权，真实 HTTP 覆盖无效比赛/审计失败回滚，由原 DB/HTTP CI 执行；性质索引为 `users.atomic_update` |
 | Next不得回退到GHSA-mfr8-8qww-v76h受影响版本 | `check-framework.mjs` 拒绝低于16.4.5，`tests/ci/toolchain.test.mjs` 以真实子进程验证匹配manifest也不能接受16.4.4；框架检查与依赖审计由CI执行 |
 | Schema专项合入后，仅可从可信base的Git祖先恢复已审旧入口；旧摘要须确实获批、非Schema依赖不能变、两层专属负向测试必须仍可执行 | `inheritedBaseline` 校验base Schema review与旧入口精确快照，最多查12个policy祖先；`tests/ci/security.test.mjs` 覆盖后续PR、候选变更、非Schema变更、未审入口、失效review及删除/skip两层证据，不修改存量baseline |

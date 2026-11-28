@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "components": {
+    "web": {
+      "repository": "gduf-community/ai-data-competitions-ui",
+      "ref": "main"
+    }
+  },
+  "inputs": [
+    "database_schema",
+    "fixture"
+  ],
+  "features": [
+    {
+      "id": "clubs.publish",
+      "description": "社团草稿保存、发布、并发冲突和当前授权。",
+      "documentation": [
+        "docs/modules/社团与内容管理.md",
+        "docs/开发环境与生产环境差异.md",
+        "docs/modules/工程与发布.md"
+      ],
+      "checks": [
+        "modules",
+        "club-input",
+        "build",
+        "club-db",
+        "paired-http"
+      ]
+    },
+    {
+      "id": "uploads.private",
+      "description": "同一对象 key 的 scope、归属和在途授权。",
+      "documentation": [
+        "docs/modules/上传与富文本.md"
+      ],
+      "checks": [
+        "modules",
+        "upload-auth",
+        "build",
+        "paired-http"
+      ]
+    },
+    {
+      "id": "official_awards.contract",
+      "description": "官方名单真实生产者与指定 Web 消费者契约、冲突和导出。",
+      "documentation": [
+        "docs/官方获奖导入.md",
+        "docs/modules/工程与发布.md"
+      ],
+      "checks": [
+        "modules",
+        "award-contract",
+        "build",
+        "paired-http"
+      ]
+    },
+    {
+      "id": "users.atomic_update",
+      "description": "状态与角色、审计、返回快照同事务；撤权和超限回滚。",
+      "documentation": [
+        "docs/modules/权限与用户管理.md"
+      ],
+      "checks": [
+        "modules",
+        "club-input",
+        "build",
+        "user-db",
+        "paired-http"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "modules",
+      "kind": "command",
+      "command": [
+        "node",
+        "scripts/module-ci.mjs",
+        "check"
+      ],
+      "properties": [
+        "engineering.module_boundaries"
+      ],
+      "requires": [],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "club-input",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/unit/bounded-json.test.ts"
+      ],
+      "properties": [
+        "clubs.auth_before_body",
+        "users.bounded_commands"
+      ],
+      "requires": [],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "upload-auth",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/unit/upload-authorization.test.ts"
+      ],
+      "properties": [
+        "uploads.current_authorization",
+        "uploads.same_key_scope"
+      ],
+      "requires": [],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "award-contract",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/contracts/official-awards.test.ts"
+      ],
+      "properties": [
+        "official_awards.contract_compatibility"
+      ],
+      "requires": [
+        "TEST_WEB_DIRECTORY"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "build",
+      "kind": "command",
+      "command": [
+        "node",
+        "scripts/build-api.mjs"
+      ],
+      "properties": [
+        "engineering.api_build"
+      ],
+      "requires": [],
+      "timeoutSeconds": 900
+    },
+    {
+      "id": "club-db",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "--test-name-pattern",
+        "club",
+        "tests/database/applications.test.ts"
+      ],
+      "properties": [
+        "clubs.current_authorization",
+        "clubs.cas",
+        "clubs.committed_snapshot"
+      ],
+      "requires": [
+        "TEST_DATABASE_URL"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "user-db",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "--test-name-pattern",
+        "user commands|club assignment commands",
+        "tests/database/applications.test.ts"
+      ],
+      "properties": [
+        "users.atomic_snapshot",
+        "users.locked_authorization",
+        "users.collection_rollback"
+      ],
+      "requires": [
+        "TEST_DATABASE_URL"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "paired-http",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/runtime/security-http.test.ts"
+      ],
+      "properties": [
+        "clubs.http_lifecycle",
+        "uploads.http_authorization",
+        "official_awards.http_contract",
+        "users.atomic_update"
+      ],
+      "requires": [
+        "TEST_DATABASE_URL",
+        "TEST_WEB_DIRECTORY"
+      ],
+      "timeoutSeconds": 1200
+    }
+  ]
+}

@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
 import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage, executeClubContentAction } from "@/server/services/club-content-service";
-import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
+import { getAdminUserById, replaceUserRoleAssignments, updateAdminUser } from "@/server/repositories/user-repository";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 import { getClubContentById, getClubContacts, listClubAdmins, listClubContents, listContentsForReview, submitClubContentForReview } from "@/server/repositories/club-repository";
 import { createExperiencePost, updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
@@ -2135,6 +2135,48 @@ test("export scan preserves latest-result dedupe across page boundaries and enfo
   await records(10_001, "rejected", true);
   await assert.rejects(listApplicationsForExport(filters), /10000/);
   assert.deepEqual(await listApplicationsForExport({ ...filters, allowedCompetitionIds: [] }), []);
+});
+
+test("user commands retain their committed bounded snapshot after a concurrent grant", async t => {
+  const admin = await fixture(), target = await fixture();
+  const userId = target.applicantUserId!, grantedBy = admin.applicantUserId!;
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'super_admin','global')", [grantedBy]);
+  const db = getDb(), transact = db.transaction.bind(db);
+  let interleave = true;
+  t.mock.method(db, "transaction", async (work: Parameters<typeof db.transaction>[0], config: Parameters<typeof db.transaction>[1]) => {
+    const result = await transact(work, config);
+    if (interleave) {
+      interleave = false;
+      await query("INSERT INTO role_assignment(user_id,role,scope_type) SELECT $1,'analytics_viewer','global' FROM generate_series(1,1000)", [userId]);
+    }
+    return result;
+  });
+  const result = await updateAdminUser({ userId, grantedBy, status: "disabled", assignments: [{ role: "business_admin" }] });
+  assert.equal(result.status, "disabled");
+  assert.deepEqual(result.roleAssignments.map(item => item.role), ["business_admin"]);
+  assert.equal((await getAdminUserById(userId))!.roleAssignments.length, 1001);
+  await assert.rejects(updateAdminUser({ userId, grantedBy, status: "active" }), error => error instanceof ClubValidationError && error.status === 413);
+  assert.equal((await query('SELECT status FROM "user" WHERE id=$1', [userId])).rows[0].status, "disabled");
+  const reduced = await updateAdminUser({ userId, grantedBy, status: "active", assignments: [{ role: "student_user" }] });
+  assert.equal(reduced.status, "active"); assert.equal(reduced.roleAssignments.length, 1);
+});
+
+test("user commands recheck authority after a lock wait and serialize the role set", async () => {
+  const admin = await fixture(), target = await fixture();
+  const userId = target.applicantUserId!, grantedBy = admin.applicantUserId!;
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'super_admin','global')", [grantedBy]);
+  const blocker = await testPool.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE', [grantedBy]);
+    await blocker.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [grantedBy]);
+    pending = updateAdminUser({ userId, grantedBy, status: "disabled" }).then(() => null, error => error);
+    await waitForDatabaseLock('%user%', 'transactionid');
+    await blocker.query("COMMIT");
+    assert.ok(await pending instanceof ClubForbiddenError);
+    assert.equal((await query('SELECT status FROM "user" WHERE id=$1', [userId])).rows[0].status, "active");
+  } finally { await blocker.query("ROLLBACK"); await pending; blocker.release(); }
 });
 
 test("club assignment commands preserve other grants, compare IDs and refresh current capabilities", async () => {

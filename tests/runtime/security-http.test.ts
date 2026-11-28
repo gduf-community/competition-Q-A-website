@@ -242,6 +242,52 @@ function apiRequest(route: string, init: RequestInit = {}) {
   return fetch(apiOrigin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 
+if (process.env.TEST_CLUB_BROWSER_FIXTURE) test("club browser verification fixture", async () => {
+  if (!browserDoneFile || !webDirectory) throw new Error("Browser verification requires the paired disposable harness");
+  const clubSlug = clubsData[0].id;
+  const headers = { origin, cookie: adminCookie, "x-csrf-token": csrf };
+  const image = await sharp({ create: { width: 4, height: 4, channels: 3, background: "blue" } }).png().toBuffer();
+  const form = new FormData(); form.set("scope", "club"); form.set("clubSlug", clubSlug);
+  form.set("files", new File([new Uint8Array(image)], "synthetic-browser.png", { type: "image/png" }));
+  const uploaded = await request("/api/uploads", { method: "POST", headers, body: form });
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const created = await request(`/api/admin/clubs/${clubSlug}/contents`, { method: "POST", headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ commandId: randomUUID(), contentType: "announcement", title: "治理合成草稿", content: "<p>治理合成正文</p>", coverImage: (await uploaded.json()).files[0].publicUrl }) });
+  assert.equal(created.status, 201, await created.clone().text());
+  const data = (await created.json()).data;
+  await writeFile(process.env.TEST_CLUB_BROWSER_FIXTURE!, JSON.stringify({ origin, clubSlug, contentId: data.id }));
+});
+
+test("user update commands are atomic on invalid assignments and audit failures", async () => {
+  const target = await piiOperator([]);
+  const send = (body: unknown) => apiRequest(`/api/admin/users/${target.id}`, {
+    method: "PATCH", headers: { cookie: adminCookie, origin, "x-csrf-token": csrf, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const invalid = await send({ status: "disabled", roleAssignments: [{ role: "competition_admin", competitionId: randomUUID() }] });
+  assert.equal(invalid.status, 400, await invalid.text());
+  assert.equal((await pool.query('SELECT status FROM "user" WHERE id=$1', [target.id])).rows[0].status, "active",
+    "a rejected combined command must not commit the status first");
+  await pool.query(`CREATE FUNCTION reject_user_update_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.event_type='admin.user.updated' THEN RAISE EXCEPTION 'synthetic_user_audit_failure'; END IF; RETURN NEW; END $$`);
+  await pool.query("CREATE TRIGGER reject_user_update_audit BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION reject_user_update_audit()");
+  try {
+    const rejected = await send({ status: "disabled", roleAssignments: [{ role: "business_admin" }] });
+    assert.equal(rejected.status, 400, await rejected.text());
+    assert.equal((await pool.query('SELECT status FROM "user" WHERE id=$1', [target.id])).rows[0].status, "active");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM role_assignment WHERE user_id=$1 AND revoked_at IS NULL AND role='business_admin'", [target.id])).rows[0].n, 0);
+  } finally {
+    await pool.query("DROP TRIGGER reject_user_update_audit ON event_log");
+    await pool.query("DROP FUNCTION reject_user_update_audit()");
+  }
+  const saved = await send({ status: "disabled", roleAssignments: [{ role: "business_admin" }] });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  const payload = await saved.json();
+  assert.equal(payload.user.status, "disabled");
+  assert.deepEqual(payload.user.roleAssignments.map((grant: { role: string }) => grant.role), ["business_admin"]);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM event_log WHERE target_id=$1 AND event_type='admin.user.updated'", [target.id])).rows[0].n, 1);
+});
+
 test("hall of fame 189 HTTP enforces current permission, bounds invites and prevents direct activation", async () => {
   const { adminHallOfFameEntryResponseSchema, hallOfFameCandidatesResponseSchema } = await import("@/lib/contracts/hall-of-fame");
   const candidate = await piiOperator([]);
@@ -1576,10 +1622,24 @@ test("split Web question pages show current commands, scoped capabilities and pa
 });
 
 test("split management Web preserves all existing page routes and API-owned capabilities", {skip: !webDirectory}, async () => {
-  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/clubs/reviews", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation", "/me/clubs", "/me/clubs/" + clubsData[0].id]) {
+  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation"]) {
     const response = await request(route, {headers: {cookie: adminCookie}});
     assert.equal(response.status, 200, route); assertSecurity(response, true);
     const html = await response.text(); assert.ok(!html.includes("服务暂不可用"), route);
+  }
+  // Legacy URLs must resolve to the one current workbench, including streamed redirects.
+  for (const [route, target] of [["/me/clubs", "/admin/clubs"], ["/admin/clubs/reviews", "/admin/clubs"],
+    ["/me/clubs/" + clubsData[0].id, "/admin/clubs/" + clubsData[0].id + "/contents"]]) {
+    const response = await request(route, { headers: { cookie: adminCookie } });
+    assertSecurity(response, true);
+    if (response.status === 307) assert.equal(new URL(response.headers.get("location")!, origin).pathname, target);
+    else {
+      assert.equal(response.status, 200, route);
+      assert.ok((await response.text()).includes(`NEXT_REDIRECT;replace;${target};307;`), route);
+    }
+    const destination = await request(target, { headers: { cookie: adminCookie } });
+    assert.equal(destination.status, 200, target); assertSecurity(destination, true);
+    assert.ok(!(await destination.text()).includes("服务暂不可用"), target);
   }
   const student = await request("/admin", {headers: {cookie: studentCookie}});
   const forbiddenPage = async (response: Response) => {

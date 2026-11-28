@@ -110,6 +110,7 @@ const mechanismControls = new Map([
   ["src/server/repositories/club-repository.ts#listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
   ["src/app/api/clubs/[slug]/contents/[id]/route.ts#toPublicClubContent", ["sensitiveData"]],
   ["src/app/api/admin/users/[id]/route.ts#assertUserRoleAssignmentLimit", ["responseLimit"]],
+  ["src/server/repositories/user-repository.ts#updateAdminUser", ["audit", "responseLimit"]],
   ["scripts/migrate-club-workflow.ts#migrateClubWorkflow", ["schema", "audit", "stateMachine"]],
   ...["createClubContentSchema", "getUpdateClubContentSchema", "clubContentCommandSchema", "upsertContactsSchema"].map(symbol =>
     [`src/lib/validation/club-content-schema.ts#${symbol}`, ["schema"]]),

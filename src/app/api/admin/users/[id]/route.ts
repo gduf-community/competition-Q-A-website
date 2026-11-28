@@ -16,8 +16,7 @@ import { readBoundedJson } from "@/app/api/club-error-response";
 import {
   deleteUserWithRelatedData,
   getAdminUserById,
-  replaceUserRoleAssignments,
-  updateUserStatus,
+  updateAdminUser,
 } from "@/server/repositories/user-repository";
 
 const updateUserSchema = z
@@ -117,46 +116,18 @@ export async function PATCH(
       let updated = existing;
       if (body.clubAssignment) {
         if (body.status || body.roleAssignments) return NextResponse.json({ message: "社团授权须单独提交，避免部分更新。" }, { status: 422 });
-        await updateClubAdminAssignment(buildClubPermissionActor(sessionUser), id, body.clubAssignment, { operatorName: sessionUser.name });
-        updated = (await getAdminUserById(id)) ?? updated;
-      }
-      if (body.status) {
-        updated = (await updateUserStatus(id, body.status)) ?? updated;
-      }
-
-      if (body.roleAssignments) {
-        updated =
-          (await replaceUserRoleAssignments({
-            userId: id,
-            assignments: body.roleAssignments.map((item) => ({
+        updated = await updateClubAdminAssignment(buildClubPermissionActor(sessionUser), id, body.clubAssignment, { operatorName: sessionUser.name });
+      } else {
+        updated = await updateAdminUser({
+            userId: id, status: body.status,
+            assignments: body.roleAssignments?.map((item) => ({
               role: item.role,
               competitionId: item.competitionId ?? null,
             })),
             grantedBy: sessionUser.id,
-          })) ?? updated;
+            referrer: guardedRequest.headers.get("referer"),
+          });
       }
-
-      await reportEvent({
-        userId: sessionUser.id ?? null,
-        eventType: "admin.user.updated",
-        targetType: "user",
-        targetId: id,
-        sourcePage: "/api/admin/users/[id]",
-        referrer: guardedRequest.headers.get("referer"),
-        metadata: {
-          method: guardedRequest.method,
-          fromStatus: existing.status,
-          toStatus: body.status ?? existing.status,
-          fromRoles: existing.roleAssignments.map((item) => item.role),
-          toRoles:
-            body.roleAssignments?.map((item) => item.role) ??
-            existing.roleAssignments.map((item) => item.role),
-        },
-      });
-
-      // A concurrent grant may change readback after the command committed.
-      // Fail explicitly instead of returning an unbounded or truncated role set.
-      assertUserRoleAssignmentLimit(updated.roleAssignments.length);
       return NextResponse.json({ user: updated });
     },
   );
