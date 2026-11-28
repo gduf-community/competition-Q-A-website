@@ -11,7 +11,7 @@ test('synthetic build pair → isolated OSS transport → signed source/peer rec
  const dir=options[unit+'Dir'];await mkdir(dir,{mode:0o700});
  const result=spawnSync('/usr/bin/python3',['-I','-c',`import tarfile,io,sys\nwith tarfile.open(sys.argv[1],'w:gz') as t:\n for n in [sys.argv[2],'ecs-start.mjs']:\n  i=tarfile.TarInfo(n);i.size=9;t.addfile(i,io.BytesIO(b'synthetic'))`,path.join(dir,'runtime.tar.gz'),unit==='api'?'build/api/server.js':'server.js'],{env:{PATH:'/usr/bin:/bin'},encoding:'utf8'});
  assert.equal(result.status,0);
- await writeFile(path.join(dir,'runtime-manifest.json'),JSON.stringify({version:1,unit,repository:'gduf-community/'+(unit==='api'?'competition-Q-A-website':'ai-data-competitions-ui'),sha:options[unit+'Sha'],companionSha:options[(unit==='api'?'web':'api')+'Sha'],payloadSha256:hash(await readFile(path.join(dir,'runtime.tar.gz'))),lockSha256:'d'.repeat(64),node:'v22.23.3',platform:'linux',arch:'x64',server:unit==='api'?'build/api/server.js':'server.js'}));
+ await writeFile(path.join(dir,'runtime-manifest.json'),JSON.stringify({version:1,unit,repository:'gduf-community/'+(unit==='api'?'competition-Q-A-website':'ai-data-competitions-ui'),sha:options[unit+'Sha'],companionSha:options[(unit==='api'?'web':'api')+'Sha'],payloadSha256:hash(await readFile(path.join(dir,'runtime.tar.gz'))),lockSha256:'d'.repeat(64),node:'v22.23.5',platform:'linux',arch:'x64',server:unit==='api'?'build/api/server.js':'server.js'}));
  }
  const verifiedPlan=await plan(options);await writeFile(options.planPath,JSON.stringify(verifiedPlan,null,2)+'\n',{mode:0o600});
  const clock=100000,client={

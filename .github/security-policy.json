@@ -6574,6 +6574,381 @@
           "name": "feature evidence rejects skipped commands missing environments and dirty revisions"
         }
       ]
+    },
+    {
+      "entry": "scripts/release-ecs.mjs",
+      "sha256": "fdbd6ed2375dbfe65089fe2d80c4bfd5a6593c995c16fb1e6bab5bcc109f9adc",
+      "scope": "Offline API builder. It checks the toolchain and a clean candidate before building with an allowlisted environment.",
+      "controls": {
+        "authentication": "not-applicable: Service identity and signed-in sessions are checked when the application handles requests.",
+        "authorization": "not-applicable: Object and field access decisions belong to the API handling each request.",
+        "currentPermissions": "not-applicable: The local CLI does not resolve accounts or read current membership or role data.",
+        "origin": "not-applicable: Browser Origin checks belong to request handlers. Launcher origin settings identify trusted backend endpoints.",
+        "rateLimit": "not-applicable: The CLI runs once per build or service start and has no network request intake.",
+        "schema": "not-applicable: Request schemas apply in HTTP handlers. This CLI validates its own toolchain settings.",
+        "bodyLimit": "not-applicable: The CLI accepts no network request body or multipart stream.",
+        "responseLimit": "not-applicable: The CLI produces no browser or service response body.",
+        "cache": "not-applicable: No HTTP response or shared application cache is produced by this entry.",
+        "sensitiveData": "not-applicable: The version guard reports a fixed version requirement without including environment values.",
+        "audit": "not-applicable: Application audit events belong to user and administrative mutations. A version mismatch terminates the local command.",
+        "stateMachine": "not-applicable: This CLI neither changes business records nor activates an ECS release."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline build rejects the previous Node before invoking build tools"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/ecs/start-runtime.mjs",
+      "sha256": "101e989a7fa2df24d092413cf0bc36b7241e26d112b3e2ed2c0dff1ae55215fd",
+      "scope": "API startup validates runtime configuration before binding the application to loopback.",
+      "controls": {
+        "authentication": "not-applicable: Service identity and signed-in sessions are checked when the application handles requests.",
+        "authorization": "not-applicable: Object and field access decisions belong to the API handling each request.",
+        "currentPermissions": "not-applicable: The local CLI does not resolve accounts or read current membership or role data.",
+        "origin": "not-applicable: Browser Origin checks belong to request handlers. Launcher origin settings identify trusted backend endpoints.",
+        "rateLimit": "not-applicable: The CLI runs once per build or service start and has no network request intake.",
+        "schema": "not-applicable: Request schemas apply in HTTP handlers. This CLI validates its own toolchain settings.",
+        "bodyLimit": "not-applicable: The CLI accepts no network request body or multipart stream.",
+        "responseLimit": "not-applicable: The CLI produces no browser or service response body.",
+        "cache": "not-applicable: No HTTP response or shared application cache is produced by this entry.",
+        "sensitiveData": "not-applicable: The version guard reports a fixed version requirement without including environment values.",
+        "audit": "not-applicable: Application audit events belong to user and administrative mutations. A version mismatch terminates the local command.",
+        "stateMachine": "not-applicable: This CLI neither changes business records nor activates an ECS release."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "API launcher rejects the previous Node before starting the server"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/verify-runtime-pair.mjs",
+      "sha256": "18fdd2ccbc5ed99703e3fff5e71a462d4d6279875f7256cb14eb5236198a8643",
+      "scope": "The local verifier compares both trusted SHAs, reciprocal companion fields, platform, runtime and payload digests.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/runtime-pair.test.mjs",
+          "name": "pair verification rejects the previous Node on either side"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/release-plan.mjs",
+      "sha256": "9e0b4e56824e63e73a6d20121207e6773689f651c5ffa6bb1fd111136097784d",
+      "scope": "Planning validates artifact size, manifest identity, reciprocal hashes and the migration allowlist; execution stays disabled.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/deliver-pair.mjs",
+      "sha256": "b019d469a665d2f95f635bbac78b9a0ca64aef252464d45438e84406dd0bdf43",
+      "scope": "The trusted delivery job checks administrator identity, source ancestry and the exact four-file boundary before upload.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/upload-pair.mjs",
+      "sha256": "b17c2c8c07e818d6fbbaa581ef8e80118a4fe3443377dca099916cd1390794de",
+      "scope": "The upload-only role delivers verified bytes after rechecking the persisted plan and request identity.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/execution-contract.mjs",
+      "sha256": "2c86fdef454cc90324b0dfe118f3b46eb2961d6279403abc5945548d5fdc3e8a",
+      "scope": "The offline transaction exercise checks request-bound proofs and rejects replay. executeProduction rejects every caller.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/first-update-contract.mjs",
+      "sha256": "33d12a699ec64f06183cdc778015a1af16d2a4c845bbe22401376860608b4897",
+      "scope": "The one-shot helper contract restricts the target, exact source pair and SQL digests to the fixed first-update inventory.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/production-adapters.mjs",
+      "sha256": "92f6f41becfc0c8f06a5b2dc7d5188bd73a35889dafbf86d2e6f622a91e875c8",
+      "scope": "The unwired adapter protocol checks approval identity, phase proofs, helper results and rollback eligibility.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/execution-contract.test.mjs",
+      "sha256": "96d259619ddf4d18db91bd848bdff5a1babe06f4e46b74b7e695f0d39d523eca",
+      "scope": "The execution-contract suite exercises release controls with local fixtures and explicit negative assertions.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/first-update-contract.test.mjs",
+      "sha256": "a2bfbf15ee4aba5929b5d604eec31872e8aa84b90bf37e9cd9cff665f58b84ba",
+      "scope": "The first-update-contract suite exercises release controls with local fixtures and explicit negative assertions.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/isolation.test.mjs",
+      "sha256": "ea9ae1d2a6b800eb3bcf41d33f8204de653c1d0158bac9de60a26a5f4362ec4e",
+      "scope": "The isolation suite exercises release controls with local fixtures and explicit negative assertions.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/offline-flow.test.mjs",
+      "sha256": "18301750c022284440d33ad5532d06c5f12af334d7558ed4567c06130cf37fea",
+      "scope": "The offline-flow suite exercises release controls with local fixtures and explicit negative assertions.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/production-adapters.test.mjs",
+      "sha256": "e95dec27ca8855016e62c76f19aeb948018bcf86fd6879868e885868c9354b34",
+      "scope": "The production-adapters suite exercises release controls with local fixtures and explicit negative assertions.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
+    },
+    {
+      "entry": "deploy/release/release-plan.test.mjs",
+      "sha256": "911092a372a028cf9d40eb70583c1f4eb70443c45f2e92a3c2f11fba38ccf529",
+      "scope": "The release-plan suite exercises release controls with local fixtures and explicit negative assertions.",
+      "controls": {
+        "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
+        "authorization": "not-applicable: Application object authorization is outside this entry; release authority is evaluated within the documented controller boundary.",
+        "currentPermissions": "not-applicable: This code does not resolve current competition-user permissions or membership.",
+        "origin": "not-applicable: There is no browser request or cookie-based Origin boundary at this entry.",
+        "rateLimit": "not-applicable: The entry processes a controller invocation or a local test run, without public per-user request intake.",
+        "schema": "not-applicable: This entry accepts no application request DTO. Release records and trusted inputs are governed by the offline contract tests.",
+        "bodyLimit": "not-applicable: No HTTP upload body is accepted here. Release-specific artifact limits remain enforced by the release planner.",
+        "responseLimit": "not-applicable: There is no application response stream or paginated user data at this entry.",
+        "cache": "not-applicable: This entry does not serve application requests from a shared user or permission cache.",
+        "sensitiveData": "not-applicable: No user record or application secret is added to an output by the Node version change. Release credentials and evidence retain their existing boundaries.",
+        "audit": "not-applicable: Application mutation audit is outside this entry. Release receipts, phase proofs and CI evidence retain their separate scope.",
+        "stateMachine": "not-applicable: This change makes no transition to a competition business object. Release protocol transitions are separately exercised by offline contract tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/ecs-node-version.test.mjs",
+          "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
+        }
+      ]
     }
   ],
   "auditExceptions": [],
