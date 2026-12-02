@@ -1,5 +1,5 @@
 import type { UserRole } from "@/lib/types";
-import { hasRole } from "@/lib/auth/authorization";
+import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import {
   ClubForbiddenError,
   ClubStatusConflictError,
@@ -61,10 +61,7 @@ export function buildClubPermissionActor(
  * business_admin 只有审核与强制下线权限，不能进入社团侧 CRUD 链路。
  */
 export function isPlatformAdminRole(actor: ClubRoleCarrier | UserRole) {
-  return (
-    hasRole(actor, "super_admin") ||
-    hasRole(actor, "temporary_admin")
-  );
+  return isSuperAdminRole(actor);
 }
 
 /** 可审核社团内容的后台角色。 */

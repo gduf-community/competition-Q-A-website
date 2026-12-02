@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { withSecurityHeaders, secureResponse } from "@/lib/security/response-headers";
 import { z } from "zod";
 
-import { isContentManagerRole } from "@/lib/auth/authorization";
+import { isContentManagerRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { reportEvent } from "@/lib/server/observability";
 import {
@@ -21,7 +21,6 @@ import { readUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
-import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { uploadFilesService } from "@/server/services/upload-service";
 import { readPrivateUploadService } from "@/server/services/upload-download-service";
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
@@ -390,7 +389,7 @@ async function postUpload(request: Request) {
 
         if (clubScopedUploads && effectiveClubKey) {
           const isAllowed =
-            isPlatformAdminRole(currentUser) ||
+            isSuperAdminRole(currentUser) ||
             currentUser.scopedClubSlugs.includes(effectiveClubKey);
           if (!isAllowed) {
             await logUploadRejected({

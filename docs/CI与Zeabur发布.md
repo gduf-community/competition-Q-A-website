@@ -10,6 +10,8 @@ API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运�
 
 固定 Node.js 22.23.5、pnpm 10.34.5，冻结唯一锁文件。`pnpm run ci` 执行 lint/API 边界、typecheck、权限/单元/CI 规则回归与 API build；模块矩阵检查登记的后端源码与专项测试。
 
+2026-12-02：quality checkout 保留完整 Git 历史，lint 的模块检查以 plan 核准的 `base_sha` 为 `CI_BASE_SHA`，分别读取 base/head 源码与各自模块归属，拒绝任何新增且处于循环中的模块依赖；即使修改 dependsOn、或两模块已处于同一存量 SCC，也不能新增成环依赖。本地未设置比较基线时使用 HEAD。该检查包括纯类型、重导出和字面量动态 import，允许删除存量循环及新增无环依赖；未宣称已消除存量循环或建立不可绕过的分支保护。
+
 PostgreSQL job 使用本次随机创建的 loopback 合成测试库，验证迁移、事务、身份、权限与对象边界；构建 API 和工作流内固定 companion Web SHA 后执行双进程 HTTP 回归。单独 API 的 Web 专项跳过须单列，不以单测替代 DB/HTTP 证据。CI 不读取生产密钥或连接。
 
 2026-10-27：默认 companion 更新为已包含官方获奖名单及受控下载 BFF 的 Web `2e0db1921b0bdf93047443960f8a98080f074863`，替换尚无这些路由的旧 `0b0d5949`，不以跳过下载检查处理 404。上传 transport 固定源码指纹仅将 CRLF 规范为 LF 后校验，覆盖 Windows 与 Linux checkout，仍拒绝其他源码字节变化。两项均为开发/CI 修复，不改变生产 Web/API 版本或授权规则。

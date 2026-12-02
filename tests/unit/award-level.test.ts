@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as profiles from "@/lib/contracts/profiles";
 import * as sanitize from "@/lib/security/text-sanitize";
 
-function fixture(edit: boolean, options: { createError?: boolean } = {}) {
+function fixture(edit: boolean, options: { createError?: boolean; commitError?: boolean } = {}) {
   let images = 0, deletes = 0, writes = 0;
   let saved: Record<string, unknown> | undefined;
   const require = createRequire(import.meta.url);
@@ -36,7 +36,9 @@ function fixture(edit: boolean, options: { createError?: boolean } = {}) {
     "@/server/repositories/award-showcase-repository": {
       createAwardWithMembers: async (input: Record<string, unknown>) => {
         if (options.createError) throw new Error("synthetic database failure");
-        writes++; saved = input; return { id: "synthetic-award" };
+        writes++; saved = input;
+        if (options.commitError) throw new Error("synthetic lost COMMIT acknowledgement");
+        return { id: "synthetic-award" };
       },
       updateMyAwardLevel: async (_id: string, _owner: string, input: Record<string, unknown>) => { writes++; saved = input; return false; },
     },
@@ -108,7 +110,7 @@ for (const edit of [false, true]) {
   });
 }
 
-test("POST validates members before storage and compensates variants when creation fails", async () => {
+test("POST validates members before storage and retains images when the database outcome is unknown", async () => {
   const memberId = "33333333-3333-4333-8333-333333333333";
   for (const members of [["not-a-uuid"], Array.from({ length: 21 }, (_, index) => `33333333-3333-4333-8333-${String(index).padStart(12, "0")}`)]) {
     const invalid = fixture(false);
@@ -119,5 +121,12 @@ test("POST validates members before storage and compensates variants when creati
   const failing = fixture(false, { createError: true });
   const response = await failing.send(undefined, "金奖", 2026, [memberId]);
   assert.equal(response.status, 500);
-  assert.deepEqual(failing.counts(), { images: 1, deletes: 1, writes: 0 });
+  assert.deepEqual(failing.counts(), { images: 1, deletes: 0, writes: 0 });
+});
+
+test("POST never deletes images referenced by a commit whose acknowledgement was lost", async () => {
+  const route = fixture(false, { commitError: true });
+  assert.equal((await route.send(undefined)).status, 500);
+  assert.equal(route.saved()?.imageUrl, "synthetic-medium.webp");
+  assert.deepEqual(route.counts(), { images: 1, deletes: 0, writes: 1 });
 });

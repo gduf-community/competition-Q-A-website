@@ -29,6 +29,7 @@
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/database/award-members.test.ts",
+    "tests/database/migrations.test.ts",
     "tests/database/hall-of-fame.test.ts",
     "tests/database/hall-of-fame-migration.test.ts",
     "tests/runtime/security-http.test.ts",
@@ -82,7 +83,8 @@
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
-          "listAdminUsers", "getAdminUserById"
+          "listAdminUsers",
+          "getAdminUserById"
         ],
         "src/server/repositories/observability-repository.ts": [
           "listApiErrorLogs",
@@ -163,9 +165,6 @@
         "core",
         "security",
         "profiles",
-        "questions",
-        "registrations",
-        "notices",
         "portal"
       ],
       "unitTests": [],
@@ -201,8 +200,7 @@
       "dependsOn": [
         "core",
         "security",
-        "competitions",
-        "portal"
+        "competitions"
       ],
       "unitTests": [
         "tests/unit/application-contracts.test.ts"
@@ -242,9 +240,13 @@
         "security",
         "portal"
       ],
-      "unitTests": ["tests/unit/bounded-json.test.ts"],
+      "unitTests": [
+        "tests/unit/bounded-json.test.ts"
+      ],
       "publicSymbols": {
-        "src/app/api/club-error-response.ts": ["readBoundedJson"]
+        "src/app/api/club-error-response.ts": [
+          "readBoundedJson"
+        ]
       }
     },
     "profiles": {
@@ -291,7 +293,6 @@
         "core",
         "security",
         "competitions",
-        "registrations",
         "portal"
       ],
       "unitTests": [
@@ -342,8 +343,7 @@
       "dependsOn": [
         "core",
         "security",
-        "competitions",
-        "portal"
+        "competitions"
       ],
       "unitTests": [],
       "publicSymbols": {
@@ -399,8 +399,6 @@
         "security",
         "competitions",
         "registrations",
-        "profiles",
-        "questions",
         "notices"
       ],
       "unitTests": []
@@ -420,12 +418,8 @@
         "core",
         "security",
         "competitions",
-        "registrations",
         "clubs",
-        "profiles",
-        "notices",
-        "analytics",
-        "questions"
+        "profiles"
       ],
       "unitTests": []
     }
