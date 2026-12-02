@@ -4354,8 +4354,8 @@
     },
     {
       "entry": "src/app/api/admin/competitions/[id]/route.ts",
-      "sha256": "d78592b79d5113514b30e547a914438b9e02fc70655fa928f904363a2dab2979",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "6632cdeabc2c5988dfa6ec27323bec72620b5d827e2b7991903819a3b7d90bef",
+      "scope": "比赛创建和编辑共用输入规则和日期窗口。对照实际路由的请求、拒绝、响应、服务参数和审计调用。创建保留缺省值，编辑保留空值与缺省的区别，按当前比赛校验时间窗口。",
       "handlers": {
         "GET": {
           "controls": {
@@ -4410,13 +4410,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/competitions/route.ts",
-      "sha256": "93411a3d6628386e05fb36468534a9a06a2483b6f6f0f8be1be312c5110fb30f",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "c506a787841f18a5706145b483e2977a74717d260200907767b5c34b9a630439",
+      "scope": "比赛创建和编辑共用输入规则和日期窗口。对照实际路由的请求、拒绝、响应、服务参数和审计调用。创建保留缺省值，编辑保留空值与缺省的区别，按当前比赛校验时间窗口。",
       "handlers": {
         "GET": {
           "controls": {
@@ -4455,6 +4459,10 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "actual content routes create, update and read the stored competition and notice bodies"
         }
       ]
     },

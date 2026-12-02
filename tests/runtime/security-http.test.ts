@@ -1057,13 +1057,35 @@ test("actual SSE retains no-transform, ready event and cancellation", async () =
 
 test("actual content routes create, update and read the stored competition and notice bodies", async () => {
   const headers = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const paddedLabel = " ".repeat(120) + "报名";
+  const registrationStartAt = "2026-01-01T00:00:00.000Z";
   const created = await request("/api/admin/competitions", { method: "POST", headers, body: JSON.stringify({
     title: "HTTP内容比赛", category: "数学", competitionYear: 2026, recognition: "unlisted", summary: "摘要",
-    department: "合成学院", registrationMode: "individual", maxTeamSize: 1, description: "<p>比赛正文</p>",
+    department: "合成学院", registrationMode: "individual", maxTeamSize: 4, description: "<p>比赛正文</p>",
+    ctaLabelOverride: paddedLabel, registrationStartAt, registrationEndAt: "2026-03-01", highlights: ["合成亮点"],
   }) });
   assert.equal(created.status, 201); assertSecurity(created, true);
   const { competition } = await created.json();
   assert.equal(competition.description, "<p>比赛正文</p>");
+  assert.equal(competition.ctaLabelOverride, "报名");
+  assert.equal(competition.maxTeamSize, 1);
+  const patchCompetition = (changes: object, cookie = adminCookie) =>
+    request(`/api/admin/competitions/${competition.id}`, {
+      method: "PATCH", headers: { ...headers, cookie }, body: JSON.stringify(changes),
+    });
+  assert.equal((await patchCompetition({ ctaLabelOverride: paddedLabel }, studentCookie)).status, 403);
+  const longLabel = await patchCompetition({ ctaLabelOverride: paddedLabel });
+  assert.equal(longLabel.status, 400);
+  assert.equal((await longLabel.json()).message, "比赛参数不合法。");
+  const invalidWindow = await patchCompetition({ registrationEndAt: "2025-12-01" });
+  assert.equal(invalidWindow.status, 400);
+  assert.equal((await invalidWindow.json()).message, "报名开始时间必须早于报名截止时间");
+  const clearEnd = await patchCompetition({ registrationEndAt: "" });
+  assert.equal(clearEnd.status, 200);
+  const saved = (await clearEnd.json()).competition;
+  assert.equal(saved.registrationStartAt, registrationStartAt);
+  assert.equal(saved.registrationEndAt, null);
+  assert.deepEqual(saved.highlights, ["合成亮点"]);
   const noticeResponse = await request("/api/admin/notices", { method: "POST", headers, body: JSON.stringify({
     competitionId: competition.id, title: "HTTP内容通知", content: "<p>通知正文</p>", status: "draft",
   }) });
