@@ -1148,8 +1148,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "3ed5a2b95b422eed13fb43c6cc7b0967a27b913d2c6c13805aa15d03c8cc0e70",
-      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
+      "sha256": "24901a880d3ec46a195506b14ece576a4a5c022468b90e1a07871b3d1ce76ae7",
+      "scope": "2026-12-02 image-compensation review against main dc2f3e5ec4828d523140dc1141e1f91fbef53740: partial upload failures still clean only unwritten-to-DB siblings; once database creation starts, failures retain all variants because a lost COMMIT acknowledgement or in-flight transaction cannot safely authorize deletion. Removed the now-unused post-transaction delete helper; the backfill consumer otherwise remains unchanged. Existing authentication, object/scope, cache, audit and input controls retain their prior limits. Focused real-route tests passed 6/6 after two expected pre-fix failures; repository/storage faults are synthetic, not a real network or production experiment.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1208,6 +1208,14 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/award-level.test.ts",
+          "name": "POST validates members before storage and retains images when the database outcome is unknown"
+        },
+        {
+          "file": "tests/unit/award-level.test.ts",
+          "name": "POST never deletes images referenced by a commit whose acknowledgement was lost"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
@@ -3418,12 +3426,12 @@
     },
     {
       "entry": "scripts/backfill-award-images.ts",
-      "sha256": "f5a877f27c4d747c698daad2224ae4173f113b0e7f7f33acdd1b80be869ed859",
-      "scope": "2026-11-17 award-scope closure review: scripts/backfill-award-images.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below.",
+      "sha256": "ce3f998943909536507b4a9ac312a67e1154b95d345874bbb75cc477b6ecfcc1",
+      "scope": "2026-12-02 image-compensation review against main dc2f3e5ec4828d523140dc1141e1f91fbef53740: partial upload failures still clean only unwritten-to-DB siblings; once database creation starts, failures retain all variants because a lost COMMIT acknowledgement or in-flight transaction cannot safely authorize deletion. Removed the now-unused post-transaction delete helper; the backfill consumer otherwise remains unchanged. Existing authentication, object/scope, cache, audit and input controls retain their prior limits. Focused real-route tests passed 6/6 after two expected pre-fix failures; repository/storage faults are synthetic, not a real network or production experiment.",
       "negativeTests": [
         {
           "file": "tests/unit/award-level.test.ts",
-          "name": "POST validates members before storage and compensates variants when creation fails"
+          "name": "POST validates members before storage and retains images when the database outcome is unknown"
         },
         {
           "file": "tests/runtime/security-http.test.ts",

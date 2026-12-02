@@ -7,7 +7,6 @@ interface SaveAwardImageVariantsInput {
   competitionId: string;
   fileName: string;
 }
-
 export interface SavedAwardImageVariants {
   imageUrl: string;
   imageThumbUrl: string;
@@ -74,13 +73,4 @@ export async function saveAwardImageVariants(
     imageThumbUrl: thumb.storageKey,
     imageLargeUrl: large.storageKey,
   };
-}
-
-/**
- * Best-effort compensation after the award row fails to commit. Cleanup errors
- * must not replace the original write failure.
- */
-export async function deleteAwardImageVariants(variants: SavedAwardImageVariants) {
-  const keys = new Set([variants.imageUrl, variants.imageThumbUrl, variants.imageLargeUrl]);
-  await Promise.allSettled([...keys].map(key => deleteUploadedFile(key)));
 }
