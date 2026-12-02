@@ -165,6 +165,37 @@ export function reverseSourceImports(snapshots) {
   }
   return reverse;
 }
+export function moduleDependencies(snapshot, manifest) {
+  const dependencies = new Set();
+  for (const [target, consumers] of reverseSourceImports([snapshot])) {
+    const to = ownerOf(target, manifest);
+    for (const consumer of consumers) {
+      const from = ownerOf(consumer, manifest);
+      if (from && to && from !== to) dependencies.add(`${from} -> ${to}`);
+    }
+  }
+  return [...dependencies].sort();
+}
+export function addedCyclicDependencies(base, head) {
+  const previous = new Set(base), graph = new Map();
+  for (const edge of head) {
+    const [from, to] = edge.split(" -> ");
+    if (!graph.has(from)) graph.set(from, []);
+    graph.get(from).push(to);
+  }
+  return head.filter(edge => {
+    if (previous.has(edge)) return false;
+    const [from, to] = edge.split(" -> "), queue = [to], visited = new Set();
+    for (let index = 0; index < queue.length; index++) {
+      const current = queue[index];
+      if (current === from) return true;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      queue.push(...(graph.get(current) ?? []));
+    }
+    return false;
+  }).sort();
+}
 export function planModules(root, manifest, base, head) {
   const files = changedFiles(root, base, head);
   if (!files.length) return affectedModules([], manifest);
@@ -202,6 +233,11 @@ export async function main(args = process.argv.slice(2), root = process.cwd()) {
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ module: result.modules })}\n`);
   } else if (command === "check" || command === "graph") {
     const result = checkModules(root, manifest);
+    const base = process.env.CI_BASE_SHA || execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    if (!/^[a-f0-9]{40}$/.test(base)) throw new Error("Module comparison base must be a complete commit SHA");
+    const baseManifest = JSON.parse(execFileSync("git", ["show", `${base}:.github/ci/modules.json`], { cwd: root, encoding: "utf8" }));
+    const introduced = addedCyclicDependencies(moduleDependencies(sourceSnapshot(root, base), baseManifest), moduleDependencies(sourceSnapshot(root), manifest));
+    result.errors.push(...introduced.map(edge => `New cyclic module dependency: ${edge}; comparison base ${base}`));
     if (command === "graph") console.log(JSON.stringify(result.dependencies, null, 2));
     if (result.errors.length) throw new Error(result.errors.join("\n"));
     console.log(`Business module boundaries passed: ${Object.keys(manifest.modules).length} modules.`);

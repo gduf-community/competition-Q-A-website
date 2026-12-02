@@ -1148,8 +1148,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "57d97d8dae21066896e1a58ad0c78ffeaed081f1a58c4d12cf9022c352c16d8f",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "26e69b6e65dfb9cf7623c51f37beafdfbbdcc7b1e5de6176ff6e8040fe2cf8f2",
+      "scope": "2026-12-02 image-compensation review against main dc2f3e5ec4828d523140dc1141e1f91fbef53740: partial upload failures still clean only unwritten-to-DB siblings; once database creation starts, failures retain all variants because a lost COMMIT acknowledgement or in-flight transaction cannot safely authorize deletion. Removed the now-unused post-transaction delete helper; the backfill consumer otherwise remains unchanged. Existing authentication, object/scope, cache, audit and input controls retain their prior limits. Focused real-route tests passed 6/6 after two expected pre-fix failures; repository/storage faults are synthetic, not a real network or production experiment. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -1208,6 +1208,14 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/award-level.test.ts",
+          "name": "POST validates members before storage and retains images when the database outcome is unknown"
+        },
+        {
+          "file": "tests/unit/award-level.test.ts",
+          "name": "POST never deletes images referenced by a commit whose acknowledgement was lost"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
@@ -1428,8 +1436,8 @@
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "c076f8cab833875b78791944ef3cc4bd298d137dae75c6588a47d098c7699655",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "727484709b3d6fe53fefcc8045f0d71cfb8cebe8420c0aea70f103ad79ac4c89",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -1602,8 +1610,8 @@
     },
     {
       "entry": "src/instrumentation.ts",
-      "sha256": "0984c7e4258f55a9003e0afc3b68c23a6cffe413eb243e02177a5ee1c926cc04",
-      "scope": "API startup pool observation; no route safety capabilities are granted by this hook. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below.",
+      "sha256": "5cedeb13214f8b9b3fffea1987c9e45feea1519ede8018aba4f4e07b0a000104",
+      "scope": "API startup pool observation; no route safety capabilities are granted by this hook. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.",
       "controls": {
         "authentication": "not-applicable: Next invokes register during server startup, without a user session or HTTP request; it cannot authorize an endpoint.",
         "authorization": "not-applicable: Startup only creates the existing lazy pool and installs numeric observations; no business data is selected or mutated.",
@@ -1820,8 +1828,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/admins/[userId]/route.ts",
-      "sha256": "7c6ff25315a32473810af4b5d2247e9f7ca2e4fd1ba8bab4a47bc961089eff94",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "85b4aeb9222551a1e530492f9f5ae6734583a668aeed65484a6d99c09419188d",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1853,8 +1861,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/admins/route.ts",
-      "sha256": "229abcd6874e037fbee46c9f377c5f58c219126d2eb3649f4c76812a83dd8459",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "225577893d9a700beea65d6069fb688887aaca913a00286b25060f9d6556ed98",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -1914,8 +1922,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contacts/route.ts",
-      "sha256": "c3da118a22e4058efaf7442219152dc6c8a07093198b77acb18a1b4823a73333",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "75eecb94c0edbf7308c9c633aaf22ccd6ffec49e84f58b89b49e44c34e73f354",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -1980,8 +1988,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/route.ts",
-      "sha256": "3a5f008b38fc9c905e120761b3c8ea4c281f0d3cd0d05bf4a865d16551845209",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "f3f708b36422d405d70171292dfaef3e900d517a7c890f864941af2d2705cc7d",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -2018,8 +2026,8 @@
     },
     {
       "entry": "src/app/api/admin/users/[id]/route.ts",
-      "sha256": "db3af415b667139fb6388be1f546ae92a2df6b6285e29aa64321ed403f958c23",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "be3b38e34970fc1f37a4251e57a2e32a51be58d03e6f0041751f9b47aa4649d9",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -2121,8 +2129,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/archive/route.ts",
-      "sha256": "8bc95f31e2fd4016a0519f71e02a5d1ee85f4424116aba1a0d0ccff861a80970",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "d27ee5861b335c53d278d93a74e7cac34414fb9fd58e4f0bc9af700189fec0eb",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2183,8 +2191,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/offline/route.ts",
-      "sha256": "f2836d193cde67d3f1f3380609457e4f8b624d61680c5dc9a5930dd1b89cfd40",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "56f8c514c1a6fa764541d3b06f1c8b8e021553251b8cc38ede9c0c2c1ddc48c6",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2245,8 +2253,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/publish/route.ts",
-      "sha256": "0a8c8c338bc253c0708cb340cf325d969ee2274e4d78a8f99ff74b261d71ff83",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "9302039b3a324588c31046f803167280b04f256418372884d375e32d1ee1f909",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2307,8 +2315,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/route.ts",
-      "sha256": "51059a0a38d9ed23da7c00bf0dba6fed4d2a62398f35e539908cd59742e7eb22",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "98b18341878c0cdba034c0c224a986a5dabf5900aa80097bfdaaa5ac633b5f5d",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -2403,8 +2411,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/route.ts",
-      "sha256": "7fd753a39d36fa079edaf10174c496b6a3e0b4184f35c85bfc42eda5706e561e",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "b84269048a25f554bfef1b754ea074906a23b33493e64436d1ddc87862d2c0fa",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -2490,8 +2498,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/contents/[id]/archive/route.ts",
-      "sha256": "395ab751c9b8e2eb466352a62a91c2b90f306557e44f9eacd05108f56f621f45",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "67208f0211b4dc77a109a4bd2d423a18213db79b4a0d0a0f74a185d77a452571",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2552,8 +2560,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/contents/[id]/offline/route.ts",
-      "sha256": "7049088bc5b23bbdf59f4a44f1d2d80d1a5819bdb3f6b3517e98caf4d77aaebb",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "4057706e0e4c6013fc3750222de576fe88b21bc16ec2fb64e7522f4fe7d4b5f3",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2614,8 +2622,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/contents/[id]/review/route.ts",
-      "sha256": "4b4b8d54f1903a1409f4a661ae819802fb2834611c7aa32505bc7b3942f6cd59",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "4525e90181c4216c56c6e001ec252d68ddab39e7bff57545a8d263192d3819d3",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2660,8 +2668,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/contents/route.ts",
-      "sha256": "dab42f3f8415b5e3dc59c8b0380dd2db87417dca05d49b2c4200137bc28620d7",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "518f5c0ceae240b1758a1baebaeec325ae8c39bd821f313a22c5ac627d9228df",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -2706,8 +2714,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/offline/route.ts",
-      "sha256": "ad51773f43130dae7dc3b6743f452af74d5fc0acd538d18cf99e53d73a3027d4",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "f1cc829cbc3c580133b61a22c080ffec0af6cb5d2f8d44180833f08e862a255c",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2768,8 +2776,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/publish/route.ts",
-      "sha256": "51fa9fe38b8790d94ae8058a4fa001be55d922dfa0cac4fff369e663cbc42219",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "0cffbcb6baf174f141f2882ab13e409d56443e4b80fc72ff55dbaa0346ea02e1",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2830,8 +2838,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/route.ts",
-      "sha256": "c17ad2b7f918acb83a650ccc5447c2011c8e1684455739111b9804199105664e",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "574863b2c29abf566b5f4c8ed741a45828c6dd2d5a91371efe05dcddbd649485",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -2926,8 +2934,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/submit/route.ts",
-      "sha256": "ab8d8f01822bd15eea7f2356ec8ec91201dd7ebb7d773fa3e51a4eac75760827",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "a3d901659b434ee1e21e71824e7e556c166a7a0c6df5855b4fceb11fe70f73ac",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -2972,8 +2980,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/withdraw/route.ts",
-      "sha256": "7e3181a567b717102c6258c74a844638926bce246b256365bccce6d627d0b4f2",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "29d716e44431169ea43d839f3eb48f8b2da1ba4cbe36c8baab2d0bdf0abf0dd4",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -3018,8 +3026,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/route.ts",
-      "sha256": "e70cbac719885957d6dd8063be39f0b46688e6f8550cee1ad177e8e54f5c2863",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "db2455569841132b300a33bbfc6dffc66fcebe08fc48054aade8d1f184bb13d6",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -3105,8 +3113,8 @@
     },
     {
       "entry": "scripts/migrate-club-workflow.ts",
-      "sha256": "b3b2f4bba52fc0ec5ea1deb1d9d2e10104780fdd14b6429d9ae55b7ec95b4b3a",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "531c5ec1ffea174fed7c7606871d1cc0ef3cb13fc0ab6a2cd1882b3421f38975",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "controls": {
         "authentication": "not-applicable: No HTTP/user session. Caller supplies selected PostgreSQL client or CLUB_MIGRATION_DATABASE_URL and authenticates with database credentials; application session is not operator DB identity.",
         "authorization": "not-applicable: Operator-only maintenance, not application object API. Remote flag plus external release-window approval and least-privilege DB credentials are required; no user role bypass is granted.",
@@ -3418,12 +3426,12 @@
     },
     {
       "entry": "scripts/backfill-award-images.ts",
-      "sha256": "f5a877f27c4d747c698daad2224ae4173f113b0e7f7f33acdd1b80be869ed859",
-      "scope": "2026-11-17 award-scope closure review: scripts/backfill-award-images.ts entered the dependency closure through the award contracts or schema update. Handler logic is unchanged for this review; the existing guard, ownership/scope checks, sanitizers, response headers and negative tests remain the evidence. This registration does not claim production or full DB/HTTP acceptance. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below.",
+      "sha256": "ce3f998943909536507b4a9ac312a67e1154b95d345874bbb75cc477b6ecfcc1",
+      "scope": "2026-12-02 image-compensation review against main dc2f3e5ec4828d523140dc1141e1f91fbef53740: partial upload failures still clean only unwritten-to-DB siblings; once database creation starts, failures retain all variants because a lost COMMIT acknowledgement or in-flight transaction cannot safely authorize deletion. Removed the now-unused post-transaction delete helper; the backfill consumer otherwise remains unchanged. Existing authentication, object/scope, cache, audit and input controls retain their prior limits. Focused real-route tests passed 6/6 after two expected pre-fix failures; repository/storage faults are synthetic, not a real network or production experiment.",
       "negativeTests": [
         {
           "file": "tests/unit/award-level.test.ts",
-          "name": "POST validates members before storage and compensates variants when creation fails"
+          "name": "POST validates members before storage and retains images when the database outcome is unknown"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4064,8 +4072,8 @@
     },
     {
       "entry": "scripts/backfill-award-owner-members.ts",
-      "sha256": "086a061ba5456cc7ea34cd2e4fa26d9e438c55c8f65462358deda8fd196615b6",
-      "scope": "2026-11-18 historical dependency evidence recovery: scripts/backfill-award-owner-members.ts is byte-identical to trusted main 46933d828c3a58fbd12b2712e6ad5a60fde2452d. Rechecked merged schema/storage/public-reference changes and retained the original entry behavior; this exact closure registration repairs missing post-merge evidence without rewriting baseline or claiming stronger controls.",
+      "sha256": "419eff9ddb0c4d8976bec88bd7438872ec11bf73ac9564d9bef20252ab469ebc",
+      "scope": "2026-11-18 historical dependency evidence recovery: scripts/backfill-award-owner-members.ts is byte-identical to trusted main 46933d828c3a58fbd12b2712e6ad5a60fde2452d. Rechecked merged schema/storage/public-reference changes and retained the original entry behavior; this exact closure registration repairs missing post-merge evidence without rewriting baseline or claiming stronger controls. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.",
       "controls": {
         "authentication": "not-applicable: Existing session and credential checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
         "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
@@ -4089,8 +4097,8 @@
     },
     {
       "entry": "scripts/backfill-personal-data.ts",
-      "sha256": "0d7d7b8ecca4844e6fadf88728fa2d5ddd6f4ba0dfd6cac0a03531d7ce9d0ccb",
-      "scope": "2026-11-18 historical dependency evidence recovery: scripts/backfill-personal-data.ts is byte-identical to trusted main 46933d828c3a58fbd12b2712e6ad5a60fde2452d. Rechecked merged schema/storage/public-reference changes and retained the original entry behavior; this exact closure registration repairs missing post-merge evidence without rewriting baseline or claiming stronger controls.",
+      "sha256": "25666fee4160d5403e0ad5ef2754eb00819e0ddbe039db4d94c682092bb29a05",
+      "scope": "2026-11-18 historical dependency evidence recovery: scripts/backfill-personal-data.ts is byte-identical to trusted main 46933d828c3a58fbd12b2712e6ad5a60fde2452d. Rechecked merged schema/storage/public-reference changes and retained the original entry behavior; this exact closure registration repairs missing post-merge evidence without rewriting baseline or claiming stronger controls. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.",
       "controls": {
         "authentication": "not-applicable: Existing session and credential checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
         "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
@@ -4164,8 +4172,8 @@
     },
     {
       "entry": "scripts/permission-regression.mjs",
-      "sha256": "b526b219db48e59b2bf6ebdd37f05fa2a5562a6e6f9f628f5e3278054b0612dc",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "6d279314fffdf186d5e743594af211dfd940f9e985af5b55491432c8bb53b301",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "controls": {
         "authentication": "not-applicable: Existing session and credential checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
         "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
@@ -4526,8 +4534,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
-      "sha256": "a2e3c2983e1dffab6674e49d3f31e027c131a1b38a53180308cac3e70264efe0",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "7602676bf365fb47f49d799544ebbb4a222783c1142c98ca2139b8bdaea5e478",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -4555,8 +4563,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
-      "sha256": "fcfbee095e26b08e65e9f4aefdde4a2123c57e5bba5f32aef1256419ad63589a",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "3c915a782337dcd6cce255eff4b8b47ebe94138e792da490a7aa3fba94fff6b6",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "POST": {
           "controls": {
@@ -4584,8 +4592,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
-      "sha256": "4ef002d795f2a40de1d1092b1528afafad51a35d54fe83a5a89d310960bb2ccf",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "5ad3daf06c4ac03395fd9b24f7caf801abddc0771a9c179a5a9b56ce5e28eaca",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -5936,8 +5944,8 @@
     },
     {
       "entry": "src/app/api/health/route.ts",
-      "sha256": "d5d3c0c5046b693c7a1c6ef84b68e19448443bc70301452072d5f6cd52442672",
-      "scope": "2026-11-18 historical dependency evidence recovery: src/app/api/health/route.ts is byte-identical to trusted main 46933d828c3a58fbd12b2712e6ad5a60fde2452d. Rechecked merged schema/storage/public-reference changes and retained the original entry behavior; this exact closure registration repairs missing post-merge evidence without rewriting baseline or claiming stronger controls.",
+      "sha256": "e365d9e5be8cf0560fb6f42c4ce2f9af03edd2663533f37d94883174432d8208",
+      "scope": "2026-11-18 historical dependency evidence recovery: src/app/api/health/route.ts is byte-identical to trusted main 46933d828c3a58fbd12b2712e6ad5a60fde2452d. Rechecked merged schema/storage/public-reference changes and retained the original entry behavior; this exact closure registration repairs missing post-merge evidence without rewriting baseline or claiming stronger controls. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.",
       "handlers": {
         "GET": {
           "controls": {
@@ -6072,8 +6080,8 @@
     },
     {
       "entry": "src/app/api/me/clubs/route.ts",
-      "sha256": "f770c49d20dbafe8c1022f63ae08deccaf0965503cf036ef7290fdc4fa957045",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "dbe13130ee5f3bdd9faa84ddc02a4bc1a8f418e268b9676476c826e3a31cf1d8",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -6130,8 +6138,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
-      "sha256": "efb3fb6cd0fc4f029d148e2bd594911060a5cf89e3a5dd12cf9f60675176ded7",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "0ae2f26fc065ae657f26a83c14f5735825d177341e03b6fca14855b63c9b1c31",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -6159,8 +6167,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/route.ts",
-      "sha256": "d29e679b3477ecfab5ba516be632ecf5541fd01245835cd6f692283a81208db2",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "24d3a7494bdb5863497d4107a9230302c3c557f33dd8c8237001a52168905894",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
       "handlers": {
         "GET": {
           "controls": {
@@ -7024,6 +7032,144 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/apply-migration.mjs",
+      "sha256": "34925f645d26b60b64b76f99d6763113c891d32c78ca6e65306d2def10b3b45f",
+      "scope": "2026-12-02 migration-runner implementation against main dc2f3e5ec4828d523140dc1141e1f91fbef53740: explicit target, read-only default, exact manifest and checksum validation, session mutex, append-only attempt history and SQL/success-marker atomic commit. Nine real PostgreSQL 18.2 regression cases passed, including a synthetic lost acknowledgement after a real COMMIT. All 54 repository SQL files applied on a fresh synthetic database and a repeat run retained exactly 54 successful attempts. Production baseline adoption, credentials and DDL were not accessed; baseline attestation still requires an operator to inspect the actual legacy schema.",
+      "controls": {
+        "authentication": "not-applicable: Explicit release CLI, not a user-facing HTTP endpoint; database credentials and host access determine the operator.",
+        "authorization": "not-applicable: Explicit MIGRATION_DATABASE_URL and --apply/--baseline select writes; PostgreSQL enforces the connection role; no browser or application role grants are accepted.",
+        "currentPermissions": "not-applicable: No user session is consumed; database permissions are checked by PostgreSQL for this dedicated connection.",
+        "origin": "not-applicable: No browser request, cookies, BFF or CSRF surface.",
+        "rateLimit": "not-applicable: No HTTP rate bucket; a database session lock excludes concurrent runners and write connections use a five-second DDL lock timeout.",
+        "schema": "not-applicable: Repository-owned filenames, normalized checksums and approved baseline prefix are validated; these CLI checks are exercised against real PostgreSQL rather than claiming an HTTP Schema witness.",
+        "bodyLimit": "not-applicable: No network upload body is accepted; SQL is read only from the fixed repository migration directory.",
+        "responseLimit": "not-applicable: Output consists of the repository migration manifest and status; SQL bodies and user rows are never printed.",
+        "cache": "not-applicable: CLI output has no HTTP or application cache.",
+        "sensitiveData": "not-applicable: Does not source .env or application DB credentials, logs no connection string/SQL body, redacts driver failures and stores SQLSTATE only.",
+        "audit": "not-applicable: No business-user audit event; each actual migration attempt is persisted in the independent operational ledger, with failure and interruption history tested.",
+        "stateMachine": "not-applicable: No business status transition; SQL and applied status commit together, baseline initialization is atomic, and interrupted/lost-acknowledgement recovery is covered by the PostgreSQL tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "migration status is read-only and fresh/repeat application executes non-idempotent SQL exactly once"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "failed SQL rolls back while its attempt survives; retry preserves failure history and skips prior success"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "checksum drift, missing history and backdated files block before any pending SQL executes"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "existing databases require an approved exact baseline; baseline records history without executing historical SQL"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "baseline initialization is atomic and refuses to stamp an empty database"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "two real runners cannot execute migrations concurrently"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "an interrupted transaction is retried only after its session ends and retains its interrupted record"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "a lost COMMIT acknowledgement never reclassifies or replays a successfully committed SQL file"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "LF and CRLF share a checksum and CLI refuses ambient application database configuration"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/module-ci.mjs",
+      "sha256": "9f5dc2f67d7c08a68df7aa7cebb5f20866513c7f8546a4d8a4ebd4e9aac2e5cf",
+      "scope": "2026-12-02 module-cycle gate: actual imports and ownership are read separately at the trusted base and candidate; CI uses the planned base and full Git history. Added cycles are rejected even if the candidate manifest permits them or the SCC membership is unchanged. Existing private/public symbol checks and change impact planning remain. This does not establish branch protection or remove existing cycles.",
+      "controls": {
+        "authentication": "not-applicable: Local source-analysis CLI; no browser or user authentication surface.",
+        "authorization": "not-applicable: Reads only repository-owned source, manifest and Git history; does not mutate production data or execute caller-selected shell fragments.",
+        "currentPermissions": "not-applicable: No application session is consumed or granted; this is local/CI source analysis.",
+        "origin": "not-applicable: No HTTP, Cookie, BFF or CSRF input is accepted.",
+        "rateLimit": "not-applicable: Finite repository source graph and visited-node traversal; no paid external request or service mutation.",
+        "schema": "not-applicable: Manifest ownership and dependencies retain existing validation; comparison SHA is constrained to a full hex commit and Git is invoked without a shell.",
+        "bodyLimit": "not-applicable: No multipart or network body; reads the fixed source directory and Git tree.",
+        "responseLimit": "not-applicable: Outputs source dependency metadata and finite errors, not user data or binary responses.",
+        "cache": "not-applicable: No HTTP or application cache is introduced.",
+        "sensitiveData": "not-applicable: No environment credentials, database connections or business PII are read; Git arguments contain source SHAs and fixed paths only.",
+        "audit": "not-applicable: Read-only analysis performs no business mutation requiring a user audit event.",
+        "stateMachine": "not-applicable: Base/head graph comparison rejects every added cyclic pair, including new pairs inside existing SCCs; this is not a business status transition."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/module-ci.test.mjs",
+          "name": "new dependencies cannot close a module cycle even when both modules already belong to the same SCC"
+        },
+        {
+          "file": "tests/ci/module-ci.test.mjs",
+          "name": "removing cyclic dependencies and adding acyclic consumers is allowed"
+        },
+        {
+          "file": "tests/ci/module-ci.test.mjs",
+          "name": "CI module checks compare against the planned base with full Git history"
+        },
+        {
+          "file": "tests/ci/module-ci.test.mjs",
+          "name": "the real module command rejects a new cycle even when the candidate manifest permits it"
+        }
+      ]
+    },
+    {
+      "entry": "shared-security:private-upload",
+      "sha256": "619cb67169355b3d43130d67f06b37d1e2c13f639c4897f08a9674c207a17515",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.",
+      "consumerImpact": "All existing consumers retain canonical key parsing, current-session refresh, scope and live-reference validation before and after storage access. Only the equivalent base administrator predicate replaces the club helper; no new private reader or scope is exposed. Real handler regressions use synthetic storage/session faults; full real HTTP evidence is reported separately.",
+      "affectedRoutes": [
+        "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
+        "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
+        "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
+        "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
+        "src/app/api/me/hall-of-fame/photo-requests/route.ts",
+        "src/app/api/uploads/route.ts"
+      ],
+      "affectedRoutesSha256": "4852e8b1d2afc28c361bb2b71c906ba8da88b8ac362bf0438d9f2c1055c62932",
+      "controls": {
+        "authorization": "src/server/services/upload-download-service.ts#readPrivateUploadService",
+        "currentPermissions": "src/server/services/upload-download-service.ts#readPrivateUploadService",
+        "sensitiveData": "src/server/services/upload-download-service.ts#readPrivateUploadService"
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private scope matrix preserves registration grants, club drafts, content roles and raw HTML denial",
+          "sha256": "e827bb5502a7706294d0696d7abe5812a04984ffc8c3c468b694c46e6aba27f9"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private reads reauthorize after storage and withhold bytes on revocation or reference removal",
+          "sha256": "e827bb5502a7706294d0696d7abe5812a04984ffc8c3c468b694c46e6aba27f9"
+        }
+      ],
+      "consumerTests": [
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "private HEAD and GET never cache and fail closed when current session expires or refresh fails",
+          "sha256": "e827bb5502a7706294d0696d7abe5812a04984ffc8c3c468b694c46e6aba27f9"
+        },
+        {
+          "file": "tests/unit/upload-authorization.test.ts",
+          "name": "uploads reject expired session timestamps and fail closed on post-parse authorization failure",
+          "sha256": "e827bb5502a7706294d0696d7abe5812a04984ffc8c3c468b694c46e6aba27f9"
         }
       ]
     }

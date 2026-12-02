@@ -26,7 +26,7 @@ node scripts/check-docs.mjs
 
 `pnpm build` 只生成 `build/api/.next/standalone`；`pnpm start` 只启动 API，不执行迁移。`build:api`/`start:api` 暂保留 alias。生产启动要求数据库、`AUTH_SECRET`、`API_SERVICE_TOKEN`、规范 `WEB_TRUSTED_ORIGIN`，并核对 `AUTH_URL`/`NEXT_PUBLIC_APP_URL` 一致。
 
-`pnpm db:migrate` 由单一 release runner 显式执行，执行前阅读[迁移与回滚手册](./docs/生产数据库迁移与回滚手册.md)。Web/API replica 启动均不写 Schema。
+`pnpm db:migrate` 默认只读检查状态；单一 release runner 以显式 `MIGRATION_DATABASE_URL` 和 `--apply` 执行未应用增量。历史库先核准并登记基线，版本/校验和与执行记录由数据库账本维护，详见[迁移与回滚手册](./docs/生产数据库迁移与回滚手册.md)。Web/API replica 启动均不写 Schema。
 
 ## CI 与协作
 

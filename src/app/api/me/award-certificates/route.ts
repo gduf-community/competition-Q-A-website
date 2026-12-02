@@ -18,7 +18,7 @@ import {
   listMyAwards,
 } from "@/server/repositories/award-showcase-repository";
 import { getCompetitionById } from "@/server/repositories/competition-repository";
-import { deleteAwardImageVariants, saveAwardImageVariants } from "@/server/services/award-image-service";
+import { saveAwardImageVariants } from "@/server/services/award-image-service";
 
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -214,26 +214,21 @@ export async function POST(request: Request) {
         fileName: file.name,
       });
 
-      // 奖状与成员名单在同一事务内创建；数据库失败时补偿清理已写入的图片变体。
-      let row;
-      try {
-        row = await createAwardWithMembers({
-          userId: sessionUser.id!,
-          competitionId: body.competitionId,
-          competitionTitle: competition.title,
-          awardScope: body.awardScope,
-          awardLevel: body.awardLevel,
-          awardYear: body.awardYear,
-          awardLevelText,
-          imageUrl: variants.imageUrl,
-          imageThumbUrl: variants.imageThumbUrl,
-          imageLargeUrl: variants.imageLargeUrl,
-          memberIds,
-        });
-      } catch (error) {
-        await deleteAwardImageVariants(variants);
-        throw error;
-      }
+      // A rejected COMMIT may already be durable. Retain images after any DB
+      // failure; even an immediate empty readback cannot rule out an in-flight commit.
+      const row = await createAwardWithMembers({
+        userId: sessionUser.id!,
+        competitionId: body.competitionId,
+        competitionTitle: competition.title,
+        awardScope: body.awardScope,
+        awardLevel: body.awardLevel,
+        awardYear: body.awardYear,
+        awardLevelText,
+        imageUrl: variants.imageUrl,
+        imageThumbUrl: variants.imageThumbUrl,
+        imageLargeUrl: variants.imageLargeUrl,
+        memberIds,
+      });
 
       await reportEvent({
         userId: sessionUser.id!,

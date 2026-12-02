@@ -123,16 +123,18 @@
 
 ## 执行方式
 
-- 生产启动命令 `pnpm start` 仅启动 API，不执行迁移；release runner 必须显式执行 `pnpm db:migrate`。
+- 生产启动命令 `pnpm start` 仅启动 API，不执行迁移；`pnpm db:migrate` 默认只读状态检查，release runner 须显式指定 `MIGRATION_DATABASE_URL` 和 `--apply` 执行增量。
 - 可单独运行 `pnpm run db:migrate:sql` 执行同一脚本。
-- 脚本按文件名排序逐份运行，每份 SQL 使用独立事务，目前没有独立迁移账本；SQL 必须可安全重放。
+- 脚本按完整文件名排序，每份 SQL 与 `public.schema_migration` 中的成功标记同事务提交；同库会话锁拒绝并发执行，已应用文件的校验和变化、缺失或历史位置插入均阻断。SQL 必须支持单事务执行，不得自行提交事务；LF/CRLF 统一为 LF 后计算 SHA-256。
+- 账本记录每次尝试及失败 SQLSTATE，不保存 SQL 正文。成功版本有唯一约束；中断事务在旧会话结束后登记 interrupted，再安全重试；已提交但确认响应丢失的成功记录不会重放。
+- 历史库拒绝直接 apply。先用 `--manifest` 离线生成候选清单，人工核实实际 Schema 与历史缺口后，以 `--baseline <核准清单>` 原子登记完整排序前缀，只记账、不执行历史 SQL。生产接管尚未执行，步骤见[迁移手册](../../../../docs/生产数据库迁移与回滚手册.md)。
 - `pnpm run db:generate` 用于生成或校对 Drizzle 产物，不等于生产迁移已执行。
 
 ## 失败处理
 
 - 目录读取、连接和 SQL 执行错误都会导致非零退出。
-- 历史库已人工确认存在对应对象时，可在单次基线处理中临时设置 `MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true`。
-- 该开关只放行 PostgreSQL 的重复表或关系、重复对象、重复列冲突，并会跳过冲突所在的整份 SQL；必须先核对该文件其余语句均已生效，且不得作为生产常驻配置。
+- `MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true` 已退役，脚本直接拒绝。不能把重复对象冲突或幂等 SQL 当作已完整应用的证据。
+- 失败尝试保留，成功历史不可通过改文件或删账本覆盖。修复尚未成功的增量后可重试；已成功文件须以新的增量修订。连接丢失而未能记失败时保留 running，下次持锁后按实际原子提交结果恢复。
 
 | 新增迁移 | 说明 |
 | --- | --- |
