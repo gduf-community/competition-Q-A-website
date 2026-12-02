@@ -424,8 +424,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
-      "sha256": "4b0686a6c1aff4c9f3846548c06aba81380f55555302247cea3c807e9d438ba0",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "4b391da31cb621d8f641dc3092234da3b878825af6b7d32f8cae378134122eec",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "POST": {
           "controls": {
@@ -456,14 +456,18 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
+        },
+        {
+          "file": "tests/database/award-members.test.ts",
+          "name": "award review list and detail preserve the shared DTO, scope, order and pending roster"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
-      "sha256": "b777a8c3f004c55bf99bf9c8dd2cccbf2e5c60ec3e0043345f44cea0b83f3fe7",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "161880d79e28b3dbc60864651348f7495c7019b1eb3f9da032bc0427f109712e",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -510,14 +514,18 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award mutations reject oversized JSON and multipart without changing certificate or roster"
+        },
+        {
+          "file": "tests/database/award-members.test.ts",
+          "name": "award review list and detail preserve the shared DTO, scope, order and pending roster"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "eec3f9446e4404c3b16b83356636916a23851006298dc5f673c90241aefe8018",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "4785ea80bba1e0390e9d8a1c7d7dfbdc11e233a729d0a573d71e91ff2054318a",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -548,14 +556,18 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award review list and private downloads reject anonymous, foreign and revoked sessions"
+        },
+        {
+          "file": "tests/database/award-members.test.ts",
+          "name": "award review list and detail preserve the shared DTO, scope, order and pending roster"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "9a5fd2fbe26c06bd1e561a4ea490ea4ab8b1c95dfed10bf99f3bd5930823bf6f",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "1b6e5b7d9358cad64c4076b76ce2050c9cb517ac97a0fecd3a3942f11a96116c",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -600,8 +612,8 @@
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "47a4622cf65ea0529aca431885c6d78ed155d86081cd9df75d72eef290ef46c8",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "4ddeae40dda141b8a13caa6eda370a1e6561b70f2396497414b2237fddb9eb93",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -918,8 +930,8 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "69afda0f6c57bafb28dd894d32fdabc84550f56cc79e16e7db50ec6709b0c643",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-12 revision: shared award asset lookup prefilters storage keys in SQL; exact normalization, eligibility, object ownership and version inputs retained. Other asset scopes use the same queries. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-16 A1: shared hall-of-fame repository adds nullable display snapshots only; the route logic and its existing guards are unchanged. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "376283ce2178a844c351a7b7b16464b41757de2f3f44ed64bd3adf146d816f42",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -960,8 +972,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
-      "sha256": "966c5b2fdac5c4dde4f050c28253ac843402c2e095acea74beea24578951fbeb",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "f17111dba5dcb7b40ef4ef56cddfeb21c44b511da8dc063b196200e8787dfaa4",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -994,8 +1006,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
-      "sha256": "b43dc0b0c030c481ed1e5c7143f787083ded6834f62d9d3cf8bb27f2aef7c81f",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "84c80c2803a3377c4f37175dc42fbedede7e1df008f5ead10dd9e6327c4c2363",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1048,8 +1060,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/route.ts",
-      "sha256": "7785f1b2dba3d1c3bda74c5d3d278e74a6e43c2b8c1fdb7c75d957765cb85b4a",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "a19e30a0f9f6cfc604a7177164a3ca64bb4d6203631a9dd90c9fb81f02920c6b",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1102,8 +1114,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/member-search/route.ts",
-      "sha256": "c8d686b46f79fba7895fbea1022c75d756dee70a3780e9511878e8dbd2e1ad05",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "e913b8befe08d73271ca8613a68e042ceb3f2e4bedd1fcc8512c25bbf2cf83c8",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1136,8 +1148,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "7d0b314ebbbabdcd35d31581f667bb9e8f5d30e92747f24aa97ce33cce769895",
-      "scope": "Review against main 5efc814: publication/asset batching and final eligibility; private flows retain object/field rules, with current authorization and bounded JSON explicitly preserved. No baseline rewrite or scanner exception.; 2026-11-03 bounded review: existing endpoints unchanged; member helper gains export only. Existing controls/tests preserved. Scanner additionally recognizes explicitly reviewed gallery SQL validators; no baseline or exception changes. Execution results are recorded separately, not implied by evidence registration. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "3ed5a2b95b422eed13fb43c6cc7b0967a27b913d2c6c13805aa15d03c8cc0e70",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1648,8 +1660,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "2e32b5d1b697b505b0a718a59dd0fb68f3b1694cf9aca397baeaaed7e017c56b",
-      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-18: rechecked the merged Hall of Fame dependency changes (portrait ownership, active/consented references, privacy projection and cache generation); this exact closure refresh preserves the handler controls and dedicated negative tests below. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "96e2681892a64751514babe10714917f51534af1b62d25911fcebfa2c9360c65",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1697,8 +1709,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/route.ts",
-      "sha256": "f32c2382666e3c48c5ae16225585bfa74e232f5946b4a9fb90c5316b127c6863",
-      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "62b401a1e7df9bc8c78706dad3adc3e01c94d581c43e66c2d66580cfea253a94",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1734,8 +1746,8 @@
     },
     {
       "entry": "src/app/api/awards/years/route.ts",
-      "sha256": "b60ff6fbf4bebe2d27201c30914e811da928cf346fb5e9f9e4a1858225459231",
-      "scope": "Awards hierarchy: explicit safe projections, current approved/live joins, year/ID scope, stable bounded pagination; no production or full DB/HTTP acceptance claimed. 2026-11-12 revision: global grade order and bounded v2 cursor, current-page asset candidates, exact key and current approval rechecked. Existing guard and final qualification preserved. 2026-11-17 refresh: dependency closure re-stamped after the award-scope contract, gallery cursor and upload-compensation changes; cited control mechanisms and negative tests are preserved. 2026-11-19 refresh: dependency closure re-stamped after the two-stage photo-review API; the shared API guard now returns stable error codes and each route's cited control mechanisms and negative tests are preserved.",
+      "sha256": "0b0e03426f07a72663996e818c4f74f2a0c689c5b4858f1dc5f3f2c8fdd8fc1b",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
@@ -6523,8 +6535,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/awards/route.ts",
-      "sha256": "2bd4cabead7319a8bbf0020882ba9632248bdc0ec14ed3c5fbc62af463151a44",
-      "scope": "2026-11-19 per-user public award gallery: UUID validation, query allow-list, mutually exclusive levels/excludeLevels, bounded page and limit, current approved rows only, private asset resolution and a final approval re-check. The review does not claim production or full HTTP acceptance.",
+      "sha256": "03e3333fd4b76d191fa5f465a3044ae67d66cc652abbfb80e72782c827db9618",
+      "scope": "2026-12-02 award-review read-model review against trusted main 24de5d55d29fddc2aa60a7cdc66cf1777bdb323d: route body and existing control claims unchanged. awardReviewQuery retains the exact 17-field projection and users join; list/detail predicates, sorting/limit, roster and DTO runtime behavior are unchanged. Other award repository declarations are unchanged. Actual award DB characterization/full-file regression passed. Existing not-applicable limits remain; no maintainer approval or production guarantee claimed.",
       "handlers": {
         "GET": {
           "controls": {
