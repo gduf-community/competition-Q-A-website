@@ -267,6 +267,54 @@ test("application list and export share literal keyword filters without widening
   assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
 });
 
+test("application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering", async () => {
+  const { listApplicationsVisibleToUser, listApplicationsWithFilters } = await import("@/server/repositories/application-repository");
+  const { formatAppDateTime } = await import("@/lib/date-time");
+  const owner = await fixture();
+  const otherOwned = { ...await fixture(), applicantUserId: owner.applicantUserId, email: owner.email };
+  const hashed = await fixture(), legacy = await fixture(), cancelled = await fixture(), leaderOnly = await fixture();
+  hashed.teamMembers![0].email = owner.email;
+  cancelled.teamMembers![0].email = owner.email;
+  const inputs = [owner, otherOwned, hashed, legacy, cancelled, leaderOnly];
+  const records = [];
+  for (const input of inputs) records.push(await submitApplicationService(input, { id: input.applicantUserId }));
+  const [firstOwned, secondOwned, hashMember, legacyMember, cancelledMember, leaderMatch] = records;
+  await query('UPDATE "user" SET name=\'本人读模型\',college=NULL,major=NULL,grade=NULL WHERE id=$1', [owner.applicantUserId]);
+  await query('UPDATE "user" SET name=\'哈希申请人\',college=\'哈希学院\',major=\'哈希专业\',grade=\'2024\' WHERE id=$1', [hashed.applicantUserId]);
+  await query('UPDATE "user" SET name=\'历史申请人\',college=\'历史学院\',major=\'历史专业\',grade=\'2025\' WHERE id=$1', [legacy.applicantUserId]);
+  const cases = [
+    { record: firstOwned, input: owner, title: "本人甲", status: "submitted", month: "01", submittedAt: null, reviewerId: null, note: null },
+    { record: secondOwned, input: otherOwned, title: "本人乙", status: "approved", month: "02", submittedAt: "2026-02-01T01:02:00Z", reviewerId: owner.applicantUserId, note: "本人审核" },
+    { record: hashMember, input: hashed, title: "哈希成员", status: "withdrawn", month: "06", submittedAt: "2026-06-01T03:04:00Z", reviewerId: owner.applicantUserId, note: "哈希审核" },
+    { record: legacyMember, input: legacy, title: "历史成员", status: "rejected", month: "05", submittedAt: "2026-05-01T05:06:00Z", reviewerId: null, note: null },
+    { record: cancelledMember, input: cancelled, title: "取消成员", status: "cancelled", month: "07", submittedAt: null, reviewerId: null, note: null },
+    { record: leaderMatch, input: leaderOnly, title: "仅队长匹配", status: "submitted", month: "08", submittedAt: null, reviewerId: null, note: null },
+  ];
+  for (const item of cases) {
+    await query("UPDATE competition SET title=$2 WHERE id=$1", [item.input.competitionId, item.title]);
+    await query("UPDATE registration SET status=$2,updated_at=$3,submitted_at=$4,last_reviewed_by=$5,latest_review_comment=$6 WHERE registration_no=$1",
+      [item.record.id, item.status, `2026-${item.month}-15T00:00:00Z`, item.submittedAt, item.reviewerId, item.note]);
+  }
+  await query("INSERT INTO registration_team_member(registration_id,name,sort_order,is_leader,email) SELECT id,'重复成员',90+idx,false,$2 FROM registration CROSS JOIN generate_series(1,2) idx WHERE registration_no=$1", [firstOwned.id, owner.email]);
+  await query("UPDATE registration_team_member SET email=$2,email_hash=NULL WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND member_role='member'", [legacyMember.id, owner.email]);
+  await query("UPDATE registration_team_member SET email=$2,email_hash=NULL WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND is_leader=true", [leaderMatch.id, owner.email]);
+  const encrypted = (await query("SELECT email,email_hash FROM registration_team_member WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND member_role='member'", [hashMember.id])).rows[0];
+  assert.notEqual(encrypted.email, owner.email);
+  assert.ok(encrypted.email_hash);
+  const actual = await listApplicationsVisibleToUser({ userId: owner.applicantUserId!, email: `  ${owner.email.toUpperCase()}  ` });
+  assert.deepEqual(actual, [
+    { id: secondOwned.id, competitionId: otherOwned.competitionId, competitionTitle: "本人乙", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: formatAppDateTime(new Date("2026-02-01T01:02:00Z")), mode: "team", status: "approved", reviewer: "本人读模型", note: "本人审核", accessRole: "owner", readOnly: false },
+    { id: firstOwned.id, competitionId: owner.competitionId, competitionTitle: "本人甲", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: "-", mode: "team", status: "submitted", reviewer: "-", note: "已提交，待审核。", accessRole: "owner", readOnly: false },
+    { id: hashMember.id, competitionId: hashed.competitionId, competitionTitle: "哈希成员", applicantName: "哈希申请人", college: "哈希学院", major: "哈希专业", grade: "2024", submittedAt: formatAppDateTime(new Date("2026-06-01T03:04:00Z")), mode: "team", status: "withdrawn", reviewer: "本人读模型", note: "哈希审核", accessRole: "team_member", readOnly: true },
+    { id: legacyMember.id, competitionId: legacy.competitionId, competitionTitle: "历史成员", applicantName: "历史申请人", college: "历史学院", major: "历史专业", grade: "2025", submittedAt: formatAppDateTime(new Date("2026-05-01T05:06:00Z")), mode: "team", status: "rejected", reviewer: "-", note: "审核未通过，请补充后重新提交。", accessRole: "team_member", readOnly: true },
+  ]);
+  assert.deepEqual(await listApplicationsVisibleToUser({ userId: owner.applicantUserId! }), actual.slice(0, 2));
+  assert.deepEqual(await listApplicationsVisibleToUser({ userId: owner.applicantUserId!, email: "   " }), actual.slice(0, 2));
+  assert.deepEqual(await listApplicationsVisibleToUser({ userId: randomUUID(), email: "absent@example.invalid" }), []);
+  assert.deepEqual(await listApplicationsWithFilters({ applicantUserId: owner.applicantUserId, allowedCompetitionIds: [otherOwned.competitionId], status: "approved" }), actual.slice(0, 1));
+  assert.deepEqual(await listApplicationsWithFilters({ applicantUserId: owner.applicantUserId, allowedCompetitionIds: [] }), []);
+});
+
 test("bounded regex: shared Unicode fixtures, whole-set SQL ranking, budgets, concurrency and actual cancellation recovery", async () => {
   const previous = process.env.SEARCH_REGEX_ENABLED;
   const queryFor = (q: string, page=1) => parseSearchQuery(new URLSearchParams({ q,mode:"regex",page:String(page),pageSize:"20" }),{allowRegex:true});

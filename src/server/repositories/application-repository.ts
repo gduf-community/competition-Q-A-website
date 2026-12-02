@@ -6,8 +6,6 @@ type QueryFilters = ApplicationQueryFilters & { mode?: SearchMode };
 import { queryDemoApplications } from "./application-demo";
 import { normalizeExportValue, extractPlainTextField, extractTeamName, extractStatement, extractSelectedSubTrack, extractTeamMemberNames, type ApplicationExportRecord, type ApplicationTeamMemberExportRecord } from "@/lib/application-export";
 export type { ApplicationExportRecord, ApplicationTeamMemberExportRecord } from "@/lib/application-export";
-import * as commands from "@/server/repositories/application-commands";
-import type { SubmitApplicationInput } from "@/server/repositories/application-commands";
 import {
   and,
   asc,
@@ -69,21 +67,29 @@ function applicationKeywordCondition(filters: QueryFilters) {
     : sql`${column} ILIKE ${`%${escapeLikePattern(filters.keyword!)}%`} ESCAPE '!'`));
 }
 
-type QueryApplicationRow = {
-  registrationId: string;
-  registrationNo: string;
-  competitionId: string;
-  competitionTitle: string;
-  applicantName: string;
-  applicantCollege: string | null;
-  applicantMajor: string | null;
-  applicantGrade: string | null;
-  submittedAt: Date | null;
-  applyMode: ApplicationRecord["mode"];
-  status: ApplicationRecord["status"];
-  reviewerName: string | null;
-  latestReviewComment: string | null;
-};
+function applicationListQuery(db: Database) {
+  return db.select({
+    registrationId: registrations.id,
+    registrationNo: registrations.registrationNo,
+    competitionId: registrations.competitionId,
+    competitionTitle: competitions.title,
+    applicantName: applicantUser.name,
+    applicantCollege: applicantUser.college,
+    applicantMajor: applicantUser.major,
+    applicantGrade: applicantUser.grade,
+    submittedAt: registrations.submittedAt,
+    applyMode: registrations.applyMode,
+    status: registrations.status,
+    reviewerName: reviewerUser.name,
+    latestReviewComment: registrations.latestReviewComment,
+  })
+    .from(registrations)
+    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
+    .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id))
+    .leftJoin(reviewerUser, eq(registrations.lastReviewedBy, reviewerUser.id));
+}
+
+type QueryApplicationRow = Awaited<ReturnType<typeof applicationListQuery>>[number];
 
 function mapQueryRowToApplication(
   row: QueryApplicationRow,
@@ -154,26 +160,7 @@ async function queryApplications(filters: QueryFilters = {}) {
     conditions.push(eq(applicantUser.name, filters.applicantName));
   }
 
-  const rows = await db
-    .select({
-      registrationId: registrations.id,
-      registrationNo: registrations.registrationNo,
-      competitionId: registrations.competitionId,
-      competitionTitle: competitions.title,
-      applicantName: applicantUser.name,
-      applicantCollege: applicantUser.college,
-      applicantMajor: applicantUser.major,
-      applicantGrade: applicantUser.grade,
-      submittedAt: registrations.submittedAt,
-      applyMode: registrations.applyMode,
-      status: registrations.status,
-      reviewerName: reviewerUser.name,
-      latestReviewComment: registrations.latestReviewComment,
-    })
-    .from(registrations)
-    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
-    .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id))
-    .leftJoin(reviewerUser, eq(registrations.lastReviewedBy, reviewerUser.id))
+  const rows = await applicationListQuery(db)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(registrations.updatedAt));
 
@@ -325,10 +312,6 @@ export async function listApplicationsWithFilters(filters: QueryFilters) {
   return queryApplications(filters);
 }
 
-export async function listApplicationsByApplicant(applicantName: string) {
-  return queryApplications({ applicantName });
-}
-
 async function queryApplicationsByTeamMemberEmail(email: string) {
   if (isDemoDataEnabled()) {
     return [] as ApplicationRecord[];
@@ -340,30 +323,11 @@ async function queryApplicationsByTeamMemberEmail(email: string) {
   }
 
   const db = getDb();
-  const rows = await db
-    .select({
-      registrationId: registrations.id,
-      registrationNo: registrations.registrationNo,
-      competitionId: registrations.competitionId,
-      competitionTitle: competitions.title,
-      applicantName: applicantUser.name,
-      applicantCollege: applicantUser.college,
-      applicantMajor: applicantUser.major,
-      applicantGrade: applicantUser.grade,
-      submittedAt: registrations.submittedAt,
-      applyMode: registrations.applyMode,
-      status: registrations.status,
-      reviewerName: reviewerUser.name,
-      latestReviewComment: registrations.latestReviewComment,
-    })
-    .from(registrationTeamMembers)
+  const rows = await applicationListQuery(db)
     .innerJoin(
-      registrations,
+      registrationTeamMembers,
       eq(registrationTeamMembers.registrationId, registrations.id),
     )
-    .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
-    .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id))
-    .leftJoin(reviewerUser, eq(registrations.lastReviewedBy, reviewerUser.id))
     .where(
       and(
         eq(registrationTeamMembers.isLeader, false),
@@ -376,11 +340,6 @@ async function queryApplicationsByTeamMemberEmail(email: string) {
     .orderBy(desc(registrations.updatedAt));
 
   return rows.map((row) => mapQueryRowToApplication(row, "team_member"));
-}
-
-export async function listApplicationsByApplicantUserId(applicantUserId: string) {
-  const rows = await queryApplications({ applicantUserId });
-  return rows.filter((item) => item.status !== "cancelled");
 }
 
 export async function listApplicationsVisibleToUser(input: {
@@ -955,39 +914,4 @@ export async function listRegistrationAuditLogsByApplicationIds(
     createdAt: formatAppDateTime(item.createdAt),
     operatorName: item.operatorName ?? "系统",
   }));
-}
-
-// Temporary write adapters for existing consumers. Commands commit before reading DTOs.
-async function readCommittedApplication(id: string, message: string) {
-  const latest = await getApplicationById(id);
-  if (!latest) throw new Error(message);
-  return latest;
-}
-
-export async function submitApplication(input: SubmitApplicationInput) {
-  return readCommittedApplication(await commands.submitApplication(input), "报名已提交，但读取最新记录失败。");
-}
-export async function updateApplication(id: string, input: SubmitApplicationInput) {
-  return readCommittedApplication(await commands.updateApplication(id, input), "报名已更新，但读取最新记录失败。");
-}
-export async function withdrawApplicationByApplicant(input: Parameters<typeof commands.withdrawApplicationByApplicant>[0]) {
-  return readCommittedApplication(await commands.withdrawApplicationByApplicant(input), "报名已撤回，但读取最新记录失败。");
-}
-export async function cancelApplicationByApplicant(input: Parameters<typeof commands.cancelApplicationByApplicant>[0]) {
-  return readCommittedApplication(await commands.cancelApplicationByApplicant(input), "报名已删除，但读取最新记录失败。");
-}
-function legacyReviewAction(toStatus: RegistrationStatus): commands.ReviewApplicationCommandInput["action"] {
-  if (toStatus === "approved") return "approve";
-  if (toStatus === "rejected") return "reject";
-  if (toStatus === "withdrawn") return "withdraw";
-  if (toStatus === "cancelled") return "cancel";
-  throw new Error("管理员不允许执行该报名状态转换。");
-}
-export async function reviewApplication(id: string, toStatus: RegistrationStatus,
-  operator: commands.ReviewApplicationCommandInput["operator"], comment: string) {
-  return readCommittedApplication(await commands.reviewApplication({ id, action: legacyReviewAction(toStatus), operator, comment }), "审核已完成，但读取更新后的记录失败。");
-}
-export async function bulkReviewApplications(input: { ids: string[]; toStatus: RegistrationStatus;
-  operator: commands.ReviewApplicationCommandInput["operator"]; comment: string }) {
-  return commands.bulkReviewApplications({ ids: input.ids, action: legacyReviewAction(input.toStatus), operator: input.operator, comment: input.comment });
 }

@@ -2,7 +2,7 @@ import type { AwardStatus, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow,
 export type { AwardStatus, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 
-import { getDb } from "@/lib/db/client";
+import { getDb, type Database } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { awardCertificates, awardCertificateMembers, competitions, users } from "@/lib/db/schema";
@@ -82,26 +82,32 @@ export async function listMemberNamesByAwardIds(
   return namesByAward;
 }
 
+function awardReviewQuery(db: Database) {
+  return db.select({
+    id: awardCertificates.id,
+    userId: awardCertificates.userId,
+    userName: users.name,
+    userImage: users.image,
+    competitionId: awardCertificates.competitionId,
+    competitionTitle: awardCertificates.competitionTitle,
+    awardScope: awardCertificates.awardScope,
+    awardLevel: awardCertificates.awardLevel,
+    awardLevelText: awardCertificates.awardLevelText,
+    awardYear: awardCertificates.awardYear,
+    imageUrl: awardCertificates.imageUrl,
+    imageLargeUrl: awardCertificates.imageLargeUrl,
+    status: awardCertificates.status,
+    showOnHomepage: awardCertificates.showOnHomepage,
+    reviewComment: awardCertificates.reviewComment,
+    displayOrder: awardCertificates.displayOrder,
+    createdAt: awardCertificates.createdAt,
+  })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId));
+}
+
 function toAwardForReviewRow(
-  row: {
-    id: string;
-    userId: string;
-    userName: string | null;
-    userImage: string | null;
-    competitionId: string;
-    competitionTitle: string;
-    awardScope: string | null;
-    awardLevel: string | null;
-    awardLevelText: string | null;
-    awardYear: number | null;
-    imageUrl: string;
-    imageLargeUrl: string | null;
-    status: string;
-    showOnHomepage: boolean;
-    reviewComment: string | null;
-    displayOrder: number;
-    createdAt: Date;
-  },
+  row: Awaited<ReturnType<typeof awardReviewQuery>>[number],
   memberNames: string[] = [],
 ): AwardForReviewRow {
   return {
@@ -361,28 +367,7 @@ export async function listAwardsForReview(
     );
   }
 
-  const rows = await db
-    .select({
-      id: awardCertificates.id,
-      userId: awardCertificates.userId,
-      userName: users.name,
-      userImage: users.image,
-      competitionId: awardCertificates.competitionId,
-      competitionTitle: awardCertificates.competitionTitle,
-      awardScope: awardCertificates.awardScope,
-      awardLevel: awardCertificates.awardLevel,
-      awardLevelText: awardCertificates.awardLevelText,
-      awardYear: awardCertificates.awardYear,
-      imageUrl: awardCertificates.imageUrl,
-      imageLargeUrl: awardCertificates.imageLargeUrl,
-      status: awardCertificates.status,
-      showOnHomepage: awardCertificates.showOnHomepage,
-      reviewComment: awardCertificates.reviewComment,
-      displayOrder: awardCertificates.displayOrder,
-      createdAt: awardCertificates.createdAt,
-    })
-    .from(awardCertificates)
-    .innerJoin(users, eq(users.id, awardCertificates.userId))
+  const rows = await awardReviewQuery(db)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(awardCertificates.createdAt));
 
@@ -399,28 +384,7 @@ export async function getAwardForReviewById(
   id: string,
 ): Promise<AwardForReviewRow | null> {
   const db = assertDb();
-  const rows = await db
-    .select({
-      id: awardCertificates.id,
-      userId: awardCertificates.userId,
-      userName: users.name,
-      userImage: users.image,
-      competitionId: awardCertificates.competitionId,
-      competitionTitle: awardCertificates.competitionTitle,
-      awardScope: awardCertificates.awardScope,
-      awardLevel: awardCertificates.awardLevel,
-      awardLevelText: awardCertificates.awardLevelText,
-      awardYear: awardCertificates.awardYear,
-      imageUrl: awardCertificates.imageUrl,
-      imageLargeUrl: awardCertificates.imageLargeUrl,
-      status: awardCertificates.status,
-      showOnHomepage: awardCertificates.showOnHomepage,
-      reviewComment: awardCertificates.reviewComment,
-      displayOrder: awardCertificates.displayOrder,
-      createdAt: awardCertificates.createdAt,
-    })
-    .from(awardCertificates)
-    .innerJoin(users, eq(users.id, awardCertificates.userId))
+  const rows = await awardReviewQuery(db)
     .where(eq(awardCertificates.id, id))
     .limit(1);
 
