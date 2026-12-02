@@ -1506,6 +1506,13 @@ test("split ingress ignores client authority, alternate IP and geo spoofing and 
 });
 
 test("public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads", async () => {
+  const deniedClubs = await fetch(apiOrigin + "/api/clubs");
+  assert.equal(deniedClubs.status, 403);
+  const clubList = await apiRequest("/api/clubs");
+  assert.equal(clubList.status, 200);
+  assert.deepEqual((await clubList.json()).data, clubsData.map(({ id, name, shortName, slogan, themeColor, focusAreas }) => ({
+    slug: id, name, shortName, slogan, themeColor, focusAreas,
+  })));
   const userId=randomUUID(), hofId=randomUUID();
   await pool.query('INSERT INTO "user"(id,name,email,college,image) VALUES($1,$2,$3,$4,$5)',[userId,"展示合成用户", `${userId}@example.invalid`,"隐藏学院","https://example.invalid/avatar.png"]);
   await pool.query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES($1,false,false,false)",[userId]);
