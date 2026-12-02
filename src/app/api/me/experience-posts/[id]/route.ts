@@ -10,10 +10,8 @@ import {
   sanitizeOptionalText,
   sanitizePlainText,
 } from "@/lib/security/text-sanitize";
-import {
-  deleteExperiencePost,
-  getMyExperiencePost,
-} from "@/server/repositories/experience-post-repository";
+import { getMyExperiencePost } from "@/server/repositories/experience-post-repository";
+import { runAuthorCommand, type PostContext } from "./author-command";
 
 const updateSchema = z.object({
   title: z.string().min(1).max(300).optional(),
@@ -21,11 +19,7 @@ const updateSchema = z.object({
   awardLevel: z.string().max(120).nullable().optional(),
 });
 
-interface RouteContext {
-  params: Promise<{ id: string }>;
-}
-
-export async function GET(_request: Request, ctx: RouteContext) {
+export async function GET(_request: Request, ctx: PostContext) {
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
@@ -49,7 +43,7 @@ export async function GET(_request: Request, ctx: RouteContext) {
   }
 }
 
-export async function PUT(request: Request, ctx: RouteContext) {
+export async function PUT(request: Request, ctx: PostContext) {
   return withApiGuard(
     request,
     {
@@ -104,34 +98,6 @@ export async function PUT(request: Request, ctx: RouteContext) {
   );
 }
 
-export async function DELETE(request: Request, ctx: RouteContext) {
-  return withApiGuard(
-    request,
-    {
-      scope: "api:me:experience-posts:delete",
-      auth: true,
-      rateLimit: {
-        namespace: "api:me:experience-posts:delete",
-        limit: 10,
-        windowMs: 60_000,
-        message: "经验文章删除过于频繁，请稍后再试。",
-      },
-      onError(error) {
-        if (isMissingRelationError(error)) {
-          return NextResponse.json(
-            { message: "经验文章功能尚未就绪，请联系管理员执行数据库迁移。" },
-            { status: 503 },
-          );
-        }
-        const message = error instanceof Error ? error.message : "删除失败。";
-        const status = message.includes("文章不存在") ? 404 : 500;
-        return NextResponse.json({ message }, { status });
-      },
-    },
-    async ({ sessionUser }) => {
-      const { id } = await ctx.params;
-      await deleteExperiencePost(sessionUser.id!, id);
-      return NextResponse.json({ success: true });
-    },
-  );
+export async function DELETE(request: Request, ctx: PostContext) {
+  return runAuthorCommand(request, ctx, "delete");
 }
