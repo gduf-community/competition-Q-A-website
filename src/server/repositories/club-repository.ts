@@ -4,11 +4,13 @@ import { and, asc, desc, eq, gt, or, isNull, sql, getTableColumns } from "drizzl
 
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
+import { getAdminUserById } from "@/server/repositories/user-repository";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import {
   clubContacts,
   clubContentLogs,
   clubContents,
+  eventLogs,
   roleAssignments,
   users,
 } from "@/lib/db/schema";
@@ -79,6 +81,8 @@ export interface UpsertContactInput {
 
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
+const MAX_CLUB_COLLECTION_SIZE = 1000;
+const MAX_CLUB_CONTACTS = 50;
 
 function assertDb() {
   if (isDemoDataEnabled()) {
@@ -211,7 +215,12 @@ export async function listClubAdmins(
         isNull(roleAssignments.revokedAt),
       ),
     )
-    .orderBy(desc(roleAssignments.createdAt));
+    .orderBy(desc(roleAssignments.createdAt))
+    .limit(MAX_CLUB_COLLECTION_SIZE + 1);
+
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) {
+    throw new ClubValidationError("社团管理员数量超过1000人，无法返回完整列表。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
 
   return rows.map((row) => ({
     id: row.id,
@@ -266,12 +275,12 @@ export async function bindClubAdmin(
   grantedBy: string,
   audit?: AuditLogMeta,
   command?: { action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null },
-): Promise<void> {
+) {
   if (!command) throw new ClubValidationError("请在统一用户管理提交带赋权 ID 的社团命令。", "ASSIGNMENT_ENTRY_RETIRED", 410);
   if (!clubsData.some(club => club.id === clubSlug)) throw new ClubNotFoundError("社团不存在。");
   if (command?.expiresAt && new Date(command.expiresAt).getTime() <= Date.now()) throw new ClubValidationError("授权到期时间必须在未来。");
   const db = assertDb();
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Serialize changes for this user's assignment set, including the no-grant case.
     const lockedUsers = await tx.select().from(users).where(or(eq(users.id, userId), eq(users.id, grantedBy))).orderBy(asc(users.id)).for("update");
     await assertCurrentClubWriteAuthorization(tx, grantedBy, clubSlug, "grant");
@@ -279,6 +288,7 @@ export async function bindClubAdmin(
     if (!targetUser) {
       throw new ClubNotFoundError("用户不存在。");
     }
+    const before = await getAdminUserById(userId, tx);
     const existing = await tx.query.roleAssignments.findFirst({
       where: and(
         eq(roleAssignments.scopeType, "club"),
@@ -290,7 +300,11 @@ export async function bindClubAdmin(
       ),
     });
     if (command && (existing?.id ?? null) !== command.expectedAssignmentId) throw new ClubStatusConflictError("授权已变更，请刷新后重试。");
-    if (command?.action === "revoke" && !existing) return;
+    if (command?.action === "revoke" && !existing) {
+      const snapshot = await getAdminUserById(userId, tx);
+      if (!snapshot || snapshot.roleAssignments.length > 1000) throw new ClubValidationError("用户赋权超过1000项，请先整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+      return snapshot;
+    }
 
     if (existing) {
       await tx.update(roleAssignments).set(command?.action === "revoke" ? { revokedAt: new Date() } : { expiresAt: command?.expiresAt ? new Date(command.expiresAt) : null }).where(eq(roleAssignments.id, existing.id));
@@ -323,6 +337,14 @@ export async function bindClubAdmin(
       });
     }
     await assertCurrentClubWriteAuthorization(tx, grantedBy, clubSlug, "grant");
+    const snapshot = await getAdminUserById(userId, tx);
+    if (!snapshot || snapshot.roleAssignments.length > 1000) throw new ClubValidationError("用户赋权超过1000项，请先整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+    await tx.insert(eventLogs).values({
+      userId: grantedBy, eventType: "admin.user.updated", targetType: "user", targetId: userId, sourcePage: "/api/admin/users/[id]",
+      metadataJson: { method: "PATCH", fromStatus: targetUser.status, toStatus: snapshot.status,
+        fromRoles: before?.roleAssignments.map(item => item.role) ?? [], toRoles: snapshot.roleAssignments.map(item => item.role) },
+    });
+    return snapshot;
   });
 }
 
@@ -348,7 +370,11 @@ export async function listClubContents(
   const rows = await db.query.clubContents.findMany({
     where: and(...conditions),
     orderBy: [desc(clubContents.updatedAt), desc(clubContents.id)],
+    limit: MAX_CLUB_COLLECTION_SIZE + 1,
   });
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) {
+    throw new ClubValidationError("社团内容数量超过1000条，请缩小筛选范围。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
   return Promise.all(rows.map(toClubContentRow));
 }
 
@@ -442,7 +468,7 @@ export async function createClubContentRecord(
   authorId: string,
   input: Omit<CreateClubContentInput, "content"> & { content: StoredRichTextContent },
   meta: OperationMeta = {},
-): Promise<void> {
+): Promise<ClubContentRow> {
   const db = assertDb();
 
   const recruitmentStartAt = toDateOrNull(input.recruitmentStartAt) ?? null;
@@ -450,7 +476,7 @@ export async function createClubContentRecord(
   const eventStartAt = toDateOrNull(input.eventStartAt) ?? null;
   const eventEndAt = toDateOrNull(input.eventEndAt) ?? null;
 
-  await db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     await assertCurrentClubWriteAuthorization(tx, authorId, input.clubSlug, "save");
     const [row] = await tx
       .insert(clubContents)
@@ -490,9 +516,9 @@ export async function createClubContentRecord(
     });
 
     await assertCurrentClubWriteAuthorization(tx, authorId, input.clubSlug, "save");
-    return row.id;
+    return row;
   });
-
+  return toClubContentRow(created);
 }
 
 function buildUpdateDescription(
@@ -545,7 +571,7 @@ export async function changeClubContentStatusRecord(
   action: "publish" | "offline" | "delete" | "archive", operatorId: string, meta: OperationMeta = {},
 ) {
   const db = assertDb();
-  return db.transaction(async tx => {
+  const committed = await db.transaction(async tx => {
     const [row] = await tx.select().from(clubContents).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug))).for("update");
     if (!row) throw new ClubNotFoundError("内容不存在。");
     await assertCurrentClubWriteAuthorization(tx, operatorId, clubSlug, action);
@@ -558,15 +584,17 @@ export async function changeClubContentStatusRecord(
     const allowed = action === "publish" ? ["draft", "offline"] : action === "offline" ? ["published"] : action === "delete" ? ["draft", "offline"] : ["offline"];
     if (!allowed.includes(row.status)) throw new ClubStatusConflictError("当前状态不允许此操作。");
     const next = action === "publish" ? "published" : action === "archive" ? "archived" : "offline";
+    let updated = row;
     if (action === "delete") {
       await tx.delete(clubContents).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
     } else {
-      await tx.update(clubContents).set({ status: next, revision: expectedRevision + 1, updatedAt: new Date(), ...(action === "publish" ? { publishedAt: row.publishedAt ?? new Date() } : {}), ...(action === "archive" ? { archivedAt: new Date() } : {}) }).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision)));
+      [updated] = await tx.update(clubContents).set({ status: next, revision: expectedRevision + 1, updatedAt: new Date(), ...(action === "publish" ? { publishedAt: row.publishedAt ?? new Date() } : {}), ...(action === "archive" ? { archivedAt: new Date() } : {}) }).where(and(eq(clubContents.id, contentId), eq(clubContents.clubSlug, clubSlug), eq(clubContents.revision, expectedRevision))).returning();
     }
     await tx.insert(clubContentLogs).values({ contentId: action === "delete" ? null : contentId, operatorId, operatorName: meta.operatorName, action, oldStatus: row.status, newStatus: action === "delete" ? null : next, oldRevision: expectedRevision, newRevision: expectedRevision + 1, description: `${action}: club=${clubSlug} content=${contentId}`, ipAddress: meta.ipAddress, userAgent: meta.userAgent });
     await assertCurrentClubWriteAuthorization(tx, operatorId, clubSlug, action);
-    return { ...row, status: next, revision: expectedRevision + 1 };
+    return updated;
   });
+  return action === "delete" ? { id: contentId } : toClubContentRow(committed);
 }
 
 // Compatibility exports cannot write old review states, even outside HTTP.
@@ -592,7 +620,7 @@ export async function updateClubContentRecord(
   operatorId: string,
   input: Omit<UpdateClubContentInput, "content"> & { content?: StoredRichTextContent },
   meta: OperationMeta = {},
-): Promise<void> {
+): Promise<ClubContentRow> {
   const db = assertDb();
   const existing = await getClubContentWriteState(contentId);
   if (!existing) throw new ClubNotFoundError("内容不存在。");
@@ -624,7 +652,7 @@ export async function updateClubContentRecord(
 
   const description = buildUpdateDescription(existing, { ...input, content: input.content?.html });
 
-  await db.transaction(async (tx) => {
+  const committed = await db.transaction(async (tx) => {
     const [locked] = await tx.select().from(clubContents).where(eq(clubContents.id, contentId)).for("update");
     if (!locked || locked.clubSlug !== baseline.clubSlug || locked.revision !== baseline.revision || locked.status !== baseline.status) throw new ClubStatusConflictError();
     await assertCurrentClubWriteAuthorization(tx, operatorId, baseline.clubSlug, "save");
@@ -640,7 +668,7 @@ export async function updateClubContentRecord(
           sql`xmin::text = ${baseline.version}`,
         ),
       )
-      .returning({ id: clubContents.id });
+      .returning();
     if (rows.length === 0) {
       throw new ClubStatusConflictError("内容状态已变更，请刷新后重试。");
     }
@@ -659,8 +687,10 @@ export async function updateClubContentRecord(
       userAgent: meta.userAgent ?? null,
     });
     await assertCurrentClubWriteAuthorization(tx, operatorId, baseline.clubSlug, "save");
+    return rows[0];
   });
-
+  // Hydrate the row this command committed, never a later writer's revision.
+  return toClubContentRow(committed);
 }
 
 export async function listContentsForReview(
@@ -681,7 +711,12 @@ export async function listContentsForReview(
     .from(clubContents)
     .innerJoin(users, eq(clubContents.authorId, users.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(asc(clubContents.createdAt), asc(clubContents.id));
+    .orderBy(asc(clubContents.createdAt), asc(clubContents.id))
+    .limit(MAX_CLUB_COLLECTION_SIZE + 1);
+
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) {
+    throw new ClubValidationError("社团治理内容数量超过1000条，请缩小筛选范围。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
 
   const hydrated = await Promise.all(
     rows.map((row) => toClubContentRow(row.content)),
@@ -708,7 +743,11 @@ export async function getClubContacts(
   const rows = await db.query.clubContacts.findMany({
     where: eq(clubContacts.clubSlug, clubSlug),
     orderBy: [asc(clubContacts.displayOrder), asc(clubContacts.id)],
+    limit: MAX_CLUB_CONTACTS + 1,
   });
+  if (rows.length > MAX_CLUB_CONTACTS) {
+    throw new ClubValidationError("社团联系方式超过50条，请联系管理员整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  }
   return rows.map(toContactRow);
 }
 

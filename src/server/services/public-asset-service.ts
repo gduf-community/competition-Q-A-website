@@ -12,11 +12,37 @@ type AssetReference = {
   images: (string | null)[]; content?: string; content_key?: string | null; entity?: RichTextEntityType;
 }
 
-async function getAwardAssetReferences(buckets: string[]) {
+async function getAwardAssetReferences(keys: { bucket: string; storageKey: string }[], approvedOnly = false) {
+  if (!keys.length) return [];
+  // Match complete keys in raw paths and URL values. Encoded characters other
+  // than separators, Unicode whitespace and URL control characters need the JS parser.
   return (await getDb().execute<AssetReference>(sql`SELECT id::text,user_id::text AS owner,competition_id AS bucket,
     updated_at::text AS version,status='approved' AS eligible,
     ARRAY[image_url,image_thumb_url,image_large_url] AS images FROM award_certificate
-    WHERE competition_id IN (${sql.join(buckets.map(bucket => sql`${bucket}`), sql`, `)})`)).rows;
+    WHERE ${approvedOnly ? sql`status = 'approved' AND` : sql``}
+      competition_id = ANY(${sql.param([...new Set(keys.map(key => key.bucket))])}::text[])
+      AND EXISTS (
+        SELECT 1 FROM unnest(ARRAY[image_url,image_thumb_url,image_large_url]) AS image(value)
+        CROSS JOIN LATERAL (SELECT regexp_replace(replace(image.value, chr(92), '/'), '%2f', '/', 'gi') AS path) AS candidate
+        WHERE candidate.path COLLATE "C" ~ '[^ -~]|%' OR EXISTS (
+          SELECT 1 FROM regexp_split_to_table(candidate.path, '[?&=#+ ]+') AS token(value)
+          WHERE ltrim(token.value, '/') = ANY(${sql.param(keys.map(key => key.storageKey))}::text[])
+        )
+      )`)).rows;
+}
+
+async function getHallPortraitReferences(keys: string[]) {
+  if (!keys.length) return [];
+  return (await getDb().execute<AssetReference>(sql`
+    SELECT h.id::text, h.user_id::text AS owner, 'user-' || h.user_id AS bucket,
+      concat(h.revision, ':', h.public_consent_at, ':', h.portrait_key, ':', h.portrait_thumb_key) AS version,
+      true AS eligible, ARRAY[h.portrait_key, h.portrait_thumb_key] AS images
+    FROM hall_of_fame_entry h JOIN "user" u ON u.id = h.user_id
+    LEFT JOIN user_profile p ON p.user_id = h.user_id
+    WHERE h.status = 'active' AND u.status = 'active' AND h.public_consent_at IS NOT NULL
+      AND coalesce(p.public_show_avatar, true)
+      AND (h.portrait_key = ANY(${sql.param(keys)}::text[]) OR h.portrait_thumb_key = ANY(${sql.param(keys)}::text[]))
+  `)).rows;
 }
 
 /** A scope or a public directory is never a publication grant. Read current references. */
@@ -26,7 +52,9 @@ export async function getAssetReferences(storageKey: string): Promise<AssetRefer
   const db = getDb();
   let rows: AssetReference[] = [];
   if (key.scope === "award") {
-    rows = await getAwardAssetReferences([key.bucket]);
+    rows = await getAwardAssetReferences([key]);
+  } else if (key.scope === "hall_portrait") {
+    rows = await getHallPortraitReferences([key.storageKey]);
   } else if (key.scope === "club") {
     if (!clubsData.some(club => club.id === key.bucket)) return [];
     rows = (await db.execute<AssetReference>(sql`SELECT id::text,author_id::text AS owner,club_slug AS bucket,
@@ -72,7 +100,7 @@ export async function getAssetReferences(storageKey: string): Promise<AssetRefer
 
 export async function getPublicAssetVersion(storageKey: string) {
   const key = parseUploadStorageKey(storageKey);
-  if (!key || (!['avatar','experience_cover'].includes(key.scope) && key.visibility === 'private')) return null;
+  if (!key || (!['avatar','experience_cover','hall_portrait'].includes(key.scope) && key.visibility === 'private')) return null;
   const references = (await getAssetReferences(storageKey)).filter(row => row.eligible);
   return publicAssetVersion(key.storageKey, references);
 }
@@ -107,7 +135,7 @@ export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
   const urls = new Map<string, string | null>();
   function visit(value: unknown, imageUrl: (value: string) => string, field = ""): unknown {
     if (typeof value === "string") {
-      if (["imageUrl", "imageLargeUrl", "userImage", "image", "coverImage", "coverImages"].includes(field)) return imageUrl(value);
+      if (["imageUrl", "imageLargeUrl", "userImage", "image", "coverImage", "coverImages", "portraitUrl", "portraitThumbUrl"].includes(field)) return imageUrl(value);
       if (["description", "content"].includes(field)) {
         const replacements = new Map<string, string>();
         for (const match of value.matchAll(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
@@ -128,23 +156,37 @@ export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
   // Collect first: recursive traversal must never start one database query per image.
   visit(data, value => { urls.set(value, null); return value; });
   const awards = new Map<string, AssetReference[]>();
-  const buckets = new Set<string>();
+  const portraits = new Map<string, AssetReference[]>();
+  const keysByBucket = new Map<string, Map<string, { bucket: string; storageKey: string }>>();
   const other: string[] = [];
   for (const value of urls.keys()) {
     if (isStaticAsset(value)) { urls.set(value, value); continue; }
     const key = parseUploadStorageKey(normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value));
     if (key?.scope === "award" && key.visibility === "public") {
       awards.set(key.storageKey, []);
-      buckets.add(key.bucket);
+      const bucketKeys = keysByBucket.get(key.bucket) ?? new Map();
+      bucketKeys.set(key.storageKey, key);
+      keysByBucket.set(key.bucket, bucketKeys);
+    } else if (key?.scope === "hall_portrait") {
+      portraits.set(key.storageKey, []);
     } else {
       other.push(value);
     }
   }
   if (!isDemoDataEnabled()) {
-    const allBuckets = [...buckets];
+    const portraitKeys = [...portraits.keys()];
+    for (let offset = 0; offset < portraitKeys.length; offset += 100) {
+      for (const row of await getHallPortraitReferences(portraitKeys.slice(offset, offset + 100))) {
+        for (const key of new Set(row.images)) {
+          if (key && parseUploadStorageKey(key)?.bucket === row.bucket) portraits.get(key)?.push(row);
+        }
+      }
+    }
+    const buckets = [...keysByBucket.values()];
     // Sequential, bounded SQL batches; include every legitimate reference for the existing hash.
-    for (let offset = 0; offset < allBuckets.length; offset += 100) {
-      for (const row of await getAwardAssetReferences(allBuckets.slice(offset, offset + 100))) {
+    for (let offset = 0; offset < buckets.length; offset += 100) {
+      const keys = buckets.slice(offset, offset + 100).flatMap(bucket => [...bucket.values()]);
+      for (const row of await getAwardAssetReferences(keys, true)) {
         if (!row.eligible) continue;
         const keys = new Set(row.images.filter((image): image is string => Boolean(image)).map(image =>
           normalizeUploadStorageKey(normalizeUploadPublicUrl(image) ?? image)));
@@ -156,7 +198,7 @@ export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
   }
   for (const value of urls.keys()) {
     const key = normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value);
-    const references = awards.get(key);
+    const references = awards.get(key) ?? portraits.get(key);
     if (references) urls.set(value, versionedAssetUrl(key, publicAssetVersion(key, references)));
   }
   // Other scopes may read rich text/storage too. At most two independent lookups per resolution.

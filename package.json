@@ -29,6 +29,7 @@
     "test:db": "node --import tsx --test tests/database/*.test.ts",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test",
     "test:http": "node --import tsx --test tests/runtime/*.test.ts",
+    "test:contracts": "node --import tsx --test tests/contracts/*.test.ts",
     "test:modules": "node scripts/module-ci.mjs test",
     "ci:plan": "node scripts/module-ci.mjs plan",
     "test:ci": "node --test tests/ci/*.test.mjs",
@@ -41,7 +42,8 @@
     "release:ecs": "node scripts/release-ecs.mjs",
     "security:check": "node scripts/check-security.mjs",
     "security:audit": "node scripts/check-security.mjs audit build/security/audit.json",
-    "security:sast": "node scripts/check-security.mjs sarif build/security/codeql"
+    "security:sast": "node scripts/check-security.mjs sarif build/security/codeql",
+    "verify:feature": "node scripts/verify-feature.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.908.0",
@@ -50,12 +52,12 @@
     "drizzle-orm": "^0.45.2",
     "file-type": "^22.0.1",
     "maxmind": "^5.0.6",
-    "next": "16.4.1",
+    "next": "16.4.6",
     "next-auth": "5.0.0-beta.32",
     "pg": "^8.16.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "sanitize-html": "^2.18.0",
+    "sanitize-html": "^2.18.2",
     "sharp": "^0.35.5",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "4.6.6"
@@ -73,14 +75,14 @@
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.7",
     "eslint": "^9.39.2",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "16.4.6",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
-    "tar": "7.5.22"
+    "tar": "8.0.2"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {
-    "node": "22.23.3"
+    "node": "22.23.5"
   },
   "pnpm": {
     "overrides": {
@@ -95,13 +97,16 @@
       "@babel/core@<7.29.6": "7.29.6",
       "esbuild@<0.25.0": "0.25.12",
       "minimatch@3": "3.1.5",
+      "minimatch@10": "11.0.8",
       "ajv@6": "6.15.0",
       "flatted@<3.4.2": "3.4.2",
       "brace-expansion@1": "1.1.21",
       "picomatch@2": "2.3.2",
       "picomatch@4": "4.0.4",
       "js-yaml@4": "4.3.2",
-      "@humanfs/node@0.16": "0.16.8"
+      "@humanfs/node@0.16": "0.16.8",
+      "cross-spawn@7": "7.1.0",
+      "ws@8": "8.23.0"
     }
   }
 }

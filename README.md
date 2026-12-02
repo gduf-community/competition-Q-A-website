@@ -6,7 +6,7 @@
 
 ## 本地开发
 
-使用 Node.js **22.23.3**、pnpm **10.34.5** 和唯一 pnpm-lock.yaml：
+使用 Node.js **22.23.5**、pnpm **10.34.5**；Next.js/eslint-config-next **16.4.6**、React/react-dom **19.2.3**。依赖以 [package.json](./package.json) 与唯一 [pnpm-lock.yaml](./pnpm-lock.yaml) 为准：
 
 ```bash
 pnpm install --frozen-lockfile
@@ -30,19 +30,29 @@ node scripts/check-docs.mjs
 
 ## CI 与协作
 
-[API CI](./.github/workflows/ci.yml)自动检查 PR/main push，保留手动完整验收、模块、PostgreSQL 和固定 companion Web HTTP。`CI required` 汇总质量、构建、数据库、安全继承、全依赖审计、Gitleaks 与 CodeQL；[门禁维护](./docs/CI与Zeabur发布.md)说明入口证据和限时例外。普通 CI 不部署、不使用生产凭据。
+[API CI](./.github/workflows/ci.yml)在 PR 获批准或手动触发后，核验并检查批准的精确 HEAD，运行模块、PostgreSQL 和固定 companion Web HTTP。`CI required` 汇总质量、构建、数据库、安全继承、全依赖审计、Gitleaks 与 CodeQL；[门禁维护](./docs/CI与Zeabur发布.md)说明入口证据和限时例外。普通 CI 不部署、不使用生产凭据。
 
 [Project #2](https://github.com/orgs/gduf-community/projects/2)统一管理两仓 issue，实施范围为 `Web`、`API`、`Web/API`。按主导职责归仓，跨仓 PR 分别交付并关联原任务；原 Web → API 编号见[任务索引](./docs/公开协作与任务拆分.md)。
 
 ## 文档
 
-[官方获奖导入](./docs/官方获奖导入.md)提供七表模型、权限、五类来源协议和草稿恢复；正式确认、名单导出与 Web 向导由后续任务承接。
+概览核对：2026-11-18，API main `46933d828c3a58fbd12b2712e6ad5a60fde2452d`、Web main `099da0af7082808bc3b80604844ea27cd30f5ade`。本文同步源码与任务入口；历史测试、远程 CI、浏览器和生产记录保留各自日期与版本。
+
+[名人堂改造完整实施方案](./docs/竞赛平台名人堂改造实施方案.md)：合同 C0 与数据模型 A1 已合入 API main，Web W1–W7 页面/组件已合入；API 业务 PR #205–#210 仍为开放堆叠，真实接口联调、存量迁移及集成验收尚未完成。三级展示开关默认关闭，合并页面不代表已启用或发布。
+
+[竞赛数据分析重建方案](./docs/竞赛平台数据分析模块重建方案.md)记录统计模型、工程交付与Project分阶段计划（待实现，非当前功能）。
+
+[荣誉展示图片加载与资源控制优化方案](./docs/竞赛平台荣誉展示图片加载与资源控制优化方案.md)：年度→赛事→证书分层、24 条分页及 Web 近视口图片已合入；缓存协商、资源优化、缩略图和真实环境性能验收继续按任务推进。
+
+[官方获奖导入](./docs/官方获奖导入.md)覆盖私有来源、草稿与人工决议、原子确认、更正/撤销、正式名单、双视图导出和授权统计；Web 已有单赛事名单/更正/撤销/导出，完整导入向导仍待交付。个人奖状分类、年份和上传者修改重审见[成果与奖状](./docs/modules/成果与奖状.md)。
 
 [总入口](./docs/README.md) → [模块](./docs/modules/README.md)、[HTTP 接口索引](./docs/路由与接口索引.md)、[历史归档](./docs/archive/README.md)。Web 页面/组件规范及设计调研原稿均由 Web 维护，跨仓章节和附件归属见[迁移清单](./docs/文档归属与迁移清单.md)。API 保留接口、权限、Schema、状态机与运维事实源。
+
+[第三轮上传对象授权治理报告](./docs/上传对象授权治理-2026-11-16.md)记录当前私有对象策略、在途撤权、验证缺口与第六轮继承边界；本地治理提交不代表生产部署。
 
 API 在会话、地域和数据库前恒时验证 Web 服务身份；缺少、错误或未配置服务凭据返回 403，仅无业务数据的 `/api/health` 例外。BFF 逐路径/方法允许和公开数据 SSR 私网读取在 Web；SQL 查询台已删除，固定分析保留，生产构建门禁拒绝恢复。配对发布和真实网络隔离要求见[公共边界](./docs/公开门户运行边界.md)。
 
 构建产物、测试、浏览器、远程 CI 与生产证据分别记录。停止 GitHub CD 不等于已改 Zeabur 自身触发配置；平台边界见[CI 与 Zeabur](./docs/CI与Zeabur发布.md)，运行和历史部署记录见[物理拆分](./docs/Web与API运行拆分.md)。
 
 
-当前框架固定 Next.js/eslint-config-next **16.3.8**，React/react-dom **19.2.3**。冻结安装后执行 `pnpm run check:framework`（已接入 CI），再运行既有质量、构建和 runtime 校验；[兼容依赖与环境影响](./docs/开发环境与生产环境差异.md)记录官方依据。
+[第六轮治理记录](./docs/代码治理第六轮-2026-11-17.md)汇总各轮组合、安全与行为边界、配对版本及验证层级；相关代码已合入主线；报告内各次本地验证、远端 CI 与生产发布仍按各自精确版本判断。

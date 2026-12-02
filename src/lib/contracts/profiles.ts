@@ -1,4 +1,11 @@
 
+// 与 Web profiles 契约保持一致；按 JS/HTML 的 UTF-16 长度计数，不静默截断。
+export const AWARD_LEVEL_TEXT_MAX_LENGTH = 120;
+export const AWARD_LEVEL_MAX_LENGTH = 120;
+/** Cross-repo award year window; keep the Web input options aligned. */
+export const MIN_AWARD_YEAR = 1900;
+export const MAX_AWARD_YEAR = 2100;
+
 export type AwardStatus = "pending" | "approved" | "rejected";
 
 export interface AwardShowcaseRow {
@@ -8,7 +15,10 @@ export interface AwardShowcaseRow {
   memberNames: string[];
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
 }
 
@@ -19,7 +29,10 @@ export interface PublicAwardDetail {
   memberNames: string[];
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
@@ -33,7 +46,10 @@ export interface AwardGalleryRow {
   competitionId: string;
   competitionTitle: string;
   competitionYear: number;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
@@ -46,7 +62,10 @@ export interface AwardForReviewRow {
   userImage: string | null;
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
@@ -76,7 +95,10 @@ export interface MyAwardRow {
   userId: string;
   competitionId: string;
   competitionTitle: string;
+  awardScope: string | null;
   awardLevel: string | null;
+  awardLevelText: string | null;
+  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
@@ -195,6 +217,13 @@ export interface PublicHallOfFameEntry {
   tag: string;
   bio: string;
   displayOrder: number;
+  level?: 1 | 2 | 3 | null;
+  memberStatus?: "serving" | "honorary" | null;
+  displayGrade?: string | null;
+  displayMajor?: string | null;
+  inductionYear?: number | null;
+  portraitUrl?: string | null;
+  portraitThumbUrl?: string | null;
 }
 
 export interface PublicProfile {

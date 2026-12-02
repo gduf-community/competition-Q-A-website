@@ -1,4 +1,4 @@
-import { getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
+import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
 import { register } from "@/instrumentation";
@@ -25,12 +25,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { clubsData } from "@/lib/data/clubs";
 import { createClubContent, updateClubContent, updateClubAdminAssignment, validateClubImage, executeClubContentAction } from "@/server/services/club-content-service";
-import { getAdminUserById, replaceUserRoleAssignments } from "@/server/repositories/user-repository";
+import { getAdminUserById, replaceUserRoleAssignments, updateAdminUser } from "@/server/repositories/user-repository";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
-import { getClubContentById, submitClubContentForReview } from "@/server/repositories/club-repository";
+import { getClubContentById, getClubContacts, listClubAdmins, listClubContents, listContentsForReview, submitClubContentForReview } from "@/server/repositories/club-repository";
 import { createExperiencePost, updateExperiencePost, ExperienceConflictError } from "@/server/services/experience-post-service";
 import { getMyExperiencePost, submitExperiencePost } from "@/server/repositories/experience-post-repository";
-import { ClubForbiddenError, ClubStatusConflictError } from "@/server/errors/club-errors";
+import { ClubForbiddenError, ClubStatusConflictError, ClubValidationError } from "@/server/errors/club-errors";
+import { buildProtectedUserFields } from "@/lib/security/personal-data";
 import { createCompetitionService, updateCompetitionService, changeCompetitionStatusService } from "@/server/services/competition-status-service";
 import { createNoticeService, updateNoticeService, deleteNoticeService, NoticeMutationError } from "@/server/services/notice-service";
 import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server/repositories/notice-repository";
@@ -39,7 +40,7 @@ import { resolveRichTextContent, storeRichTextContent } from "@/server/services/
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { Pool } from "pg";
 import { searchPublicCompetitions, updateCompetitionInTransaction } from "@/server/repositories/competition-repository";
 import { makeSearchProjection } from "@/lib/server/search-sql";
@@ -266,6 +267,54 @@ test("application list and export share literal keyword filters without widening
   assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
 });
 
+test("application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering", async () => {
+  const { listApplicationsVisibleToUser, listApplicationsWithFilters } = await import("@/server/repositories/application-repository");
+  const { formatAppDateTime } = await import("@/lib/date-time");
+  const owner = await fixture();
+  const otherOwned = { ...await fixture(), applicantUserId: owner.applicantUserId, email: owner.email };
+  const hashed = await fixture(), legacy = await fixture(), cancelled = await fixture(), leaderOnly = await fixture();
+  hashed.teamMembers![0].email = owner.email;
+  cancelled.teamMembers![0].email = owner.email;
+  const inputs = [owner, otherOwned, hashed, legacy, cancelled, leaderOnly];
+  const records = [];
+  for (const input of inputs) records.push(await submitApplicationService(input, { id: input.applicantUserId }));
+  const [firstOwned, secondOwned, hashMember, legacyMember, cancelledMember, leaderMatch] = records;
+  await query('UPDATE "user" SET name=\'本人读模型\',college=NULL,major=NULL,grade=NULL WHERE id=$1', [owner.applicantUserId]);
+  await query('UPDATE "user" SET name=\'哈希申请人\',college=\'哈希学院\',major=\'哈希专业\',grade=\'2024\' WHERE id=$1', [hashed.applicantUserId]);
+  await query('UPDATE "user" SET name=\'历史申请人\',college=\'历史学院\',major=\'历史专业\',grade=\'2025\' WHERE id=$1', [legacy.applicantUserId]);
+  const cases = [
+    { record: firstOwned, input: owner, title: "本人甲", status: "submitted", month: "01", submittedAt: null, reviewerId: null, note: null },
+    { record: secondOwned, input: otherOwned, title: "本人乙", status: "approved", month: "02", submittedAt: "2026-02-01T01:02:00Z", reviewerId: owner.applicantUserId, note: "本人审核" },
+    { record: hashMember, input: hashed, title: "哈希成员", status: "withdrawn", month: "06", submittedAt: "2026-06-01T03:04:00Z", reviewerId: owner.applicantUserId, note: "哈希审核" },
+    { record: legacyMember, input: legacy, title: "历史成员", status: "rejected", month: "05", submittedAt: "2026-05-01T05:06:00Z", reviewerId: null, note: null },
+    { record: cancelledMember, input: cancelled, title: "取消成员", status: "cancelled", month: "07", submittedAt: null, reviewerId: null, note: null },
+    { record: leaderMatch, input: leaderOnly, title: "仅队长匹配", status: "submitted", month: "08", submittedAt: null, reviewerId: null, note: null },
+  ];
+  for (const item of cases) {
+    await query("UPDATE competition SET title=$2 WHERE id=$1", [item.input.competitionId, item.title]);
+    await query("UPDATE registration SET status=$2,updated_at=$3,submitted_at=$4,last_reviewed_by=$5,latest_review_comment=$6 WHERE registration_no=$1",
+      [item.record.id, item.status, `2026-${item.month}-15T00:00:00Z`, item.submittedAt, item.reviewerId, item.note]);
+  }
+  await query("INSERT INTO registration_team_member(registration_id,name,sort_order,is_leader,email) SELECT id,'重复成员',90+idx,false,$2 FROM registration CROSS JOIN generate_series(1,2) idx WHERE registration_no=$1", [firstOwned.id, owner.email]);
+  await query("UPDATE registration_team_member SET email=$2,email_hash=NULL WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND member_role='member'", [legacyMember.id, owner.email]);
+  await query("UPDATE registration_team_member SET email=$2,email_hash=NULL WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND is_leader=true", [leaderMatch.id, owner.email]);
+  const encrypted = (await query("SELECT email,email_hash FROM registration_team_member WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND member_role='member'", [hashMember.id])).rows[0];
+  assert.notEqual(encrypted.email, owner.email);
+  assert.ok(encrypted.email_hash);
+  const actual = await listApplicationsVisibleToUser({ userId: owner.applicantUserId!, email: `  ${owner.email.toUpperCase()}  ` });
+  assert.deepEqual(actual, [
+    { id: secondOwned.id, competitionId: otherOwned.competitionId, competitionTitle: "本人乙", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: formatAppDateTime(new Date("2026-02-01T01:02:00Z")), mode: "team", status: "approved", reviewer: "本人读模型", note: "本人审核", accessRole: "owner", readOnly: false },
+    { id: firstOwned.id, competitionId: owner.competitionId, competitionTitle: "本人甲", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: "-", mode: "team", status: "submitted", reviewer: "-", note: "已提交，待审核。", accessRole: "owner", readOnly: false },
+    { id: hashMember.id, competitionId: hashed.competitionId, competitionTitle: "哈希成员", applicantName: "哈希申请人", college: "哈希学院", major: "哈希专业", grade: "2024", submittedAt: formatAppDateTime(new Date("2026-06-01T03:04:00Z")), mode: "team", status: "withdrawn", reviewer: "本人读模型", note: "哈希审核", accessRole: "team_member", readOnly: true },
+    { id: legacyMember.id, competitionId: legacy.competitionId, competitionTitle: "历史成员", applicantName: "历史申请人", college: "历史学院", major: "历史专业", grade: "2025", submittedAt: formatAppDateTime(new Date("2026-05-01T05:06:00Z")), mode: "team", status: "rejected", reviewer: "-", note: "审核未通过，请补充后重新提交。", accessRole: "team_member", readOnly: true },
+  ]);
+  assert.deepEqual(await listApplicationsVisibleToUser({ userId: owner.applicantUserId! }), actual.slice(0, 2));
+  assert.deepEqual(await listApplicationsVisibleToUser({ userId: owner.applicantUserId!, email: "   " }), actual.slice(0, 2));
+  assert.deepEqual(await listApplicationsVisibleToUser({ userId: randomUUID(), email: "absent@example.invalid" }), []);
+  assert.deepEqual(await listApplicationsWithFilters({ applicantUserId: owner.applicantUserId, allowedCompetitionIds: [otherOwned.competitionId], status: "approved" }), actual.slice(0, 1));
+  assert.deepEqual(await listApplicationsWithFilters({ applicantUserId: owner.applicantUserId, allowedCompetitionIds: [] }), []);
+});
+
 test("bounded regex: shared Unicode fixtures, whole-set SQL ranking, budgets, concurrency and actual cancellation recovery", async () => {
   const previous = process.env.SEARCH_REGEX_ENABLED;
   const queryFor = (q: string, page=1) => parseSearchQuery(new URLSearchParams({ q,mode:"regex",page:String(page),pageSize:"20" }),{allowRegex:true});
@@ -390,6 +439,161 @@ after(async () => {
 async function query(text: string, values: unknown[] = []) {
   return testPool.query(text, values);
 }
+
+test("hall of fame 189 candidate search limits ordinary results and escapes SQL patterns", async () => {
+  const { searchHallOfFameCandidates } = await import("@/server/repositories/hall-of-fame-repository");
+  const name = `同名${randomUUID()}`;
+  const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const [exact, same, wildcard, disabled] = ids;
+  for (const [index, id] of ids.entries()) {
+    await query('INSERT INTO "user"(id,name,email,grade,college,major,status) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [id, name + (id === wildcard ? "%_!" : ""), `${id}@example.invalid`, String(2020 + index), "合成学院", "合成专业", id === disabled ? "disabled" : "active"]);
+  }
+  await query(`INSERT INTO "user"(name,email) SELECT $1||idx,$2||idx||'@example.invalid'
+    FROM generate_series(1,25) idx`, [name, randomUUID()]);
+  const matches = await searchHallOfFameCandidates(name);
+  assert.equal(matches.length, 20);
+  assert.deepEqual(matches.map((row) => row.id), (await searchHallOfFameCandidates(name)).map((row) => row.id));
+  assert.deepEqual(matches.slice(0, 2).map((row) => row.id).sort(), [exact, same].sort());
+  assert.equal(new Set(matches.slice(0, 2).map((row) => row.grade)).size, 2);
+  assert.ok(!matches.some((row) => row.id === disabled));
+  assert.deepEqual(Object.keys(matches[0]).sort(), ["alreadyInvited", "college", "grade", "id", "major", "name"]);
+  assert.deepEqual((await searchHallOfFameCandidates(name + "%_!")).map((row) => row.id), [wildcard]);
+  assert.deepEqual(await searchHallOfFameCandidates("合成'%_!"), []);
+});
+
+test("hall of fame 189 invite and audit are atomic even when two administrators race", async () => {
+  const { createHallOfFameEntry, searchHallOfFameCandidates } = await import("@/server/repositories/hall-of-fame-repository");
+  const { adminHallOfFameEntrySchema } = await import("@/lib/contracts/hall-of-fame");
+  const [member, disabled, legacy, rollback, actor, secondActor, blockedActor] = Array.from({ length: 7 }, () => randomUUID());
+  for (const id of [member, disabled, legacy, rollback, actor, secondActor, blockedActor]) {
+    await query('INSERT INTO "user"(id,name,email,college,status) VALUES($1,$2,$3,$4,$5)',
+      [id, id, `${id}@example.invalid`, "合成学院", id === disabled ? "disabled" : "active"]);
+  }
+  const body = {
+    userId: member, level: 2 as const, memberStatus: "serving" as const,
+    achievementYear: 2024, eventYear: 2025, inductionReason: "合成入选理由",
+  };
+  await assert.rejects(createHallOfFameEntry({ ...body, userId: disabled }, actor), { code: "NOT_FOUND" });
+  const race = await Promise.allSettled([createHallOfFameEntry(body, actor), createHallOfFameEntry(body, secondActor)]);
+  const saved = race.find((result) => result.status === "fulfilled");
+  assert.ok(saved);
+  assert.equal(race.find((result) => result.status === "rejected")?.reason.code, "ALREADY_INVITED");
+  assert.equal(race.filter((result) => result.status === "fulfilled").length, 1);
+  const entry = adminHallOfFameEntrySchema.parse(saved.value);
+  assert.equal(entry.status, "invited");
+  assert.equal(entry.displayCollege, "合成学院");
+  assert.equal((await searchHallOfFameCandidates(member))[0]?.alreadyInvited, true);
+  const histories = await query("SELECT event_type,achievement_year,event_year FROM hall_of_fame_milestone WHERE entry_id=$1", [entry.id]);
+  assert.deepEqual(histories.rows, [{ event_type: "inducted", achievement_year: 2024, event_year: 2025 }]);
+  assert.equal((await query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1", [entry.id])).rowCount, 1);
+
+  // Crash only audit insertion so the earlier entry and milestone must roll back.
+  await query(`ALTER TABLE hall_of_fame_audit_log ADD CONSTRAINT hall_invite_test_failed_audit CHECK (actor_id <> '${blockedActor}'::uuid)`);
+  try {
+    await assert.rejects(createHallOfFameEntry({ ...body, userId: rollback }, blockedActor), /hall_invite_test_failed_audit|Failed query/);
+  } finally {
+    await query("ALTER TABLE hall_of_fame_audit_log DROP CONSTRAINT hall_invite_test_failed_audit");
+  }
+  assert.equal((await query("SELECT id FROM hall_of_fame_entry WHERE user_id=$1", [rollback])).rowCount, 0);
+  const old = await createHallOfFameEntry({ email: `${legacy}@example.invalid`, status: "candidate", tag: "合成标签" }, actor);
+  assert.equal(old.status, "candidate");
+  assert.equal(old.level, null);
+  assert.equal((await query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [old.id])).rowCount, 0);
+});
+
+function observeClubCollectionQueries(t: TestContext) {
+  const pool = getDb().$client as Pool;
+  const execute = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rows: unknown[] }>;
+  const observed: { text: string; values: unknown[]; rowCount: number }[] = [];
+  t.mock.method(pool, "query", (async (...args: unknown[]) => {
+    const result = await execute(...args);
+    const input = args[0] as string | { text: string; values?: unknown[] };
+    observed.push({ text: typeof input === "string" ? input : input.text,
+      values: (args[1] ?? (typeof input === "string" ? [] : input.values) ?? []) as unknown[], rowCount: result.rows.length });
+    return result;
+  }) as Pool["query"]);
+  return observed;
+}
+
+test("club content collections keep 1000 complete rows and reject overflow before body hydration", async t => {
+  const input = await fixture();
+  const slug = `bounded-content-${randomUUID()}`;
+  t.after(() => query("DELETE FROM club_content WHERE club_slug=$1", [slug]));
+  await query(`INSERT INTO club_content(club_slug,author_id,content_type,title,content,status,created_at,updated_at)
+    SELECT $1,$2,'announcement','边界内容-'||n,'<p>完整正文-'||n||'</p>','published',
+      '2030-01-01'::timestamptz+n*interval '1 second','2030-01-01'::timestamptz+n*interval '1 second'
+    FROM generate_series(1,1000) n`, [slug, input.applicantUserId]);
+  const observed = observeClubCollectionQueries(t);
+  const contents = await listClubContents(slug, "announcement", "published");
+  const review = await listContentsForReview(slug, "published");
+  assert.equal(contents.length, 1000); assert.equal(review.length, 1000);
+  assert.equal(contents[0].title, "边界内容-1000"); assert.equal(contents[999].title, "边界内容-1");
+  assert.equal(contents[0].content, "<p>完整正文-1000</p>");
+  assert.equal(review[0].title, "边界内容-1"); assert.equal(review[999].title, "边界内容-1000");
+  await query(`INSERT INTO club_content(club_slug,author_id,content_type,title,content,status)
+    VALUES($1,$2,'announcement','超限内容','不能读取的正文','published')`, [slug, input.applicantUserId]);
+  // Hydration of any selected row would fail before producing the required collection error.
+  await query("UPDATE club_content SET content_storage_key='invalid-body-reference' WHERE club_slug=$1", [slug]);
+  for (const read of [() => listClubContents(slug, "announcement", "published"), () => listContentsForReview(slug, "published")]) {
+    await assert.rejects(read(), error => error instanceof ClubValidationError && error.status === 413 && error.code === "COLLECTION_LIMIT_EXCEEDED");
+  }
+  assert.equal(observed.length, 4);
+  for (const statement of observed) {
+    const limit = statement.text.match(/\blimit\s+\$(\d+)/i);
+    assert.ok(limit, "the actual PostgreSQL collection query must have a SQL limit");
+    assert.equal(statement.values[Number(limit[1]) - 1], 1001);
+    assert.ok(statement.rowCount <= 1001);
+  }
+});
+
+test("club administrator collections keep 1000 complete decrypted rows and reject overflow", async t => {
+  const slug = `bounded-admins-${randomUUID()}`;
+  const email = "bounded-admin@example.invalid";
+  const protectedEmail = buildProtectedUserFields({ email });
+  const prefix = randomUUID();
+  t.after(async () => {
+    await query("DELETE FROM role_assignment WHERE club_slug=$1", [slug]);
+    await query('DELETE FROM "user" WHERE email LIKE $1', [`${prefix}%`]);
+  });
+  const members = await query(`INSERT INTO "user"(name,email,email_ciphertext)
+    SELECT '边界管理员-'||n,$1||n||'@example.invalid',$2 FROM generate_series(1,1000) n RETURNING id`, [prefix, protectedEmail.emailCiphertext]);
+  await query(`INSERT INTO role_assignment(user_id,role,scope_type,club_slug)
+    SELECT id,'club_admin','club',$2 FROM unnest($1::uuid[]) AS members(id)`, [members.rows.map(row => row.id), slug]);
+  const observed = observeClubCollectionQueries(t);
+  const admins = await listClubAdmins(slug);
+  assert.equal(admins.length, 1000); assert.equal(new Set(admins.map(row => row.userId)).size, 1000);
+  assert.ok(admins.every(row => row.userEmail === email));
+  const extra = await query('INSERT INTO "user"(name,email) VALUES (\'超限管理员\',$1) RETURNING id', [`${prefix}1001@example.invalid`]);
+  await query("INSERT INTO role_assignment(user_id,role,scope_type,club_slug) VALUES($1,'club_admin','club',$2)", [extra.rows[0].id, slug]);
+  await assert.rejects(listClubAdmins(slug), error => error instanceof ClubValidationError && error.status === 413 && error.code === "COLLECTION_LIMIT_EXCEEDED");
+  assert.equal(observed.length, 2);
+  for (const statement of observed) {
+    const limit = statement.text.match(/\blimit\s+\$(\d+)/i);
+    assert.ok(limit, "the actual PostgreSQL administrator query must have a SQL limit");
+    assert.equal(statement.values[Number(limit[1]) - 1], 1001);
+    assert.ok(statement.rowCount <= 1001);
+  }
+});
+
+test("club contact collections keep 50 complete rows and reject historical overflow", async t => {
+  const slug = `bounded-contacts-${randomUUID()}`;
+  t.after(() => query("DELETE FROM club_contact WHERE club_slug=$1", [slug]));
+  await query(`INSERT INTO club_contact(club_slug,contact_type,label,value,display_order)
+    SELECT $1,'email','联系人-'||n,'contact-'||n||'@example.invalid',n FROM generate_series(1,50) n`, [slug]);
+  const observed = observeClubCollectionQueries(t);
+  const contacts = await getClubContacts(slug);
+  assert.equal(contacts.length, 50); assert.equal(contacts[0].label, "联系人-1"); assert.equal(contacts[49].label, "联系人-50");
+  await query("INSERT INTO club_contact(club_slug,contact_type,value,display_order) VALUES($1,'email','overflow@example.invalid',51)", [slug]);
+  await assert.rejects(getClubContacts(slug), error => error instanceof ClubValidationError && error.status === 413 && error.code === "COLLECTION_LIMIT_EXCEEDED");
+  assert.equal(observed.length, 2);
+  for (const statement of observed) {
+    const limit = statement.text.match(/\blimit\s+\$(\d+)/i);
+    assert.ok(limit, "the actual PostgreSQL contact query must have a SQL limit");
+    assert.equal(statement.values[Number(limit[1]) - 1], 51);
+    assert.ok(statement.rowCount <= 51);
+  }
+});
 
 async function fixture(): Promise<SubmitApplicationInput> {
   const userId = randomUUID();
@@ -945,6 +1149,57 @@ test("club concurrent saves cannot overwrite the same published revision", async
   assert.equal((await getClubContentById(club.id))?.revision, 3);
 });
 
+for (const action of ["create", "save", "publish"] as const) {
+  test(`club ${action} response retains its own committed revision when another save finishes before the response`, async t => {
+    const { actor, club, clubInput } = await editableContentFixture();
+    const contentId = action === "create" ? randomUUID() : club.id;
+    const committedRevision = action === "create" ? 1 : 2;
+    const db = getDb();
+    const transact = db.transaction.bind(db);
+    let interleave = true;
+    let later: Awaited<ReturnType<typeof updateClubContent>> | undefined;
+    // Pause the first command after its real COMMIT, then let another real
+    // transaction finish before the service can build the first response.
+    t.mock.method(db, "transaction", async (work: Parameters<typeof db.transaction>[0], config: Parameters<typeof db.transaction>[1]) => {
+      const result = await transact(work, config);
+      if (interleave) {
+        interleave = false;
+        later = await updateClubContent(contentId, actor, club.clubSlug, {
+          expectedRevision: committedRevision, title: "另一位编辑的新标题", content: "<p>另一位编辑的新正文</p>",
+        });
+      }
+      return result;
+    });
+    const response = action === "create"
+      ? await createClubContent(actor, { ...clubInput, commandId: contentId })
+      : action === "save"
+      ? await updateClubContent(club.id, actor, club.clubSlug, { expectedRevision: 1, title: "本次保存的标题", content: "<p>本次保存的正文</p>" })
+      : await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
+    assert.ok(later);
+    assert.equal(later.revision, committedRevision + 1);
+    assert.ok(response && "revision" in response && "title" in response && "content" in response);
+    assert.equal(response.revision, committedRevision);
+    assert.equal(response.title, action === "save" ? "本次保存的标题" : club.title);
+    assert.equal(response.content, action === "save" ? "<p>本次保存的正文</p>" : club.content);
+    assert.equal((await getClubContentById(contentId))?.revision, committedRevision + 1);
+    // A client holding the first command's response must conflict, rather than
+    // silently overwrite the later edit with its still-local input.
+    await assert.rejects(updateClubContent(contentId, actor, club.clubSlug, {
+      expectedRevision: response.revision, title: "未经核对的覆盖",
+    }), ClubStatusConflictError);
+  });
+}
+
+test("club create replay cannot acknowledge a revision changed since the original creation", async () => {
+  const { actor, clubInput } = await editableContentFixture();
+  const command = { ...clubInput, commandId: randomUUID() };
+  const created = await createClubContent(actor, command);
+  assert.equal((await createClubContent(actor, command)).revision, 1);
+  await updateClubContent(created.id, actor, created.clubSlug, { expectedRevision: 1, title: "他人已编辑" });
+  await assert.rejects(createClubContent(actor, command), ClubStatusConflictError);
+  assert.equal((await getClubContentById(created.id))?.title, "他人已编辑");
+});
+
 test("club commit rejects revoked grants after object preparation and preserves published bytes", async t => {
   const { actor, club } = await editableContentFixture();
   await executeClubContentAction(club.id, actor, club.clubSlug, "publish", { expectedRevision: 1 });
@@ -1426,7 +1681,10 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     const id=userIds[0];
     await query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES ($1,false,false,false)",[id]);
     await query('UPDATE "user" SET image=$2,college=$3 WHERE id=$1',[id,"/synthetic.png","隐藏学院"]);
-    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[id]);
+    // user_id 唯一后，同一用户不能同时有 active 与 candidate；用独立用户验证 candidate 不进入公开集合。
+    const candidate=await query('INSERT INTO "user"(name,email) VALUES ($1,$2) RETURNING id',["不公开候选人",`${prefix}candidate@example.invalid`]);
+    const candidateId=candidate.rows[0].id as string;
+    await query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES ($1,'不公开','candidate')",[candidateId]);
     statements.length=0;
     const publicRows=await getHallOfFameEntries();
     assert.equal(statements.length,1);
@@ -1434,6 +1692,7 @@ test("active hall set query preserves rows, nulls, order and privacy at fixed qu
     const publicRow=publicRows.find(row=>row.userId===id)!;
     assert.equal(publicRow.userImage,null);assert.equal(publicRow.college,null);assert.equal(publicRow.tag,"");
     assert.equal(publicRows.filter(row=>row.userId===id).length,1);
+    assert.equal(publicRows.filter(row=>row.userId===candidateId).length,0);
     // The normal FK prevents orphans. Disable triggers only inside this disposable test transaction.
     const client=await testPool.connect();
     try {
@@ -1458,9 +1717,17 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
   const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
   const original = appPool.query;
   const statements: string[] = [];
+  const assetRows: number[] = [];
   appPool.query = function(this: Pool, ...args: unknown[]) {
-    statements.push(typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text);
-    return Reflect.apply(original, this, args);
+    const statement = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+    statements.push(statement);
+    const result = Reflect.apply(original, this, args);
+    return /AS images FROM award_certificate/.test(statement)
+      ? result.then((response: { rows: unknown[] }) => {
+        assetRows.push(response.rows.length);
+        return response;
+      })
+      : result;
   } as typeof appPool.query;
   try {
     for (const size of [1, 100, 1000]) {
@@ -1489,17 +1756,24 @@ test("award gallery resolves 1000 certificates in bulk and preserves object vers
       }
     }
     const shared = key(1);
+    const legacy = `https://example.invalid/api/uploads?key=${encodeURIComponent(shared).replace("1-thumb", "%2531-thumb")}`;
     await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
-      VALUES($1,$2,'同对象第二个合法引用','approved',$3)`, [user, competition, shared]);
+      VALUES($1,$2,'同对象第二个合法引用','approved',$3),
+            ($1,$2,'待审核引用','pending',$4),
+            ($1,$2,'前缀相同但不同对象','approved',$4 || '.bak')`, [user, competition, legacy, shared]);
     const before = await getPublicAssetVersion(shared);
+    assert.equal((await getAssetReferences(shared)).length, 3);
+    assetRows.length = 0;
     const bulk = await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: `/api/uploads?key=${encodeURIComponent(shared)}` });
+    assert.deepEqual(assetRows, [2]);
     assert.equal(new URL(bulk.imageUrl, "http://localhost").searchParams.get("version"), before);
     assert.equal(bulk.imageUrl, bulk.imageLargeUrl);
     await query("DELETE FROM award_certificate WHERE competition_title='同对象第二个合法引用' AND competition_id=$1", [competition]);
     assert.notEqual(await getPublicAssetVersion(shared), before);
     await query("UPDATE award_certificate SET status='rejected' WHERE competition_id=$1", [competition]);
     assert.deepEqual(await resolvePublicAssetUrls({ imageUrl: shared, imageLargeUrl: key(1, "large") }), { imageUrl: "", imageLargeUrl: "" });
-    await query("UPDATE award_certificate SET status='approved',image_thumb_url=$2 WHERE competition_id=$1", [competition, key(9999)]);
+    await query(`UPDATE award_certificate SET status='approved',image_thumb_url=$2
+      WHERE competition_id=$1 AND competition_title='批量合成奖状'`, [competition, key(9999)]);
     assert.equal((await resolvePublicAssetUrls({ imageUrl: shared })).imageUrl, "");
     const cross = `uploads/public/award/${randomUUID()}/cross.png`;
     await query("UPDATE award_certificate SET image_url=$2 WHERE competition_id=$1", [competition, cross]);
@@ -1909,6 +2183,48 @@ test("export scan preserves latest-result dedupe across page boundaries and enfo
   await records(10_001, "rejected", true);
   await assert.rejects(listApplicationsForExport(filters), /10000/);
   assert.deepEqual(await listApplicationsForExport({ ...filters, allowedCompetitionIds: [] }), []);
+});
+
+test("user commands retain their committed bounded snapshot after a concurrent grant", async t => {
+  const admin = await fixture(), target = await fixture();
+  const userId = target.applicantUserId!, grantedBy = admin.applicantUserId!;
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'super_admin','global')", [grantedBy]);
+  const db = getDb(), transact = db.transaction.bind(db);
+  let interleave = true;
+  t.mock.method(db, "transaction", async (work: Parameters<typeof db.transaction>[0], config: Parameters<typeof db.transaction>[1]) => {
+    const result = await transact(work, config);
+    if (interleave) {
+      interleave = false;
+      await query("INSERT INTO role_assignment(user_id,role,scope_type) SELECT $1,'analytics_viewer','global' FROM generate_series(1,1000)", [userId]);
+    }
+    return result;
+  });
+  const result = await updateAdminUser({ userId, grantedBy, status: "disabled", assignments: [{ role: "business_admin" }] });
+  assert.equal(result.status, "disabled");
+  assert.deepEqual(result.roleAssignments.map(item => item.role), ["business_admin"]);
+  assert.equal((await getAdminUserById(userId))!.roleAssignments.length, 1001);
+  await assert.rejects(updateAdminUser({ userId, grantedBy, status: "active" }), error => error instanceof ClubValidationError && error.status === 413);
+  assert.equal((await query('SELECT status FROM "user" WHERE id=$1', [userId])).rows[0].status, "disabled");
+  const reduced = await updateAdminUser({ userId, grantedBy, status: "active", assignments: [{ role: "student_user" }] });
+  assert.equal(reduced.status, "active"); assert.equal(reduced.roleAssignments.length, 1);
+});
+
+test("user commands recheck authority after a lock wait and serialize the role set", async () => {
+  const admin = await fixture(), target = await fixture();
+  const userId = target.applicantUserId!, grantedBy = admin.applicantUserId!;
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'super_admin','global')", [grantedBy]);
+  const blocker = await testPool.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE', [grantedBy]);
+    await blocker.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [grantedBy]);
+    pending = updateAdminUser({ userId, grantedBy, status: "disabled" }).then(() => null, error => error);
+    await waitForDatabaseLock('%user%', 'transactionid');
+    await blocker.query("COMMIT");
+    assert.ok(await pending instanceof ClubForbiddenError);
+    assert.equal((await query('SELECT status FROM "user" WHERE id=$1', [userId])).rows[0].status, "active");
+  } finally { await blocker.query("ROLLBACK"); await pending; blocker.release(); }
 });
 
 test("club assignment commands preserve other grants, compare IDs and refresh current capabilities", async () => {

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 export function verifyPair(api, web, expectedApiSha, expectedWebSha) {
   for (const [manifest, unit, sha, repo] of [[api, "api", expectedApiSha, "competition-Q-A-website"], [web, "web", expectedWebSha, "ai-data-competitions-ui"]]) {
     if (!/^[a-f0-9]{40}$/.test(sha || "") || manifest.version !== 1 || manifest.unit !== unit || manifest.sha !== sha ||
-        manifest.repository !== "gduf-community/" + repo || manifest.node !== "v22.23.3" || manifest.platform !== "linux" ||
+        manifest.repository !== "gduf-community/" + repo || manifest.node !== "v22.23.5" || manifest.platform !== "linux" ||
         !["x64", "arm64"].includes(manifest.arch) || !/^[a-f0-9]{64}$/.test(manifest.payloadSha256 || "")) throw new Error("Invalid runtime identity");
   }
   if (api.companionSha !== web.sha || web.companionSha !== api.sha || api.arch !== web.arch) throw new Error("Runtime pair mismatch");

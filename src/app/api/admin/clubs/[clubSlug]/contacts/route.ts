@@ -9,7 +9,7 @@ import {
   upsertClubContacts,
 } from "@/server/repositories/club-repository";
 import { ClubNotFoundError } from "@/server/errors/club-errors";
-import { createClubErrorHandler } from "@/app/api/club-error-response";
+import { createClubErrorHandler, readBoundedJson } from "@/app/api/club-error-response";
 import { upsertContactsSchema } from "@/lib/validation/club-content-schema";
 
 export async function GET(
@@ -64,7 +64,7 @@ export async function PUT(
         throw new ClubNotFoundError("社团不存在。");
       }
 
-      const rawBody = await guardedRequest.json();
+      const rawBody = await readBoundedJson(guardedRequest);
       const body = upsertContactsSchema.parse(rawBody);
 
       await upsertClubContacts(

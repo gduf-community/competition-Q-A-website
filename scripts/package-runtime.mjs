@@ -71,8 +71,8 @@ export function packageRuntime(root, unit, sha, repository, companion = "") {
   const intermediate = path.join(output,"runtime-source.tar");
   try {
     // Use the explicitly locked tar dependency. Preserve pnpm's graph; dereferencing changes Node resolution.
-    tar.c({file:intermediate,cwd:standalone,sync:true,portable:true},["."]);
-    tar.c({file:payload,gzip:true,sync:true,portable:true,filter:(name,entry)=>{
+    tar.createSync({file:intermediate,cwd:standalone,portable:true},["."]);
+    tar.createSync({file:payload,gzip:true,portable:true,filter:(name,entry)=>{
       if (entry.type === "SymbolicLink") {
         const target = linkTargets.get(name.replace(/^\.\//,""));
         if (!target) throw new Error("Unknown runtime link: " + name);
@@ -91,7 +91,7 @@ async function verifyRuntime(root, manifest) {
   let child;
   try {
     const links = [];
-    tar.x({file:path.join(root,"build/release/runtime.tar.gz"),cwd:temporary,sync:true,filter:(name,entry)=>{
+    tar.extractSync({file:path.join(root,"build/release/runtime.tar.gz"),cwd:temporary,filter:(name,entry)=>{
       if (process.platform === "win32" && entry.type === "SymbolicLink") {links.push({name,target:entry.linkpath});return false;}
       return true;
     }});
@@ -122,9 +122,19 @@ async function verifyRuntime(root, manifest) {
   }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // PR review events use a merge-ref GITHUB_SHA, whereas the workflow checks out a pinned PR head.
+  const candidateSha = process.env.CI_CANDIDATE_SHA || process.env.GITHUB_SHA;
+  if (!/^[a-f0-9]{40}$/.test(candidateSha ?? "")) throw new Error("Missing or invalid runtime candidate SHA");
   const head = spawnSync("git", ["rev-parse", "HEAD"], {encoding:"utf8", windowsHide:true});
+  if (head.status !== 0) throw new Error("Could not read runtime source HEAD");
+  const actualSha = head.stdout.trim();
+  if (actualSha !== candidateSha) throw new Error(`Runtime source SHA mismatch: expected ${candidateSha}, checked out ${actualSha}`);
   const clean = spawnSync("git", ["diff", "--exit-code", "HEAD", "--"], {encoding:"utf8", windowsHide:true});
-  if (head.status !== 0 || head.stdout.trim() !== process.env.GITHUB_SHA || clean.status !== 0) throw new Error("Runtime source must be the unchanged exact candidate SHA");
-  const manifest = packageRuntime(process.cwd(), process.argv[2], process.env.GITHUB_SHA, process.env.GITHUB_REPOSITORY, process.env.COMPANION_WEB_SHA);
+  if (clean.status !== 0) {
+    const changed = spawnSync("git", ["diff", "--name-only", "HEAD", "--"], {encoding:"utf8", windowsHide:true});
+    const files = changed.status === 0 ? changed.stdout.trim().split("\n").filter(Boolean).slice(0, 20).join(", ") : "(unable to list changed files)";
+    throw new Error(`Runtime source has modified tracked files after build (git diff exit ${clean.status}): ${files || "(none listed)"}`);
+  }
+  const manifest = packageRuntime(process.cwd(), process.argv[2], candidateSha, process.env.GITHUB_REPOSITORY, process.env.COMPANION_WEB_SHA);
   await verifyRuntime(process.cwd(), manifest);
 }

@@ -18,7 +18,7 @@ import { bindClubAdmin, createClubContentRecord, updateClubContentRecord, change
 export async function updateClubAdminAssignment(actor: ClubPermissionActor, userId: string, command: { clubSlug: string; action: "grant" | "revoke"; expectedAssignmentId: string | null; expiresAt?: string | null }, meta: OperationMeta = {}) {
   actor = await currentClubActor(actor.userId);
   assertCanManageClubAdmins(actor);
-  await bindClubAdmin(command.clubSlug, userId, actor.userId, { ...meta, operatorId: actor.userId }, command);
+  return bindClubAdmin(command.clubSlug, userId, actor.userId, { ...meta, operatorId: actor.userId }, command);
 }
 
 async function currentClubActor(userId: string) {
@@ -90,22 +90,25 @@ export async function createClubContent(actor: ClubPermissionActor, input: Creat
   const previous = await getClubContentWriteState(id);
   if (previous) {
     if (previous.authorId !== actor.userId || previous.clubSlug !== input.clubSlug || previous.creationHash !== creationHash) throw new ClubStatusConflictError("创建命令已被使用，请刷新后重试。");
-    return (await getClubContentById(id))!;
+    const replay = await getClubContentById(id);
+    if (!replay || replay.revision !== 1 || replay.status !== "draft") throw new ClubStatusConflictError("创建后的内容已改变，请读取最新版后核对；当前输入已保留。");
+    return replay;
   }
   const content = await storeClubBody({ entityType: "club_content", entityId: id, fieldName: "content", html: value.content });
   try {
-    await createClubContentRecord(id, actor.userId, {
+    return await createClubContentRecord(id, actor.userId, {
       ...value, creationHash, clubSlug: input.clubSlug, title: sanitizePlainText(value.title, { allowNewline: false }), content,
     }, meta);
   } catch (error) {
     reportUnreferencedRichText(content);
     const duplicate = await getClubContentWriteState(id);
-    if (duplicate?.authorId === actor.userId && duplicate.clubSlug === input.clubSlug && duplicate.creationHash === creationHash) return (await getClubContentById(id))!;
+    if (duplicate?.authorId === actor.userId && duplicate.clubSlug === input.clubSlug && duplicate.creationHash === creationHash) {
+      const replay = await getClubContentById(id);
+      if (!replay || replay.revision !== 1 || replay.status !== "draft") throw new ClubStatusConflictError("创建后的内容已改变，请读取最新版后核对；当前输入已保留。");
+      return replay;
+    }
     throw error;
   }
-  const created = await getClubContentById(id);
-  if (!created) throw new ClubNotFoundError("创建后的内容不存在。");
-  return created;
 }
 
 export async function updateClubContent(id: string, actor: ClubPermissionActor, clubSlug: string, input: unknown, meta: OperationMeta = {}) {
@@ -123,7 +126,7 @@ export async function updateClubContent(id: string, actor: ClubPermissionActor, 
     entityType: "club_content", entityId: id, fieldName: "content", html: value.content,
   });
   try {
-    await updateClubContentRecord(id, current, actor.userId, {
+    return await updateClubContentRecord(id, current, actor.userId, {
       ...value, title: value.title === undefined ? undefined : sanitizePlainText(value.title, { allowNewline: false }), content,
       eventLocation: value.eventLocation === undefined ? undefined : sanitizeOptionalText(value.eventLocation, { allowNewline: false }),
     }, meta);
@@ -131,9 +134,6 @@ export async function updateClubContent(id: string, actor: ClubPermissionActor, 
     reportUnreferencedRichText(content);
     throw error;
   }
-  const updated = await getClubContentById(id);
-  if (!updated) throw new ClubNotFoundError("更新后的内容不存在。");
-  return updated;
 }
 
 export async function executeClubContentAction(id: string, actor: ClubPermissionActor, clubSlug: string, action: "publish" | "offline" | "delete" | "archive", input: unknown, meta: OperationMeta = {}) {
@@ -151,6 +151,5 @@ export async function executeClubContentAction(id: string, actor: ClubPermission
     const hydrated = await getClubContentById(id);
     await validateClubMedia(clubSlug, { content: hydrated?.content }, current.coverImage);
   }
-  await changeClubContentStatusRecord(id, clubSlug, expectedRevision, action, actor.userId, meta);
-  return action === "delete" ? { id } : await getClubContentById(id);
+  return changeClubContentStatusRecord(id, clubSlug, expectedRevision, action, actor.userId, meta);
 }

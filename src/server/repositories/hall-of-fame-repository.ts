@@ -1,19 +1,19 @@
 import type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
 export type { HallOfFameStatus, HallOfFameRow } from "@/lib/contracts/profiles";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 
+import type { AdminHallOfFameEntry, HallOfFameCandidate, HallOfFameErrorCode, HallOfFameInviteRequestPayload } from "@/lib/contracts/hall-of-fame";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { hallOfFameEntries, users } from "@/lib/db/schema";
+import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, users } from "@/lib/db/schema";
+import { hashEmailLookup } from "@/lib/security/personal-data";
+import { sanitizeOptionalText, sanitizePlainText } from "@/lib/security/text-sanitize";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 
-export interface CreateHallOfFameInput {
-  userId: string;
-  tag: string;
-  bio?: string;
-  adminBio?: string | null;
-  status?: HallOfFameStatus;
-  displayOrder?: number;
+export class HallOfFameInvitationError extends Error {
+  constructor(readonly code: HallOfFameErrorCode, message: string) {
+    super(message);
+  }
 }
 
 export interface UpdateHallOfFameInput {
@@ -22,6 +22,45 @@ export interface UpdateHallOfFameInput {
   adminBio?: string | null;
   status?: HallOfFameStatus;
   displayOrder?: number;
+}
+
+type ContractField<K extends keyof AdminHallOfFameEntry> = Exclude<
+  AdminHallOfFameEntry[K],
+  undefined
+>;
+
+export type HallOfFameLevel = ContractField<"level">;
+export type HallOfFameMemberStatus = ContractField<"memberStatus">;
+export type HallOfFamePhotoStatus = ContractField<"photoStatus">;
+
+/**
+ * 管理端读取的过渡行：在旧 HallOfFameRow 上追加 A1 展示快照字段。
+ * 类型取自 #187 C0 合同；私有 portrait/pendingPortrait key 不进入该行，
+ * 正式 URL/预览由 A3 生成。publicConsentAt 在仓储层保留 Date，HTTP 序列化为 ISO。
+ */
+export interface HallOfFameAdminRow extends HallOfFameRow {
+  level: HallOfFameLevel;
+  memberStatus: HallOfFameMemberStatus;
+  displayName: ContractField<"displayName">;
+  displayGrade: ContractField<"displayGrade">;
+  displayCollege: ContractField<"displayCollege">;
+  displayMajor: ContractField<"displayMajor">;
+  publicConsentAt: Date | null;
+  revision: ContractField<"revision">;
+  photoStatus: HallOfFamePhotoStatus;
+}
+
+function normalizeLevel(level: number | null): HallOfFameLevel {
+  return level === 1 || level === 2 || level === 3 ? level : null;
+}
+
+function resolvePhotoStatus(row: {
+  portraitKey: string | null;
+  pendingPortraitKey: string | null;
+}): HallOfFamePhotoStatus {
+  if (row.pendingPortraitKey) return "pending";
+  if (row.portraitKey) return "published";
+  return "unsubmitted";
 }
 
 function assertDb() {
@@ -39,7 +78,7 @@ const showcaseInvitationStatuses = new Set<HallOfFameStatus>([
 
 async function enrichRow(
   row: typeof hallOfFameEntries.$inferSelect,
-): Promise<HallOfFameRow> {
+): Promise<HallOfFameAdminRow> {
   const db = getDb();
   const userRow = await db.query.users.findFirst({
     where: eq(users.id, row.userId),
@@ -56,12 +95,21 @@ async function enrichRow(
     adminBio: row.adminBio,
     status: row.status,
     displayOrder: row.displayOrder,
+    level: normalizeLevel(row.level),
+    memberStatus: row.memberStatus,
+    displayName: row.displayName,
+    displayGrade: row.displayGrade,
+    displayCollege: row.displayCollege,
+    displayMajor: row.displayMajor,
+    publicConsentAt: row.publicConsentAt,
+    revision: row.revision,
+    photoStatus: resolvePhotoStatus(row),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
-export async function listAllAdmin(): Promise<HallOfFameRow[]> {
+export async function listAllAdmin(): Promise<HallOfFameAdminRow[]> {
   const db = assertDb();
   const rows = await db.query.hallOfFameEntries.findMany({
     orderBy: asc(hallOfFameEntries.displayOrder),
@@ -69,7 +117,7 @@ export async function listAllAdmin(): Promise<HallOfFameRow[]> {
   return Promise.all(rows.map(enrichRow));
 }
 
-export async function getOneAdmin(id: string): Promise<HallOfFameRow | null> {
+export async function getOneAdmin(id: string): Promise<HallOfFameAdminRow | null> {
   const db = assertDb();
   const row = await db.query.hallOfFameEntries.findFirst({
     where: eq(hallOfFameEntries.id, id),
@@ -77,31 +125,90 @@ export async function getOneAdmin(id: string): Promise<HallOfFameRow | null> {
   return row ? enrichRow(row) : null;
 }
 
-export async function createHallOfFameEntry(
-  input: CreateHallOfFameInput,
-  createdBy?: string,
-): Promise<HallOfFameRow> {
-  const db = assertDb();
-  const [row] = await db
-    .insert(hallOfFameEntries)
-    .values({
-      userId: input.userId,
-      tag: input.tag,
-      bio: input.bio ?? "",
-      adminBio: input.adminBio ?? null,
-      status: input.status ?? "invited",
-      displayOrder: input.displayOrder ?? 0,
-      createdBy: createdBy ?? null,
-    })
-    .returning();
+export async function searchHallOfFameCandidates(name: string): Promise<HallOfFameCandidate[]> {
+  // LIKE treats the input as a literal prefix, even when it contains %, _ or !.
+  const prefix = name.replace(/[!%_]/g, "!$&") + "%";
+  return assertDb().select({
+    id: users.id,
+    name: users.name,
+    grade: users.grade,
+    college: users.college,
+    major: users.major,
+    alreadyInvited: sql<boolean>`${hallOfFameEntries.id} IS NOT NULL`,
+  }).from(users)
+    .leftJoin(hallOfFameEntries, eq(hallOfFameEntries.userId, users.id))
+    .where(and(eq(users.status, "active"), sql`${users.name} LIKE ${prefix} ESCAPE '!'`))
+    .orderBy(sql`CASE WHEN ${users.name} = ${name} THEN 0 ELSE 1 END`, asc(users.name), asc(users.id))
+    .limit(20);
+}
 
-  return enrichRow(row);
+export async function createHallOfFameEntry(
+  input: HallOfFameInviteRequestPayload,
+  actorId: string,
+): Promise<AdminHallOfFameEntry> {
+  const invite = "userId" in input ? input : null;
+  const legacy = "email" in input ? input : null;
+  const reason = invite ? sanitizePlainText(invite.inductionReason).trim() : null;
+  const tag = sanitizePlainText(input.tag ?? "", { allowNewline: false }).trim();
+  if (invite && !reason) throw new HallOfFameInvitationError("INVALID_INPUT", "请填写有效的入选理由。");
+  if (legacy?.status === "candidate" && !tag) {
+    throw new HallOfFameInvitationError("INVALID_INPUT", "待审条目需要名人堂标签。");
+  }
+
+  const target = "userId" in input
+    ? eq(users.id, input.userId)
+    : or(eq(users.emailHash, hashEmailLookup(input.email)), eq(users.email, input.email));
+
+  // 成员条目、首条履历和邀请审计一起提交，避免重复邀请产生孤立履历。
+  return assertDb().transaction(async (tx) => {
+    const matches = await tx.select({
+      id: users.id, name: users.name, grade: users.grade, college: users.college, major: users.major,
+    }).from(users).where(and(eq(users.status, "active"), target)).orderBy(asc(users.id)).limit(2).for("share");
+    if (matches.length !== 1) throw new HallOfFameInvitationError("NOT_FOUND", "未找到可邀请的唯一有效账号。");
+    const [user] = matches;
+    const [entry] = await tx.insert(hallOfFameEntries).values({
+      userId: user.id,
+      tag,
+      bio: sanitizeOptionalText(legacy?.bio, { emptyToNull: true }) ?? "",
+      adminBio: sanitizeOptionalText(legacy?.adminBio, { emptyToNull: true }) ?? null,
+      status: legacy?.status ?? "invited",
+      displayOrder: legacy?.displayOrder ?? 0,
+      createdBy: actorId,
+      level: invite?.level,
+      memberStatus: invite?.memberStatus,
+      displayName: user.name,
+      displayGrade: user.grade,
+      displayCollege: user.college,
+      displayMajor: user.major,
+    }).onConflictDoNothing({ target: hallOfFameEntries.userId }).returning();
+    if (!entry) throw new HallOfFameInvitationError("ALREADY_INVITED", "该账号已有名人堂记录。");
+
+    if (invite && reason) {
+      await tx.insert(hallOfFameMilestones).values({
+        entryId: entry.id, eventType: "inducted", toLevel: invite.level,
+        achievementYear: invite.achievementYear, eventYear: invite.eventYear, reason, createdBy: actorId,
+      });
+    }
+    await tx.insert(hallOfFameAuditLogs).values({
+      entryId: entry.id, entryUserId: user.id, actorId, action: "invite",
+      after: { status: entry.status, level: entry.level, memberStatus: entry.memberStatus },
+    });
+
+    return {
+      id: entry.id, userId: entry.userId, userName: user.name, college: user.college, tag: entry.tag,
+      displayName: entry.displayName, displayGrade: entry.displayGrade,
+      displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
+      bio: entry.bio, adminBio: entry.adminBio, status: entry.status, level: normalizeLevel(entry.level),
+      memberStatus: entry.memberStatus, photoStatus: "unsubmitted", displayOrder: entry.displayOrder,
+      revision: entry.revision, updatedAt: entry.updatedAt.toISOString(),
+    };
+  });
 }
 
 export async function updateHallOfFameEntry(
   id: string,
   input: UpdateHallOfFameInput,
-): Promise<HallOfFameRow> {
+): Promise<HallOfFameAdminRow> {
   const db = assertDb();
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (input.tag !== undefined) updates.tag = input.tag;

@@ -3,18 +3,21 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { listAwardYearSummaries, listAwardCompetitionsByYear, listAwardsByCompetition, finalizeAwardCompetitionPage } from "@/server/repositories/award-gallery-repository";
 import {
   addAwardMembers,
   createAwardWithMembers,
   getAwardForReviewById,
   getVisibleAwardById,
   listApprovedAwardsForGallery,
+  listAwardsForReview,
   listAwardMembers,
   listAwardMembersForUser,
   listMyAwards,
   listVisibleAwards,
   removeAwardMember,
   reviewAward,
+  updateMyAwardLevel,
 } from "@/server/repositories/award-showcase-repository";
 
 // Never read .env files or accept the application's DATABASE_URL as a fallback.
@@ -89,6 +92,58 @@ async function createCompetition() {
   return id;
 }
 
+test("gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows", async () => {
+  const owner = await createUser("合成分页上传者", "合成学院");
+  for (const size of [0, 10, 24, 25, 50, 200, 1000]) {
+    const competitionId = await createCompetition();
+    await query("UPDATE competition SET competition_year=2039,title='同名合成分页比赛' WHERE id=$1", [competitionId]);
+    await query(`INSERT INTO award_certificate (id,user_id,competition_id,competition_title,award_level,image_url,status,display_order,created_at)
+      SELECT gen_random_uuid(),$1,$2,'历史合成名称',CASE
+        WHEN n%7=0 THEN '省级一等奖' WHEN n%5=0 THEN '国家级二等奖'
+        WHEN n%3=0 THEN E' \\t ' ELSE '国家级一等奖' END,'/synthetic.png','approved',n%4,
+        '2039-01-01'::timestamptz + (n%7)*interval '1 microsecond' FROM generate_series(1,$3::integer) n`, [owner, competitionId, size]);
+    await query(`INSERT INTO award_certificate (user_id,competition_id,competition_title,image_url,status)
+      VALUES ($1,$2,'私有合成证书','/private.png','pending'),($1,$2,'驳回合成证书','/private.png','rejected')`, [owner, competitionId]);
+    const selection = { year: 2039, competitionId };
+    if (!size) { assert.equal(await listAwardsByCompetition(selection), null); continue; }
+    const expected = (await query(`SELECT id::text FROM award_certificate WHERE competition_id=$1 AND status='approved'
+      ORDER BY CASE award_level WHEN '国家级一等奖' THEN 0 WHEN '省级一等奖' THEN 1
+        WHEN '国家级二等奖' THEN 2 ELSE 3 END, display_order ASC, created_at DESC, id ASC`, [competitionId])).rows.map(r => r.id);
+    const seen: string[] = []; let cursor: string | undefined; let lastPage;
+    do {
+      const page = await listAwardsByCompetition({ ...selection, cursor });
+      assert.ok(page); assert.equal(page.certificateCount, size); assert.ok(page.awards.length <= 24);
+      assert.equal(page.levels.reduce((n, level) => n + level.certificateCount, 0), size);
+      assert.ok(page.awards.every(award => award.competitionTitle === "历史合成名称"));
+      seen.push(...page.awards.map(a => a.id)); cursor = page.page.nextCursor ?? undefined; lastPage = page;
+    } while (cursor);
+    assert.deepEqual(seen, expected); assert.equal(new Set(seen).size, size);
+    const lastFirst = lastPage!.awards[0].id;
+    if (lastPage!.page.previousCursor) {
+      const previous = await listAwardsByCompetition({ ...selection, cursor: lastPage!.page.previousCursor });
+      assert.deepEqual(previous!.awards.map(a => a.id), expected.slice(Math.max(0, size - lastPage!.awards.length - 24), size - lastPage!.awards.length));
+    }
+    const firstPage = await listAwardsByCompetition(selection);
+    if (firstPage?.page.nextCursor) {
+      const revoked = firstPage.awards[0].id;
+      await query("UPDATE award_certificate SET status='rejected' WHERE id=$1", [revoked]);
+      const sparse = await finalizeAwardCompetitionPage(firstPage);
+      assert.equal(sparse?.awards.length, 23);
+      assert.equal(sparse?.page.nextCursor, firstPage.page.nextCursor);
+      const next = await listAwardsByCompetition({ ...selection, cursor: firstPage.page.nextCursor });
+      assert.equal(next?.awards[0].id, expected[24]);
+      await query("UPDATE award_certificate SET status='approved' WHERE id=$1", [revoked]);
+    }
+    await query("UPDATE award_certificate SET status='rejected' WHERE id=$1", [lastFirst]);
+    const final = await finalizeAwardCompetitionPage(lastPage!);
+    assert.equal(final?.certificateCount ?? 0, size - 1);
+    assert.ok(!final?.awards.some(a => a.id === lastFirst));
+    assert.equal(await listAwardsByCompetition({ year: 2038, competitionId }), null);
+    const a = await listAwardYearSummaries(); const b = await listAwardCompetitionsByYear(2039);
+    assert.equal(a.years.find(y => y.year === 2039)!.certificateCount, b!.certificateCount);
+  }
+});
+
 async function createReviewer() {
   return createUser("审核管理员", "教务处");
 }
@@ -104,7 +159,9 @@ async function awardFixture(memberCount = 2) {
     userId: ownerId,
     competitionId,
     competitionTitle: "回归测试奖状",
+    awardScope: "国家级",
     awardLevel: "一等奖",
+    awardYear: 2025,
     imageUrl: "uploads/awards/fixture.png",
     imageThumbUrl: "uploads/awards/fixture-thumb.png",
     imageLargeUrl: "uploads/awards/fixture-large.png",
@@ -137,6 +194,96 @@ function sortedNames(rows: Array<{ name: string }>) {
   return rows.map((row) => row.name).sort();
 }
 
+test("award review list and detail preserve the shared DTO, scope, order and pending roster", async () => {
+  const first = await awardFixture(2), second = await awardFixture(0), outside = await awardFixture(0);
+  await query("UPDATE award_certificate SET created_at='2033-01-01T00:00:00Z',display_order=7 WHERE id=$1", [first.id]);
+  await query("UPDATE award_certificate_member SET status='removed' WHERE award_certificate_id=$1 AND user_id=$2", [first.id, first.memberIds[1]]);
+  await query("UPDATE award_certificate_member SET created_at=CASE WHEN user_id=$2 THEN '2033-01-01'::timestamptz ELSE '2033-01-02'::timestamptz END WHERE award_certificate_id=$1", [first.id, first.ownerId]);
+  await reviewAward(second.id, "approve", await createReviewer(), "合成审核通过");
+  await query('UPDATE "user" SET image=\'/synthetic-user.png\' WHERE id=$1', [second.ownerId]);
+  await query(`UPDATE award_certificate SET competition_id=$2,created_at='2033-02-01T00:00:00Z',show_on_homepage=true,
+    image_large_url=NULL,award_year=NULL,award_level_text='合成奖级文案' WHERE id=$1`, [second.id, first.competitionId]);
+  await query("UPDATE award_certificate SET status='rejected',created_at='2033-03-01T00:00:00Z' WHERE id=$1", [outside.id]);
+  const expectedFirst = {
+    id: first.id, userId: first.ownerId, userName: "奖状上传者", userImage: null,
+    competitionId: first.competitionId, competitionTitle: "回归测试奖状", awardScope: "国家级", awardLevel: "一等奖",
+    awardLevelText: null, awardYear: 2025, imageUrl: "/api/uploads?key=uploads%2Fawards%2Ffixture.png",
+    imageLargeUrl: "/api/uploads?key=uploads%2Fawards%2Ffixture-large.png", status: "pending", showOnHomepage: false,
+    reviewComment: null, displayOrder: 7, createdAt: "2033-01-01T00:00:00.000Z", memberNames: ["奖状上传者", "获奖成员1"],
+  };
+  const expectedSecond = {
+    ...expectedFirst, id: second.id, userId: second.ownerId, userImage: "/synthetic-user.png", awardLevelText: "合成奖级文案", awardYear: null,
+    imageLargeUrl: null, status: "approved", showOnHomepage: true, reviewComment: "合成审核通过", displayOrder: 0,
+    createdAt: "2033-02-01T00:00:00.000Z", memberNames: ["奖状上传者"],
+  };
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId] }), [expectedSecond, expectedFirst]);
+  assert.deepEqual(await getAwardForReviewById(first.id), expectedFirst);
+  assert.deepEqual(await getAwardForReviewById(second.id), expectedSecond);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId], status: "pending" }), [expectedFirst]);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId], status: "approved" }), [expectedSecond]);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId], status: "rejected" }), []);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [] }), []);
+  assert.equal(await getAwardForReviewById(randomUUID()), null);
+});
+
+test("award corrections preserve unchanged approval and only re-review actual changes", async () => {
+  const input = { awardScope: "国家级", awardLevel: "一等奖", awardLevelText: null, awardYear: 2025 };
+  for (const status of ["approved", "rejected", "pending"]) {
+    const fixture = await awardFixture(0);
+    await query("UPDATE award_certificate SET status=$2,show_on_homepage=$3,review_comment='保留审核痕迹',updated_at='2020-01-01' WHERE id=$1",
+      [fixture.id, status, status === "approved"]);
+    const before = (await query("SELECT * FROM award_certificate WHERE id=$1", [fixture.id])).rows[0];
+    assert.equal(await updateMyAwardLevel(fixture.id, fixture.ownerId, input), false);
+    assert.deepEqual((await query("SELECT * FROM award_certificate WHERE id=$1", [fixture.id])).rows[0], before);
+    await assert.rejects(updateMyAwardLevel(fixture.id, randomUUID(), input), /无权/);
+    assert.equal(await updateMyAwardLevel(fixture.id, fixture.ownerId, { ...input, awardLevel: "金奖" }), true);
+    const after = (await query("SELECT * FROM award_certificate WHERE id=$1", [fixture.id])).rows[0];
+    assert.equal(after.status, "pending");
+    assert.equal(after.show_on_homepage, false);
+    assert.equal(after.award_level, "金奖");
+    assert.equal(after.review_comment, "保留审核痕迹");
+    assert.equal(await getVisibleAwardById(fixture.id), null);
+  }
+  for (const patch of [{ awardScope: "省级" }, { awardYear: 2026 }, { awardLevelText: "特别贡献奖" }]) {
+    const fixture = await awardFixture(0);
+    await query("UPDATE award_certificate SET status='approved',show_on_homepage=true WHERE id=$1", [fixture.id]);
+    assert.equal(await updateMyAwardLevel(fixture.id, fixture.ownerId, { ...input, ...patch }), true);
+    assert.equal((await certRow(fixture.id)).status, "pending");
+    assert.equal((await certRow(fixture.id)).show_on_homepage, false);
+  }
+  await assert.rejects(updateMyAwardLevel(randomUUID(), randomUUID(), input), /不存在/);
+});
+
+test("award classification migrations preserve historical facts and replay without changes", async () => {
+  const client = await testPool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`CREATE TEMP TABLE award_certificate (
+      id integer PRIMARY KEY, award_level varchar(120), status text DEFAULT 'approved',
+      updated_at timestamptz DEFAULT '2020-01-01') ON COMMIT DROP`);
+    const historical = ["国家级一等奖", "省级 金奖", "世界级优胜奖", "特别贡献奖", "市级二等奖", "", null];
+    for (const [id, level] of historical.entries()) {
+      await client.query("INSERT INTO award_certificate(id,award_level) VALUES($1,$2)", [id, level]);
+    }
+    const files = ["0037_add_award_scope.sql", "0038_add_award_scope_required.sql", "0039_add_award_level_text.sql", "0040_add_award_year.sql"];
+    const run = async () => {
+      for (const file of files) await client.query(await readFile(new URL(`../../src/lib/db/migrations/${file}`, import.meta.url), "utf8"));
+      return (await client.query("SELECT id,award_scope,award_level,award_level_text,award_year,status,updated_at FROM award_certificate ORDER BY id")).rows;
+    };
+    const rows = await run();
+    assert.deepEqual(rows.map(row => [row.award_scope, row.award_level, row.award_level_text]), [
+      ["国家级", "一等奖", "国家级一等奖"], ["省级", "金奖", "省级 金奖"], ["世界级", "优胜奖", "世界级优胜奖"],
+      ["其他", "特别贡献奖", null], ["其他", "市级二等奖", null], ["其他", "其他", null], ["其他", "其他", null],
+    ]);
+    assert.ok(rows.every(row => row.award_year === null && row.status === "approved"));
+    assert.deepEqual(await run(), rows);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+});
+
 test("award upload validates every member inside the transaction and rolls back the certificate", async () => {
   const ownerId = await createUser("事务上传者", "金融学院");
   const competitionId = await createCompetition();
@@ -144,7 +291,9 @@ test("award upload validates every member inside the transaction and rolls back 
     userId: ownerId,
     competitionId,
     competitionTitle: "事务回滚奖状",
+    awardScope: "国家级",
     awardLevel: "一等奖",
+    awardYear: 2025,
     imageUrl: "uploads/awards/tx.png",
     imageThumbUrl: "uploads/awards/tx-thumb.png",
     imageLargeUrl: "uploads/awards/tx-large.png",

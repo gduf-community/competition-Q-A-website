@@ -12,10 +12,12 @@
     "scripts/",
     "tests/database/",
     "tests/runtime/",
+    "tests/contracts/",
     "tests/ci/",
     "package.json",
     "pnpm-lock.yaml",
     ".node-version",
+    ".npmrc",
     "next.config.ts",
     "tsconfig",
     "eslint.config.mjs",
@@ -23,12 +25,17 @@
     ".env.example"
   ],
   "globalTests": [
+    "tests/ci/feature-verification.test.mjs",
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
     "tests/database/award-members.test.ts",
+    "tests/database/hall-of-fame.test.ts",
+    "tests/database/hall-of-fame-migration.test.ts",
     "tests/runtime/security-http.test.ts",
+    "tests/contracts/official-awards.test.ts",
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
+    "tests/ci/ecs-node-version.test.mjs",
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
     "tests/ci/certbot-renew.test.mjs",
@@ -42,6 +49,7 @@
       "publicPaths": [
         "src/lib/",
         "src/server/services/upload-service.ts",
+        "src/server/services/upload-download-service.ts",
         "src/server/services/rich-text-content-service.ts",
         "src/server/repositories/user-repository.ts",
         "src/server/repositories/observability-repository.ts",
@@ -69,11 +77,12 @@
         "tests/ci/resend-email.test.mjs",
         "tests/ci/email-channel-router.test.mjs",
         "tests/unit/s3-config.test.ts",
-        "tests/unit/multipart-upload.test.ts"
+        "tests/unit/multipart-upload.test.ts",
+        "tests/unit/upload-authorization.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
-          "listAdminUsers"
+          "listAdminUsers", "getAdminUserById"
         ],
         "src/server/repositories/observability-repository.ts": [
           "listApiErrorLogs",
@@ -225,19 +234,25 @@
         "src/lib/data/club",
         "src/server/permissions/club-permissions.ts",
         "src/server/errors/club-errors.ts",
-        "src/server/services/club-content-service.ts"
+        "src/server/services/club-content-service.ts",
+        "src/app/api/club-error-response.ts"
       ],
       "dependsOn": [
         "core",
         "security",
         "portal"
       ],
-      "unitTests": []
+      "unitTests": ["tests/unit/bounded-json.test.ts"],
+      "publicSymbols": {
+        "src/app/api/club-error-response.ts": ["readBoundedJson"]
+      }
     },
     "profiles": {
       "paths": [
         "src/lib/contracts/profiles.ts",
+        "src/lib/contracts/hall-of-fame.ts",
         "src/lib/constants/user-titles.ts",
+        "src/lib/constants/hall-of-fame.ts",
         "src/server/repositories/profile-",
         "src/server/repositories/me-profile-",
         "src/server/repositories/award-",
@@ -245,6 +260,7 @@
         "src/server/repositories/experience-",
         "src/server/services/experience-",
         "src/server/services/award-",
+        "src/server/services/hall-of-fame-",
         "src/server/services/user-title-",
         "src/app/api/me/profile/",
         "src/app/api/me/experience-posts/",
@@ -256,15 +272,19 @@
         "src/app/api/admin/experience-posts/",
         "src/app/api/awards/",
         "src/app/api/hall-of-fame/",
-        "src/app/api/profiles/"
+        "src/app/api/profiles/",
+        "src/lib/contracts/award-gallery.ts"
       ],
       "publicPaths": [
         "src/lib/contracts/profiles.ts",
+        "src/lib/contracts/hall-of-fame.ts",
         "src/lib/constants/user-titles.ts",
+        "src/lib/constants/hall-of-fame.ts",
         "src/server/services/user-title-service.ts",
         "src/server/repositories/profile-repository.ts",
         "src/server/repositories/award-showcase-repository.ts",
         "src/server/repositories/hall-of-fame-repository.ts",
+        "src/server/services/hall-of-fame-portrait-service.ts",
         "src/server/repositories/experience-post-repository.ts"
       ],
       "dependsOn": [
@@ -274,7 +294,12 @@
         "registrations",
         "portal"
       ],
-      "unitTests": [],
+      "unitTests": [
+        "tests/unit/award-gallery.test.ts",
+        "tests/unit/award-level.test.ts",
+        "tests/unit/hall-of-fame-contract.test.ts",
+        "tests/unit/hall-of-fame-portrait.test.ts"
+      ],
       "publicSymbols": {
         "src/server/repositories/profile-repository.ts": [
           "getHallOfFameEntries"
@@ -286,7 +311,14 @@
         "src/server/repositories/hall-of-fame-repository.ts": [
           "listAllAdmin",
           "listActive",
-          "HallOfFameRow"
+          "HallOfFameRow",
+          "getShowcaseInvitationForUser"
+        ],
+        "src/server/services/hall-of-fame-portrait-service.ts": [
+          "canReviewHallPhotoKey",
+          "enqueueHallPortraitPhotoRequest",
+          "HallPortraitError",
+          "uploadHallPortrait"
         ],
         "src/server/repositories/experience-post-repository.ts": [
           "listForReview",

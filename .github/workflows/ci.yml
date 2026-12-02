@@ -1,9 +1,10 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  # CI is not started by opening/updating a PR or by pushes to main.
+  # Only an explicit approval (or a manual workflow dispatch) starts validation.
+  pull_request_review:
+    types: [submitted]
   workflow_dispatch:
     inputs:
       base_sha:
@@ -15,13 +16,13 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用本阶段固定的配套提交"
         required: true
         type: string
-        default: "2e0db1921b0bdf93047443960f8a98080f074863"
+        default: "284b1841358febfb5844b56a3bf5e618bd1eb911"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # Keep manually requested validation runs until completion.
   cancel-in-progress: false
 
@@ -34,18 +35,66 @@ env:
 jobs:
   plan:
     name: Plan affected modules
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.modules.outputs.matrix }}
+      head_sha: ${{ steps.candidate.outputs.head_sha }}
+      base_sha: ${{ steps.candidate.outputs.base_sha }}
     steps:
+      - name: Pin approved PR revision and comparison base
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          REVIEW_SHA: ${{ github.event.review.commit_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+          MANUAL_SHA: ${{ github.sha }}
+          MANUAL_BASE: ${{ inputs.base_sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const valid = s => /^[a-f0-9]{40}$/.test(s ?? '');
+          let head, base;
+          if (process.env.EVENT_NAME === 'pull_request_review') {
+            if (process.env.REVIEW_STATE !== 'approved' ||
+                !valid(process.env.REVIEW_SHA) || !valid(process.env.EVENT_HEAD) ||
+                !valid(process.env.EVENT_BASE) || !/^\d+$/.test(process.env.PR_NUMBER ?? '') ||
+                process.env.REVIEW_SHA !== process.env.EVENT_HEAD) throw Error('Approval is not for the event PR head');
+            const url = 'https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+'/pulls/'+process.env.PR_NUMBER;
+            const response = await fetch(url,{headers:{
+              Authorization: 'Bearer '+process.env.GH_TOKEN,
+              Accept: 'application/vnd.github+json',
+              'X-GitHub-Api-Version': '2022-11-28'
+            },redirect:'error'});
+            if (!response.ok) throw Error('Cannot resolve live PR: '+response.status);
+            const pr = await response.json();
+            if (pr.state !== 'open' || pr.draft || pr.head.sha !== process.env.REVIEW_SHA ||
+                pr.base.sha !== process.env.EVENT_BASE || pr.number !== Number(process.env.PR_NUMBER)) {
+              throw Error('PR was updated, closed or retargeted after approval');
+            }
+            head = pr.head.sha; base = pr.base.sha;
+          } else if (process.env.EVENT_NAME === 'workflow_dispatch' && valid(process.env.MANUAL_SHA)) {
+            head = process.env.MANUAL_SHA;
+            base = valid(process.env.MANUAL_BASE) ? process.env.MANUAL_BASE : head;
+          } else throw Error('Unsupported CI event');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'head_sha='+head+'\nbase_sha='+base+'\n');
+          NODE
       - name: Check out this change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+          ref: ${{ steps.candidate.outputs.head_sha }}
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "10.34.5"
           run_install: false
@@ -63,8 +112,8 @@ jobs:
       - name: Resolve affected modules from base and head
         id: modules
         env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha || github.event.before }}
-          CI_HEAD_SHA: ${{ github.sha }}
+          CI_BASE_SHA: ${{ steps.candidate.outputs.base_sha }}
+          CI_HEAD_SHA: ${{ steps.candidate.outputs.head_sha }}
         run: pnpm run ci:plan
 
   modules:
@@ -80,8 +129,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.head_sha }}
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "10.34.5"
           run_install: false
@@ -103,6 +153,8 @@ jobs:
 
   quality:
     name: Code quality
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -110,8 +162,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.head_sha }}
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "10.34.5"
           run_install: false
@@ -138,6 +191,8 @@ jobs:
 
   build:
     name: Production build
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -145,8 +200,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.head_sha }}
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "10.34.5"
           run_install: false
@@ -166,13 +222,15 @@ jobs:
 
       - name: Package api standalone runtime with source and lock digests
         env:
-          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '2e0db1921b0bdf93047443960f8a98080f074863' }}
+          # GITHUB_SHA is the workflow event SHA (PR merge ref on reviews), not the checked-out candidate.
+          CI_CANDIDATE_SHA: ${{ needs.plan.outputs.head_sha }}
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '284b1841358febfb5844b56a3bf5e618bd1eb911' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: api-runtime-${{ github.sha }}
+          name: api-runtime-${{ needs.plan.outputs.head_sha }}
           path: |
             build/release/runtime.tar.gz
             build/release/runtime-manifest.json
@@ -181,6 +239,8 @@ jobs:
 
   database:
     name: PostgreSQL regression
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -203,8 +263,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.head_sha }}
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "10.34.5"
           run_install: false
@@ -229,7 +290,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: ${{ inputs.companion_web_sha || '2e0db1921b0bdf93047443960f8a98080f074863' }}
+          ref: ${{ inputs.companion_web_sha || '284b1841358febfb5844b56a3bf5e618bd1eb911' }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -241,6 +302,10 @@ jobs:
           git diff --exit-code -- package.json pnpm-lock.yaml
           pnpm run check:framework
           pnpm run build
+      - name: Test official award schemas against the actual companion consumers
+        env:
+          TEST_WEB_DIRECTORY: ${{ github.workspace }}/build/web-ci
+        run: pnpm run test:contracts
       - name: Test standalone API and both Web trust modes with disposable local data
         env:
           TEST_WEB_DIRECTORY: ${{ github.workspace }}/build/web-ci
@@ -251,19 +316,21 @@ jobs:
           TEST_SEARCH_REGEX_ENABLED: "true"
         run: node --import tsx --test tests/runtime/security-http.test.ts
 
-  security:
-    name: Security inheritance and supply chain
+  security-inheritance:
+    name: Security / Inheritance
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      SECURITY_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha || github.event.before || github.sha }}
+      SECURITY_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ needs.plan.outputs.head_sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: "10.34.5"
           run_install: false
@@ -273,11 +340,51 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Require inherited controls and executable negative evidence
         run: pnpm run security:check
+
+  dependency-audit:
+    name: Security / Dependencies
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.head_sha }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: "10.34.5"
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
       - name: Audit all locked dependencies (scanner errors also fail)
         run: |
           mkdir -p build/security
+          audit_status=0
           pnpm audit --json > build/security/audit.json || audit_status=$?
+          if [[ "$audit_status" -gt 1 ]]; then
+            echo "Dependency scanner failed with exit code $audit_status." >&2
+            exit "$audit_status"
+          fi
           node scripts/check-security.mjs audit build/security/audit.json
+
+  secret-scanning:
+    name: Security / Secrets
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SECURITY_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.plan.outputs.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
       - name: Install digest-verified Gitleaks
         run: |
           curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
@@ -302,28 +409,32 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner
 
   sast:
-    name: CodeQL security analysis
+    name: Security / CodeQL
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved' }}
+    needs: [plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.head_sha }}
           fetch-depth: 0
-      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           languages: javascript-typescript
           build-mode: none
           config-file: ./.github/codeql.yml
-      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           output: build/security/codeql
           # Gate local SARIF on every PR, including forks without upload permission.
           upload: never
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: "10.34.5"
           run_install: false
@@ -336,8 +447,8 @@ jobs:
 
   required:
     name: CI required
-    if: ${{ always() }}
-    needs: [plan, modules, quality, build, database, security, sast]
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.review.state == 'approved') }}
+    needs: [plan, modules, quality, build, database, security-inheritance, dependency-audit, secret-scanning, sast]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -349,11 +460,45 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
-          SECURITY_RESULT: ${{ needs.security.result }}
+          SECURITY_INHERITANCE_RESULT: ${{ needs.security-inheritance.result }}
+          DEPENDENCY_AUDIT_RESULT: ${{ needs.dependency-audit.result }}
+          SECRET_SCANNING_RESULT: ${{ needs.secret-scanning.result }}
           SAST_RESULT: ${{ needs.sast.result }}
         run: |
           echo "plan=${PLAN_RESULT}, modules=${MODULES_RESULT}, quality=${QUALITY_RESULT}, build=${BUILD_RESULT}, database=${DATABASE_RESULT}"
-          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" || "${SECURITY_RESULT}" != "success" || "${SAST_RESULT}" != "success" ]]; then
+          echo "security-inheritance=${SECURITY_INHERITANCE_RESULT}, dependency-audit=${DEPENDENCY_AUDIT_RESULT}, secret-scanning=${SECRET_SCANNING_RESULT}, sast=${SAST_RESULT}"
+          if [[ "${PLAN_RESULT}" != "success" || "${MODULES_RESULT}" != "success" || "${QUALITY_RESULT}" != "success" || "${BUILD_RESULT}" != "success" || "${DATABASE_RESULT}" != "success" || "${SECURITY_INHERITANCE_RESULT}" != "success" || "${DEPENDENCY_AUDIT_RESULT}" != "success" || "${SECRET_SCANNING_RESULT}" != "success" || "${SAST_RESULT}" != "success" ]]; then
             echo "A required check failed, was cancelled, or was skipped." >&2
             exit 1
           fi
+
+  # Review runs are attached to main: explicitly report status on the reviewed SHA.
+  report-reviewed-sha:
+    name: Publish reviewed commit status
+    if: ${{ always() && github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && needs.plan.outputs.head_sha != '' }}
+    needs: [plan, required]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Record CI result against the reviewed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.plan.outputs.head_sha }}
+          CI_RESULT: ${{ needs.required.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node --input-type=module <<'NODE'
+          const sha = process.env.HEAD_SHA;
+          if (!/^[a-f0-9]{40}$/.test(sha)) throw Error('Invalid reviewed SHA');
+          const passed = process.env.CI_RESULT === 'success';
+          const response = await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+'/statuses/'+sha,{
+            method:'POST',
+            headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json','Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'},
+            body:JSON.stringify({state:passed?'success':'failure',context:'CI approved',description:passed?'Approved revision passed CI':'Approved revision failed CI',target_url:process.env.RUN_URL}),
+            redirect:'error'
+          });
+          if(!response.ok)throw Error('Cannot publish reviewed status: '+response.status);
+          NODE

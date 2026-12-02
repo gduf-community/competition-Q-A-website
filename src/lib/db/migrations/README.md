@@ -1,6 +1,36 @@
 # 数据库迁移目录说明
 
-2026-10-27 补录既有成员迁移，当前源码共 45 份 SQL。本轮仅同步文档，没有新增/修改 SQL 或执行生产迁移；生产应用状态须核验实际账本及 Schema。
+既有照片流程还包括 `0041_backfill_hall_initial_photo_requests.sql`、`0042_hall_photo_request_restore_snapshot.sql`、`0043_hall_photo_request_kind.sql`：分别补录历史首次申请、保留撤销恢复快照、固定申请类型并回填已有 active 待审申请。源码登记不代表生产已应用；按实际账本逐文件迁移，应用回退保留字段和数据，见[服务器说明](../../../../docs/服务器迁移说明.md)。
+
+| 既有增量 | 行为 |
+| --- | --- |
+| `0041_backfill_hall_initial_photo_requests.sql` | 幂等补录历史首次照片申请 |
+| `0042_hall_photo_request_restore_snapshot.sql` | 保留误通过撤销的恢复快照 |
+| `0043_hall_photo_request_kind.sql` | 固定申请类型并回填 active 待审申请 |
+
+2026-11-27 按当前源码补齐照片申请迁移登记，共 54 份 SQL。交付迁移与对应 Schema/管理仓储映射，没有执行生产迁移；生产应用状态须核验实际账本及 Schema。
+
+## 0038/0039 名人堂数据模型（2026-11-16）
+
+`0038_hall_of_fame_expand.sql` 增加成员等级/身份/展示快照、`hall_of_fame_milestone`、`hall_of_fame_photo_request`、`hall_of_fame_audit_log`、约束/索引和审计不可变触发器，可重复执行；**不建** `user_id` 唯一索引，也不回填历史等级/照片/同意时间。`0039_hall_of_fame_unique_user.sql` 先检测重复 `user_id`，有重复即 `RAISE EXCEPTION`（P0001）并回滚，修复后重跑才建唯一索引。
+
+| 文件 | 作用 |
+| --- | --- |
+| `0038_hall_of_fame_expand.sql` | 成员扩展字段、履历/照片申请/审计表、约束/索引/触发器 |
+| `0039_hall_of_fame_unique_user.sql` | 重复检测后建 `hall_of_fame_entry_user_unique` |
+
+只读预检在 `preflight/` 子目录（`hall_of_fame_duplicate_user.sql`、`hall_of_fame_missing_fields.sql`）；runner 和 `check-docs` 只处理顶层 `.sql`，预检需人工执行。`MIGRATION_ALLOW_EXISTING_OBJECT_CONFLICTS=true` 不能跳过 0039 的重复检查。回退保留新表/列/触发器/数据，禁止 DROP；生产未执行。
+
+## 个人奖状分类增量（2026-10-28）
+
+| 文件 | 个人奖状分类增量 |
+| --- | --- |
+| `0037_add_award_scope.sql` | 范围列及历史空奖级默认值 |
+| `0038_add_award_scope_required.sql` | 范围默认值与非空约束 |
+| `0039_add_award_level_text.sql` | 展示文案与明确前缀分类回填，保留原文 |
+| `0040_add_award_year.sql` | 获奖年份；历史NULL |
+
+2026-10-28 个人奖状分类（API #159 / Web #158，追踪 #170）：新增 `0037_add_award_scope.sql`、`0038_add_award_scope_required.sql`、`0039_add_award_level_text.sql`、`0040_add_award_year.sql`。按该顺序显式应用所需增量；0039拆分明确范围前缀并保留原奖级文案，未知奖级不折算；历史年份NULL。生产未执行；先数据库/API后Web，回退保留字段与数据。完整发布边界见[迁移说明](../../../../docs/服务器迁移说明.md)。
 
 | 文件 | 既有个人奖状成员迁移 |
 | --- | --- |
@@ -30,14 +60,14 @@
 2026-10-11 社团兼容迁移：新增 `0030_club_content_revision.sql`，合并比赛/问答搜索投影后共 39 份 SQL。revision 从 1 回填、保存/状态动作递增，创建命令哈希及审计前后版本留存。仅更改 Schema，不自动迁移旧审核状态或补封面。由单一 release runner 显式执行；本地合成库已重放两遍，生产尚未执行。回退保留新列与新对象，回到支持直接发布及 revision 的兼容版本；禁止回到旧审核写入口。旧 pending/rejected 的受控转换由 #74 工具执行。
 
 
-最后更新：2026-10-11
+最后更新：2026-11-16
 
 ## 当前基线
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：`0031_add_question_search_projection.sql` 与 `0031_club_workflow_migration_ledger.sql`
-- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；当前共39份，2026-10-02枚举前置SQL及2026-10-08新增0029尚无生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
+- 当前最新 SQL：`0043_hall_photo_request_kind.sql`；当前源码共 54 份 SQL。
+- 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
 0029 仅补齐代码中已有的 supervisor 枚举，不给任何账号赋权。0014 修改不撤销已持久化的业务授权；来源审查由维护者完成。

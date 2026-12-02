@@ -6,6 +6,20 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 export const controls = ["authentication", "authorization", "currentPermissions", "origin", "rateLimit", "schema", "bodyLimit", "responseLimit", "cache", "sensitiveData", "audit", "stateMachine"];
+// Schema changes get one dedicated review instead of invalidating every route that
+// imports the shared Drizzle schema. Route digests keep including schema files; a
+// route is exempt only when every changed file in its closure is under this prefix.
+export const SCHEMA_PREFIX = "src/lib/db/schema/";
+export const MIGRATION_PREFIX = "src/lib/db/migrations/";
+export const SCHEMA_ENTRY = "schema:src/lib/db/schema";
+export const SCHEMA_CONTROLS = ["schema", "sensitiveData", "audit", "stateMachine"];
+// Only these exact files can be reviewed once for unchanged consumers. Their
+// dependencies remain in the digest, but do not become exemption boundaries.
+export const SHARED_SECURITY_MODULES = {
+  "shared-security:storage-key": { file: "src/lib/storage/storage-key.ts", symbol: "parseUploadStorageKey", controls: ["schema"] },
+  "shared-security:private-upload": { file: "src/server/services/upload-download-service.ts", symbol: "readPrivateUploadService", controls: ["authorization", "currentPermissions", "sensitiveData"] },
+  "shared-security:public-asset": { file: "src/server/services/public-asset-service.ts", symbol: "getPublicAssetVersion", controls: ["authorization", "currentPermissions", "sensitiveData"] },
+};
 export const matrix = {
   api: ["anonymous", "ordinary-user", "revoked-expired", "competition-scope", "club-scope", "other-object", "invalid-state", "replay-concurrency", "large-body", "upload-download", "sensitive-export"],
   web: ["anonymous", "origin", "public-trusted", "upload-download", "sensitive-data"],
@@ -17,6 +31,8 @@ const guardedRolePredicates = new Set([
   "src/lib/auth/authorization.ts#isAdminRole",
   "src/lib/auth/authorization.ts#canAccessDashboard",
   "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
+  "src/lib/auth/authorization.ts#canManageUserRoles",
+  "src/lib/auth/authorization.ts#canDeleteUsers",
 ]);
 function rejectsUnauthorized(statement) {
   const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
@@ -26,27 +42,81 @@ function rejectsUnauthorized(statement) {
     /\bstatus\s*:\s*(?:401|403)\b/.test(last.expression.getText());
 }
 function isRejectingPredicateGuard(call) {
-  let node = call, negations = 0;
+  let node = call;
   while (node.parent && !ts.isIfStatement(node.parent)) {
     const parent = node.parent;
-    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) negations++;
+    if (ts.isPrefixUnaryExpression(parent) && parent.operand === node && parent.operator === ts.SyntaxKind.ExclamationToken) { /* boolean negation */ }
     else if (ts.isParenthesizedExpression(parent)) { /* grouping only */ }
     else if (ts.isBinaryExpression(parent) &&
       [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(parent.operatorToken.kind)) { /* composed guard */ }
     else return false;
     node = parent;
   }
-  return negations % 2 === 1 && node.parent && ts.isIfStatement(node.parent) &&
+  // With this predicate denied, the rejecting condition must be true even when
+  // other expressions are unknown. Counting ! alone accepts !role && false.
+  function whenDenied(expression) {
+    if (expression === call || expression.kind === ts.SyntaxKind.FalseKeyword) return false;
+    if (expression.kind === ts.SyntaxKind.TrueKeyword) return true;
+    if (ts.isParenthesizedExpression(expression)) return whenDenied(expression.expression);
+    if (ts.isPrefixUnaryExpression(expression) && expression.operator === ts.SyntaxKind.ExclamationToken) {
+      const value = whenDenied(expression.operand);
+      return value === undefined ? undefined : !value;
+    }
+    if (ts.isBinaryExpression(expression)) {
+      const left = whenDenied(expression.left), right = whenDenied(expression.right);
+      if (expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+        if (left === false || right === false) return false;
+        if (left === true && right === true) return true;
+      }
+      if (expression.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+        if (left === true || right === true) return true;
+        if (left === false && right === false) return false;
+      }
+    }
+    return undefined;
+  }
+  return whenDenied(node) === true && node.parent && ts.isIfStatement(node.parent) &&
     node.parent.expression === node && rejectsUnauthorized(node.parent.thenStatement);
 }
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
+  // Reviewed gallery SQL projections: approved rows joined to live users/events; C rechecks after assets.
+  ...["listAwardYearSummaries", "listAwardCompetitionsByYear", "finalizeAwardCompetitionPage"].map(symbol =>
+    [`src/server/repositories/award-gallery-repository.ts#${symbol}`, ["authorization", "currentPermissions", "sensitiveData"]]),
+  ["src/server/repositories/award-gallery-repository.ts#listAwardsByCompetition", ["responseLimit"]],
+  ["src/server/repositories/award-gallery-cursor.ts#parseAwardPage", ["schema"]],
+  ["src/lib/contracts/award-gallery.ts#parseAwardYear", ["schema"]],
   ["src/lib/security/origin-guard.ts#assertSameOrigin", ["origin"]],
   ["src/lib/security/rate-limit.ts#enforceRateLimit", ["rateLimit"]],
   ["src/lib/security/response-headers.ts#jsonWithPrivateNoStore", ["cache"]],
   ["src/lib/security/response-headers.ts#withPrivateNoStoreHeaders", ["cache"]],
   ["src/app/api/official-awards-command.ts#readOfficialAwardJson", ["bodyLimit"]],
+  // Round six: reviewed byte reader and concrete club queries/transactions only.
+  // Optional audit arguments are checked at the reviewed callers, not inferred
+  // for arbitrary services merely because they import this repository.
+  ["src/app/api/club-error-response.ts#readBoundedJson", ["bodyLimit"]],
+  ["src/server/repositories/club-repository.ts#assertCurrentClubWriteAuthorization", ["authorization", "currentPermissions"]],
+  ...["createClubContentRecord", "updateClubContentRecord", "changeClubContentStatusRecord"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["stateMachine", "audit", "responseLimit"]]),
+  ["src/server/repositories/club-repository.ts#bindClubAdmin", ["stateMachine", "audit"]],
+  ["src/server/repositories/club-repository.ts#upsertClubContacts", ["audit"]],
+  ["src/server/repositories/club-repository.ts#getClubContentById", ["responseLimit"]],
+  ...["toClubContentRow", "toClubContentSummaryRow", "toContactRow"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["sensitiveData"]]),
+  ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts"].map(symbol =>
+    [`src/server/repositories/club-repository.ts#${symbol}`, ["responseLimit", "sensitiveData"]]),
+  ["src/server/repositories/club-repository.ts#getPublishedClubContentById", ["authorization", "currentPermissions", "responseLimit"]],
+  ["src/server/repositories/club-repository.ts#listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
+  ["src/app/api/clubs/[slug]/contents/[id]/route.ts#toPublicClubContent", ["sensitiveData"]],
+  ["src/app/api/admin/users/[id]/route.ts#assertUserRoleAssignmentLimit", ["responseLimit"]],
+  ["src/server/repositories/user-repository.ts#updateAdminUser", ["audit", "responseLimit"]],
+  ["scripts/migrate-club-workflow.ts#migrateClubWorkflow", ["schema", "audit", "stateMachine"]],
+  ...["createClubContentSchema", "getUpdateClubContentSchema", "clubContentCommandSchema", "upsertContactsSchema"].map(symbol =>
+    [`src/lib/validation/club-content-schema.ts#${symbol}`, ["schema"]]),
+  ["src/app/api/me/clubs/[clubSlug]/contents/route.ts#listQuerySchema", ["schema"]],
+  ["src/app/api/admin/clubs/contents/route.ts#queryStatusSchema", ["schema"]],
+  ["src/app/api/admin/users/[id]/route.ts#updateUserSchema", ["schema"]],
   ["src/lib/registration-policy.ts#assertRegistrationTransition", ["stateMachine"]],
   ["src/lib/server/observability.ts#reportEvent", ["audit"]],
   // Concrete existing mechanisms reviewed for the awards/helper change. These are
@@ -58,6 +128,8 @@ const mechanismControls = new Map([
   ["src/app/api/me/award-certificates/route.ts#readAwardFormData", ["bodyLimit"]],
   ["src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent", ["authorization"]],
   ["src/server/services/public-asset-service.ts#getPublicAssetVersion", ["authorization", "currentPermissions", "sensitiveData"]],
+  // Private object policy owns every scope and revalidates the request session and references after I/O.
+  ["src/server/services/upload-download-service.ts#readPrivateUploadService", ["authorization", "currentPermissions", "sensitiveData"]],
   ["src/server/repositories/award-showcase-repository.ts#filterCurrentlyApprovedAwards", ["authorization", "currentPermissions"]],
   ...["listAwardMembersForUser", "listMyAwards", "deleteMyAward"].map(symbol =>
     [`src/server/repositories/award-showcase-repository.ts#${symbol}`, ["authorization"]]),
@@ -94,7 +166,7 @@ const git = (root, args, options = {}) => execFileSync("git", args, { cwd: root,
 
 export function workingFiles(root) {
   const names = git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0").filter(Boolean);
-  return new Map([...new Set(names)].filter(name => safePath(name) && /\.(?:[cm]?[jt]sx?|sh|ps1)$/.test(name) && fs.existsSync(path.join(root, name)))
+  return new Map([...new Set(names)].filter(name => safePath(name) && /\.(?:[cm]?[jt]sx?|sh|ps1|sql)$/.test(name) && fs.existsSync(path.join(root, name)))
     .map(name => {
       if (fs.lstatSync(path.join(root, name)).isSymbolicLink()) throw new Error("Source links cannot enter security analysis: " + name);
       return [name, fs.readFileSync(path.join(root, name), "utf8").replaceAll("\r\n", "\n")];
@@ -104,7 +176,7 @@ export function workingFiles(root) {
 export function revisionFiles(root, revision) {
   if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error("Security base must be a complete commit SHA");
   const names = git(root, ["ls-tree", "-r", "--name-only", "-z", revision]).split("\0")
-    .filter(name => name && safePath(name) && /\.(?:[cm]?[jt]sx?|sh|ps1)$/.test(name));
+    .filter(name => name && safePath(name) && /\.(?:[cm]?[jt]sx?|sh|ps1|sql)$/.test(name));
   const output = git(root, ["cat-file", "--batch"], { encoding: null, input: names.map(name => `${revision}:${name}\n`).join("") });
   let offset = 0;
   return new Map(names.map(name => {
@@ -203,6 +275,19 @@ export function sourceGraph(files) {
         digest: sha256(dependencies.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text });
     }
   }
+  const schemaFiles = [...files.keys()].filter(name =>
+    (code.test(name) && name.startsWith(SCHEMA_PREFIX)) ||
+    (name.startsWith(MIGRATION_PREFIX) && name.endsWith(".sql"))
+  ).sort();
+  if (schemaFiles.length) {
+    entries.set(SCHEMA_ENTRY, { methods: [], action: false,
+      digest: sha256(schemaFiles.map(file => file + "\0" + (files.get(file) ?? "")).join("\0")), text: "" });
+  }
+  const filesFor = entry => [...closure(SHARED_SECURITY_MODULES[entry]?.file ?? entry)].sort();
+  for (const [entry, boundary] of Object.entries(SHARED_SECURITY_MODULES)) {
+    if (files.has(boundary.file)) entries.set(entry, { methods: [], action: false,
+      digest: sha256(filesFor(entry).map(file => file + "\0" + files.get(file)).join("\0")), text: "" });
+  }
   function witnesses(entry, method) {
     const seen = new Set(), found = new Map();
     function canonical(file, symbol) {
@@ -278,7 +363,7 @@ export function sourceGraph(files) {
     if (methods.length) for (const method of methods) follow(entry, method); else follow(entry, "*");
     return found;
   }
-  return { entries, witnesses };
+  return { entries, witnesses, filesFor };
 }
 
 function testEvidence(files, evidence) {
@@ -289,31 +374,157 @@ function testEvidence(files, evidence) {
   function visit(node) {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ["test", "it"].includes(node.expression.text) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text === evidence.name) {
       const options = node.arguments[1];
-      const skipped = options && ts.isObjectLiteralExpression(options) && options.properties.some(item => ts.isPropertyAssignment(item) && ["skip", "todo"].includes(item.name.getText(ast)) && item.initializer.kind !== ts.SyntaxKind.FalseKeyword);
-      if (!skipped) found = true;
+      const callback = options && ts.isObjectLiteralExpression(options) ? node.arguments[2] : options;
+      const skipped = options && ts.isObjectLiteralExpression(options) && options.properties.some(item =>
+        !ts.isPropertyAssignment(item) || ts.isComputedPropertyName(item.name) ||
+        ["skip", "todo"].includes(ts.isIdentifier(item.name) || ts.isStringLiteralLike(item.name) ? item.name.text : "") && item.initializer.kind !== ts.SyntaxKind.FalseKeyword);
+      if (!skipped && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) found = true;
     }
     ts.forEachChild(node, visit);
   }
   visit(ast); return found;
 }
 
-export function checkInheritance(files, policy, baseline, unit) {
-  const problems = [], graph = sourceGraph(files);
-  if (policy.version !== 1 || !matrix[unit]) return ["Invalid security policy/unit"];
-  for (const category of matrix[unit]) if (!policy.regressionMatrix?.[category]?.length || !policy.regressionMatrix[category].every(item => testEvidence(files, item))) problems.push(`Missing executable negative regression: ${category}`);
+// Only call this with the policy read from the trusted base revision. A prior
+// review preserves that exact entry/dependency snapshot, not future changes.
+export function inheritedBaseline(basePolicy, baseEntries, currentFiles, history = {}) {
+  const baseline = { ...basePolicy.baseline,
+    ...Object.fromEntries((basePolicy.reviews ?? [])
+      .filter(review => baseEntries.get(review.entry)?.digest === review.sha256 &&
+        review.negativeTests?.length && review.negativeTests.every(item => testEvidence(currentFiles, item)))
+      .map(review => [review.entry, review.sha256])) };
+  const { baseFiles, previousFiles, previousPolicy } = history;
+  if (!baseFiles || !previousFiles || !previousPolicy) return baseline;
+  const graph = sourceGraph(baseFiles);
+  const previousGraph = sourceGraph(previousFiles);
+  // Isolate validation of the trusted base's boundary reviews. Other entries do
+  // not gain approval here: each still needs an exact approved older snapshot
+  // and proof that only reviewed boundary bytes changed in its closure.
+  const boundaryBaseline = Object.fromEntries([...graph.entries]
+    .filter(([entry, state]) => !SHARED_SECURITY_MODULES[entry] &&
+      (entry !== SCHEMA_ENTRY || previousGraph.entries.get(entry)?.digest === state.digest)).map(([entry, state]) => [entry, state.digest]));
+  const validationFiles = new Map(baseFiles);
+  for (const file of baseFiles.keys()) if (file.startsWith("tests/")) {
+    if (currentFiles.has(file)) validationFiles.set(file, currentFiles.get(file));
+    else validationFiles.delete(file);
+  }
+  if (checkInheritance(validationFiles, basePolicy, boundaryBaseline, basePolicy.unit, previousFiles).length) return baseline;
+  const approved = inheritedBaseline(previousPolicy, previousGraph.entries, currentFiles);
   for (const [entry, state] of graph.entries) {
+    if (entry === SCHEMA_ENTRY || SHARED_SECURITY_MODULES[entry] || !previousGraph.entries.has(entry) || approved[entry] !== previousGraph.entries.get(entry).digest) continue;
+    const changed = [...new Set([...graph.filesFor(entry), ...previousGraph.filesFor(entry)])]
+      .filter(file => baseFiles.get(file) !== previousFiles.get(file));
+    if (changed.length && changed.every(file => file !== entry && (file.startsWith(SCHEMA_PREFIX) ||
+      (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")) ||
+      Object.values(SHARED_SECURITY_MODULES).some(boundary => boundary.file === file && baseFiles.has(file) && previousFiles.has(file))))) {
+      baseline[entry] = state.digest;
+    }
+  }
+  return baseline;
+}
+
+export function checkInheritance(files, policy, baseline, unit, baseFiles) {
+  const problems = [], graph = sourceGraph(files);
+  const baseGraph = baseFiles ? sourceGraph(baseFiles) : null;
+  if (policy.version !== 1 || !matrix[unit]) return ["Invalid security policy/unit"];
+  const schemaRemoved = Boolean(baseGraph?.entries.has(SCHEMA_ENTRY)) && !graph.entries.has(SCHEMA_ENTRY);
+  if (schemaRemoved) {
+    graph.entries.set(SCHEMA_ENTRY, { methods: [], action: false, digest: sha256(""), text: "" });
+  }
+  const schemaAffectedEntries = [...graph.entries.keys()]
+    .filter(entry => entry !== SCHEMA_ENTRY && !SHARED_SECURITY_MODULES[entry] && graph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX)))
+    .sort();
+  const schemaAffectedDigest = sha256(schemaAffectedEntries.join("\n"));
+  for (const category of matrix[unit]) if (!policy.regressionMatrix?.[category]?.length || !policy.regressionMatrix[category].every(item => testEvidence(files, item))) problems.push(`Missing executable negative regression: ${category}`);
+  const reviewedSharedFiles = new Set();
+  for (const [entry, boundary] of Object.entries(SHARED_SECURITY_MODULES)) {
+    const state = graph.entries.get(entry);
+    if (!state) {
+      if (baseFiles?.has(boundary.file)) problems.push(`${entry}: shared security boundary was removed; review its replacement explicitly`);
+      continue;
+    }
+    const start = problems.length;
+    const review = policy.reviews?.find(item => item.entry === entry && item.sha256 === state.digest);
+    // Existing, unchanged boundaries need no new opt-in record. This grants no
+    // consumer exemption; once reviewed, deletion/staleness still fails closed.
+    if (!review && !baseline[entry] && !policy.reviews?.some(item => item.entry === entry) &&
+      baseFiles?.get(boundary.file) === files.get(boundary.file)) continue;
+    if (!review) { problems.push(`${entry}: new/affected entry needs current security evidence (${state.digest})`); continue; }
+    for (const field of ["scope", "consumerImpact"]) {
+      if (typeof review[field] !== "string" || review[field].trim().length < 40) problems.push(`${entry}: shared review needs a concrete ${field}`);
+    }
+    const affectedRoutes = [...graph.entries.keys()].filter(name => name !== SCHEMA_ENTRY &&
+      !SHARED_SECURITY_MODULES[name] && graph.filesFor(name).includes(boundary.file)).sort();
+    if (review.affectedRoutesSha256 !== sha256(affectedRoutes.join("\n"))) problems.push(`${entry}: affectedRoutesSha256 does not match the current dependency graph`);
+    if (review.affectedRoutes !== undefined && JSON.stringify(review.affectedRoutes) !== JSON.stringify(affectedRoutes)) {
+      problems.push(`${entry}: affectedRoutes must list every current consumer in sorted order`);
+    }
+    const witnesses = graph.witnesses(boundary.file, boundary.symbol);
+    for (const control of boundary.controls) {
+      const proof = review.controls?.[control];
+      if (proof !== boundary.file + "#" + boundary.symbol || !witnesses.get(proof)?.has(control)) {
+        problems.push(`${entry}: ${control} needs a recognized control in the shared implementation`);
+      }
+    }
+    for (const field of ["negativeTests", "consumerTests"]) {
+      if (!Array.isArray(review[field]) || !review[field].length || !review[field].every(item =>
+        testEvidence(files, item) && /^tests\/(unit|database|runtime)\/.+\.test\.ts$/.test(item.file) &&
+        item.sha256 === sha256(files.get(item.file)))) {
+        problems.push(`${entry}: ${field} needs executable tests bound to current test file digests`);
+      }
+    }
+    if (problems.length === start) reviewedSharedFiles.add(boundary.file);
+  }
+  function changedEntryFiles(entry) {
+    const current = new Set(graph.filesFor(entry));
+    const previous = new Set(baseGraph.filesFor(entry));
+    return [...new Set([...current, ...previous])].filter(file => files.get(file) !== baseFiles.get(file));
+  }
+  for (const [entry, state] of graph.entries) {
+    if (SHARED_SECURITY_MODULES[entry]) continue; // Always validated above, including inherited reviews/tests.
     if (state.action) { problems.push(`${entry}: Server Actions are forbidden by the repository boundary`); continue; }
     if (baseline[entry] === state.digest) continue; // Legacy baseline is not a claim that every control is proven.
+    if (entry !== SCHEMA_ENTRY && baseGraph) {
+      const changed = changedEntryFiles(entry);
+      if (baseline[entry] === baseGraph.entries.get(entry)?.digest && changed.length && changed.every(file =>
+        file !== entry && (reviewedSharedFiles.has(file) && files.has(file) && baseFiles.has(file) ||
+          file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql"))))) {
+        continue;
+      }
+      if (changed.length && changed.every(file => file.startsWith(SCHEMA_PREFIX) || (file.startsWith(MIGRATION_PREFIX) && file.endsWith(".sql")))) {
+        // Schema evidence is checked once at SCHEMA_ENTRY; do not emit 130+ route errors.
+        continue;
+      }
+    }
+    if (schemaRemoved && entry === SCHEMA_ENTRY && !policy.reviews?.some(item => item.entry === SCHEMA_ENTRY && item.sha256 === state.digest && item.schemaRemoval === true)) {
+      problems.push(`${entry}: schema removal requires explicit schemaRemoval review`);
+    }
     const review = policy.reviews?.find(item => item.entry === entry && item.sha256 === state.digest);
     if (!review) { problems.push(`${entry}: new/affected entry needs current security evidence (${state.digest})`); continue; }
+    const requiredControls = entry === SCHEMA_ENTRY ? SCHEMA_CONTROLS : controls;
     for (const method of state.methods.length ? state.methods : ["*"]) {
       const witnesses = graph.witnesses(entry, method === "*" ? undefined : method);
       const evidence = method === "*" ? review : review.handlers?.[method];
-      for (const control of controls) {
+      for (const control of requiredControls) {
         const proof = evidence?.controls?.[control];
         if (typeof proof !== "string") { problems.push(`${entry}#${method}: missing ${control}`); continue; }
         if (proof.startsWith("not-applicable: ") && proof.slice(16).trim().length >= 20) continue;
         if (!witnesses.get(proof)?.has(control)) problems.push(`${entry}#${method}: ${control} evidence does not match a recognized, reachable control mechanism: ${proof}`);
+      }
+    }
+    if (entry === SCHEMA_ENTRY) {
+      if (schemaRemoved && review.schemaRemoval !== true) problems.push(`${entry}: schema removal requires explicit schemaRemoval review`);
+      if (typeof review.scope !== "string" || review.scope.trim().length < 40) problems.push(`${entry}: schema review needs a concrete scope`);
+      for (const field of ["migrationPlan", "rollbackPlan", "dataImpact"]) {
+        if (typeof review[field] !== "string" || review[field].trim().length < 40) problems.push(`${entry}: schema review needs a concrete ${field}`);
+      }
+      if (review.affectedRoutesSha256 !== schemaAffectedDigest) problems.push(`${entry}: affectedRoutesSha256 does not match the current dependency graph`);
+      if (review.affectedRoutes !== undefined && (
+        !Array.isArray(review.affectedRoutes) ||
+        !review.affectedRoutes.every(item => typeof item === "string" && schemaAffectedEntries.includes(item))
+      )) problems.push(`${entry}: affectedRoutes contains entries not in the current schema dependency graph`);
+      if (!Array.isArray(review.negativeTests) || !review.negativeTests.some(item => /^tests\/database\/.+\.test\.ts$/.test(item.file) && testEvidence(files, item))) {
+        problems.push(`${entry}: schema review needs an executable database negative test`);
       }
     }
     if (!review.negativeTests?.length || !review.negativeTests.every(item => testEvidence(files, item))) problems.push(`${entry}: missing executable negative test evidence`);
@@ -365,17 +576,38 @@ export function main(root, args = process.argv.slice(2)) {
     const names = fs.readdirSync(directory).filter(name => name.endsWith(".sarif"));
     errors = names.length ? names.flatMap(name => checkSarif(JSON.parse(fs.readFileSync(path.join(directory, name), "utf8")), policy)) : ["No SAST result files"];
   } else {
+    const files = workingFiles(root);
     const base = process.env.SECURITY_BASE_SHA || git(root, ["rev-parse", "HEAD"]).trim();
     if (!/^[a-f0-9]{40}$/.test(base)) throw new Error("Security base must be a complete commit SHA");
+    const baseFiles = revisionFiles(root, base);
     let baseline;
     const exists = git(root, ["ls-tree", "--name-only", base, "--", policyPath]).trim();
-    if (exists) baseline = JSON.parse(git(root, ["show", `${base}:${policyPath}`])).baseline;
+    if (exists) {
+      const basePolicy = JSON.parse(git(root, ["show", `${base}:${policyPath}`]));
+      const baseGraph = sourceGraph(baseFiles);
+      baseline = inheritedBaseline(basePolicy, baseGraph.entries, files);
+      const uncovered = () => [...baseGraph.entries].some(([entry, state]) =>
+        entry !== SCHEMA_ENTRY && !SHARED_SECURITY_MODULES[entry] && baseline[entry] !== state.digest &&
+        baseGraph.filesFor(entry).some(file => file.startsWith(SCHEMA_PREFIX) || Object.values(SHARED_SECURITY_MODULES).some(boundary => boundary.file === file)));
+      if (uncovered()) {
+        // These are ancestors of the trusted ref, never candidate-selected refs.
+        // Bound the search; failure to find an approval remains fail-closed.
+        const revisions = git(root, ["log", "-12", "--format=%H", base, "--", policyPath]).trim().split("\n");
+        for (const revision of revisions) {
+          if (!uncovered()) break;
+          const previousFiles = revisionFiles(root, revision);
+          const previousPolicy = JSON.parse(git(root, ["show", `${revision}:${policyPath}`]));
+          const inherited = inheritedBaseline(basePolicy, baseGraph.entries, files, { baseFiles, previousFiles, previousPolicy });
+          for (const [entry, digest] of Object.entries(inherited)) if (baseGraph.entries.get(entry)?.digest === digest) baseline[entry] = digest;
+        }
+      }
+    }
     else {
       // The first gate PR must match its actual base, never its own invented baseline.
-      const graph = sourceGraph(revisionFiles(root, base));
+      const graph = sourceGraph(baseFiles);
       baseline = Object.fromEntries([...graph.entries].map(([name, state]) => [name, state.digest]));
     }
-    errors = checkInheritance(workingFiles(root), policy, baseline, policy.unit);
+    errors = checkInheritance(files, policy, baseline, policy.unit, baseFiles);
   }
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`Security ${args[0] ?? "inheritance"} passed`);

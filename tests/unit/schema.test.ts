@@ -13,11 +13,26 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean }> }>;
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }> }>;
+  const awardColumns = tables["public.award_certificate"].columns;
+  assert.equal(awardColumns.award_scope.type, "varchar(120)");
+  assert.equal(awardColumns.award_scope.notNull, true);
+  assert.equal(awardColumns.award_level.notNull, true);
+  assert.equal(awardColumns.award_level_text.type, "varchar(120)");
+  assert.equal(awardColumns.award_year.type, "integer");
+  assert.equal(awardColumns.award_year.notNull, false);
+  assert.equal(awardColumns.award_scope.default, "'其他'");
+  assert.equal(awardColumns.award_level.default, "'其他'");
+  // #159 adds three fields and makes the original grade required; retain the older metadata baseline.
+  delete awardColumns.award_scope;
+  delete awardColumns.award_level_text;
+  delete awardColumns.award_year;
+  awardColumns.award_level.notNull = false;
+  delete awardColumns.award_level.default;
   assert.equal(tables["public.user"].columns.session_version.type, "integer");
   assert.equal(tables["public.user"].columns.session_version.notNull, true);
   delete tables["public.user"].columns.session_version;
-  assert.equal(Object.keys(tables).length, 47);
+  assert.equal(Object.keys(tables).length, 50);
   for (const name of Object.keys(tables).filter(name => name.startsWith("public.official_award"))) delete tables[name];
   assert.equal(tables["public.ip_geo_mapping"].columns.ip.type, "inet");
   assert.equal(tables["public.ip_geo_mapping"].columns.local_result.type, "jsonb");
@@ -31,10 +46,25 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.question"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.question"].columns.search_text.notNull, false);
   delete tables["public.question"].columns.search_text;
+  // Two-stage photo review adds the request kind and the restore snapshot; keep the
+  // original photo-request metadata hash and assert the new columns separately.
+  const photoRequestColumns = tables["public.hall_of_fame_photo_request"].columns;
+  assert.equal(photoRequestColumns.request_kind.type, "varchar(16)");
+  assert.equal(photoRequestColumns.request_kind.default, "'initial'");
+  assert.equal(photoRequestColumns.restore_photo_key.type, "varchar(512)");
+  assert.equal(photoRequestColumns.restore_photo_thumb_key.type, "varchar(512)");
+  delete photoRequestColumns.request_kind;
+  delete photoRequestColumns.restore_photo_key;
+  delete photoRequestColumns.restore_photo_thumb_key;
   // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.
-  assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "cfa85962fc7300865f8896e34bedd6bca76d8e8f656113f23fa09786a5e138c6");
-  assert.equal(Object.keys(snapshot.tables as object).length, 38);
-  assert.equal(Object.keys(snapshot.enums as object).length, 28);
+  assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "e44b31b1a9e9f337e697e11f3796dde860e4bc43f7a7446e8e395faf86b8e4fa");
+  assert.equal(tables["public.hall_of_fame_entry"].columns.revision.notNull, true);
+  assert.equal(tables["public.hall_of_fame_entry"].columns.level.notNull, false);
+  assert.ok(tables["public.hall_of_fame_milestone"]);
+  assert.ok(tables["public.hall_of_fame_photo_request"]);
+  assert.ok(tables["public.hall_of_fame_audit_log"]);
+  assert.equal(Object.keys(snapshot.tables as object).length, 41);
+  assert.equal(Object.keys(snapshot.enums as object).length, 31);
   assert.equal(schema.users, usersDomain.users);
   assert.equal(schema.competitions, competitionDomain.competitions);
   assert.equal(schema.registrations, registrationDomain.registrations);

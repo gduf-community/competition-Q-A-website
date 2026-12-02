@@ -1,9 +1,10 @@
-import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { normalizeSearchText, type SearchMode } from "@/lib/search";
 
 import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
 import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
 import { getDb } from "@/lib/db/client";
+import { ClubForbiddenError, ClubValidationError } from "@/server/errors/club-errors";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
 import { users as mockUsers } from "@/lib/mock-data";
@@ -51,6 +52,7 @@ export interface AdminUserRecord {
 }
 
 interface ListAdminUsersOptions {
+  userId?: string;
   keyword?: string;
   mode?: SearchMode;
   canSearchExactEmail?: boolean;
@@ -123,7 +125,9 @@ function matchesAdminUserKeyword(input: {
   return haystacks.some(value => input.mode === "exact" ? normalizeSearchText(value, "exact") === ordinary : normalizeSearchText(value).includes(ordinary));
 }
 
-export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
+type UserReader = Pick<ReturnType<typeof getDb>, "select">;
+
+export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader?: UserReader) {
   const normalizedKeyword = options.keyword?.trim().toLowerCase() ?? "";
   const exactEmailKeyword =
     normalizedKeyword.includes("@") && options.canSearchExactEmail
@@ -135,6 +139,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
 
   if (isDemoDataEnabled()) {
     const mockUserRows = mockUsers
+      .filter(item => !options.userId || item.id === options.userId)
       .map((item) => ({
         row: item,
         maskedEmail: maskEmail(item.email) ?? "",
@@ -178,7 +183,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
     });
   }
 
-  const db = getDb();
+  const db = reader ?? getDb();
   const [userRows, roleRows] = await Promise.all([
     db
       .select({
@@ -191,6 +196,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
         status: usersTable.status,
       })
       .from(usersTable)
+      .where(options.userId ? eq(usersTable.id, options.userId) : undefined)
       .orderBy(desc(usersTable.createdAt)),
     db
       .select({
@@ -203,7 +209,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
         expiresAt: roleAssignments.expiresAt,
       })
       .from(roleAssignments)
-      .where(buildActiveAssignmentFilter()),
+      .where(buildActiveAssignmentFilter(options.userId)),
   ]);
 
   const competitionIds = roleRows
@@ -296,8 +302,8 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}) {
     }));
 }
 
-export async function getAdminUserById(userId: string) {
-  const users = await listAdminUsers();
+export async function getAdminUserById(userId: string, reader?: UserReader) {
+  const users = await listAdminUsers({ userId }, reader);
   return users.find((item) => item.id === userId);
 }
 
@@ -305,40 +311,27 @@ export async function updateUserStatus(
   userId: string,
   status: PlatformUser["status"],
 ) {
-  if (isDemoDataEnabled()) {
-    throw new Error(WRITE_DISABLED_MESSAGE);
-  }
-
-  const db = getDb();
-  const updated = await db
-    .update(usersTable)
-    .set({ status, updatedAt: new Date() })
-    .where(eq(usersTable.id, userId))
-    .returning({ id: usersTable.id });
-
-  if (updated.length === 0) {
-    throw new Error("用户不存在");
-  }
-
-  return getAdminUserById(userId);
+  return updateAdminUser({ userId, status });
 }
 
 export async function replaceUserRoleAssignments(
   input: ReplaceUserRoleAssignmentsInput,
 ) {
+  return updateAdminUser(input);
+}
+
+/** Status, non-club grants, bounded command snapshot and audit commit together. */
+export async function updateAdminUser(input: Omit<ReplaceUserRoleAssignmentsInput, "assignments"> & {
+  assignments?: ReplaceUserRoleAssignmentsInput["assignments"];
+  status?: PlatformUser["status"];
+  referrer?: string | null;
+}) {
   if (isDemoDataEnabled()) {
     throw new Error(WRITE_DISABLED_MESSAGE);
   }
 
   const db = getDb();
-  const user = await db.query.users.findFirst({
-    where: eq(usersTable.id, input.userId),
-  });
-  if (!user) {
-    throw new Error("用户不存在");
-  }
-
-  const normalizedAssignments = (input.assignments.length > 0
+  const normalizedAssignments = input.assignments === undefined ? undefined : (input.assignments.length > 0
     ? input.assignments
     : [{ role: "student_user" as const }])
     .map((item) => ({
@@ -354,59 +347,85 @@ export async function replaceUserRoleAssignments(
         ) === index,
     );
 
-  for (const assignment of normalizedAssignments) {
-    if (assignment.role === "competition_admin") {
-      if (!assignment.competitionId) {
-        throw new Error("比赛管理员必须指定比赛作用域");
-      }
-      const competition = await db.query.competitions.findFirst({
-        where: eq(competitions.id, assignment.competitionId),
-      });
-      if (!competition) {
-        throw new Error("指定的比赛不存在");
+  return db.transaction(async (tx) => {
+    // Club commands take the same lock. Stable ordering avoids A/B deadlocks.
+    const locked = await tx.select().from(usersTable).where(inArray(usersTable.id,
+      [...new Set([input.userId, ...(input.grantedBy ? [input.grantedBy] : [])])])).orderBy(asc(usersTable.id)).for("update");
+    const user = locked.find(item => item.id === input.userId);
+    if (!user) throw new Error("用户不存在");
+    if (input.grantedBy) {
+      const actor = locked.find(item => item.id === input.grantedBy);
+      const grants = await tx.select().from(roleAssignments).where(and(buildActiveAssignmentFilter(input.grantedBy),
+        eq(roleAssignments.scopeType, "global"))).for("share");
+      if (actor?.status !== "active" || !grants.some(grant => ["super_admin", "temporary_admin"].includes(grant.role))) {
+        throw new ClubForbiddenError("用户管理授权已撤销或到期。");
       }
     }
-  }
+    const before = await getAdminUserById(input.userId, tx);
+    for (const assignment of normalizedAssignments ?? []) {
+      if (assignment.role === "competition_admin") {
+        if (!assignment.competitionId) {
+          throw new Error("比赛管理员必须指定比赛作用域");
+        }
+        const competition = await tx.query.competitions.findFirst({
+          where: eq(competitions.id, assignment.competitionId),
+        });
+        if (!competition) {
+          throw new Error("指定的比赛不存在");
+        }
+      }
+    }
 
-  const now = new Date();
-  await db.transaction(async (tx) => {
-    await tx
-      .update(roleAssignments)
-      .set({ revokedAt: now })
-      .where(
-        and(
-          eq(roleAssignments.userId, input.userId),
-          // 社团管理员绑定由 club_admin 接口管理，替换后台角色时不得一并撤销。
-          ne(roleAssignments.scopeType, "club"),
-        ),
+    const now = new Date();
+    if (input.status) await tx.update(usersTable).set({ status: input.status, updatedAt: now }).where(eq(usersTable.id, input.userId));
+    if (normalizedAssignments) {
+      await tx
+        .update(roleAssignments)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(roleAssignments.userId, input.userId),
+            // 社团管理员绑定由 club_admin 接口管理，替换后台角色时不得一并撤销。
+            ne(roleAssignments.scopeType, "club"),
+          ),
+        );
+
+      await tx.insert(roleAssignments).values(
+        normalizedAssignments.map((assignment) => ({
+          userId: input.userId,
+          role: assignment.role,
+          scopeType: assignment.role === "competition_admin" ? "competition" : "global",
+          competitionId:
+            assignment.role === "competition_admin" ? assignment.competitionId : null,
+          grantedBy: input.grantedBy ?? null,
+          expiresAt:
+            assignment.role === "temporary_admin"
+              ? new Date(now.getTime() + 6 * 60 * 60 * 1000)
+              : null,
+          revokedAt: null,
+        })) as Array<{
+          userId: string;
+          role: AssignableUserRole;
+          scopeType: "global" | "competition";
+          competitionId: string | null;
+          grantedBy: string | null;
+          expiresAt: Date | null;
+          revokedAt: null;
+        }>,
       );
-
-    await tx.insert(roleAssignments).values(
-      normalizedAssignments.map((assignment) => ({
-        userId: input.userId,
-        role: assignment.role,
-        scopeType: assignment.role === "competition_admin" ? "competition" : "global",
-        competitionId:
-          assignment.role === "competition_admin" ? assignment.competitionId : null,
-        grantedBy: input.grantedBy ?? null,
-        expiresAt:
-          assignment.role === "temporary_admin"
-            ? new Date(now.getTime() + 6 * 60 * 60 * 1000)
-            : null,
-        revokedAt: null,
-      })) as Array<{
-        userId: string;
-        role: AssignableUserRole;
-        scopeType: "global" | "competition";
-        competitionId: string | null;
-        grantedBy: string | null;
-        expiresAt: Date | null;
-        revokedAt: null;
-      }>,
-    );
+    }
+    const snapshot = await getAdminUserById(input.userId, tx);
+    if (!snapshot || snapshot.roleAssignments.length > 1000) {
+      throw new ClubValidationError("用户赋权超过1000项，请先整理后重试。", "COLLECTION_LIMIT_EXCEEDED", 413);
+    }
+    if (input.grantedBy) await tx.insert(eventLogs).values({
+      userId: input.grantedBy, eventType: "admin.user.updated", targetType: "user", targetId: input.userId,
+      sourcePage: "/api/admin/users/[id]", referrer: input.referrer?.slice(0, 255) ?? null,
+      metadataJson: { method: "PATCH", fromStatus: user.status, toStatus: snapshot.status,
+        fromRoles: before?.roleAssignments.map(item => item.role) ?? [], toRoles: snapshot.roleAssignments.map(item => item.role) },
+    });
+    return snapshot;
   });
-
-  return getAdminUserById(input.userId);
 }
 
 export async function deleteUserWithRelatedData(userId: string) {
