@@ -10,6 +10,7 @@ import {
   getAwardForReviewById,
   getVisibleAwardById,
   listApprovedAwardsForGallery,
+  listAwardsForReview,
   listAwardMembers,
   listAwardMembersForUser,
   listMyAwards,
@@ -192,6 +193,38 @@ async function certRow(awardId: string) {
 function sortedNames(rows: Array<{ name: string }>) {
   return rows.map((row) => row.name).sort();
 }
+
+test("award review list and detail preserve the shared DTO, scope, order and pending roster", async () => {
+  const first = await awardFixture(2), second = await awardFixture(0), outside = await awardFixture(0);
+  await query("UPDATE award_certificate SET created_at='2033-01-01T00:00:00Z',display_order=7 WHERE id=$1", [first.id]);
+  await query("UPDATE award_certificate_member SET status='removed' WHERE award_certificate_id=$1 AND user_id=$2", [first.id, first.memberIds[1]]);
+  await query("UPDATE award_certificate_member SET created_at=CASE WHEN user_id=$2 THEN '2033-01-01'::timestamptz ELSE '2033-01-02'::timestamptz END WHERE award_certificate_id=$1", [first.id, first.ownerId]);
+  await reviewAward(second.id, "approve", await createReviewer(), "合成审核通过");
+  await query('UPDATE "user" SET image=\'/synthetic-user.png\' WHERE id=$1', [second.ownerId]);
+  await query(`UPDATE award_certificate SET competition_id=$2,created_at='2033-02-01T00:00:00Z',show_on_homepage=true,
+    image_large_url=NULL,award_year=NULL,award_level_text='合成奖级文案' WHERE id=$1`, [second.id, first.competitionId]);
+  await query("UPDATE award_certificate SET status='rejected',created_at='2033-03-01T00:00:00Z' WHERE id=$1", [outside.id]);
+  const expectedFirst = {
+    id: first.id, userId: first.ownerId, userName: "奖状上传者", userImage: null,
+    competitionId: first.competitionId, competitionTitle: "回归测试奖状", awardScope: "国家级", awardLevel: "一等奖",
+    awardLevelText: null, awardYear: 2025, imageUrl: "/api/uploads?key=uploads%2Fawards%2Ffixture.png",
+    imageLargeUrl: "/api/uploads?key=uploads%2Fawards%2Ffixture-large.png", status: "pending", showOnHomepage: false,
+    reviewComment: null, displayOrder: 7, createdAt: "2033-01-01T00:00:00.000Z", memberNames: ["奖状上传者", "获奖成员1"],
+  };
+  const expectedSecond = {
+    ...expectedFirst, id: second.id, userId: second.ownerId, userImage: "/synthetic-user.png", awardLevelText: "合成奖级文案", awardYear: null,
+    imageLargeUrl: null, status: "approved", showOnHomepage: true, reviewComment: "合成审核通过", displayOrder: 0,
+    createdAt: "2033-02-01T00:00:00.000Z", memberNames: ["奖状上传者"],
+  };
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId] }), [expectedSecond, expectedFirst]);
+  assert.deepEqual(await getAwardForReviewById(first.id), expectedFirst);
+  assert.deepEqual(await getAwardForReviewById(second.id), expectedSecond);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId], status: "pending" }), [expectedFirst]);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId], status: "approved" }), [expectedSecond]);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [first.competitionId], status: "rejected" }), []);
+  assert.deepEqual(await listAwardsForReview({ allowedCompetitionIds: [] }), []);
+  assert.equal(await getAwardForReviewById(randomUUID()), null);
+});
 
 test("award corrections preserve unchanged approval and only re-review actual changes", async () => {
   const input = { awardScope: "国家级", awardLevel: "一等奖", awardLevelText: null, awardYear: 2025 };
