@@ -159,69 +159,6 @@ export async function getQuestionById(
   return formatRow(rows[0].question, rows[0].authorName, rows[0].authorImage);
 }
 
-export async function getQuestionSummaryByCompetition(
-  competitionId: string,
-  limit = 5,
-): Promise<QuestionWithAuthor[]> {
-  if (isDemoDataEnabled()) {
-    return mockQuestions
-      .filter(
-        (item) => item.competitionId === competitionId && item.status !== "hidden",
-      )
-      .sort((a, b) => {
-        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-        return b.createdAt.localeCompare(a.createdAt);
-      })
-      .slice(0, limit)
-      .map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
-  }
-
-  const db = getDb();
-  const rows = await db
-    .select({
-      question: questions,
-      authorName: users.name,
-      authorImage: users.image,
-    })
-    .from(questions)
-    .innerJoin(users, eq(questions.authorId, users.id))
-    .where(
-      and(
-        eq(questions.competitionId, competitionId),
-        ne(questions.status, "hidden"),
-      ),
-    )
-    .orderBy(desc(questions.isPinned), desc(questions.createdAt))
-    .limit(limit);
-
-  return rows.map((row) =>
-    formatRow(row.question, row.authorName, row.authorImage),
-  );
-}
-
-export async function countQuestionsByCompetition(
-  competitionId: string,
-): Promise<number> {
-  if (isDemoDataEnabled()) {
-    return mockQuestions.filter(
-      (item) => item.competitionId === competitionId && item.status !== "hidden",
-    ).length;
-  }
-
-  const db = getDb();
-  const result = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(questions)
-    .where(
-      and(
-        eq(questions.competitionId, competitionId),
-        ne(questions.status, "hidden"),
-      ),
-    );
-
-  return result[0]?.count ?? 0;
-}
-
 export async function createQuestion(input: CreateQuestionInput) {
   if (isDemoDataEnabled()) {
     const now = new Date().toISOString();

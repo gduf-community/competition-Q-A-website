@@ -1055,15 +1055,60 @@ test("actual SSE retains no-transform, ready event and cancellation", async () =
   finally { controller.abort(); await reader.cancel().catch(() => undefined); }
 });
 
+test("alert commands persist their own status and audit the authorized actor", async () => {
+  const id = randomUUID();
+  await pool.query(`INSERT INTO security_alerts
+    (id,alert_type,severity,rule_id,target_type,target_value,summary,first_seen_at,last_seen_at,fingerprint)
+    VALUES ($1,'test','medium','test','test','test','test',now(),now(),$2)`, [id, id]);
+  for (const [action, status] of Object.entries({ ack: "ack", ignore: "ignored", resolve: "resolved" })) {
+    const route = `/api/admin/security/alerts/${id}/${action}`;
+    const post = (cookie: string) => request(route, {
+      method: "POST", headers: { origin, cookie, "x-csrf-token": csrf },
+    });
+    assert.equal((await post(studentCookie)).status, 403);
+    const response = await post(adminCookie);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).alert.status, status);
+    assert.equal((await pool.query("SELECT status FROM security_alerts WHERE id=$1", [id])).rows[0].status, status);
+    const events = await pool.query(
+      "SELECT user_id,event_type FROM security_events WHERE path=$1 AND metadata_json->>'alertId'=$2",
+      [route, id],
+    );
+    assert.deepEqual(events.rows, [{ user_id: adminId, event_type: `security.alert.${action}` }]);
+  }
+});
+
 test("actual content routes create, update and read the stored competition and notice bodies", async () => {
   const headers = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const paddedLabel = " ".repeat(120) + "报名";
+  const registrationStartAt = "2026-01-01T00:00:00.000Z";
   const created = await request("/api/admin/competitions", { method: "POST", headers, body: JSON.stringify({
     title: "HTTP内容比赛", category: "数学", competitionYear: 2026, recognition: "unlisted", summary: "摘要",
-    department: "合成学院", registrationMode: "individual", maxTeamSize: 1, description: "<p>比赛正文</p>",
+    department: "合成学院", registrationMode: "individual", maxTeamSize: 4, description: "<p>比赛正文</p>",
+    ctaLabelOverride: paddedLabel, registrationStartAt, registrationEndAt: "2026-03-01", highlights: ["合成亮点"],
   }) });
   assert.equal(created.status, 201); assertSecurity(created, true);
   const { competition } = await created.json();
   assert.equal(competition.description, "<p>比赛正文</p>");
+  assert.equal(competition.ctaLabelOverride, "报名");
+  assert.equal(competition.maxTeamSize, 1);
+  const patchCompetition = (changes: object, cookie = adminCookie) =>
+    request(`/api/admin/competitions/${competition.id}`, {
+      method: "PATCH", headers: { ...headers, cookie }, body: JSON.stringify(changes),
+    });
+  assert.equal((await patchCompetition({ ctaLabelOverride: paddedLabel }, studentCookie)).status, 403);
+  const longLabel = await patchCompetition({ ctaLabelOverride: paddedLabel });
+  assert.equal(longLabel.status, 400);
+  assert.equal((await longLabel.json()).message, "比赛参数不合法。");
+  const invalidWindow = await patchCompetition({ registrationEndAt: "2025-12-01" });
+  assert.equal(invalidWindow.status, 400);
+  assert.equal((await invalidWindow.json()).message, "报名开始时间必须早于报名截止时间");
+  const clearEnd = await patchCompetition({ registrationEndAt: "" });
+  assert.equal(clearEnd.status, 200);
+  const saved = (await clearEnd.json()).competition;
+  assert.equal(saved.registrationStartAt, registrationStartAt);
+  assert.equal(saved.registrationEndAt, null);
+  assert.deepEqual(saved.highlights, ["合成亮点"]);
   const noticeResponse = await request("/api/admin/notices", { method: "POST", headers, body: JSON.stringify({
     competitionId: competition.id, title: "HTTP内容通知", content: "<p>通知正文</p>", status: "draft",
   }) });
@@ -1333,6 +1378,33 @@ test("actual club and experience adapters retain ownership, conflict status and 
   await pool.query("UPDATE experience_post SET status='pending_review' WHERE id=$1", [post.id]);
   const postConflict = await request(postPath, { method: "PUT", headers: studentHeaders, body: JSON.stringify({ content: "<p>不能覆盖</p>" }) });
   assert.equal(postConflict.status, 409); assertSecurity(postConflict, true);
+  for (const command of ["submit", "withdraw", "offline", "delete"]) {
+    const remove = command === "delete";
+    const denied = await request(remove ? postPath : postPath + "/" + command, {
+      method: remove ? "DELETE" : "POST", headers: adminHeaders,
+    });
+    assert.equal(denied.status, 404, command);
+    assert.equal((await denied.json()).message, "文章不存在。");
+  }
+  async function authorCommand(suffix: string, status: number) {
+    const response = await request(postPath + suffix, { method: suffix ? "POST" : "DELETE", headers: studentHeaders });
+    assert.equal(response.status, status, suffix);
+    assertSecurity(response, true);
+    const body = await response.json();
+    if (status === 200) assert.deepEqual(body, { success: true });
+    return body;
+  }
+  assert.equal((await authorCommand("/submit", 400)).message, "仅草稿状态可提交审核。");
+  assert.equal((await authorCommand("/offline", 400)).message, "仅已发布的文章可下线。");
+  await authorCommand("/withdraw", 200);
+  await authorCommand("/withdraw", 200);
+  await authorCommand("/submit", 200);
+  assert.equal((await (await request(postPath, { headers: studentHeaders })).json()).data.status, "pending_review");
+  await pool.query("UPDATE experience_post SET status='published' WHERE id=$1", [post.id]);
+  await authorCommand("/offline", 200);
+  assert.equal((await (await request(postPath, { headers: studentHeaders })).json()).data.status, "offline");
+  await authorCommand("", 200);
+  assert.equal((await request(postPath, { headers: studentHeaders })).status, 404);
 });
 
 test("security reads, writes and actions retain authorization, TTL, receipt and rollback", async () => {
@@ -1506,6 +1578,13 @@ test("split ingress ignores client authority, alternate IP and geo spoofing and 
 });
 
 test("public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads", async () => {
+  const deniedClubs = await fetch(apiOrigin + "/api/clubs");
+  assert.equal(deniedClubs.status, 403);
+  const clubList = await apiRequest("/api/clubs");
+  assert.equal(clubList.status, 200);
+  assert.deepEqual((await clubList.json()).data, clubsData.map(({ id, name, shortName, slogan, themeColor, focusAreas }) => ({
+    slug: id, name, shortName, slogan, themeColor, focusAreas,
+  })));
   const userId=randomUUID(), hofId=randomUUID();
   await pool.query('INSERT INTO "user"(id,name,email,college,image) VALUES($1,$2,$3,$4,$5)',[userId,"展示合成用户", `${userId}@example.invalid`,"隐藏学院","https://example.invalid/avatar.png"]);
   await pool.query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES($1,false,false,false)",[userId]);

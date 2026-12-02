@@ -19,13 +19,6 @@ import type {
   NoticeRecord,
 } from "@/lib/types";
 
-export const platformStats = [
-  { label: "年度在管竞赛", value: "18", description: "覆盖学科竞赛、双创赛事与校企专项" },
-  { label: "累计报名记录", value: "1,286", description: "学生报名、团队报名与材料提交总量" },
-  { label: "近三年获奖", value: "214", description: "省级及以上奖项沉淀到统一资料库" },
-  { label: "待审核申请", value: "32", description: "后台工作台可直接筛选、批量审核与导出" },
-];
-
 export const competitions: Competition[] = [
   {
     id: "math-modeling-2026",
@@ -398,24 +391,6 @@ export const notices: NoticeRecord[] = [
   },
 ];
 
-export const homepageFaqs = [
-  {
-    question: "平台第一版最先解决什么问题？",
-    answer:
-      "第一版优先打通比赛门户、学生报名、管理员审核和导出，不先铺开论坛化功能。",
-  },
-  {
-    question: "学生端和后台为什么要共用一套组件底座？",
-    answer:
-      "这样可以统一状态语言、按钮层级和视觉规范，避免首页和后台像两套系统拼起来。",
-  },
-  {
-    question: "为什么不直接做完整社区？",
-    answer:
-      "问答在这个项目里是辅助模块，应该服务竞赛答疑和知识沉淀，而不是反客为主。",
-  },
-];
-
 const now = new Date();
 export const hallOfFameEntries: HallOfFameEntry[] = [
   {
@@ -717,11 +692,3 @@ export const mockComments: QuestionCommentRecord[] = [
     createdAt: "2026-05-05 16:30",
   },
 ];
-
-export function getCompetitionById(id: string) {
-  return competitions.find((competition) => competition.id === id);
-}
-
-export function getApplicationsForCompetition(id: string) {
-  return applications.filter((application) => application.competitionId === id);
-}
