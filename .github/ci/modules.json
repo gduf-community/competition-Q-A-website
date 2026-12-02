@@ -76,6 +76,7 @@
         "tests/ci/toolchain.test.mjs",
         "tests/ci/email-confirmation.test.mjs",
         "tests/ci/resend-email.test.mjs",
+        "tests/ci/email-channel-router.test.mjs",
         "tests/unit/s3-config.test.ts",
         "tests/unit/multipart-upload.test.ts",
         "tests/unit/upload-authorization.test.ts"

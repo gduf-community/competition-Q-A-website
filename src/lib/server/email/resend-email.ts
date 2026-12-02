@@ -1,23 +1,55 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { EmailPayload } from "./email-provider";
+import { EmailMisconfiguredError } from "./email-channel";
 import { EmailConfirmationUnconfirmedError } from "./zeabur-email";
 
 const ENDPOINT = "https://api.resend.com/emails";
 const TIMEOUT_MS = 25_000;
+
+export type ResendQuotaKind = "daily" | "monthly";
+
 export class EmailQuotaExceededError extends Error {
-  constructor() { super("Email free quota exhausted"); }
+  readonly quotaKind: ResendQuotaKind;
+  constructor(quotaKind: ResendQuotaKind) {
+    super("Email quota exhausted");
+    this.name = "EmailQuotaExceededError";
+    this.quotaKind = quotaKind;
+  }
 }
 
-class ResendRejectedError extends Error {
-  constructor() { super("Email provider rejected request"); }
+// A plain 429 (rate limit) is not a daily/monthly quota exhaustion and never triggers a switch.
+export class EmailRateLimitedError extends Error {
+  constructor() {
+    super("Email provider rate limited");
+    this.name = "EmailRateLimitedError";
+  }
+}
+
+export class EmailDefinitivelyRejectedError extends Error {
+  constructor() {
+    super("Email provider rejected request");
+    this.name = "EmailDefinitivelyRejectedError";
+  }
+}
+
+export interface ResendChannel {
+  id: string;
+  apiKey: string;
+  from: string;
 }
 
 // Native HTTPS, one POST, no provider fallback or automatic paid upgrade.
-export async function sendResendEmail(payload: EmailPayload, confirmation?: { signal: AbortSignal }, requestSignal?: AbortSignal) {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.RESEND_EMAIL_FROM?.trim();
-  if (!apiKey || !from) throw new Error("Resend email configuration missing");
+// Channel config is explicit: never read a single ambient env var per send.
+export async function sendResendEmail(
+  payload: EmailPayload,
+  channel: ResendChannel,
+  confirmation?: { signal: AbortSignal },
+  requestSignal?: AbortSignal,
+) {
+  const apiKey = channel.apiKey?.trim();
+  const from = channel.from?.trim();
+  if (!apiKey || !from) throw new EmailMisconfiguredError();
   const callerSignal = confirmation?.signal ?? requestSignal;
   callerSignal?.throwIfAborted();
   const signal = AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), ...(callerSignal ? [callerSignal] : [])]);
@@ -35,11 +67,12 @@ export async function sendResendEmail(payload: EmailPayload, confirmation?: { si
     if ([400, 401, 403, 404, 422, 429].includes(response.status)) {
       if (response.status === 429) {
         const rejection = await response.json().catch(() => null) as { name?: unknown } | null;
-        if (rejection?.name === "daily_quota_exceeded" || rejection?.name === "monthly_quota_exceeded") throw new EmailQuotaExceededError();
-      } else {
-        await response.body?.cancel();
+        if (rejection?.name === "daily_quota_exceeded") throw new EmailQuotaExceededError("daily");
+        if (rejection?.name === "monthly_quota_exceeded") throw new EmailQuotaExceededError("monthly");
+        throw new EmailRateLimitedError();
       }
-      throw new ResendRejectedError();
+      await response.body?.cancel();
+      throw new EmailDefinitivelyRejectedError();
     }
     if (!response.ok) { await response.body?.cancel(); throw new EmailConfirmationUnconfirmedError(); }
     const receipt = await response.json() as { id?: unknown };
@@ -60,11 +93,11 @@ export async function sendResendEmail(payload: EmailPayload, confirmation?: { si
       if (result?.id !== receipt.id) throw new EmailConfirmationUnconfirmedError();
       // 'sent' is provider send confirmation, not recipient inbox delivery.
       if (result.last_event === "sent" || result.last_event === "delivered" || result.last_event === "opened" || result.last_event === "clicked") return { id: receipt.id };
-      if (["bounced", "failed", "suppressed", "canceled", "complained"].includes(String(result.last_event))) throw new ResendRejectedError();
+      if (["bounced", "failed", "suppressed", "canceled", "complained"].includes(String(result.last_event))) throw new EmailDefinitivelyRejectedError();
       if (result.last_event !== "queued" && result.last_event !== "delivery_delayed") throw new EmailConfirmationUnconfirmedError();
     }
   } catch (error) {
-    if (error instanceof ResendRejectedError || error instanceof EmailQuotaExceededError) throw error;
+    if (error instanceof EmailDefinitivelyRejectedError || error instanceof EmailRateLimitedError || error instanceof EmailQuotaExceededError || error instanceof EmailMisconfiguredError) throw error;
     // A lost response/abort may follow acceptance. Keep the existing hash and expiry, never resend here.
     // Never attach raw errors, provider bodies, addresses, or credentials to logged exceptions.
     throw new EmailConfirmationUnconfirmedError();

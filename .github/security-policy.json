@@ -140,9 +140,9 @@
     "src/app/api/applications/[id]/withdraw/route.ts": "ad10a791b3dce1d95e2b1bebfa412b7a8ed3dfa82ce49e3375748ddaa222f1f1",
     "src/app/api/applications/route.ts": "647c816b5ed1b2d2ca344dd63234df49be5f20426ea2deba7f19e4241437c120",
     "src/app/api/auth/[...nextauth]/route.ts": "89274f7fbcf403d628333c0e65588fdcde326bced23011ca33120c11df5fea0c",
-    "src/app/api/auth/forgot-password/route.ts": "baf1386193cc689eda60c327f5db37e17e7485e5e78a074ac1dcbd3fc0edf327",
+    "src/app/api/auth/forgot-password/route.ts": "f944717f6d4d323f3b85bd6c64db3beb3d9fee4418457dc5a0086f5b0289ec88",
     "src/app/api/auth/register/route.ts": "6214d56862fe32caabddbf535db68712506e77ed018101e9dab7c84668b9a3ac",
-    "src/app/api/auth/register/send-code/route.ts": "25dbc3db3f2ca04e0676b3e895051d36d94d7ba4846f6fae7b65259dd56c915c",
+    "src/app/api/auth/register/send-code/route.ts": "154a70c43a57f2129c1cee0f11a7c26413188fb570bd72bbb6fb4ad25b158142",
     "src/app/api/auth/register/teacher/route.ts": "64a60a1ba23c999b32ecb5facea80b844b028ce771162adfda204d05f46b7f45",
     "src/app/api/auth/reset-password/route.ts": "bd1aa0bc8354cd6c6682141166616689a0ef9d74b848e7e28d328d892a13c391",
     "src/app/api/awards/[id]/route.ts": "a31a00b125feab06b32f97532ec0e83548ecd5845e3dc0de64a58c9947b628fc",
@@ -5741,8 +5741,8 @@
     },
     {
       "entry": "src/app/api/auth/forgot-password/route.ts",
-      "sha256": "a9466e1bdf2c1cb5965ba0eb68c6092f7906ba9785967699604a703ee732fd08",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "f944717f6d4d323f3b85bd6c64db3beb3d9fee4418457dc5a0086f5b0289ec88",
+      "scope": "2026-12-02 email channel pool dependency update: route is byte-identical to trusted main; only the Resend send path changed (email-provider.ts now delegates to sendResendEmailViaChannels A->B->C, switching only on a definitive daily/monthly quota rejection and never re-sending on an ambiguous result). Route-level guards and anti-enumeration response semantics are unchanged.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5799,8 +5799,8 @@
     },
     {
       "entry": "src/app/api/auth/register/send-code/route.ts",
-      "sha256": "bd496250c4e8f926410af674f6fb1314a793fd9ab816884ef529bbb580c6d2a7",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "154a70c43a57f2129c1cee0f11a7c26413188fb570bd72bbb6fb4ad25b158142",
+      "scope": "2026-12-02 email channel pool dependency update: route is byte-identical to trusted main; only the Resend send path changed (email-provider.ts now delegates to sendResendEmailViaChannels A->B->C, switching only on a definitive daily/monthly quota rejection and never re-sending on an ambiguous result). Route-level guards and anti-enumeration response semantics are unchanged.",
       "handlers": {
         "POST": {
           "controls": {
