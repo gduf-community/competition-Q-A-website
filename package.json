@@ -78,7 +78,7 @@
     "eslint-config-next": "16.4.6",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
-    "tar": "8.0.0"
+    "tar": "8.0.2"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {
