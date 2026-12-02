@@ -1,6 +1,6 @@
 # AGENTS.md
 
-社团改版使用0030 revision与0031业务运维ledger；当前SQL逐文件清单见[src/lib/db/migrations/README.md](./src/lib/db/migrations/README.md)。社团业务迁移工具默认只读；SQL runner会写数据库，显式连接、执行状态及回退规则见[迁移手册](./docs/生产数据库迁移与回滚手册.md)。审核写入口已退役；回退不得恢复审核时代应用。
+社团改版使用0030 revision与0031业务运维ledger；当前SQL逐文件清单见[src/lib/db/migrations/README.md](./src/lib/db/migrations/README.md)。SQL runner默认只读状态检查，写入须显式MIGRATION_DATABASE_URL与--apply/--baseline；历史库先核准基线，禁止重放历史SQL。执行账本、连接与回退规则见[迁移手册](./docs/生产数据库迁移与回滚手册.md)。审核写入口已退役；回退不得恢复审核时代应用。
 
 
 默认中文。先遵守用户要求，再遵守本文件与 docs。修改前读当前源码和文档，最小可验证修改，保留用户工作。

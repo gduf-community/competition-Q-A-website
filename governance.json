@@ -94,6 +94,17 @@
         "user-db",
         "paired-http"
       ]
+    },
+    {
+      "id": "engineering.migration_ledger",
+      "description": "SQL增量执行账本、历史基线接管、互斥、失败与中断恢复。",
+      "documentation": [
+        "docs/生产数据库迁移与回滚手册.md",
+        "docs/modules/数据与迁移.md"
+      ],
+      "checks": [
+        "migration-db"
+      ]
     }
   ],
   "checks": [
@@ -282,6 +293,26 @@
         "TEST_WEB_DIRECTORY"
       ],
       "timeoutSeconds": 1200
+    },
+    {
+      "id": "migration-db",
+      "kind": "command",
+      "category": "database",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/database/migrations.test.ts"
+      ],
+      "properties": [
+        "engineering.migration_history",
+        "engineering.migration_recovery"
+      ],
+      "requires": [
+        "TEST_DATABASE_URL"
+      ],
+      "timeoutSeconds": 600
     }
   ]
 }

@@ -6985,6 +6985,63 @@
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions"
         }
       ]
+    },
+    {
+      "entry": "scripts/apply-migration.mjs",
+      "sha256": "34925f645d26b60b64b76f99d6763113c891d32c78ca6e65306d2def10b3b45f",
+      "scope": "2026-12-02 migration-runner implementation against main dc2f3e5ec4828d523140dc1141e1f91fbef53740: explicit target, read-only default, exact manifest and checksum validation, session mutex, append-only attempt history and SQL/success-marker atomic commit. Nine real PostgreSQL 18.2 regression cases passed, including a synthetic lost acknowledgement after a real COMMIT. All 54 repository SQL files applied on a fresh synthetic database and a repeat run retained exactly 54 successful attempts. Production baseline adoption, credentials and DDL were not accessed; baseline attestation still requires an operator to inspect the actual legacy schema.",
+      "controls": {
+        "authentication": "not-applicable: Explicit release CLI, not a user-facing HTTP endpoint; database credentials and host access determine the operator.",
+        "authorization": "not-applicable: Explicit MIGRATION_DATABASE_URL and --apply/--baseline select writes; PostgreSQL enforces the connection role; no browser or application role grants are accepted.",
+        "currentPermissions": "not-applicable: No user session is consumed; database permissions are checked by PostgreSQL for this dedicated connection.",
+        "origin": "not-applicable: No browser request, cookies, BFF or CSRF surface.",
+        "rateLimit": "not-applicable: No HTTP rate bucket; a database session lock excludes concurrent runners and write connections use a five-second DDL lock timeout.",
+        "schema": "not-applicable: Repository-owned filenames, normalized checksums and approved baseline prefix are validated; these CLI checks are exercised against real PostgreSQL rather than claiming an HTTP Schema witness.",
+        "bodyLimit": "not-applicable: No network upload body is accepted; SQL is read only from the fixed repository migration directory.",
+        "responseLimit": "not-applicable: Output consists of the repository migration manifest and status; SQL bodies and user rows are never printed.",
+        "cache": "not-applicable: CLI output has no HTTP or application cache.",
+        "sensitiveData": "not-applicable: Does not source .env or application DB credentials, logs no connection string/SQL body, redacts driver failures and stores SQLSTATE only.",
+        "audit": "not-applicable: No business-user audit event; each actual migration attempt is persisted in the independent operational ledger, with failure and interruption history tested.",
+        "stateMachine": "not-applicable: No business status transition; SQL and applied status commit together, baseline initialization is atomic, and interrupted/lost-acknowledgement recovery is covered by the PostgreSQL tests."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "migration status is read-only and fresh/repeat application executes non-idempotent SQL exactly once"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "failed SQL rolls back while its attempt survives; retry preserves failure history and skips prior success"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "checksum drift, missing history and backdated files block before any pending SQL executes"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "existing databases require an approved exact baseline; baseline records history without executing historical SQL"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "baseline initialization is atomic and refuses to stamp an empty database"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "two real runners cannot execute migrations concurrently"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "an interrupted transaction is retried only after its session ends and retains its interrupted record"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "a lost COMMIT acknowledgement never reclassifies or replays a successfully committed SQL file"
+        },
+        {
+          "file": "tests/database/migrations.test.ts",
+          "name": "LF and CRLF share a checksum and CLI refuses ambient application database configuration"
+        }
+      ]
     }
   ],
   "auditExceptions": [],

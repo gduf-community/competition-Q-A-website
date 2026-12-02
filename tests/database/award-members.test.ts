@@ -45,7 +45,7 @@ before(async () => {
   try {
     const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
     const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
-    // The production runner replays every file on startup; verify both fresh and repeat runs.
+    // Independently verify historical SQL replayability; the release runner now tracks each applied file.
     for (const file of [...files, ...files]) {
       await client.query("BEGIN");
       try {
