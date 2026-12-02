@@ -3389,8 +3389,8 @@
     },
     {
       "entry": "scripts/package-runtime.mjs",
-      "sha256": "5af82d7958dd0d248f0db4fff922b2fd0d4feb5a4cff9235dc38872955c19a4b",
-      "scope": "2026-11-17 follow-up to PR #203: CLI-only immutable runtime packaging now resolves CI_CANDIDATE_SHA before legacy GITHUB_SHA, requires a complete 40-character lowercase commit digest, compares it to checked-out git HEAD and rejects dirty tracked files before emitting artifacts. Manual workflow_dispatch and reviewed PRs share the verified source SHA; this change does not grant deployment permissions or alter business routes. Release regression executes the real CLI to reject absent, malformed, and mismatched candidate SHAs. Existing archive source isolation, .env rejection, symlink containment, locked package checksum and detached runtime verification are unchanged.",
+      "sha256": "1b8cb09507930ae74b4dc90e2b25de4f33c87eb4008e529d1820ac67f618e988",
+      "scope": "2026-12-02 tar 8 security compatibility review: packaging and detached verification retain synchronous completion through createSync/extractSync, replacing the removed sync option. Candidate identity, clean-source guard, private-environment rejection, symlink containment, lock/payload hashes and runtime probes remain unchanged. Existing real archive tests pass after listSync migration; controls, negative-test names, baselines and audit exceptions are unchanged. No deployment or maintainer approval is claimed.",
       "controls": {
         "authentication": "not-applicable: This node CLI only executes during a trusted local or GitHub Actions packaging job; it does not accept user sessions or HTTP authentication and never changes app authentication.",
         "authorization": "not-applicable: The source SHA is verified against checked-out git HEAD before packaging; release is build-only and has no cloud deployment credentials, permissions or API object authorization.",
