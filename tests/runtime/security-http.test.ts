@@ -1378,6 +1378,33 @@ test("actual club and experience adapters retain ownership, conflict status and 
   await pool.query("UPDATE experience_post SET status='pending_review' WHERE id=$1", [post.id]);
   const postConflict = await request(postPath, { method: "PUT", headers: studentHeaders, body: JSON.stringify({ content: "<p>不能覆盖</p>" }) });
   assert.equal(postConflict.status, 409); assertSecurity(postConflict, true);
+  for (const command of ["submit", "withdraw", "offline", "delete"]) {
+    const remove = command === "delete";
+    const denied = await request(remove ? postPath : postPath + "/" + command, {
+      method: remove ? "DELETE" : "POST", headers: adminHeaders,
+    });
+    assert.equal(denied.status, 404, command);
+    assert.equal((await denied.json()).message, "文章不存在。");
+  }
+  async function authorCommand(suffix: string, status: number) {
+    const response = await request(postPath + suffix, { method: suffix ? "POST" : "DELETE", headers: studentHeaders });
+    assert.equal(response.status, status, suffix);
+    assertSecurity(response, true);
+    const body = await response.json();
+    if (status === 200) assert.deepEqual(body, { success: true });
+    return body;
+  }
+  assert.equal((await authorCommand("/submit", 400)).message, "仅草稿状态可提交审核。");
+  assert.equal((await authorCommand("/offline", 400)).message, "仅已发布的文章可下线。");
+  await authorCommand("/withdraw", 200);
+  await authorCommand("/withdraw", 200);
+  await authorCommand("/submit", 200);
+  assert.equal((await (await request(postPath, { headers: studentHeaders })).json()).data.status, "pending_review");
+  await pool.query("UPDATE experience_post SET status='published' WHERE id=$1", [post.id]);
+  await authorCommand("/offline", 200);
+  assert.equal((await (await request(postPath, { headers: studentHeaders })).json()).data.status, "offline");
+  await authorCommand("", 200);
+  assert.equal((await request(postPath, { headers: studentHeaders })).status, 404);
 });
 
 test("security reads, writes and actions retain authorization, TTL, receipt and rollback", async () => {
