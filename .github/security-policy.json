@@ -5167,8 +5167,8 @@
     },
     {
       "entry": "src/app/api/admin/security/alerts/[id]/ack/route.ts",
-      "sha256": "23868f07cb1e2df60aac0c79e30ad0694ef8306e8a8f9fb3f787b8e653c4a3d2",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "592f9f1d57bb5a8c92fbcf0358ed46fac59733c7ab411edf898337a59439b16e",
+      "scope": "告警 ack 入口调用同一状态处理函数。逐项核对权限拒绝、每个命令独立限流、状态、未找到的响应，以及写入后按动作记录的审计事件。",
       "handlers": {
         "POST": {
           "controls": {
@@ -5191,13 +5191,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "alert commands persist their own status and audit the authorized actor"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/security/alerts/[id]/ignore/route.ts",
-      "sha256": "36d6b5e1ae6d7ee9d72fb278005dd814d12fa448229c08f283e9a344d836f8d2",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "999b699c9f1a184211e15e9adc55fe51f378a5541562efcce1c648c58a1e2563",
+      "scope": "告警 ignore 入口调用同一状态处理函数。逐项核对权限拒绝、每个命令独立限流、状态、未找到的响应，以及写入后按动作记录的审计事件。",
       "handlers": {
         "POST": {
           "controls": {
@@ -5220,13 +5224,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "alert commands persist their own status and audit the authorized actor"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/security/alerts/[id]/resolve/route.ts",
-      "sha256": "87bad22077c9db64b06dd74c08b12eb1b5eaebf4cc0a36cfb5a03394e3b84214",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "a61348417bef860a6e3fff7ff6ff46b2fffda287e066dd50ca1780d7b8f54432",
+      "scope": "告警 resolve 入口调用同一状态处理函数。逐项核对权限拒绝、每个命令独立限流、状态、未找到的响应，以及写入后按动作记录的审计事件。",
       "handlers": {
         "POST": {
           "controls": {
@@ -5249,6 +5257,10 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "alert commands persist their own status and audit the authorized actor"
         }
       ]
     },

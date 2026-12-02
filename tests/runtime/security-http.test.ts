@@ -1055,6 +1055,29 @@ test("actual SSE retains no-transform, ready event and cancellation", async () =
   finally { controller.abort(); await reader.cancel().catch(() => undefined); }
 });
 
+test("alert commands persist their own status and audit the authorized actor", async () => {
+  const id = randomUUID();
+  await pool.query(`INSERT INTO security_alerts
+    (id,alert_type,severity,rule_id,target_type,target_value,summary,first_seen_at,last_seen_at,fingerprint)
+    VALUES ($1,'test','medium','test','test','test','test',now(),now(),$2)`, [id, id]);
+  for (const [action, status] of Object.entries({ ack: "ack", ignore: "ignored", resolve: "resolved" })) {
+    const route = `/api/admin/security/alerts/${id}/${action}`;
+    const post = (cookie: string) => request(route, {
+      method: "POST", headers: { origin, cookie, "x-csrf-token": csrf },
+    });
+    assert.equal((await post(studentCookie)).status, 403);
+    const response = await post(adminCookie);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).alert.status, status);
+    assert.equal((await pool.query("SELECT status FROM security_alerts WHERE id=$1", [id])).rows[0].status, status);
+    const events = await pool.query(
+      "SELECT user_id,event_type FROM security_events WHERE path=$1 AND metadata_json->>'alertId'=$2",
+      [route, id],
+    );
+    assert.deepEqual(events.rows, [{ user_id: adminId, event_type: `security.alert.${action}` }]);
+  }
+});
+
 test("actual content routes create, update and read the stored competition and notice bodies", async () => {
   const headers = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
   const paddedLabel = " ".repeat(120) + "报名";
