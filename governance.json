@@ -55,6 +55,20 @@
       ]
     },
     {
+      "id": "registrations.read",
+      "description": "本人及团队报名共用查询读模型，保持字段、邮箱兼容、本人优先、去重和分组排序。",
+      "documentation": [
+        "docs/modules/报名与审核.md",
+        "docs/数据层与后端架构.md"
+      ],
+      "checks": [
+        "modules",
+        "registration-read-db",
+        "build",
+        "paired-http"
+      ]
+    },
+    {
       "id": "users.atomic_update",
       "description": "状态与角色、审计、返回快照同事务；撤权和超限回滚。",
       "documentation": [
@@ -148,6 +162,26 @@
       ],
       "requires": [],
       "timeoutSeconds": 900
+    },
+    {
+      "id": "registration-read-db",
+      "kind": "command",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/database/applications.test.ts"
+      ],
+      "properties": [
+        "registrations.list_projection",
+        "registrations.owner_team_scope",
+        "registrations.grouped_ordering"
+      ],
+      "requires": [
+        "TEST_DATABASE_URL"
+      ],
+      "timeoutSeconds": 600
     },
     {
       "id": "club-db",
