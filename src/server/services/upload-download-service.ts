@@ -4,7 +4,6 @@ import { canReadPrivateUserUploads, hasGlobalDashboardScope, hasRole, isSuperAdm
 import { parseUploadStorageKey, type ParsedUploadStorageKey } from "@/lib/storage/storage-key";
 import { canUserDownloadRegistrationAttachment } from "@/server/repositories/application-repository";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
-import { isPlatformAdminRole } from "@/server/permissions/club-permissions";
 import { getAssetReferences } from "@/server/services/public-asset-service";
 import { canReviewHallPhotoKey } from "@/server/services/hall-of-fame-portrait-service";
 
@@ -29,7 +28,7 @@ async function canReadPrivateUpload(actor: SessionUser, key: ParsedUploadStorage
         (hasRole(actor, "competition_admin") && actor.scopedCompetitionIds.includes(key.bucket)));
     }
     case "club":
-      return isPlatformAdminRole(actor) || actor.scopedClubSlugs.includes(key.bucket);
+      return isSuperAdminRole(actor) || actor.scopedClubSlugs.includes(key.bucket);
     case "competition":
     case "notice":
       try { assertCanEditCompetitionContent(actor, key.bucket); return true; }

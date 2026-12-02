@@ -163,6 +163,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.plan.outputs.head_sha }}
+          fetch-depth: 0
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -181,6 +182,8 @@ jobs:
         run: git diff --exit-code -- package.json pnpm-lock.yaml
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          CI_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
         run: pnpm run lint
       - name: Typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

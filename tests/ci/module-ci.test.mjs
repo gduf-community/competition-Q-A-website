@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { affectedModules, boundaryError, checkModules, ownerOf, changedFiles, validateManifest, reverseSourceImports, sourceSnapshot, planModules } from "../../scripts/module-ci.mjs";
+import { affectedModules, boundaryError, checkModules, ownerOf, changedFiles, validateManifest, reverseSourceImports, sourceSnapshot, planModules, moduleDependencies, addedCyclicDependencies, main } from "../../scripts/module-ci.mjs";
 import { edges } from "../../scripts/source-imports.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,6 +9,64 @@ import { execFileSync } from "node:child_process";
 
 const manifest = JSON.parse(fs.readFileSync(new URL("../../.github/ci/modules.json", import.meta.url), "utf8"));
 const all = Object.keys(manifest.modules).sort();
+
+test("new dependencies cannot close a module cycle even when both modules already belong to the same SCC", () => {
+  const fixture = { modules: Object.fromEntries(["a", "b", "c", "d"].map(name => [name, { paths: [`src/${name}/`] }])) };
+  const snapshot = new Map([
+    ["src/a/index.ts", 'export { b } from "../b"; export const a = 1;'],
+    ["src/b/index.ts", 'import type { C } from "../c"; export const b = 1;'],
+    ["src/c/index.ts", 'import { a } from "../a"; export type C = typeof a;'],
+    ["src/d/index.ts", "export const d = 1;"],
+  ]);
+  const base = moduleDependencies(snapshot, fixture);
+  assert.deepEqual(addedCyclicDependencies(base, base), []);
+  const head = new Map(snapshot);
+  head.set("src/a/index.ts", snapshot.get("src/a/index.ts") + ' export type { C } from "../c";');
+  assert.deepEqual(addedCyclicDependencies(base, moduleDependencies(head, fixture)), ["a -> c"]);
+  head.set("src/d/index.ts", 'const c = import("../c"); export const d = c;');
+  assert.deepEqual(addedCyclicDependencies(base, moduleDependencies(head, fixture)), ["a -> c"]);
+});
+
+test("removing cyclic dependencies and adding acyclic consumers is allowed", () => {
+  assert.deepEqual(addedCyclicDependencies(["a -> b", "b -> a"], ["a -> b", "c -> a"]), []);
+  assert.deepEqual(addedCyclicDependencies(["a -> b"], ["a -> b", "b -> a"]), ["b -> a"]);
+});
+
+test("CI module checks compare against the planned base with full Git history", () => {
+  const workflow = fs.readFileSync(".github/workflows/ci.yml", "utf8");
+  const quality = workflow.split("  quality:")[1].split("  build:")[0];
+  assert.match(quality, /fetch-depth: 0/);
+  assert.match(quality, /CI_BASE_SHA: \$\{\{ needs\.plan\.outputs\.base_sha \}\}/);
+});
+
+test("the real module command rejects a new cycle even when the candidate manifest permits it", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-ci-cycle-"));
+  const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const previous = process.env.CI_BASE_SHA;
+  try {
+    git(["init"]);
+    for (const directory of [".github/ci", "tests", "src/core", "src/a"]) fs.mkdirSync(path.join(root, directory), { recursive: true });
+    const fixture = { version: 1, globalPaths: [], globalTests: [], modules: {
+      core: { paths: ["src/core/"], publicPaths: ["src/core/"], dependsOn: [], unitTests: [] },
+      a: { paths: ["src/a/"], publicPaths: ["src/a/"], dependsOn: ["core"], unitTests: [] },
+    } };
+    fs.writeFileSync(path.join(root, ".github/ci/modules.json"), JSON.stringify(fixture));
+    fs.writeFileSync(path.join(root, "src/core/index.ts"), "export const value = 1;");
+    fs.writeFileSync(path.join(root, "src/a/index.ts"), 'export { value } from "../core";');
+    git(["add", "."]);
+    git(["-c", "user.name=CI", "-c", "user.email=ci@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=NUL", "commit", "-m", "fixture"]);
+    process.env.CI_BASE_SHA = git(["rev-parse", "HEAD"]);
+    fixture.modules.core.dependsOn.push("a");
+    fs.writeFileSync(path.join(root, ".github/ci/modules.json"), JSON.stringify(fixture));
+    fs.writeFileSync(path.join(root, "src/core/index.ts"), 'export { value } from "../a";');
+    assert.deepEqual(checkModules(root, fixture).errors, [], "candidate allow-list alone accepts the cycle");
+    await assert.rejects(main(["check"], root), /New cyclic module dependency: core -> a/);
+  } finally {
+    if (previous === undefined) delete process.env.CI_BASE_SHA; else process.env.CI_BASE_SHA = previous;
+    if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-ci-cycle-")) throw new Error("Unexpected fixture cleanup target");
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("module manifest accounts for every current unit and integration test", () => {
   validateManifest(process.cwd(), manifest);
