@@ -24,7 +24,7 @@ API standalone 打包保留环境文件/外部链接拒绝与解包探针。runt
 
 ## 手动检查
 
-2026-12-04 整合候选将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为 [Web #248](https://github.com/gduf-community/ai-data-competitions-ui/pull/248) 的 `20b4c2c66bebe9e5373f90def35822835fdabd32`。保留批准或手动触发规则；手动运行使用真实 main 的完整 `base_sha`，执行合成 PostgreSQL、实际消费者合同，以及普通/显式 Regex 两套 HTTP。此配置影响开发与 CI，不部署生产。
+2026-12-04 整合候选将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为 [Web #248](https://github.com/gduf-community/ai-data-competitions-ui/pull/248) 的 `8863546fdedf2fb16a7eeb19e838a0d11b8e4919`。保留批准或手动触发规则；手动运行使用真实 main 的完整 `base_sha`，执行合成 PostgreSQL、实际消费者合同，以及普通/显式 Regex 两套 HTTP。此配置影响开发与 CI，不部署生产。
 
 ```bash
 gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <branch>
@@ -45,6 +45,8 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 
 
 ## 安全继承与扫描门禁（API #162 第二阶段）
+
+2026-12-04 整合时确认实验摘要 `sourceBaselines.api` 的 40 位值是实际 Git commit，Gitleaks 将其误报为通用 API key。根 `.gitleaksignore` 仅记录原提交、报告路径、规则和行号的精确指纹；不排除目录、文件或规则，后续提交仍扫描，合成真实密钥自检继续执行。
 
 2026-10-31 第一阶段将原 `security` 拆为三个独立作业，并保留既有 `sast` 作业：
 
