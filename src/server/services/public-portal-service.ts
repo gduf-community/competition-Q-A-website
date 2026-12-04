@@ -1,7 +1,8 @@
 import { unstable_cache } from "next/cache";
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { isDemoDataEnabled } from "@/lib/db/config";
+import { assertDatabaseUrl, isDemoDataEnabled } from "@/lib/db/config";
 
 type PublicResource = "homepage" | "competitions" | "hall-of-fame" | "hall-of-fame-names" | "hall-of-fame-level" | "clubs";
 
@@ -22,9 +23,12 @@ export async function getPublicPortalGeneration(resource: PublicResource) {
 /** Call only with a validated public query and public DTO loader. Audit stays outside this cache. */
 export async function getCachedPublicPortalResource<T>(resource: PublicResource, query: object, load: () => Promise<T>): Promise<T> {
   if (isDemoDataEnabled()) return load();
+  // Independent databases can have identical revision counters while sharing
+  // the same build cache. Keep connection credentials out of cache key parts.
+  const namespace = createHash("sha256").update(assertDatabaseUrl()).digest("hex");
   for (let attempt=0; attempt<2; attempt++) {
     const generation=await getPublicPortalGeneration(resource);
-    const data=await unstable_cache(load, ["public-api-v3", resource, generation, JSON.stringify(query)], {revalidate:60})();
+    const data=await unstable_cache(load, ["public-api-v4", namespace, resource, generation, JSON.stringify(query)], {revalidate:60})();
     // 读取期间也可能发生隐藏或隐私设置变更，返回前再确认内容版本。
     if (generation === await getPublicPortalGeneration(resource)) return data;
   }

@@ -734,8 +734,8 @@
     },
     {
       "entry": "src/app/api/clubs/[slug]/contents/[id]/route.ts",
-      "sha256": "d144a4a36687220dcf58c257a4fc39dfac1be1f47e5a9a90b757ca22238d0d82",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/contents/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0b0c498d89bb001136492d42c4e7494befb80f4db3ccd25d35c6b19234f869ed",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/contents/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
       "handlers": {
         "GET": {
           "controls": {
@@ -775,13 +775,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/public-pagination.test.ts",
+          "name": "public DTO cache isolates database namespaces even when publication counters match"
         }
       ]
     },
     {
       "entry": "src/app/api/clubs/[slug]/contents/route.ts",
-      "sha256": "552b65c7e1e85ccf308a5d127b796488cce7487219daf46d92af308e866ae7ca",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/contents/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "097033412cc457c896c69f58690635c1a548fac39f77b0319a7cd485e1687735",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/contents/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
       "handlers": {
         "GET": {
           "controls": {
@@ -825,13 +829,17 @@
         {
           "file": "tests/database/public-pagination.test.ts",
           "name": "club overview counts only published types and pages summaries without hydrating body objects"
+        },
+        {
+          "file": "tests/unit/public-pagination.test.ts",
+          "name": "public DTO cache isolates database namespaces even when publication counters match"
         }
       ]
     },
     {
       "entry": "src/app/api/clubs/[slug]/route.ts",
-      "sha256": "24e16ce42b065f4159651137d9379a074c6767e1ed46af11a70ee65451ce683d",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "fede82291faaa634c6a15cf5934469b44c773137c61b0a63dd8ffcfd7d99aa03",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
       "handlers": {
         "GET": {
           "controls": {
@@ -871,6 +879,10 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/public-pagination.test.ts",
+          "name": "public DTO cache isolates database namespaces even when publication counters match"
         }
       ]
     },
@@ -926,8 +938,8 @@
     },
     {
       "entry": "src/app/api/competitions/route.ts",
-      "sha256": "8d66c5a89444d4d30e16131455c55eb123f4b232aebdf9c218d8603c3723a5bf",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3cb71816f8488285273fc2a7c11ddcd3b171adc7b21382f42ec8ac439a185fc5",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
       "handlers": {
         "GET": {
           "controls": {
@@ -970,14 +982,18 @@
         {
           "file": "tests/database/public-pagination.test.ts",
           "name": "latest year is explicit, returns its resolved value, and leaves the legacy all-year scope intact"
+        },
+        {
+          "file": "tests/unit/public-pagination.test.ts",
+          "name": "public DTO cache isolates database namespaces even when publication counters match"
         }
       ],
       "reviewNotes": "validated public filters, database pagination up to 100 rows and summaries excluding draft/archived competitions"
     },
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
-      "sha256": "2ef7a54f6b2c41c42a7eb4df8399a4183e49dc7227c74144ded6c439ad56180b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "d47fb4a148a666f0a70b0ab03fd4e69acb59ff1fdeb223046c5524183f4b48c1",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1020,14 +1036,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-pagination.test.ts",
+          "name": "public DTO cache isolates database namespaces even when publication counters match"
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "3478d902abee1162b86d8d3cde12ec78a3363f77c2cb0a755a64b9a4d939d749",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/homepage/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a4ccccfb4ee45995e844c46a191580b6768f4442fb50ac4f6630149c0ab72262",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/homepage/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1070,6 +1090,10 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-pagination.test.ts",
+          "name": "public DTO cache isolates database namespaces even when publication counters match"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"

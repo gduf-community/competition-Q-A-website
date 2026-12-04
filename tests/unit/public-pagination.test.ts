@@ -12,14 +12,43 @@ const actorId = "33333333-3333-4333-8333-333333333333";
 const otherId = "44444444-4444-4444-8444-444444444444";
 type Route = { GET(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response>; POST(request: Request): Promise<Response> };
 
-function load(file: string, dependencies: Record<string, unknown>) {
+function load<T = Route>(file: string, dependencies: Record<string, unknown>) {
   const mod = { exports: {} };
   const code = ts.transpileModule(readFileSync(path.resolve(file), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
   new Function("require", "module", "exports", code)((name: string) => name in dependencies ? dependencies[name] : require(name), mod, mod.exports);
-  return mod.exports as Route;
+  return mod.exports as T;
 }
+
+test("public DTO cache isolates database namespaces even when publication counters match", async () => {
+  let database = "postgres://fixture:synthetic-password@127.0.0.1/cache_a_test";
+  let generation = "7:", loads = 0;
+  const cache = new Map<string, unknown>(), keys: string[][] = [];
+  const service = load<typeof import("@/server/services/public-portal-service")>("src/server/services/public-portal-service.ts", {
+    "next/cache": { unstable_cache: (loader: () => Promise<unknown>, parts: string[]) => async () => {
+      keys.push(parts);
+      const key = JSON.stringify(parts);
+      if (!cache.has(key)) cache.set(key, await loader());
+      return cache.get(key);
+    } },
+    "@/lib/db/client": { getDb: () => ({ execute: async () => ({ rows: [{ generation }] }) }) },
+    "@/lib/db/config": { isDemoDataEnabled: () => false, assertDatabaseUrl: () => database },
+  });
+  const read = () => service.getCachedPublicPortalResource("hall-of-fame", {}, async () => {
+    loads++; return { source: new URL(database).pathname };
+  });
+  assert.deepEqual(await read(), { source: "/cache_a_test" });
+  assert.deepEqual(await read(), { source: "/cache_a_test" });
+  assert.equal(loads, 1);
+  database = database.replace("cache_a_test", "cache_b_test");
+  assert.deepEqual(await read(), { source: "/cache_b_test" });
+  assert.equal(loads, 2);
+  generation = "8:";
+  await read();
+  assert.equal(loads, 3);
+  assert.ok(keys.every(parts => !JSON.stringify(parts).includes("synthetic-password")));
+});
 
 function detailFixture() {
   const state = { hidden: false, legacyReads: 0, pageReads: 0, parentQuestion: questionId, parentAnswer: null as string | null };
