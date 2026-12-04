@@ -271,8 +271,8 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "c759f01013381d7fdf83ae5280ab369faa04e0b30ea7830028dda0c3fe2f0ca3",
-      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Read-only local/CI gate merges prior Boolean/inherited-baseline and Schema-boundary reviews. Registers only concrete reader/schema/collection/DTO/transaction/public-SQL/method-local mechanisms. User predicates count only when false enters rejecting branch. Closure and exact digest inheritance are finite syntax, not general authorization/all-path proof. Independent schema:src/lib/db/schema review is preserved. PR synchronization with main 95be49e includes the separately tested schema-history inheritance repair. The checker additionally inherits schema-only snapshots only from trusted base policy ancestors, requiring an approved old exact route digest, a valid current base schema review, unchanged non-schema closure and still executable dedicated evidence; the candidate cannot select ancestor refs. History search is bounded at 12 policy commits and fails closed. 2026-11-17 shared security boundary extension: exactly storage-key, private-upload and public-asset; full dependency digests, recognized implementation controls, complete consumer graph binding and hashed module/consumer tests. Consumer inheritance requires trusted exact prior approval and no other source changes; history validates both boundary and older consumer evidence. This record covers the checker implementation only and does not pre-approve shared authorization changes. 2026-11-27: register only the concrete updateAdminUser audit/bounded-snapshot transaction as a recognized mechanism; reachability and closure-change rejection are covered by an executable bypass test, while business rollback/revocation are checked by real DB/HTTP regressions. No baseline, shared-boundary inheritance or exceptions change.",
+      "sha256": "7a20ecc2dd7fa73de47fa8f2451902ca457da82ca683f9fec3a4247656e5f0b6",
+      "scope": "2026-11-17 round 6 against trusted base 72752889eb856566134e2709425153770bb74cfa. Per-method actual route/delegation/repository/DTO mechanisms reviewed; no baseline, regression matrix or scanner exceptions changed. Registration does not claim DB/HTTP/CI or production execution. Read-only local/CI gate merges prior Boolean/inherited-baseline and Schema-boundary reviews. Registers only concrete reader/schema/collection/DTO/transaction/public-SQL/method-local mechanisms. User predicates count only when false enters rejecting branch. Closure and exact digest inheritance are finite syntax, not general authorization/all-path proof. Independent schema:src/lib/db/schema review is preserved. PR synchronization with main 95be49e includes the separately tested schema-history inheritance repair. The checker additionally inherits schema-only snapshots only from trusted base policy ancestors, requiring an approved old exact route digest, a valid current base schema review, unchanged non-schema closure and still executable dedicated evidence; the candidate cannot select ancestor refs. History search is bounded at 12 policy commits and fails closed. 2026-11-17 shared security boundary extension: exactly storage-key, private-upload and public-asset; full dependency digests, recognized implementation controls, complete consumer graph binding and hashed module/consumer tests. Consumer inheritance requires trusted exact prior approval and no other source changes; history validates both boundary and older consumer evidence. This record covers the checker implementation only and does not pre-approve shared authorization changes. 2026-11-27: register only the concrete updateAdminUser audit/bounded-snapshot transaction as a recognized mechanism; reachability and closure-change rejection are covered by an executable bypass test, while business rollback/revocation are checked by real DB/HTTP regressions. No baseline, shared-boundary inheritance or exceptions change.; 2026-12-04 latest-main PR integration: retain current main Schema/ancestor/shared-security inheritance while adding consumed registration results and local binding rejection Actual combined validation is reported separately.",
       "controls": {
         "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
         "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
@@ -419,6 +419,30 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "user update evidence requires a reachable transaction and invalidates bypassed commands"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "current session evidence requires explicit current authorization and the first adjacent id/401 guard"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration scope readers need a consumed empty-grant rejection and cannot borrow role capabilities"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration export audit evidence requires the actual awaited operation"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration evidence resolves each real method and never treats all session or schema readers as guards"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "local hoisted functions and aliases cannot impersonate reviewed security mechanisms"
         }
       ]
     },
@@ -1436,8 +1460,8 @@
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "727484709b3d6fe53fefcc8045f0d71cfb8cebe8420c0aea70f103ad79ac4c89",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "935cba1d25b2b9c938bae5820fbde639722b65027c70ffa9936bba90883a7d73",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3459,44 +3483,45 @@
     },
     {
       "entry": "src/app/api/admin/dashboard/route.ts",
-      "sha256": "a6b558f81d96842e0c8d9528cd5550b4d439fdf3d14c2e1dcef76b2438b0b8d5",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "36b468e2b7d4256e9892fc582ac6592036a8b247f1d4ec2895b5266f2176c2ee",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "GET": {
           "controls": {
-            "authentication": "not-applicable: This read keeps the existing manual getSessionUser/role check; the award-scope closure refresh adds no guard and no anonymous widening.",
             "authorization": "src/lib/auth/authorization.ts#canAccessDashboard",
-            "currentPermissions": "not-applicable: The handler does not opt into requireCurrentAuthorization; it consumes the session snapshot issued for this request, and this refresh adds no permission source.",
-            "origin": "not-applicable: Origin/CSRF behavior is unchanged by this closure refresh; no state-changing path is added.",
-            "rateLimit": "not-applicable: This read inherits the existing quota model; the closure refresh adds no write, paid call or parallel SQL.",
-            "schema": "not-applicable: The existing request schema and query allow-list are unchanged by this closure refresh; no caller-controlled field or SQL fragment is added.",
-            "bodyLimit": "not-applicable: This read consumes no business request body; the refresh adds no body parser.",
-            "responseLimit": "not-applicable: The existing response shape is unchanged; this refresh adds no binary export or caller-selected projection.",
+            "origin": "not-applicable: This existing bodyless GET emits only aggregates and performs no mutation. The service/forwarded-authority boundary is enforced by src/proxy.ts and transport-guard before the route; this handler has no additional Origin/CSRF branch.",
+            "rateLimit": "not-applicable: This inherited authenticated read has no configured endpoint quota or paid external request. The constant export adds no request path or work loop; this review claims no new quota or load acceptance.",
+            "schema": "not-applicable: GET accepts no request object, search parameters, caller-selectable fields or business body; the only inputs are the current server session and fixed repository reads.",
+            "bodyLimit": "not-applicable: This GET does not consume a request body, form, file or binary stream; it only reads the existing route identifier or explicit query parameters.",
+            "responseLimit": "not-applicable: The response contains the existing fixed stats object, four week buckets and six status buckets, with no variable-length roster or download. No new byte cap is claimed.",
             "cache": "src/lib/security/response-headers.ts#jsonWithPrivateNoStore",
-            "sensitiveData": "src/lib/security/personal-data.ts#maskEmail",
-            "audit": "not-applicable: This closure refresh adds no audit write path; existing read/mutation behavior is unchanged.",
-            "stateMachine": "not-applicable: Status transitions stay inside the existing repository helpers named by the handler; this refresh adds no transition."
+            "sensitiveData": "not-applicable: Only scoped numeric aggregate stats and fixed week/status labels are serialized. User/applicant/email/phone/student-number DTOs loaded internally are not returned as a roster.",
+            "audit": "not-applicable: This GET performs no business fact, role, registration or administrative mutation; inherited guard error reporting is unchanged.",
+            "stateMachine": "not-applicable: This GET cannot mutate registration state or grants; existing current identity, object scope and read visibility are reviewed separately.",
+            "authentication": "src/lib/auth/session.ts#getSessionUser",
+            "currentPermissions": "src/lib/auth/session.ts#getSessionUser"
           }
         }
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "actual guard origin, token, authentication, permission and handler failures retain headers"
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "dashboard entry does not confer registration attachment visibility"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
-          "name": "hall of fame 190 portraits stay private until the current consented reference is published"
-        },
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+          "name": "standalone HTTP session rechecks revoked grants and disabled identity"
         },
         {
           "file": "tests/database/applications.test.ts",
-          "name": "application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering"
+          "name": "old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "current session evidence requires explicit current authorization and the first adjacent id/401 guard"
         }
-      ]
+      ],
+      "reviewNotes": "getSessionUser({requireCurrentAuthorization:true}) is the first awaited const and the immediately following id guard returns 401. This bypasses environment/JWT-role fallback and rehydrates current persisted identity/grants. canAccessDashboard then rejects denied roles; output filters competition/application/notice aggregates to current scope and returns only fixed numeric buckets. Authorization-store failure cannot release dashboard data. The current reader is credited only in this exact consumed shape, never merely because called."
     },
     {
       "entry": "src/app/api/admin/experience-posts/[id]/review/route.ts",
@@ -4172,26 +4197,34 @@
     },
     {
       "entry": "scripts/permission-regression.mjs",
-      "sha256": "6d279314fffdf186d5e743594af211dfd940f9e985af5b55491432c8bb53b301",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "0ee61eebf474fe5bd5e36038c1e54798a9c132c186795a6b1195a61b1cc4c116",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "controls": {
-        "authentication": "not-applicable: Existing session and credential checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "origin": "not-applicable: Existing Origin/CSRF or operator-only CLI boundary are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "rateLimit": "not-applicable: Existing quotas without added calls or parallel queries are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "cache": "not-applicable: Existing HTTP headers or CLI behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-        "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
+        "authentication": "not-applicable: This local regression CLI runs explicit synthetic assertions and exposes no HTTP/session entry or production authentication outcome.",
+        "authorization": "not-applicable: Synthetic positive/negative role assertions exercise existing helpers without granting a role, modifying permissions or authorizing any real request.",
+        "currentPermissions": "not-applicable: Only synthetic actor/grant values are checked; no live persisted assignment is read, cached, created or revoked by the CLI.",
+        "origin": "not-applicable: This CLI accepts no browser request, cookie, Origin or CSRF header.",
+        "rateLimit": "not-applicable: The script executes a finite local assertion list on explicit invocation, with no public request loop or per-user service endpoint.",
+        "schema": "not-applicable: There is no caller-supplied HTTP/business payload; fixture values are defined directly in this regression source.",
+        "bodyLimit": "not-applicable: The CLI consumes no HTTP body, multipart stream, user file or network upload.",
+        "responseLimit": "not-applicable: The only output is a finite list of assertion labels and PASS/FAIL status; no business roster or binary export is serialized.",
+        "cache": "not-applicable: No business DTO, grant or session is cached by this local assertion script.",
+        "sensitiveData": "not-applicable: Synthetic actor names, scope identifiers and keyed fixture hashes are asserted locally; no production PII or credential value is read or printed.",
+        "audit": "not-applicable: No business row, role or registration is changed; process output records assertion outcomes without creating a production audit fact.",
+        "stateMachine": "not-applicable: The script calls the pure toNextStatus policy with synthetic statuses to assert rejection; it cannot persist a registration transition."
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web"
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration PII uses raw, current capability/scope pairs and deny-by-default"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "secondary competition roles grant only their actual scope in both business domains"
         }
       ]
     },
@@ -4226,139 +4259,239 @@
     },
     {
       "entry": "src/app/api/admin/applications/[id]/review/route.ts",
-      "sha256": "374be65be4250a1f7d73799d0d46d95a51f1619b8cec8cb01f014122e81d2ab5",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "33134d202b0254b197ae6452e9f9cefb4c49287ae6769f889b3b308b00f91a66",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "POST": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition"
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/applications/[id]/route.ts",
-      "sha256": "c82a3ae42798f40cf46291432f89b874f88d9dd9a27df81244d5506924231fa4",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
             "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
             "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: Existing quotas without added calls or parallel queries are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/applications/export/route.ts",
-      "sha256": "f59199ef18196738697910bdc4755aca16b1cf9883c129925d3835bd08b9deb8",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanExportRegistrationPII",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
             "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
+            "schema": "src/lib/contracts/applications.ts#applicationReviewSchema",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#mapQueryRowToApplication",
+            "audit": "src/lib/server/observability.ts#reportEvent",
+            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson"
           }
         }
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/applications/route.ts",
-      "sha256": "0b4463ed4f332c1fabc29e60598ec5daf7a9a43eddc92802b42f72b0f99f13f6",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: Existing quotas without added calls or parallel queries are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
-          }
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration PII uses raw, current capability/scope pairs and deny-by-default"
         },
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/lib/auth/authorization.ts#isAdminRole",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition"
-          }
-        }
-      },
-      "negativeTests": [
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
         },
         {
           "file": "tests/database/applications.test.ts",
-          "name": "application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering"
+          "name": "stale caller status cannot reject an already approved registration"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "review resolves actual scope and failed audit preserves the original status"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON rejects oversized declared/chunked UTF-8 input and releases the body"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON keeps malformed-body semantics without swallowing an oversized withdrawal"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial"
         }
-      ]
+      ],
+      "reviewNotes": "Current admin/PII grants are required, selected competition and actual operator are checked, and reviewApplication locks current rows before rechecking review scope and committing state/audit. The immediate returned Response from the 1 MiB reader precedes parsing and any review write. Safe existing error messages and projected metadata responses remain unchanged."
+    },
+    {
+      "entry": "src/app/api/admin/applications/[id]/route.ts",
+      "sha256": "8f25a1c7da3d6ac89fceb841190d1a5c349359a7d4855c42bc45f1c5a5313bef",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "bodyLimit": "not-applicable: This GET does not consume a request body, form, file or binary stream; it only reads the existing route identifier or explicit query parameters.",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "audit": "not-applicable: This GET performs no business fact, role, registration or administrative mutation; inherited guard error reporting is unchanged.",
+            "stateMachine": "not-applicable: This GET cannot mutate registration state or grants; existing current identity, object scope and read visibility are reviewed separately.",
+            "rateLimit": "not-applicable: This inherited authenticated read has no configured endpoint quota or paid external request. The constant export adds no request path or work loop; this review claims no new quota or load acceptance.",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: This method only compares its opaque registration number through parameter-bound database equality. It has no caller-selectable query fields or business body; missing identifiers retain the existing 404 behavior.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#getApplicationDetailForReview"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration PII uses raw, current capability/scope pairs and deny-by-default"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request"
+        }
+      ],
+      "reviewNotes": "Metadata is read first to determine competition scope; assertCanReadRegistrationPII runs before the explicit detail projection is returned. No decrypted student number, phone or email is included by that projection."
+    },
+    {
+      "entry": "src/app/api/admin/applications/export/route.ts",
+      "sha256": "34666f1e38a1428c83d7532f5598232b3ef4e8a124c521d03d37c7931640e8c0",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "bodyLimit": "not-applicable: This GET does not consume a request body, form, file or binary stream; it only reads the existing route identifier or explicit query parameters.",
+            "responseLimit": "src/server/repositories/application-repository.ts#listApplicationsForExport",
+            "stateMachine": "not-applicable: This GET cannot mutate registration state or grants; existing current identity, object scope and read visibility are reviewed separately.",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanExportRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/search.ts#parseSearchQuery",
+            "sensitiveData": "src/lib/security/spreadsheet.ts#neutralizeSpreadsheetCell",
+            "audit": "src/app/api/admin/applications/export/route.ts#persistExportOutcome"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration PII uses raw, current capability/scope pairs and deny-by-default"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "export parameters, empty results and rate-limit responses retain no-store and a persisted outcome"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "CSV permits 500 final rows and rejects 501 with no exported body"
+        },
+        {
+          "file": "tests/unit/upload-transport.test.ts",
+          "name": "registration export awaits one persisted outcome and releases no export bytes after audit failure or denial"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration export audit evidence requires the actual awaited operation"
+        }
+      ],
+      "reviewNotes": "Query keys, duplicates and search bounds are rejected by the existing parser, with competition UUID and format/status parsed by inline Zod. Raw current grant capability/scope is checked for the selected competition. Export source scan is bounded to 10000 and final rows to 500; CSV and XLSX cells are formula-neutralized. persistExportOutcome preserves the prior field-whitelisted event_log insert, awaited before the response bytes are released; failed audit returns the existing private 503 response. Local unit execution uses synthetic DB/query fixtures; real database/HTTP results are owned by the main verification report."
+    },
+    {
+      "entry": "src/app/api/admin/applications/route.ts",
+      "sha256": "13c6ffc4df10f780eda72809dc2175b811aaca4cc229a9bf4fe318e72aafb1a9",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "bodyLimit": "not-applicable: This GET does not consume a request body, form, file or binary stream; it only reads the existing route identifier or explicit query parameters.",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "audit": "not-applicable: This GET performs no business fact, role, registration or administrative mutation; inherited guard error reporting is unchanged.",
+            "stateMachine": "not-applicable: This GET cannot mutate registration state or grants; existing current identity, object scope and read visibility are reviewed separately.",
+            "rateLimit": "not-applicable: This inherited authenticated read has no configured endpoint quota or paid external request. The constant export adds no request path or work loop; this review claims no new quota or load acceptance.",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#getRegistrationDataScope",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/app/api/admin/applications/route.ts#querySchema",
+            "sensitiveData": "src/server/repositories/application-repository.ts#mapQueryRowToApplication"
+          }
+        },
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/contracts/applications.ts#bulkApplicationReviewSchema",
+            "responseLimit": "not-applicable: The existing bulk command returns one numeric updated count, never a caller-selected roster or binary response; no new byte cap is asserted.",
+            "sensitiveData": "not-applicable: Successful bulk review returns only the existing numeric updated count, with no applicant, credential, grant or PII fields. Safe error messages remain restricted by the adapter.",
+            "audit": "src/server/repositories/application-commands.ts#reviewApplication",
+            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson"
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration PII uses raw, current capability/scope pairs and deny-by-default"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "authorized single and bulk review responses retain business behavior within the PII grant"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "review resolves actual scope and failed audit preserves the original status"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON rejects oversized declared/chunked UTF-8 input and releases the body"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON keeps malformed-body semantics without swallowing an oversized withdrawal"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration scope readers need a consumed empty-grant rejection and cannot borrow role capabilities"
+        }
+      ],
+      "reviewNotes": "GET rejects an empty raw-grant set and a selected competition outside the same allowed scope, then passes allowedCompetitionIds into the explicit SQL projection. POST checks each id PII scope, selected scoped competition and current operator; service preflight and transaction both validate actual scope. Individual transactions commit state/audit together, preserving partial-batch behavior. The 1 MiB reader denial precedes bulk parsing/writes."
     },
     {
       "entry": "src/app/api/admin/competitions/[id]/route.ts",
@@ -4534,8 +4667,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
-      "sha256": "7602676bf365fb47f49d799544ebbb4a222783c1142c98ca2139b8bdaea5e478",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "bdf073e39296020cacfbbda96aa752d04f7a4ab3c277cb16d0f8040f3f441c6e",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4563,8 +4696,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
-      "sha256": "3c915a782337dcd6cce255eff4b8b47ebe94138e792da490a7aa3fba94fff6b6",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "686dbb749a958145d9984b8e52688715dfe0842f1e98f449dc41a8514ec95fde",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4592,8 +4725,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
-      "sha256": "5ad3daf06c4ac03395fd9b24f7caf801abddc0771a9c179a5a9b56ce5e28eaca",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "358c757a3d5a629f404e1bc6058606c8691c32bdfee1bacf91b9ff4acba9afb1",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5609,90 +5742,177 @@
     },
     {
       "entry": "src/app/api/applications/[id]/route.ts",
-      "sha256": "626900a3791c365daf6712d2ac15175a482fe657602e2e4241c4475f5a3bdcc2",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "31de96181e6b82b2fa807a528c39a3a4cfce364d44b7d10367de3815238134e9",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "PUT": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/lib/security/personal-data.ts#maskEmail",
+            "authorization": "src/server/repositories/application-repository.ts#getApplicationForEdit",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/contracts/applications.ts#applicationFieldsSchema",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#mapQueryRowToApplication",
             "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition"
+            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson"
           }
         }
       },
       "negativeTests": [
         {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "shared contract strips supplied identity and authorization while preserving advisors"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "service identity comes from the session argument even when the payload contains another ID"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "two concurrent resubmissions produce one revision and a complete winning snapshot"
+        },
+        {
           "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+          "name": "submission and resubmission return actionable 400s for competition policy errors"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON rejects oversized declared/chunked UTF-8 input and releases the body"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON keeps malformed-body semantics without swallowing an oversized withdrawal"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial"
         }
-      ]
+      ],
+      "reviewNotes": "The strict-current session and owner-constrained edit lookup supply persisted competition/mode. updateApplication locks registration and competition, rechecks owner, editable current status, window and input rules, and atomically writes replacement protected snapshots/members/revision/audit. The 1 MiB JSON reader Response denial is returned before parsing or writing; no arbitrary request-supplied identity or mode is trusted."
     },
     {
       "entry": "src/app/api/applications/[id]/withdraw/route.ts",
-      "sha256": "b27c2fca7f51944171c277acafea5e790ce13ab53b07e23ed6e2a59f48479e43",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "ff53599449b19994caa0b4cde6f15e626de2a2370de93bde75d34efb7c47c13c",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "POST": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
+            "authorization": "src/server/repositories/application-commands.ts#withdrawApplicationByApplicant",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/app/api/applications/[id]/withdraw/route.ts#withdrawSchema",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#mapQueryRowToApplication",
             "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition"
+            "stateMachine": "src/lib/registration-policy.ts#assertRegistrationTransition",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson"
           }
         }
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "shared contract strips supplied identity and authorization while preserving advisors"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "service identity comes from the session argument even when the payload contains another ID"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "withdrawal owns the row lock and a queued review observes withdrawn state"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON rejects oversized declared/chunked UTF-8 input and releases the body"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON keeps malformed-body semantics without swallowing an oversized withdrawal"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial"
         }
-      ]
+      ],
+      "reviewNotes": "The strict-current guarded session must resolve detail accessRole owner, and the transaction rechecks locked applicantUserId. Window, current allowed status and transition remain inside the row lock with atomic audit. The 1 MiB reader returns a 413 Response that is consumed before the comment schema. Only original parse/network failures retain the existing empty-object fallback, so oversized input is not swallowed."
     },
     {
       "entry": "src/app/api/applications/route.ts",
-      "sha256": "0b0c7dde599f5437625580180a799b3ba26841c02d984a5b740537b040474520",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "87d0c427a917391639df2aa3b71d11b173cc9973349219e6d62ff2d4a5757c58",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "POST": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/lib/security/personal-data.ts#maskEmail",
+            "authorization": "src/server/repositories/application-commands.ts#ensureApplicantUser",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/contracts/applications.ts#applicationSubmissionSchema",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "sensitiveData": "src/server/repositories/application-commands.ts#buildApplicationSnapshots",
             "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
+            "stateMachine": "src/lib/registration-policy.ts#assertCompetitionRegistrationWindow",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson"
           }
         }
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "shared contract strips supplied identity and authorization while preserving advisors"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "service identity comes from the session argument even when the payload contains another ID"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "every submission path shares whitespace, team and array limits"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "identity mismatch and closed window perform no registration write"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "same-track concurrent submissions have one winner; a different track remains available"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON rejects oversized declared/chunked UTF-8 input and releases the body"
+        },
+        {
+          "file": "tests/unit/security-boundaries.test.ts",
+          "name": "application JSON keeps malformed-body semantics without swallowing an oversized withdrawal"
+        },
+        {
+          "file": "tests/ci/security.test.mjs",
+          "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial"
         }
-      ]
+      ],
+      "reviewNotes": "The strict-current guarded session supplies applicantUserId after shared schema parsing. The transaction checks persisted applicant identity, canonical email/student number, current competition/window/form/team/advisor rules and active uniqueness, then commits protected snapshots/members/revision/audit together. The awaited 1 MiB JSON reader is followed immediately by the returned Response denial before parsing or writing. Request-supplied identity/authorization fields remain stripped."
     },
     {
       "entry": "src/app/api/auth/[...nextauth]/route.ts",
@@ -5973,81 +6193,107 @@
     },
     {
       "entry": "src/app/api/me/applications/[id]/route.ts",
-      "sha256": "07d5f4884600751e77361bffa0f6f07176b95a5d257b52810a4920694e31dcac",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "473fffac6ccf3080a5bf554e5d0881e861650869d12ec91063451d4aa696e3aa",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "DELETE": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
+            "authorization": "src/server/repositories/application-commands.ts#cancelApplicationByApplicant",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: This method only compares its opaque registration number through parameter-bound database equality. It has no caller-selectable query fields or business body; missing identifiers retain the existing 404 behavior.",
+            "bodyLimit": "not-applicable: DELETE does not read or parse any request body; it only uses the opaque route registration number and current session identity.",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#mapQueryRowToApplication",
             "audit": "src/lib/server/observability.ts#reportEvent",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
+            "stateMachine": "src/server/repositories/application-commands.ts#cancelApplicationByApplicant"
           }
         },
         "GET": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "not-applicable: Existing quotas without added calls or parallel queries are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
+            "bodyLimit": "not-applicable: This GET does not consume a request body, form, file or binary stream; it only reads the existing route identifier or explicit query parameters.",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "audit": "not-applicable: This GET performs no business fact, role, registration or administrative mutation; inherited guard error reporting is unchanged.",
+            "stateMachine": "not-applicable: This GET cannot mutate registration state or grants; existing current identity, object scope and read visibility are reviewed separately.",
+            "rateLimit": "not-applicable: This inherited authenticated read has no configured endpoint quota or paid external request. The constant export adds no request path or work loop; this review claims no new quota or load acceptance.",
+            "authorization": "src/server/repositories/application-repository.ts#resolveApplicationAccessRole",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: This method only compares its opaque registration number through parameter-bound database equality. It has no caller-selectable query fields or business body; missing identifiers retain the existing 404 behavior.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#getApplicationForEdit"
           }
         }
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "shared contract strips supplied identity and authorization while preserving advisors"
+        },
+        {
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "registration transitions match every status pair and are deeply frozen"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "service identity comes from the session argument even when the payload contains another ID"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "submission commits canonical profile, encrypted members, revision and audit together"
         }
-      ]
+      ],
+      "reviewNotes": "GET resolves live owner/team email membership before any detail/log read; only owners invoke the SQL owner-constrained getApplicationForEdit and receive decrypted edit data. DELETE requires owner at adapter and transaction, locks current row, denies archived competitions and any current status except draft/withdrawn, then commits cancellation/audit together. The command has its own constrained state guard rather than assertRegistrationTransition. No cross-object HTTP test is claimed to have run; the existing split-Web owner/member test has a conditional skip and is not used as executable gate evidence here."
     },
     {
       "entry": "src/app/api/me/applications/route.ts",
-      "sha256": "570080bae2d383490a5e0a7d44f3e1c03ff76f496f847252c9a0adf1af25f9f2",
-      "scope": "以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "a0125c23c6dd2b8499a6a4fc64a3c7dceef58bec8b4ccbe1e7062265453e5864",
+      "scope": "2026-12-04 current registration dependency/security review. The exported transition matrix retains its complete literal status domain and deep runtime freeze. Five registration JSON methods now enforce a 1 MiB byte limit; self-service and dashboard requests explicitly use current authorization. Existing object/state/PII/response contracts are reviewed below; no baseline or scanner exception is changed.; 2026-12-04 latest-main PR integration: ported the reviewed registration safeguards onto main; exact current controls are checked by consumed-result and full route regressions Actual combined validation is reported separately.",
       "handlers": {
         "GET": {
           "controls": {
             "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "currentPermissions": "not-applicable: Existing request/session authorization refresh are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "not-applicable: Existing Zod/parameterized query validation are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "bodyLimit": "not-applicable: Existing parser and byte limits without an added body reader are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "responseLimit": "not-applicable: Existing bounded projection or complete collection contract are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
             "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "not-applicable: Existing DTO masking, privacy and private file rules are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "audit": "not-applicable: Existing audit writes and transaction behavior are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
-            "stateMachine": "not-applicable: Existing status/version predicates and transactions are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee."
+            "bodyLimit": "not-applicable: This GET does not consume a request body, form, file or binary stream; it only reads the existing route identifier or explicit query parameters.",
+            "responseLimit": "not-applicable: The inherited single-object/full-list metadata contract is unchanged. No new binary export or caller-selected field projection is introduced; this review does not claim a new byte cap or pagination limit.",
+            "audit": "not-applicable: This GET performs no business fact, role, registration or administrative mutation; inherited guard error reporting is unchanged.",
+            "stateMachine": "not-applicable: This GET cannot mutate registration state or grants; existing current identity, object scope and read visibility are reviewed separately.",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/repositories/application-repository.ts#listApplicationsVisibleToUser",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "not-applicable: This existing GET accepts no filters, request body or caller-selected user identity; it derives userId/email solely from the guarded session argument.",
+            "sensitiveData": "src/server/repositories/application-repository.ts#mapQueryRowToApplication"
           }
         }
       },
       "negativeTests": [
         {
-          "file": "tests/runtime/security-http.test.ts",
-          "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments"
+          "file": "tests/unit/application-contracts.test.ts",
+          "name": "shared contract strips supplied identity and authorization while preserving advisors"
         },
         {
           "file": "tests/database/applications.test.ts",
-          "name": "application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering"
+          "name": "old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "submission commits canonical profile, encrypted members, revision and audit together"
+        },
+        {
+          "file": "tests/unit/upload-transport.test.ts",
+          "name": "personal application list keeps the existing public session fields and excludes current authorization internals"
         }
-      ]
+      ],
+      "reviewNotes": "The strict-current guarded identity supplies owner id/email; SQL unions current owner rows and email-matched team membership, deduplicates and excludes cancelled rows. Registration rows use the explicit safe metadata projection. The returned sessionUser is explicitly whitelisted to its original id/name/email/role/roles/scopedCompetitionIds/scopedClubSlugs/source fields, so strict-current server-only raw grants, session version and expiry never enter the response."
     },
     {
       "entry": "src/app/api/me/avatar/route.ts",
@@ -6138,8 +6384,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
-      "sha256": "0ae2f26fc065ae657f26a83c14f5735825d177341e03b6fca14855b63c9b1c31",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "995eb39ad77110a6be98460f268ce9e7510965adae72e1e073fad94c087f873d",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -6167,8 +6413,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/route.ts",
-      "sha256": "24d3a7494bdb5863497d4107a9230302c3c557f33dd8c8237001a52168905894",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。",
+      "sha256": "72ea6c98db1bd03c099aa2a67c00c0c2d23cb054a9be6ebb024500d4b3d3c1a4",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9 (both prior scopes retained): 以 d9cfc88d 的入口与方法为基线。裁去三个仅由 Web 使用的展示字段，五个 slug 和公开字段的值与顺序已对照。移除类型擦除后无输出的旧 Web View，编译后的 JavaScript 一致。裁去旧页面颜色和说明，服务端调用的角色归一化、标签和优先级实现逐项相同。删除未引用的演示展示辅助，保留的演示数组和读取实现逐项相同。逐方法核对既有控制的可达性，并保留原负向回归。; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7131,8 +7377,8 @@
     },
     {
       "entry": "shared-security:private-upload",
-      "sha256": "619cb67169355b3d43130d67f06b37d1e2c13f639c4897f08a9674c207a17515",
-      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.",
+      "sha256": "7bec589440da79ff5d8e331ee5223a29d4763a2ecb06b926766cde34d1d0365f",
+      "scope": "2026-12-02 dependency-convergence review: upload read/write uses the existing base isSuperAdminRole directly and the club compatibility predicate delegates to it. The super_admin/temporary_admin and primary/secondary-role semantics are unchanged. Existing scope, object, session refresh, cache, audit and business-state checks are preserved. Unit regressions passed 166/166 and full isolated PostgreSQL regressions 152/152; no production or independent maintainer approval is claimed. Integration with main c4174fa9: digest rebuilt from the merged closure; prior controls and executable test references are retained. Combined validation is recorded separately.; 2026-12-04 latest-main PR integration: entry implementation and its authorization/session/storage controls are unchanged; the only changed closure file is src/lib/registration-policy.ts (exact readonly type and outer/nested freezing, all 36 transitions preserved) Actual combined validation is reported separately.",
       "consumerImpact": "All existing consumers retain canonical key parsing, current-session refresh, scope and live-reference validation before and after storage access. Only the equivalent base administrator predicate replaces the club helper; no new private reader or scope is exposed. Real handler regressions use synthetic storage/session faults; full real HTTP evidence is reported separately.",
       "affectedRoutes": [
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
@@ -7170,6 +7416,64 @@
           "file": "tests/unit/upload-authorization.test.ts",
           "name": "uploads reject expired session timestamps and fail closed on post-parse authorization failure",
           "sha256": "e827bb5502a7706294d0696d7abe5812a04984ffc8c3c468b694c46e6aba27f9"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/check-docs.mjs",
+      "sha256": "89137191f74f9c58ec189a921d0753a0787635404c45580f11d9d36acf4e9668",
+      "scope": "2026-12-04 source-text enforcement review: read-only static indexing and agentRules metadata; no production or HTTP authority. Actual rejection/header fixtures executed separately; no baseline or exception changes.; 2026-12-04 latest-main PR integration: source-fact/document budget enforcement and agentRules metadata only; retain main package versions and runtime header policy Actual combined validation is reported separately.",
+      "controls": {
+        "authentication": "not-applicable: Local checkout tooling/configuration is not an HTTP handler and consumes no user session; execution uses the local runner identity.",
+        "authorization": "not-applicable: No caller-selected business object or grant is authorized by these local source/configuration operations.",
+        "currentPermissions": "not-applicable: These entries neither resolve nor cache business grants; live route authorization remains in separately reviewed handlers.",
+        "origin": "not-applicable: No browser request, Cookie, Origin or Referer is consumed by this local entry.",
+        "rateLimit": "not-applicable: This is not a public request service and initiates no paid provider or production operation; it is local build/CI work.",
+        "schema": "not-applicable: There is no HTTP input schema here; static source parsing/configuration and malformed-fixture rejection are verified by the linked tests.",
+        "bodyLimit": "not-applicable: No HTTP body is read. The checkout is trusted local input; this review claims no general OS sandbox or repository-size bound.",
+        "responseLimit": "not-applicable: No business response/export is produced; CLI source facts and diagnostics are local output, not a public data endpoint.",
+        "cache": "not-applicable: No business data cache is accessed. Next configuration declares runtime header policy; its private cache/security values are exercised by the linked header test.",
+        "sensitiveData": "not-applicable: No database rows, environment-file values or storage bytes are loaded; static source declarations are not evaluated as runtime configuration.",
+        "audit": "not-applicable: These operations change no business record, grant, migration or service; CI diagnostics are not represented as business event audits.",
+        "stateMachine": "not-applicable: There is no business transition or lifecycle mutation in local source/configuration work."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/docs.test.mjs",
+          "name": "source facts handle real exports, grouped routes and literal schema without importing the application"
+        },
+        {
+          "file": "tests/ci/docs.test.mjs",
+          "name": "documentation CI rejects broken links, unknown commands and orphaned modules"
+        }
+      ]
+    },
+    {
+      "entry": "next.config.ts",
+      "sha256": "e6342d36a3cfef9208db3bfe4599cb6dc6d081ccd92cd8225f4f257559bbc567",
+      "scope": "2026-12-04 source-text enforcement review: read-only static indexing and agentRules metadata; no production or HTTP authority. Actual rejection/header fixtures executed separately; no baseline or exception changes.; 2026-12-04 latest-main PR integration: source-fact/document budget enforcement and agentRules metadata only; retain main package versions and runtime header policy Actual combined validation is reported separately.",
+      "controls": {
+        "authentication": "not-applicable: Local checkout tooling/configuration is not an HTTP handler and consumes no user session; execution uses the local runner identity.",
+        "authorization": "not-applicable: No caller-selected business object or grant is authorized by these local source/configuration operations.",
+        "currentPermissions": "not-applicable: These entries neither resolve nor cache business grants; live route authorization remains in separately reviewed handlers.",
+        "origin": "not-applicable: No browser request, Cookie, Origin or Referer is consumed by this local entry.",
+        "rateLimit": "not-applicable: This is not a public request service and initiates no paid provider or production operation; it is local build/CI work.",
+        "schema": "not-applicable: There is no HTTP input schema here; static source parsing/configuration and malformed-fixture rejection are verified by the linked tests.",
+        "bodyLimit": "not-applicable: No HTTP body is read. The checkout is trusted local input; this review claims no general OS sandbox or repository-size bound.",
+        "responseLimit": "not-applicable: No business response/export is produced; CLI source facts and diagnostics are local output, not a public data endpoint.",
+        "cache": "not-applicable: No business data cache is accessed. Next configuration declares runtime header policy; its private cache/security values are exercised by the linked header test.",
+        "sensitiveData": "not-applicable: No database rows, environment-file values or storage bytes are loaded; static source declarations are not evaluated as runtime configuration.",
+        "audit": "not-applicable: These operations change no business record, grant, migration or service; CI diagnostics are not represented as business event audits.",
+        "stateMachine": "not-applicable: There is no business transition or lifecycle mutation in local source/configuration work."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/header-policy.test.ts",
+          "name": "Next configuration and response adapters consume one environment-specific policy"
+        },
+        {
+          "file": "tests/unit/header-policy.test.ts",
+          "name": "JSON errors override public caching while preserving status, retry and body"
         }
       ]
     }

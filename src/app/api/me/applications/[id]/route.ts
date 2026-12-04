@@ -19,6 +19,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
     {
       scope: "api:me:applications:cancel",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:applications:cancel",
         limit: 10,
@@ -74,7 +75,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
 }
 
 export async function GET(request: Request, ctx: RouteContext) {
-  return withApiGuard(request, { scope: "api:me:applications:detail", auth: true }, async ({ sessionUser }) => {
+  return withApiGuard(request, { scope: "api:me:applications:detail", auth: true, requireCurrentAuthorization: true }, async ({ sessionUser }) => {
     const { id } = await ctx.params;
     const application = await getApplicationDetailForUser({ applicationId: id, userId: sessionUser.id!, email: sessionUser.email });
     if (!application) return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });

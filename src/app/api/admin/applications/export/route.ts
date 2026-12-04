@@ -261,6 +261,23 @@ async function exportResponse(request: Request, audit: { grantId: string | null;
   );
 }
 
+async function persistExportOutcome(request: Request, requestId: string, actorId: string | null,
+  audit: { grantId: string | null; rowCount: number }, response: Response) {
+  const params = new URL(request.url).searchParams;
+  const competition = z.uuid().safeParse(params.get("competitionId")?.trim());
+  const format = z.enum(["csv", "xlsx"]).safeParse((params.get("format") ?? "csv").toLowerCase());
+  await getDb().insert(eventLogs).values({
+    userId: actorId,
+    eventType: response.ok ? "admin.applications.exported" : "admin.applications.export_denied",
+    targetType: "competition", targetId: competition.success ? competition.data : null,
+    sourcePage: "/api/admin/applications/export",
+    metadataJson: { requestId, actorId, grantId: audit.grantId,
+      competitionId: competition.success ? competition.data : null, format: format.success ? format.data : null,
+      rowCount: response.ok ? audit.rowCount : 0, policyVersion: REGISTRATION_DATA_POLICY_VERSION,
+      outcome: response.ok ? "allowed" : "denied", status: response.status, reason: response.ok ? "authorized" : `http_${response.status}` },
+  });
+}
+
 /** Persist exactly one outcome before releasing any export bytes. Audit failure fails closed. */
 export async function GET(request: Request) {
   const requestId = randomUUID();
@@ -268,19 +285,7 @@ export async function GET(request: Request) {
   try {
     const actor = await getSessionUser({ requireCurrentAuthorization: true });
     const response = await exportResponse(request, audit);
-    const params = new URL(request.url).searchParams;
-    const competition = z.uuid().safeParse(params.get("competitionId")?.trim());
-    const format = z.enum(["csv", "xlsx"]).safeParse((params.get("format") ?? "csv").toLowerCase());
-    await getDb().insert(eventLogs).values({
-      userId: actor.id ?? null,
-      eventType: response.ok ? "admin.applications.exported" : "admin.applications.export_denied",
-      targetType: "competition", targetId: competition.success ? competition.data : null,
-      sourcePage: "/api/admin/applications/export",
-      metadataJson: { requestId, actorId: actor.id ?? null, grantId: audit.grantId,
-        competitionId: competition.success ? competition.data : null, format: format.success ? format.data : null,
-        rowCount: response.ok ? audit.rowCount : 0, policyVersion: REGISTRATION_DATA_POLICY_VERSION,
-        outcome: response.ok ? "allowed" : "denied", status: response.status, reason: response.ok ? "authorized" : `http_${response.status}` },
-    });
+    await persistExportOutcome(request, requestId, actor.id ?? null, audit, response);
     response.headers.set("X-Request-Id", requestId);
     return response;
   } catch (error) {

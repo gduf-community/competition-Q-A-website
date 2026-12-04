@@ -4,7 +4,8 @@ import { applicationFieldsSchema, applicationTeamMemberSchema, applicationSubmis
 import { assertCanReviewApplications, canReadCompetitionApplications } from "@/server/permissions/competition-permissions";
 import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import { canAccessDashboard, canReadPrivateUserUploads } from "@/lib/auth/authorization";
-import { assertApplicationInputForCompetition, RegistrationInputError } from "@/lib/registration-policy";
+import { assertApplicationInputForCompetition, assertRegistrationTransition, REGISTRATION_TRANSITIONS, RegistrationInputError } from "@/lib/registration-policy";
+import type { ApplicationStatus } from "@/lib/types";
 import { assertCanReadRegistrationPII, assertCanExportRegistrationPII, getRegistrationDataScope } from "@/server/permissions/registration-data-permissions";
 import type { RegistrationDataGrant } from "@/lib/auth/session";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
@@ -103,6 +104,38 @@ test("dashboard entry does not confer registration attachment visibility", () =>
   assert.equal(canReadCompetitionApplications({ role: "competition_admin", scopedCompetitionIds: ["A"] }, "B"), false);
   assert.equal(canReadPrivateUserUploads({ role: "student_user", roles: ["club_admin"] }), false);
   assert.throws(() => assertCanReviewApplications({ role: "supervisor" }, "A"));
+});
+
+test("registration transitions match every status pair and are deeply frozen", () => {
+  const expected = {
+    draft: ["submitted", "cancelled"],
+    submitted: ["approved", "rejected", "withdrawn", "cancelled"],
+    approved: ["withdrawn", "cancelled"],
+    rejected: ["submitted", "withdrawn", "cancelled"],
+    withdrawn: ["submitted", "cancelled"],
+    cancelled: [],
+  } as const satisfies Record<ApplicationStatus, readonly ApplicationStatus[]>;
+  const transitions: typeof expected = REGISTRATION_TRANSITIONS;
+  assert.ok(Object.isFrozen(transitions));
+
+  const statuses = Object.keys(expected) as ApplicationStatus[];
+  for (const from of statuses) {
+    assert.ok(Object.isFrozen(transitions[from]));
+    assert.equal(Reflect.set(transitions, from, ["draft"]), false);
+    assert.throws(() => Array.prototype.push.call(transitions[from], "draft"), TypeError);
+
+    const allowed: readonly ApplicationStatus[] = expected[from];
+    for (const to of statuses) {
+      if (allowed.includes(to)) {
+        assert.doesNotThrow(() => assertRegistrationTransition(from, to));
+      } else {
+        assert.throws(() => assertRegistrationTransition(from, to), {
+          message: `非法状态流转: ${from} -> ${to}`,
+        });
+      }
+    }
+  }
+  assert.deepEqual(transitions, expected);
 });
 
 test("active registration and track normalization have one pure policy", async () => {

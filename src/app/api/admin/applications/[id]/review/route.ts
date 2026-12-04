@@ -5,6 +5,7 @@ import { hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { getApplicationById, getApplicationAccessMetadata } from "@/server/repositories/application-repository";
@@ -44,7 +45,9 @@ export async function POST(
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await params;
-      const body = reviewSchema.parse(await guardedRequest.json());
+      const input = await readApplicationJson(guardedRequest);
+      if (input instanceof Response) return input;
+      const body = reviewSchema.parse(input);
 
       const metadata = await getApplicationAccessMetadata(id);
       if (metadata) assertCanReadRegistrationPII(sessionUser, metadata.competitionId);

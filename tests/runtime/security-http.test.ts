@@ -2999,6 +2999,45 @@ test("phase one: explicit notice clicks require CSRF, stay separate from GET and
   if (webDirectory) assert.equal((await fetch(previewOrigin + clickPath, { method: "POST", headers: { origin: previewOrigin } })).status, 404);
 });
 
+test("registration JSON writes reject declared and chunked overflow without changing business state", async () => {
+  const fixture = await registrationPIIFixture();
+  const number = fixture.number(fixture.a);
+  await pool.query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [number]);
+  const ownerCookie = `${cookieName}=${await encode({ token: { uid: fixture.owner, sessionVersion: 0 }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  const personal = await apiRequest("/api/me/applications", { headers: { cookie: ownerCookie } });
+  assert.equal(personal.status, 200); assertSecurity(personal, true);
+  const publicSession = (await personal.json()).sessionUser;
+  assert.equal(publicSession.id, fixture.owner);
+  for (const key of ["registrationGrants", "sessionVersion", "sessionExpiresAt"]) assert.equal(Object.hasOwn(publicSession, key), false, key);
+  assert.ok(Object.keys(publicSession).every(key => ["id", "name", "email", "role", "roles", "scopedCompetitionIds", "scopedClubSlugs", "source"].includes(key)));
+  const operator = await piiOperator([{ role: "super_admin" }]);
+  const routes = [
+    { path: "/api/applications", method: "POST", cookie: ownerCookie },
+    { path: `/api/applications/${number}`, method: "PUT", cookie: ownerCookie },
+    { path: `/api/applications/${number}/withdraw`, method: "POST", cookie: ownerCookie },
+    { path: `/api/admin/applications/${number}/review`, method: "POST", cookie: operator.cookie },
+    { path: "/api/admin/applications", method: "POST", cookie: operator.cookie },
+  ];
+  const snapshot = async () => (await pool.query("SELECT (SELECT count(*) FROM registration)::int AS registrations, (SELECT count(*) FROM registration_revision)::int AS revisions, (SELECT count(*) FROM registration_audit_log)::int AS audits, (SELECT status FROM registration WHERE registration_no=$1) AS status", [number])).rows[0];
+  const before = await snapshot();
+  for (const route of routes) {
+    const headers = { origin, cookie: route.cookie, "x-csrf-token": csrf, "content-type": "application/json" };
+    const denied = await apiRequest(route.path, { method: route.method, headers: { ...headers, cookie: `competition_csrf_token=${csrf}` }, body: " ".repeat(1024 * 1024 + 1) });
+    assert.equal(denied.status, 401, route.path); assertSecurity(denied, true);
+    const declared = await apiRequest(route.path, { method: route.method, headers, body: " ".repeat(1024 * 1024 + 1) });
+    assert.equal(declared.status, 413, route.path + ": " + await declared.clone().text()); assertSecurity(declared, true);
+    assert.equal((await declared.json()).code, "BODY_LIMIT");
+    const stream = new ReadableStream({ start(controller) { for (let i = 0; i < 17; i++) controller.enqueue(new Uint8Array(65536).fill(32)); controller.close(); } });
+    const chunked = await apiRequest(route.path, { method: route.method, headers, body: stream, duplex: "half" } as RequestInit);
+    assert.equal(chunked.status, 413, route.path + ": " + await chunked.clone().text()); assertSecurity(chunked, true);
+    assert.equal((await chunked.json()).code, "BODY_LIMIT");
+  }
+  assert.deepEqual(await snapshot(), before);
+  const withdrawn = await apiRequest(`/api/applications/${number}/withdraw`, { method: "POST", headers: { origin, cookie: ownerCookie, "x-csrf-token": csrf, "content-type": "application/json" }, body: "{" });
+  assert.equal(withdrawn.status, 200, await withdrawn.clone().text()); assertSecurity(withdrawn, true);
+  assert.equal((await snapshot()).status, "withdrawn");
+});
+
 test("phase one: legacy and command question POSTs reject chunked/declared oversized bodies and retain valid writes", async () => {
   const competitionId = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department) VALUES($1,$2,'边界问答','合成','registration_open','合成','合成')", [competitionId, competitionId]);

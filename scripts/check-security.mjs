@@ -78,6 +78,81 @@ function isRejectingPredicateGuard(call) {
   return whenDenied(node) === true && node.parent && ts.isIfStatement(node.parent) &&
     node.parent.expression === node && rejectsUnauthorized(node.parent.thenStatement);
 }
+// These readers return data or a denial. Credit the reviewed operation only
+// when its result is immediately consumed by the corresponding rejecting guard.
+function constCallResult(call, { awaited = true, emptyCatch = false } = {}) {
+  let expression = call;
+  if (emptyCatch && ts.isPropertyAccessExpression(expression.parent) && expression.parent.name.text === "catch") {
+    const wrapped = expression.parent.parent, callback = wrapped.arguments?.[0];
+    const body = callback && ts.isArrowFunction(callback) && ts.isParenthesizedExpression(callback.body) ? callback.body.expression : undefined;
+    if (!ts.isCallExpression(wrapped) || wrapped.arguments.length !== 1 || !callback || !ts.isArrowFunction(callback) || callback.parameters.length || !body || !ts.isObjectLiteralExpression(body) || body.properties.length) return;
+    expression = wrapped;
+  }
+  if (awaited) {
+    if (!ts.isAwaitExpression(expression.parent)) return;
+    expression = expression.parent;
+  }
+  const declaration = expression.parent;
+  if (!ts.isVariableDeclaration(declaration) || declaration.initializer !== expression || !ts.isIdentifier(declaration.name)) return;
+  const list = declaration.parent, statement = list.parent, block = statement.parent;
+  if (!ts.isVariableDeclarationList(list) || !(list.flags & ts.NodeFlags.Const) || list.declarations.length !== 1 || !ts.isVariableStatement(statement) || !ts.isBlock(block)) return;
+  const index = block.statements.indexOf(statement);
+  return { name: declaration.name.text, block, index, next: block.statements[index + 1] };
+}
+function singleReturn(statement) {
+  const item = ts.isBlock(statement) && statement.statements.length === 1 ? statement.statements[0] : statement;
+  return ts.isReturnStatement(item) ? item.expression : undefined;
+}
+function isResponseConstructor(name, sourceModule) {
+  let shadowed = false;
+  function visit(node) {
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name && bindings(node.name).includes(name)) shadowed = true;
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceModule.ast);
+  if (shadowed) return false;
+  const imports = sourceModule.ast.statements.filter(ts.isImportDeclaration);
+  if (name === "Response") return !imports.some(node => node.importClause?.name?.text === name || node.importClause?.namedBindings?.elements?.some(item => item.name.text === name));
+  return imports.some(node => node.moduleSpecifier.text === "next/server" && node.importClause?.namedBindings?.elements?.some(item => item.name.text === name && (item.propertyName ?? item.name).text === "NextResponse"));
+}
+function consumesResponseDenial(call, sourceModule) {
+  const result = constCallResult(call, { emptyCatch: true });
+  if (!result || !result.next || !ts.isIfStatement(result.next) || result.next.elseStatement) return false;
+  const condition = result.next.expression, returned = singleReturn(result.next.thenStatement);
+  if (!returned || !ts.isIdentifier(returned) || returned.text !== result.name) return false;
+  return ts.isBinaryExpression(condition) && condition.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+    ts.isIdentifier(condition.left) && condition.left.text === result.name && ts.isIdentifier(condition.right) &&
+    condition.right.text === "Response" && isResponseConstructor("Response", sourceModule);
+}
+function consumesCurrentSession(call, functionNode, sourceModule) {
+  const result = constCallResult(call), options = call.arguments[0];
+  if (!result || result.block !== functionNode.body || result.index !== 0 || !result.next || !ts.isIfStatement(result.next) || result.next.elseStatement ||
+    call.arguments.length !== 1 || !ts.isObjectLiteralExpression(options) || options.properties.length !== 1) return false;
+  const option = options.properties[0];
+  if (!ts.isPropertyAssignment(option) || !ts.isIdentifier(option.name) || option.name.text !== "requireCurrentAuthorization" || option.initializer.kind !== ts.SyntaxKind.TrueKeyword) return false;
+  const condition = result.next.expression;
+  if (!ts.isPrefixUnaryExpression(condition) || condition.operator !== ts.SyntaxKind.ExclamationToken || !ts.isPropertyAccessExpression(condition.operand) ||
+    condition.operand.name.text !== "id" || !ts.isIdentifier(condition.operand.expression) || condition.operand.expression.text !== result.name) return false;
+  const returned = singleReturn(result.next.thenStatement);
+  const response = returned && ts.isCallExpression(returned) && ts.isPropertyAccessExpression(returned.expression) && returned.expression.name.text === "json" ? returned.expression.expression :
+    returned && ts.isNewExpression(returned) ? returned.expression : undefined;
+  if (!response || !ts.isIdentifier(response) || !isResponseConstructor(response.text, sourceModule)) return false;
+  const status = returned.arguments?.[1];
+  return status && ts.isObjectLiteralExpression(status) && status.properties.length === 1 && ts.isPropertyAssignment(status.properties[0]) &&
+    status.properties[0].name.getText() === "status" && ts.isNumericLiteral(status.properties[0].initializer) && status.properties[0].initializer.text === "401";
+}
+function consumesRegistrationScope(call, sourceModule) {
+  const result = constCallResult(call, { awaited: false });
+  if (!result?.next || !ts.isIfStatement(result.next) || result.next.elseStatement) return false;
+  let condition = result.next.expression;
+  if (ts.isBinaryExpression(condition) && condition.operatorToken.kind === ts.SyntaxKind.BarBarToken) condition = condition.left;
+  if (!ts.isPrefixUnaryExpression(condition) || condition.operator !== ts.SyntaxKind.ExclamationToken || condition.operand.getText() !== `${result.name}.grants.length`) return false;
+  const statement = result.next.thenStatement;
+  const denial = ts.isBlock(statement) && statement.statements.length === 1 ? statement.statements[0] : statement;
+  if (!ts.isThrowStatement(denial) || !ts.isNewExpression(denial.expression) || !ts.isIdentifier(denial.expression.expression)) return false;
+  const error = sourceModule.imports.get(denial.expression.expression.text), status = denial.expression.arguments?.[1];
+  return error?.file === "src/server/permissions/registration-data-permissions.ts" && error.symbol === "RegistrationDataError" && status && ts.isNumericLiteral(status) && status.text === "403";
+}
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
@@ -118,6 +193,7 @@ const mechanismControls = new Map([
   ["src/app/api/admin/clubs/contents/route.ts#queryStatusSchema", ["schema"]],
   ["src/app/api/admin/users/[id]/route.ts#updateUserSchema", ["schema"]],
   ["src/lib/registration-policy.ts#assertRegistrationTransition", ["stateMachine"]],
+  ["src/lib/registration-policy.ts#assertCompetitionRegistrationWindow", ["stateMachine"]],
   ["src/lib/server/observability.ts#reportEvent", ["audit"]],
   // Concrete existing mechanisms reviewed for the awards/helper change. These are
   // explicit implementations, not blanket capabilities inferred from names or routes.
@@ -158,6 +234,26 @@ const mechanismControls = new Map([
     .map(symbol => [`src/server/permissions/registration-data-permissions.ts#${symbol}`, ["authorization"]]),
   ...["maskEmail", "maskPhone", "maskStudentNo"]
     .map(symbol => [`src/lib/security/personal-data.ts#${symbol}`, ["sensitiveData"]]),
+  // Existing registration controls: explicit projections, live owner/member
+  // queries, persisted identity checks and same-transaction state/audit writes.
+  ...["applicationSubmissionSchema", "applicationFieldsSchema", "applicationReviewSchema", "bulkApplicationReviewSchema"]
+    .map(symbol => [`src/lib/contracts/applications.ts#${symbol}`, ["schema"]]),
+  ...["src/app/api/admin/applications/route.ts#querySchema", "src/app/api/applications/[id]/withdraw/route.ts#withdrawSchema", "src/lib/search.ts#parseSearchQuery"]
+    .map(ref => [ref, ["schema"]]),
+  ["src/server/permissions/competition-permissions.ts#assertCanReviewApplications", ["authorization"]],
+  ...["mapQueryRowToApplication", "getApplicationDetailForReview"]
+    .map(symbol => [`src/server/repositories/application-repository.ts#${symbol}`, ["sensitiveData"]]),
+  ...["resolveApplicationAccessRole", "listApplicationsVisibleToUser"]
+    .map(symbol => [`src/server/repositories/application-repository.ts#${symbol}`, ["authorization", "currentPermissions"]]),
+  ["src/server/repositories/application-repository.ts#getApplicationForEdit", ["authorization", "currentPermissions", "sensitiveData"]],
+  ["src/server/repositories/application-repository.ts#listApplicationsForExport", ["responseLimit"]],
+  ["src/server/repositories/application-commands.ts#ensureApplicantUser", ["authorization"]],
+  ["src/server/repositories/application-commands.ts#buildApplicationSnapshots", ["sensitiveData"]],
+  ...["updateApplication", "withdrawApplicationByApplicant"]
+    .map(symbol => [`src/server/repositories/application-commands.ts#${symbol}`, ["authorization", "currentPermissions", "audit"]]),
+  ["src/server/repositories/application-commands.ts#cancelApplicationByApplicant", ["authorization", "currentPermissions", "audit", "stateMachine"]],
+  ["src/server/repositories/application-commands.ts#reviewApplication", ["audit"]],
+  ["src/lib/security/spreadsheet.ts#neutralizeSpreadsheetCell", ["sensitiveData"]],
 ]);
 const code = /\.(?:[cm]?[jt]sx?)$/;
 const sha256 = value => createHash("sha256").update(value).digest("hex");
@@ -321,7 +417,20 @@ export function sourceGraph(files) {
         if (binding) follow(binding.file, binding.symbol === "*" ? node.name.text : binding.symbol);
       }
       const shadowed = new Set();
-      for (const parameter of node.parameters ?? []) for (const name of bindings(parameter.name)) shadowed.add(name);
+      function collectLocalBindings(current) {
+        if (current !== node && ts.isFunctionDeclaration(current)) {
+          if (current.name) shadowed.add(current.name.text);
+          return; // Its name is hoisted here; the unused function body is not traversed below.
+        }
+        if (current !== node && (ts.isArrowFunction(current) || ts.isFunctionExpression(current)) && ts.isVariableDeclaration(current.parent)) return;
+        if ((ts.isVariableDeclaration(current) || ts.isParameter(current) || ts.isClassDeclaration(current) || ts.isFunctionExpression(current)) && current.name) {
+          for (const name of bindings(current.name)) shadowed.add(name);
+        }
+        ts.forEachChild(current, collectLocalBindings);
+      }
+      // Conservatively include inline callback bindings before following any
+      // call. A local/hoisted alias must never borrow a module import's control.
+      collectLocalBindings(node);
       function visit(current) {
         if (current !== node && ts.isFunctionDeclaration(current)) return;
         if (current !== node && (ts.isArrowFunction(current) || ts.isFunctionExpression(current)) && ts.isVariableDeclaration(current.parent)) return;
@@ -336,6 +445,22 @@ export function sourceGraph(files) {
               const previous = found.get(predicateRef) ?? new Set();
               if (isRejectingPredicateGuard(current)) previous.add("authorization");
               found.set(predicateRef, previous);
+            } else if (predicateRef === "src/lib/security/application-json.ts#readApplicationJson") {
+              const caps = new Set(consumesResponseDenial(current, sourceModule) ? ["bodyLimit"] : []);
+              const previous = found.get(predicateRef);
+              found.set(predicateRef, previous ? new Set([...previous].filter(control => caps.has(control))) : caps);
+            } else if (predicateRef === "src/lib/auth/session.ts#getSessionUser") {
+              const caps = new Set(consumesCurrentSession(current, node, sourceModule) ? ["authentication", "currentPermissions"] : []);
+              const previous = found.get(predicateRef);
+              found.set(predicateRef, previous ? new Set([...previous].filter(control => caps.has(control))) : caps);
+            } else if (predicateRef === "src/server/permissions/registration-data-permissions.ts#getRegistrationDataScope") {
+              const caps = new Set(consumesRegistrationScope(current, sourceModule) ? ["authorization"] : []);
+              const previous = found.get(predicateRef);
+              found.set(predicateRef, previous ? new Set([...previous].filter(control => caps.has(control))) : caps);
+            } else if (predicateRef === "src/app/api/admin/applications/export/route.ts#persistExportOutcome") {
+              const awaited = ts.isAwaitExpression(current.parent) && ts.isExpressionStatement(current.parent.parent);
+              const caps = new Set(awaited ? ["audit"] : []), previous = found.get(predicateRef);
+              found.set(predicateRef, previous ? new Set([...previous].filter(control => caps.has(control))) : caps);
             } else if (target.file === "src/lib/security/api-guard.ts" && target.symbol === "withApiGuard") {
               // This wrapper's optional branches are evaluated from this call's
               // options. Do not traverse its implementation and credit disabled

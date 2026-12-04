@@ -11,14 +11,14 @@ export type ReviewAction =
   | "cancel"
   | "update";
 
-const allowedTransitions: Record<ApplicationStatus, ApplicationStatus[]> = {
-  draft: ["submitted", "cancelled"],
-  submitted: ["approved", "rejected", "withdrawn", "cancelled"],
-  approved: ["withdrawn", "cancelled"],
-  rejected: ["submitted", "withdrawn", "cancelled"],
-  withdrawn: ["submitted", "cancelled"],
-  cancelled: [],
-};
+export const REGISTRATION_TRANSITIONS = Object.freeze({
+  draft: Object.freeze(["submitted", "cancelled"] as const),
+  submitted: Object.freeze(["approved", "rejected", "withdrawn", "cancelled"] as const),
+  approved: Object.freeze(["withdrawn", "cancelled"] as const),
+  rejected: Object.freeze(["submitted", "withdrawn", "cancelled"] as const),
+  withdrawn: Object.freeze(["submitted", "cancelled"] as const),
+  cancelled: Object.freeze([] as const),
+} satisfies Record<ApplicationStatus, readonly ApplicationStatus[]>);
 
 export function toNextStatus(
   currentStatus: ApplicationStatus,
@@ -57,7 +57,8 @@ export function assertRegistrationTransition(
   from: ApplicationStatus,
   to: ApplicationStatus,
 ) {
-  if (!allowedTransitions[from].includes(to)) {
+  const allowedTransitions: readonly ApplicationStatus[] = REGISTRATION_TRANSITIONS[from];
+  if (!allowedTransitions.includes(to)) {
     throw new Error(`非法状态流转: ${from} -> ${to}`);
   }
 }

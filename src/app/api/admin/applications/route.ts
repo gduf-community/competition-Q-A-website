@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
@@ -92,7 +93,9 @@ export async function POST(request: Request) {
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const body = bulkSchema.parse(await guardedRequest.json());
+      const input = await readApplicationJson(guardedRequest);
+      if (input instanceof Response) return input;
+      const body = bulkSchema.parse(input);
       const metadata = await getApplicationAccessMetadataBatch(body.ids);
       for (const item of metadata) assertCanReadRegistrationPII(sessionUser, item.competitionId);
 

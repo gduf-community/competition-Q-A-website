@@ -4,6 +4,10 @@
 
 API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运行。普通 CI 不部署，不接触生产凭据；独立 release 工作流仍遵循原有边界。
 
+文档链接、源码生成的路由/Schema 索引与 Agent 文字预算由 `pnpm lint` 中的 `check:docs` 执行。报名安全证据只识别实际消费的拒绝结果、显式当前授权和 awaited 审计操作；[可执行反例](../tests/ci/security.test.mjs)验证未使用、未等待和局部同名绑定不能冒领安全能力。
+
+文档链接、源码生成的路由/Schema 索引与 Agent 文字预算由 `pnpm lint` 中的 `check:docs` 执行。报名安全证据只识别实际消费的拒绝结果、显式当前授权和 awaited 审计操作；[可执行反例](../tests/ci/security.test.mjs)验证未使用、未等待和局部同名绑定不能冒领安全能力。
+
 ## API 检查与产物
 
 [workflow](../.github/workflows/ci.yml)响应批准的 `pull_request_review` 或 `workflow_dispatch`。批准事件核对review提交、事件head/base与当前live PR一致，所有checkout、产物与 `CI approved` 状态绑定批准的精确HEAD；新提交不能沿用旧批准。手动 `base_sha` 填完整40位SHA做模块影响分析，留空检查全部模块。保留 plan、modules、quality、build、database，安全检查分别由 security-inheritance、dependency-audit、secret-scanning 和 sast 执行；`CI required` 要求全部成功。

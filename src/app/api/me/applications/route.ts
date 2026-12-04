@@ -8,6 +8,7 @@ export async function GET(request: Request) {
     {
       scope: "api:me:applications:list",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:me:applications:list",
         limit: 60,
@@ -21,7 +22,9 @@ export async function GET(request: Request) {
         email: sessionUser.email,
       });
 
-      return jsonWithPrivateNoStore({ applications, sessionUser });
+      const { id, name, email, role, roles, scopedCompetitionIds, scopedClubSlugs, source } = sessionUser;
+      return jsonWithPrivateNoStore({ applications,
+        sessionUser: { id, name, email, role, roles, scopedCompetitionIds, scopedClubSlugs, source } });
     },
   );
 }
