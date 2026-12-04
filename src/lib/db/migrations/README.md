@@ -1,5 +1,25 @@
 # 数据库迁移目录说明
 
+## 用户脱敏邮箱检索（2026-12-04，生产未执行）
+
+| 文件 | 行为 |
+| --- | --- |
+| `0045_user_email_masked.sql` | [user.email_masked可空显示检索投影](./0045_user_email_masked.sql)，不解密或改写历史邮箱 |
+
+开发、CI及未来生产先应用该增量再发布API；历史密文由获准的 `personal-data:backfill` 使用原应用密钥补齐投影。回填前只有缺投影行走批量回退，不漏原脱敏检索结果；不把投影用于认证。无新增密钥/环境变量；回退应用时保留列和密文数据，不能回放整个SQL目录。部署连接、账本及回退见[迁移手册](../../../../docs/生产数据库迁移与回滚手册.md)。
+
+## 2026-12-04 性能增量（生产未执行）
+
+| 文件 | 行为 |
+| --- | --- |
+| `0044_public_portal_generations.sql` | 公开事务版本与到期边界索引 |
+| `0045_user_email_masked.sql` | 用户脱敏邮箱检索投影 |
+| `0046_public_search_indexes.sql` | 归一化搜索表达式索引 |
+| `0047_rich_text_asset_projection.sql` | 不可变正文的图片引用投影 |
+| `0049_access_policy_cache_leases.sql` | 策略持久读租约与写入等待触发器 |
+
+0048 规则处理器单独登记如下。按实际账本仅应用所需增量，禁止向历史生产库重放全目录。结构先于新应用，存量引用回填独立显式执行；回退保留新增存储。运行与回退边界见[服务器说明](../../../../docs/服务器迁移说明.md)。
+
 既有照片流程还包括 `0041_backfill_hall_initial_photo_requests.sql`、`0042_hall_photo_request_restore_snapshot.sql`、`0043_hall_photo_request_kind.sql`：分别补录历史首次申请、保留撤销恢复快照、固定申请类型并回填已有 active 待审申请。源码登记不代表生产已应用；按实际账本逐文件迁移，应用回退保留字段和数据，见[服务器说明](../../../../docs/服务器迁移说明.md)。
 
 | 既有增量 | 行为 |
@@ -66,7 +86,7 @@
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：`0043_hall_photo_request_kind.sql`；当前源码共 54 份 SQL。
+- 当前最新 SQL：`0049_access_policy_cache_leases.sql`；当前源码共 60 份 SQL。
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
 
@@ -154,3 +174,11 @@
 | `0035_add_award_certificate_members.sql` | main 已有的奖状成员表；本次不新增业务行为，生产执行状态另核 |
 | `0036_add_award_certificate_member_status.sql` | main 已有的成员 pending/verified/removed 与核验审计；本次不变更 |
 | `0037_user_session_version.sql` | 本次新增用户会话版本；生产未执行 |
+
+## 0048 安全规则增量处理（2026-12-04）
+
+| 增量迁移 | 作用 |
+| --- | --- |
+| `0048_security_rule_processing.sql` | 事件/动作待处理标记、到期目标与处理索引 |
+
+[0048_security_rule_processing.sql](./0048_security_rule_processing.sql)为事件/动作增加可重试处理标记，新增 `security_rule_target` 窗口到期队列和待处理索引。迁移将既有 10 分钟/30 分钟窗口外行标记已处理，不删除事件或动作；窗口内行仍由处理器生成告警。先按实际 Schema 和账本显式应用增量，再发布从 instrumentation 启动处理器的 API；启动仍不迁移。回退保留表、列与已生成告警，不重放历史目录；旧应用若恢复 GET 计算，应先停止新处理器实例，避免两套引擎同时写入。当前仅隔离 PostgreSQL 合成库通过，生产未执行。运行边界见[安全中心](../../../../docs/modules/安全中心.md)。

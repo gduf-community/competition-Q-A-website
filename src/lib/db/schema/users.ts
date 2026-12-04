@@ -8,6 +8,7 @@ export const users = pgTable(
     name: varchar("name", { length: 100 }).notNull(),
     email: varchar("email", { length: 255 }).notNull(),
     emailHash: varchar("email_hash", { length: 64 }),
+    emailMasked: varchar("email_masked", { length: 255 }),
     emailCiphertext: text("email_ciphertext"),
     emailVerified: timestamp("email_verified", { withTimezone: true }),
     image: text("image"),
