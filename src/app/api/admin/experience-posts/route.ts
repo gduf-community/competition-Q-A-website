@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
 import { hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { isMissingRelationError } from "@/lib/db/errors";
 import type { ExperiencePostStatus } from "@/lib/contracts/profiles";
-import { listForReview } from "@/server/repositories/experience-post-repository";
+import { getExperiencePostForReview, listForReview } from "@/server/repositories/experience-post-repository";
 
 export async function GET(request: Request) {
   try {
@@ -17,6 +18,12 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (id !== null) {
+      if (!z.uuid().safeParse(id).success) return NextResponse.json({ message: "文章编号不合法。" }, { status: 400 });
+      const post = await getExperiencePostForReview(id);
+      return post ? NextResponse.json({ data: post }) : NextResponse.json({ message: "文章不存在。" }, { status: 404 });
+    }
     const statusParam = searchParams.get("status") as ExperiencePostStatus | null;
     const validStatuses: ExperiencePostStatus[] = [
       "draft",

@@ -32,10 +32,13 @@ export async function withPublicSearch<T>(query: SearchQuery, work: () => Promis
 /** Deadline covers the transaction statements; pool connection establishment has its separate configured bound. */
 export function searchDeadline(tx: Pick<Database, "execute">, query: SearchQuery) {
   const expires = Date.now() + 1500;
+  let configured = false;
   return async () => {
+    if (query.mode !== "regex" && configured) return;
     const remaining = query.mode === "regex" ? Math.min(500, expires - Date.now()) : 1500;
     if (remaining <= 0) throw new SearchServiceError("REGEX_TIMEOUT", "正则搜索超时，请缩小条件后重试。");
     await tx.execute(sql`SELECT set_config('statement_timeout', ${String(remaining) + "ms"}, true)`);
+    configured = true;
   };
 }
 
@@ -65,11 +68,30 @@ export function makeSearchProjection(fields: Record<string, string>) {
   }])) };
 }
 
+function searchTextSQL(column: SQL, key: string, mode: SearchQuery["mode"]) {
+  if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) throw new Error("Invalid static search field.");
+  const path = sql.raw(`ARRAY['fields', '${key}', '${mode === "regex" ? "source" : mode}']`);
+  return sql`(COALESCE(${column} #>> ${path}, '') COLLATE "C")`;
+}
+
+/** Exactly the positive-score set, with no candidate cap. Indexes target these normalized expressions. */
+export function searchCandidatesSQL(column: SQL, query: SearchQuery, fields: readonly { key: string; weight: number }[]) {
+  if (!query.q) return sql`true`;
+  if (query.mode === "regex") return sql`${searchScoreSQL(column, query, fields)} > 0`;
+  const tokens = [...new Set(query.q.split(" ").filter(Boolean))];
+  const matches = fields.map(field => {
+    const text = searchTextSQL(column, field.key, query.mode);
+    if (query.mode === "exact") return sql`(md5(${text}) = md5(${query.q}) AND ${text} = ${query.q})`;
+    return sql`(${sql.join(tokens.map(token => sql`${text} LIKE ${"%" + token.replace(/[\\%_]/g, "\\$&") + "%"} ESCAPE '\\'`), sql` OR `)})`;
+  });
+  return sql`(${sql.join(matches, sql` OR `)})`;
+}
+
 /** Fields/weights are static domain code, never HTTP input. Uses literal position, not patterns. */
 export function searchScoreSQL(column: SQL, query: SearchQuery, fields: readonly { key: string; weight: number }[]) {
   if (!query.q) return sql<number>`CAST(0 AS integer)`;
   const scores = fields.map(field => {
-    const text = sql`(COALESCE(${column} #>> ARRAY['fields', ${field.key}, ${query.mode === "regex" ? "source" : query.mode}], '') COLLATE "C")`;
+    const text = searchTextSQL(column, field.key, query.mode);
     if (query.mode === "regex") return sql`(CASE WHEN regexp_like(${text}, ${parseBoundedRegex(query.q).postgres}, 's') THEN 100 ELSE 0 END) * ${field.weight}`;
     const equality = sql`${text} = ${query.q}`;
     if (query.mode === "exact") return sql`(CASE WHEN ${equality} THEN 100 ELSE 0 END) * ${field.weight}`;

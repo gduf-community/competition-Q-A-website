@@ -9,6 +9,8 @@ import { clubsData } from "@/lib/data/clubs";
 import { isMissingRelationError } from "@/lib/db/errors";
 import {
   countPublishedClubContents,
+  countPublishedClubContentsByType,
+  getClubContacts,
   listPublishedClubContents,
 } from "@/server/repositories/club-repository";
 
@@ -48,6 +50,10 @@ export async function GET(
       );
     }
     const typeFilter = parsedType.data;
+    const overview = searchParams.get("overview");
+    if (searchParams.getAll("overview").length > 1 || (overview !== null && overview !== "1")) {
+      return jsonWithPrivateNoStore({ message: "无效的社团概览参数。" }, { status: 400 });
+    }
 
     const rawLimit = Number(searchParams.get("limit") ?? DEFAULT_LIMIT);
     const rawOffset = Number(searchParams.get("offset") ?? 0);
@@ -60,14 +66,19 @@ export async function GET(
         ? Math.floor(rawOffset)
         : 0;
 
-    const [contents, total] = await getCachedPublicPortalResource("clubs", {slug, type: typeFilter, limit, offset}, () => Promise.all([
+    const [contents, total, overviewData] = await getCachedPublicPortalResource("clubs", {slug, type: typeFilter, limit, offset, overview}, () => Promise.all([
       listPublishedClubContents(slug, typeFilter, limit, offset),
       countPublishedClubContents(slug, typeFilter),
+      overview === "1" ? Promise.all([countPublishedClubContentsByType(slug), getClubContacts(slug)]).then(([counts, contacts]) => ({
+        counts,
+        contacts: contacts.map(({ contactType, label, value }) => ({ contactType, label, value })),
+      })) : null,
     ]));
 
     return jsonWithPrivateNoStore({
       data: await resolvePublicAssetUrls(contents),
       pagination: { total, limit, offset },
+      ...(overviewData ?? {}),
     });
   } catch (error) {
     if (isMissingRelationError(error)) {

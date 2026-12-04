@@ -52,16 +52,15 @@ function mockToPublicPost(p: ExperiencePost): PublicExperiencePost {
 }
 
 function dbToPublicPost(
-  r: ExperiencePostRow,
+  r: Omit<ExperiencePostRow, "content">,
   userName: string,
-): PublicExperiencePost {
+): Omit<PublicExperiencePost, "content"> {
   return {
     id: r.id,
     userId: r.userId,
     userName,
     competitionTitle: r.competitionTitle ?? "",
     title: r.title,
-    content: r.content,
     awardLevel: r.awardLevel ?? "",
     coverImage: r.coverImage,
     publishedAt: r.publishedAt
@@ -214,7 +213,7 @@ export async function getPublicProfile(
           achievementYear: item.achievementYear, eventYear: item.eventYear, reason: item.reason,
         })),
       },
-      experiencePosts: dbPosts.map(post => dbToPublicPost(post, row.displayName)),
+      experiencePosts: dbPosts.map(post => ({ ...dbToPublicPost(post, row.displayName), excerpt: post.excerpt })),
     };
   }
 
@@ -235,7 +234,7 @@ export async function getPublicProfile(
     college: user.college,
     image: null,
     hallOfFame: hofEntry,
-    experiencePosts: mockPosts.map(mockToPublicPost),
+    experiencePosts: mockPosts.map(post => { const { content, ...summary } = mockToPublicPost(post); return { ...summary, excerpt: content.replace(/<[^>]*>/g, " ").slice(0, 120) }; }),
   };
 }
 
@@ -252,7 +251,7 @@ export async function getPublishedExperiencePost(
       const userRow = await db.query.users.findFirst({
         where: eq(users.id, userId),
       });
-      return dbToPublicPost(dbPost, userRow?.name ?? "");
+      return { ...dbToPublicPost(dbPost, userRow?.name ?? ""), content: dbPost.content };
     }
     return null;
   }

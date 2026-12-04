@@ -1,4 +1,5 @@
 import type { ExperiencePostStatus, ExperiencePostRow, ExperiencePostForReviewRow, PublishedExperiencePostByCompetitionRow } from "@/lib/contracts/profiles";
+import type { ExperiencePostSummaryRow } from "@/lib/contracts/profiles";
 export type { ExperiencePostStatus, ExperiencePostRow, ExperiencePostForReviewRow, PublishedExperiencePostByCompetitionRow } from "@/lib/contracts/profiles";
 import { eq, and, desc, sql, getTableColumns } from "drizzle-orm";
 
@@ -57,15 +58,20 @@ function assertDb() {
   return getDb();
 }
 
+const postSummaryColumns = {
+  id: experiencePosts.id, userId: experiencePosts.userId,
+  competitionId: experiencePosts.competitionId, competitionTitle: experiencePosts.competitionTitle,
+  title: experiencePosts.title, excerpt: sql<string>`left(${experiencePosts.content}, 120)`,
+  awardLevel: experiencePosts.awardLevel, coverImage: experiencePosts.coverImage,
+  status: experiencePosts.status, reviewComment: experiencePosts.reviewComment,
+  publishedAt: experiencePosts.publishedAt, createdAt: experiencePosts.createdAt, updatedAt: experiencePosts.updatedAt,
+};
+
 export async function listMyExperiencePosts(
   userId: string,
-): Promise<ExperiencePostRow[]> {
+): Promise<ExperiencePostSummaryRow[]> {
   const db = assertDb();
-  const rows = await db.query.experiencePosts.findMany({
-    where: eq(experiencePosts.userId, userId),
-    orderBy: desc(experiencePosts.updatedAt),
-  });
-  return Promise.all(rows.map((row) => toRow(row)));
+  return db.select(postSummaryColumns).from(experiencePosts).where(eq(experiencePosts.userId, userId)).orderBy(desc(experiencePosts.updatedAt));
 }
 
 export async function getMyExperiencePost(
@@ -173,16 +179,9 @@ export async function deleteExperiencePost(
 
 export async function getPublishedPostsForUser(
   userId: string,
-): Promise<ExperiencePostRow[]> {
+): Promise<ExperiencePostSummaryRow[]> {
   const db = assertDb();
-  const rows = await db.query.experiencePosts.findMany({
-    where: and(
-      eq(experiencePosts.userId, userId),
-      eq(experiencePosts.status, "published"),
-    ),
-    orderBy: desc(experiencePosts.publishedAt),
-  });
-  return Promise.all(rows.map((row) => toRow(row)));
+  return db.select(postSummaryColumns).from(experiencePosts).where(and(eq(experiencePosts.userId, userId), eq(experiencePosts.status, "published"))).orderBy(desc(experiencePosts.publishedAt));
 }
 
 export async function getPublishedPostById(
@@ -201,7 +200,7 @@ export async function getPublishedPostById(
 export async function listPublishedPostsByCompetition(
   competitionId: string,
   limit = 6,
-): Promise<PublishedExperiencePostByCompetitionRow[]> {
+): Promise<Array<Omit<PublishedExperiencePostByCompetitionRow, "content"> & { excerpt: string }>> {
   if (!competitionId) return [];
 
   if (isDemoDataEnabled()) {
@@ -218,7 +217,7 @@ export async function listPublishedPostsByCompetition(
         competitionId: post.competitionId,
         competitionTitle: post.competitionTitle || null,
         title: post.title,
-        content: post.content,
+        excerpt: post.content.replace(/<[^>]*>/g, " ").slice(0, 120),
         awardLevel: post.awardLevel || null,
         coverImage: post.coverImage,
         publishedAt: post.publishedAt,
@@ -228,7 +227,7 @@ export async function listPublishedPostsByCompetition(
   const db = getDb();
   const rows = await db
     .select({
-      post: experiencePosts,
+      post: postSummaryColumns,
       userName: users.name,
     })
     .from(experiencePosts)
@@ -242,16 +241,14 @@ export async function listPublishedPostsByCompetition(
     .orderBy(desc(experiencePosts.publishedAt), desc(experiencePosts.createdAt))
     .limit(limit);
 
-  const hydratedPosts = await Promise.all(rows.map(({ post }) => toRow(post)));
-
-  return hydratedPosts.map((post, index) => ({
+  return rows.map(({ post }, index) => ({
     id: post.id,
     userId: post.userId,
     userName: rows[index]!.userName,
     competitionId: post.competitionId,
     competitionTitle: post.competitionTitle,
     title: post.title,
-    content: post.content,
+    excerpt: post.excerpt,
     awardLevel: post.awardLevel,
     coverImage: post.coverImage,
     publishedAt: post.publishedAt
@@ -264,14 +261,14 @@ export async function listPublishedPostsByCompetition(
 
 export async function listForReview(
   statusFilter?: ExperiencePostStatus,
-): Promise<ExperiencePostForReviewRow[]> {
+): Promise<Array<ExperiencePostSummaryRow & Pick<ExperiencePostForReviewRow, "userName" | "userImage">>> {
   const db = assertDb();
   const where = statusFilter
     ? eq(experiencePosts.status, statusFilter)
     : undefined;
   const rows = await db
     .select({
-      post: experiencePosts,
+      post: postSummaryColumns,
       userName: users.name,
       userImage: users.image,
     })
@@ -280,13 +277,13 @@ export async function listForReview(
     .where(where)
     .orderBy(desc(experiencePosts.updatedAt));
 
-  const hydratedPosts = await Promise.all(rows.map((row) => toRow(row.post)));
+  return rows.map(row => ({ ...row.post, userName: row.userName, userImage: normalizeUploadPublicUrl(row.userImage) }));
+}
 
-  return hydratedPosts.map((post, index) => ({
-    ...post,
-    userName: rows[index]!.userName,
-    userImage: normalizeUploadPublicUrl(rows[index]!.userImage),
-  }));
+export async function getExperiencePostForReview(id: string): Promise<ExperiencePostForReviewRow | null> {
+  const [row] = await assertDb().select({ post: experiencePosts, userName: users.name, userImage: users.image })
+    .from(experiencePosts).innerJoin(users, eq(experiencePosts.userId, users.id)).where(eq(experiencePosts.id, id));
+  return row ? { ...await toRow(row.post), userName: row.userName, userImage: normalizeUploadPublicUrl(row.userImage) } : null;
 }
 
 export async function reviewPost(

@@ -1,6 +1,6 @@
 import type { AdminNoticeRecord, PublishedNoticeRecord } from "@/lib/contracts/portal";
 export type { AdminNoticeRecord, PublishedNoticeRecord } from "@/lib/contracts/portal";
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
@@ -83,6 +83,22 @@ export async function listNotices() {
   }));
 }
 
+export async function listNoticeSummaries(competitionIds: string[] | null) {
+  if (isDemoDataEnabled()) return mockNotices.filter(item => competitionIds === null || (item.competitionId && competitionIds.includes(item.competitionId)))
+    .map(item => { const { content, ...summary } = mapMockNotice(item); return { ...summary, excerpt: (content ?? "").replace(/<[^>]*>/g, " ").slice(0, 120) }; });
+  const rows = await getDb().select({
+    id: competitionNotices.id, competitionId: competitionNotices.competitionId,
+    title: competitionNotices.title, excerpt: sql<string>`left(${competitionNotices.content}, 120)`,
+    status: competitionNotices.status, priority: competitionNotices.priority,
+    deliveryScope: competitionNotices.deliveryScope, allowPopup: competitionNotices.allowPopup,
+    publishedAt: competitionNotices.publishedAt, expiresAt: competitionNotices.expiresAt,
+    updatedAt: competitionNotices.updatedAt, competition: sql<string>`coalesce(${competitions.title}, '')`,
+  }).from(competitionNotices).leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .where(competitionIds === null ? undefined : competitionIds.length ? inArray(competitionNotices.competitionId, competitionIds) : sql`false`)
+    .orderBy(desc(competitionNotices.updatedAt), desc(competitionNotices.id));
+  return rows.map(row => ({ ...row, publishedAt: toIso(row.publishedAt), expiresAt: row.expiresAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString() }));
+}
+
 export async function listPublishedNotices(limit = 4) {
   if (isDemoDataEnabled()) {
     return mockNotices
@@ -155,9 +171,34 @@ export async function listPublishedNotices(limit = 4) {
   }));
 }
 
-export async function getNoticeById(id: string) {
-  const notices = await listNotices();
-  return notices.find((item) => item.id === id);
+export async function getNoticeById(id: string, options: { summary?: boolean } = {}) {
+  if (isDemoDataEnabled()) {
+    const notice = mockNotices.find(item => item.id === id);
+    return notice ? mapMockNotice({ ...notice, ...(options.summary ? { content: "" } : {}) }) : undefined;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return undefined;
+  // Navigation needs publication metadata only. Editors hydrate exactly one body.
+  const [row] = await getDb().select({
+    id: competitionNotices.id, competitionId: competitionNotices.competitionId,
+    title: competitionNotices.title, status: competitionNotices.status,
+    priority: competitionNotices.priority, deliveryScope: competitionNotices.deliveryScope,
+    allowPopup: competitionNotices.allowPopup, publishedAt: competitionNotices.publishedAt,
+    expiresAt: competitionNotices.expiresAt, updatedAt: competitionNotices.updatedAt,
+    content: options.summary ? sql<string>`''` : competitionNotices.content,
+    contentStorageKey: options.summary ? sql<null>`NULL` : competitionNotices.contentStorageKey,
+    competitionTitle: competitions.title,
+  }).from(competitionNotices)
+    .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .where(eq(competitionNotices.id, id)).limit(1);
+  if (!row) return undefined;
+  const content = options.summary ? "" : (await hydrateNoticeContent(row)).content;
+  return {
+    id: row.id, competitionId: row.competitionId, title: row.title, content,
+    competition: row.competitionTitle ?? "", status: row.status, priority: row.priority,
+    deliveryScope: row.deliveryScope, allowPopup: row.allowPopup,
+    publishedAt: toIso(row.publishedAt), expiresAt: row.expiresAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+  } satisfies AdminNoticeRecord;
 }
 
 export interface NoticeWriteInput {

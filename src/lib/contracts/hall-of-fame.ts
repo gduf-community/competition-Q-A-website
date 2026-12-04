@@ -754,7 +754,7 @@ export const publicProfileSchema = z.strictObject({
   major: z.string().nullable().optional(),
   image: z.string().nullable(),
   hallOfFame: publicHallOfFameDetailSchema,
-  experiencePosts: z.array(publicExperiencePostSchema),
+  experiencePosts: z.array(publicExperiencePostSchema.omit({ content: true }).extend({ excerpt: z.string() })),
 });
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
 

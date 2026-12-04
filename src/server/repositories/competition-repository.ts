@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
-import { makeSearchProjection, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
-import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
+import { makeSearchProjection, searchScoreSQL, searchCandidatesSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
+import { matchSearchText, scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
+import { competitionStatusValues } from "@/lib/competition-status";
 import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
 
 import { getDb, type Database } from "@/lib/db/client";
@@ -221,26 +222,31 @@ const competitionSearchFields: readonly SearchField<PublicCompetitionSummary>[] 
   { key: "department", weight: 3, text: item => item.department },
 ];
 
-export async function searchPublicCompetitions(query: SearchQuery, filters: { year?: number; status?: Competition["status"] } = {}) {
+export async function searchPublicCompetitions(query: SearchQuery, filters: { year?: number; status?: Competition["status"]; defaultYear?: "latest" } = {}) {
   if (isDemoDataEnabled()) {
+    const years = await listPublicCompetitionYears();
+    const resolvedYear = filters.year ?? (filters.defaultYear === "latest" ? years[0]?.year : undefined);
     const items = mockCompetitions.filter(item => item.status !== "draft" && item.status !== "archived" &&
-      (filters.year === undefined || filters.year === item.competitionYear) && (!filters.status || filters.status === item.status))
+      (resolvedYear === undefined || resolvedYear === item.competitionYear) && (!filters.status || filters.status === item.status))
       .map(toPublicCompetitionSummary);
     return { ...searchInMemory({ kind: "complete", items }, query, { fields: competitionSearchFields, id: item => item.id,
       compare: (a, b) => resolveSortTimestamp(a.registrationStartAt) - resolveSortTimestamp(b.registrationStartAt) }),
-      years: await listPublicCompetitionYears(), filters };
+      years, filters: { ...filters, year: resolvedYear }, resolvedYear: resolvedYear ?? null };
   }
   return withPublicSearch(query, () => getDb().transaction(async tx => {
     const deadline = searchDeadline(tx, query);
     await deadline();
-    const base = publicCompetitionWhere(filters)!;
+    const years = await tx.select({ year: competitionsTable.competitionYear, total: count() }).from(competitionsTable)
+      .where(publicCompetitionWhere({})).groupBy(competitionsTable.competitionYear).orderBy(desc(competitionsTable.competitionYear));
+    const resolvedYear = filters.year ?? (filters.defaultYear === "latest" ? years[0]?.year : undefined);
+    const base = publicCompetitionWhere({ ...filters, year: resolvedYear })!;
     await assertRegexDataBudget(tx, query, sql`${competitionsTable}`, base, [sql`${competitionsTable.title}`, sql`${competitionsTable.category}`, sql`${competitionsTable.department}`]);
     if (query.q) {
       const [missing] = await tx.select({ total: count() }).from(competitionsTable).where(and(base, sql`${competitionsTable.searchText} IS NULL`));
       if (missing.total) throw new SearchServiceError("SEARCH_NOT_READY", "搜索数据尚未完成回填，请稍后重试。");
     }
     const score = searchScoreSQL(sql`${competitionsTable.searchText}`, query, competitionSearchFields);
-    const where = and(base, query.q ? sql`${score} > 0` : undefined);
+    const where = and(base, query.q ? searchCandidatesSQL(sql`${competitionsTable.searchText}`, query, competitionSearchFields) : undefined);
     await deadline();
     const [totalRow] = await tx.select({ total: count() }).from(competitionsTable).where(where);
     await deadline();
@@ -248,8 +254,6 @@ export async function searchPublicCompetitions(query: SearchQuery, filters: { ye
       .orderBy(sql`${score} DESC`, sql`${competitionsTable.registrationStartAt} ASC NULLS LAST`, asc(competitionsTable.id))
       .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
     await deadline();
-    const years = await tx.select({ year: competitionsTable.competitionYear, total: count() }).from(competitionsTable)
-      .where(publicCompetitionWhere({})).groupBy(competitionsTable.competitionYear).orderBy(desc(competitionsTable.competitionYear));
     const items = rows.map(row => {
       const item: PublicCompetitionSummary = { ...row, registrationMode: row.registrationMode === "both" ? "team" : row.registrationMode,
         maxAdvisors: row.maxAdvisors ?? 2, registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
@@ -257,7 +261,7 @@ export async function searchPublicCompetitions(query: SearchQuery, filters: { ye
         eventEndAt: row.eventEndAt?.toISOString() ?? null };
       return scoreSearchItem(item, query, competitionSearchFields);
     });
-    return { items, total: totalRow.total, query, years, filters };
+    return { items, total: totalRow.total, query, years, filters: { ...filters, year: resolvedYear }, resolvedYear: resolvedYear ?? null };
   }, { isolationLevel: "repeatable read", accessMode: "read only" }));
 }
 
@@ -360,6 +364,67 @@ export async function listPublicCompetitionYears() {
 }
 
 // Internal consumers retain the full detail contract, including hidden records.
+/** Selectors need authorized identities, never descriptions, FAQs or attachments. */
+export async function listCompetitionOptions(competitionIds: string[] | null) {
+  if (isDemoDataEnabled()) return [...mockCompetitions].sort(compareCompetitionByRecent)
+    .filter(item => competitionIds === null || competitionIds.includes(item.id)).map(({ id, title }) => ({ id, title }));
+  return getDb().select({ id: competitionsTable.id, title: competitionsTable.title }).from(competitionsTable)
+    .where(competitionIds === null ? undefined : competitionIds.length ? inArray(competitionsTable.id, competitionIds) : sql`false`)
+    .orderBy(desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt), desc(competitionsTable.createdAt), desc(competitionsTable.id));
+}
+
+export async function listAdminCompetitionPage(competitionIds: string[] | null, query: SearchQuery) {
+  if (isDemoDataEnabled()) {
+    const rows = [...mockCompetitions].sort(compareCompetitionByRecent).filter(item => (competitionIds === null || competitionIds.includes(item.id)) &&
+      (!query.q || [item.title, item.department, item.status, item.recognition].some(value => matchSearchText(value, query) > 0)));
+    return { competitions: rows.slice((query.page - 1) * query.pageSize, query.page * query.pageSize).map(toPublicCompetitionSummary), total: rows.length, page: query.page, pageSize: query.pageSize };
+  }
+  return getDb().transaction(async tx => {
+    const scope = competitionIds === null ? undefined : competitionIds.length ? inArray(competitionsTable.id, competitionIds) : sql`false`;
+    const fallbackIds: string[] = [];
+    if (query.q) {
+      let cursor: string | undefined;
+      for (;;) {
+        // Existing source-change guards invalidate stale projections to NULL.
+        // Preserve admin availability using only minimal fields for those rows.
+        const missing = await tx.select({ id: competitionsTable.id, title: competitionsTable.title,
+          department: competitionsTable.department, status: competitionsTable.status, recognition: competitionsTable.recognition })
+          .from(competitionsTable).where(and(scope, sql`${competitionsTable.searchText} is null`, cursor ? gt(competitionsTable.id, cursor) : undefined))
+          .orderBy(asc(competitionsTable.id)).limit(250);
+        for (const row of missing) if ([row.title, row.department, row.status, row.recognition].some(value => matchSearchText(value, query) > 0)) fallbackIds.push(row.id);
+        if (missing.length < 250) break;
+        cursor = missing[missing.length - 1].id;
+      }
+    }
+    const statuses = competitionStatusValues.filter(value => matchSearchText(value, query) > 0);
+    const recognitions = (["school_listed", "national_listed", "school_and_national", "unlisted"] as const).filter(value => matchSearchText(value, query) > 0);
+    // The previous table searched these accessor values, including any-token
+    // fuzzy hits. Category was a title-cell decoration, never a search accessor.
+    const predicate = and(scope, query.q ? or(
+      searchCandidatesSQL(sql`${competitionsTable.searchText}`, query, [{ key: "title", weight: 1 }, { key: "department", weight: 1 }]),
+      statuses.length ? inArray(competitionsTable.status, statuses) : undefined,
+      recognitions.length ? inArray(competitionsTable.recognition, recognitions) : undefined,
+      fallbackIds.length ? sql`${competitionsTable.id} in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(fallbackIds)}::jsonb) as value)` : undefined,
+    ) : undefined);
+    const [total] = await tx.select({ value: count() }).from(competitionsTable).where(predicate);
+    const rows = await tx.select(publicCompetitionColumns).from(competitionsTable).where(predicate)
+      .orderBy(desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt), desc(competitionsTable.createdAt), desc(competitionsTable.id))
+      .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
+    return { competitions: rows.map(row => ({ ...row, registrationMode: row.registrationMode === "both" ? "team" as const : row.registrationMode,
+      maxAdvisors: row.maxAdvisors ?? 2, registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
+      registrationEndAt: row.registrationEndAt?.toISOString() ?? null, eventStartAt: row.eventStartAt?.toISOString() ?? null,
+      eventEndAt: row.eventEndAt?.toISOString() ?? null })), total: total.value, page: query.page, pageSize: query.pageSize };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+export async function listCompetitionSchedules(competitionIds: string[] | null) {
+  if (isDemoDataEnabled()) return mockCompetitions.filter(item => competitionIds === null || competitionIds.includes(item.id))
+    .map(({id, title, timeline}) => ({id, title, timeline}));
+  return getDb().select({ id: competitionsTable.id, title: competitionsTable.title, timeline: competitionsTable.timelineJson }).from(competitionsTable)
+    .where(competitionIds === null ? undefined : competitionIds.length ? inArray(competitionsTable.id, competitionIds) : sql`false`)
+    .orderBy(desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt), desc(competitionsTable.createdAt));
+}
+
 export async function listCompetitions() {
   if (isDemoDataEnabled()) {
     return [...mockCompetitions].sort(compareCompetitionByRecent);

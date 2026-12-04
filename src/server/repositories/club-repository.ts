@@ -1,4 +1,4 @@
-import type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubContentForReviewRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
+import type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
 export type { ClubContactRow, ClubContentRow, ClubContentSummaryRow, ClubContentForReviewRow, ClubAdminRow, ClubAdminCandidateUser } from "@/lib/contracts/clubs";
 import { and, asc, desc, eq, gt, or, isNull, sql, getTableColumns } from "drizzle-orm";
 
@@ -150,7 +150,7 @@ async function toClubContentRow(
 }
 
 function toClubContentSummaryRow(
-  row: typeof clubContents.$inferSelect,
+  row: Omit<typeof clubContents.$inferSelect, "content" | "contentStorageKey">,
 ): ClubContentSummaryRow {
   return {
     id: row.id,
@@ -378,6 +378,17 @@ export async function listClubContents(
   return Promise.all(rows.map(toClubContentRow));
 }
 
+export async function listManagedClubContentSummaries(clubSlug: string, contentType?: ClubContentType, statusFilter?: ClubContentStatus) {
+  const rows = await assertDb().query.clubContents.findMany({
+    columns: { content: false, contentStorageKey: false },
+    where: and(eq(clubContents.clubSlug, clubSlug), contentType ? eq(clubContents.contentType, contentType) : undefined,
+      statusFilter ? eq(clubContents.status, statusFilter) : undefined),
+    orderBy: [desc(clubContents.updatedAt), desc(clubContents.id)], limit: MAX_CLUB_COLLECTION_SIZE + 1,
+  });
+  if (rows.length > MAX_CLUB_COLLECTION_SIZE) throw new ClubValidationError("社团内容数量超过1000条，请缩小筛选范围。", "COLLECTION_LIMIT_EXCEEDED", 413);
+  return rows.map(row => ({ ...toClubContentSummaryRow(row), reviewComment: row.reviewComment }));
+}
+
 export async function listPublishedClubContents(
   clubSlug: string,
   contentType?: ClubContentType,
@@ -438,6 +449,19 @@ export async function countPublishedClubContents(
     .from(clubContents)
     .where(and(...conditions));
   return row?.value ?? 0;
+}
+
+export async function countPublishedClubContentsByType(clubSlug: string) {
+  const rows = await assertDb().select({
+    type: clubContents.contentType, total: sql<number>`count(*)::int`,
+  }).from(clubContents).where(and(
+    eq(clubContents.clubSlug, clubSlug), eq(clubContents.status, "published"),
+  )).groupBy(clubContents.contentType);
+  const counts: Record<ClubContentType, number> = {
+    recruitment: 0, activity: 0, announcement: 0, event_summary: 0,
+  };
+  for (const row of rows) counts[row.type] = row.total;
+  return counts;
 }
 
 export async function getClubContentById(
@@ -696,7 +720,7 @@ export async function updateClubContentRecord(
 export async function listContentsForReview(
   clubSlugFilter?: string,
   statusFilter?: ClubContentStatus,
-): Promise<ClubContentForReviewRow[]> {
+) {
   const db = assertDb();
   const conditions = [];
   if (clubSlugFilter)
@@ -705,7 +729,7 @@ export async function listContentsForReview(
 
   const rows = await db
     .select({
-      content: clubContents,
+      content: { ...getTableColumns(clubContents), content: sql<string>`''`, contentStorageKey: sql<null>`NULL` },
       authorName: users.name,
     })
     .from(clubContents)
@@ -718,17 +742,11 @@ export async function listContentsForReview(
     throw new ClubValidationError("社团治理内容数量超过1000条，请缩小筛选范围。", "COLLECTION_LIMIT_EXCEEDED", 413);
   }
 
-  const hydrated = await Promise.all(
-    rows.map((row) => toClubContentRow(row.content)),
-  );
-
   const clubNameBySlug = new Map(clubsData.map((club) => [club.id, club.name]));
 
-  return hydrated.map((content, index) => ({
-    ...content,
-    authorName: rows[index]!.authorName,
-    clubId: content.clubSlug,
-    clubName: clubNameBySlug.get(content.clubSlug) ?? content.clubSlug,
+  return rows.map(({content, authorName}) => ({
+    ...toClubContentSummaryRow(content), reviewComment: content.reviewComment, authorName,
+    clubId: content.clubSlug, clubName: clubNameBySlug.get(content.clubSlug) ?? content.clubSlug,
   }));
 }
 
