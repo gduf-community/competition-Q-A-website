@@ -24,6 +24,8 @@ API standalone 打包保留环境文件/外部链接拒绝与解包探针。runt
 
 ## 手动检查
 
+2026-12-04 整合候选将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为 [Web #248](https://github.com/gduf-community/ai-data-competitions-ui/pull/248) 的 `20b4c2c66bebe9e5373f90def35822835fdabd32`。保留批准或手动触发规则；手动运行使用真实 main 的完整 `base_sha`，执行合成 PostgreSQL、实际消费者合同，以及普通/显式 Regex 两套 HTTP。此配置影响开发与 CI，不部署生产。
+
 ```bash
 gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <branch>
 gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <branch> -f base_sha=<full-40-char-sha>
