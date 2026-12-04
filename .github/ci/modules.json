@@ -28,6 +28,10 @@
     "tests/ci/feature-verification.test.mjs",
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
+    "tests/database/public-pagination.test.ts",
+    "tests/database/public-performance.test.ts",
+    "tests/database/policy-leases.test.ts",
+    "tests/database/security-performance.test.ts",
     "tests/database/award-members.test.ts",
     "tests/database/migrations.test.ts",
     "tests/database/hall-of-fame.test.ts",
@@ -68,6 +72,8 @@
       "unitTests": [
         "tests/unit/data-mode.test.ts",
         "tests/unit/search.test.ts",
+        "tests/unit/rate-limit-batch.test.ts",
+        "tests/unit/public-pagination.test.ts",
         "tests/unit/schema.test.ts",
         "tests/unit/official-awards.test.ts",
         "tests/unit/boundaries.test.ts",
@@ -87,6 +93,7 @@
           "getAdminUserById"
         ],
         "src/server/repositories/observability-repository.ts": [
+          "getAdminDashboardData",
           "listApiErrorLogs",
           "listEventLogs",
           "getAdminAnalyticsData"
@@ -107,7 +114,8 @@
       "publicPaths": [
         "src/lib/security/",
         "src/server/repositories/security-repository.ts",
-        "src/server/repositories/security-situation-repository.ts"
+        "src/server/repositories/security-situation-repository.ts",
+        "src/server/services/security-rule-engine.ts"
       ],
       "dependsOn": [
         "core"
@@ -116,6 +124,7 @@
         "tests/unit/header-policy.test.ts",
         "tests/unit/security-boundaries.test.ts",
         "tests/unit/security-situation.test.ts",
+        "tests/unit/security-live.test.ts",
         "tests/unit/situation-geo-readers.test.ts",
         "tests/unit/ip-normalization.test.ts",
         "tests/unit/upload-transport.test.ts"
@@ -133,6 +142,11 @@
         ]
       },
       "allowedImporters": {
+        "src/server/services/security-rule-engine.ts": {
+          "*": [
+            "src/instrumentation.ts"
+          ]
+        },
         "src/server/repositories/security-situation-repository.ts": {
           "checkIpWhitelisted": [
             "src/proxy.ts"
@@ -171,6 +185,7 @@
       "publicSymbols": {
         "src/server/repositories/competition-repository.ts": [
           "listCompetitions",
+          "listCompetitionOptions",
           "getCompetitionById",
           "listPublicCompetitionSummaries",
           "countPublicCompetitions",

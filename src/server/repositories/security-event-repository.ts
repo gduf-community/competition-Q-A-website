@@ -25,7 +25,7 @@ const SECURITY_EVENT_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 let lastSecurityEventPruneAt = 0;
 
-function mapSecurityEventRow(
+export function mapSecurityEventRow(
   row: typeof securityEvents.$inferSelect,
 ): SecurityEventRecord {
   return {

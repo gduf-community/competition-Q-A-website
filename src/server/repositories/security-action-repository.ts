@@ -20,7 +20,7 @@ import { getDb } from "@/lib/db/client";
 import type { SQL } from "drizzle-orm";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 
-function mapSecurityActionRow(
+export function mapSecurityActionRow(
   row: typeof securityActions.$inferSelect,
 ): SecurityActionRecord {
   return {
@@ -197,6 +197,7 @@ export async function updateSecurityAction(input: {
   const db = getDb();
   const payload: Partial<typeof securityActions.$inferInsert> = {
     updatedAt: new Date(),
+    ruleProcessedAt: null,
   };
   if (input.status) payload.status = input.status;
   if (input.approvedBy !== undefined) payload.approvedBy = input.approvedBy;

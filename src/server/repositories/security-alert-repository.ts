@@ -142,6 +142,28 @@ export async function upsertSecurityAlert(input: SecurityAlertInput) {
   return mapSecurityAlertRow(inserted);
 }
 
+/** Preserve acknowledgement/resolve state while atomically merging a processor batch. */
+export async function upsertSecurityAlerts(inputs: SecurityAlertInput[], database?: Pick<ReturnType<typeof getDb>, "insert">) {
+  const unique = [...new Map(inputs.map(input => [input.fingerprint, input])).values()];
+  if (!unique.length) return [];
+  if (isDemoDataEnabled()) return Promise.all(unique.map(input => upsertSecurityAlert(input)));
+  const rows = await (database ?? getDb()).insert(securityAlerts).values(unique.map(input => ({
+    alertType: input.alertType, severity: input.severity, status: "new", ruleId: input.ruleId,
+    targetType: input.targetType, targetValue: input.targetValue, summary: input.summary,
+    suggestedAction: input.suggestedAction ?? null, eventCount: input.eventCount,
+    firstSeenAt: input.firstSeenAt, lastSeenAt: input.lastSeenAt, evidenceJson: input.evidence ?? {}, fingerprint: input.fingerprint,
+  }))).onConflictDoUpdate({ target: securityAlerts.fingerprint, set: {
+    alertType: sql`excluded.alert_type`, severity: sql`excluded.severity`, ruleId: sql`excluded.rule_id`,
+    targetType: sql`excluded.target_type`, targetValue: sql`excluded.target_value`, summary: sql`excluded.summary`,
+    suggestedAction: sql`excluded.suggested_action`, eventCount: sql`excluded.event_count`,
+    firstSeenAt: sql`excluded.first_seen_at`, lastSeenAt: sql`excluded.last_seen_at`, evidenceJson: sql`excluded.evidence_json`, updatedAt: new Date(),
+  }, setWhere: sql`(${securityAlerts.alertType}, ${securityAlerts.severity}, ${securityAlerts.ruleId}, ${securityAlerts.targetType}, ${securityAlerts.targetValue},
+    ${securityAlerts.summary}, ${securityAlerts.suggestedAction}, ${securityAlerts.eventCount}, ${securityAlerts.firstSeenAt}, ${securityAlerts.lastSeenAt}, ${securityAlerts.evidenceJson})
+    is distinct from (excluded.alert_type, excluded.severity, excluded.rule_id, excluded.target_type, excluded.target_value,
+    excluded.summary, excluded.suggested_action, excluded.event_count, excluded.first_seen_at, excluded.last_seen_at, excluded.evidence_json)` }).returning();
+  return rows.map(mapSecurityAlertRow);
+}
+
 export async function listSecurityAlerts(filter: SecurityAlertFilter = {}) {
   const page = normalizePage(filter.page, 1);
   const pageSize = normalizePageSize(filter.pageSize, 20);
