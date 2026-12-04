@@ -923,6 +923,10 @@ test("actual HTTP success and auth denial retain headers; legacy pages belong on
   assert.equal((await session.json()).user.role, "super_admin");
   const denied = await request("/api/me/session");
   assert.equal(denied.status, 401); assertSecurity(denied, true);
+  const deniedNotices = await request("/api/admin/notices");
+  assert.equal(deniedNotices.status, 401); assertSecurity(deniedNotices, true);
+  const invalidNoticeId = await request("/api/admin/notices?id=invalid", { headers: { cookie: adminCookie } });
+  assert.equal(invalidNoticeId.status, 400); assertSecurity(invalidNoticeId, true);
   for (const route of ["/", "/login", "/register", "/competitions", "/me", "/admin"]) {
     const removed = await fetch(apiOrigin + route, { redirect: "manual" });
     assert.equal(removed.status, 404);

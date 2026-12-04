@@ -18,6 +18,30 @@ const entry = "src/app/api/sample/route.ts";
 const guard = "src/lib/security/api-guard.ts#withApiGuard";
 const negative = { file: "tests/unit/sample.test.ts", name: "denies anonymous and foreign objects" };
 
+test("script witnesses follow called module functions without following unused bodies or local shadows", () => {
+  const script = "scripts/migrate-club-workflow.ts";
+  const proof = script + "#migrateClubWorkflow";
+  for (const [source, expected] of [
+    ["function migrateClubWorkflow(){};async function main(){await migrateClubWorkflow()};main();", true],
+    ["function migrateClubWorkflow(){};async function unused(){await migrateClubWorkflow()};", false],
+    ["function migrateClubWorkflow(){};async function main(){function migrateClubWorkflow(){};await migrateClubWorkflow()};main();", false],
+  ]) {
+    const graph = sourceGraph(new Map([[script, source]]));
+    assert.equal(Boolean(graph.witnesses(script).get(proof)?.has("audit")), expected);
+  }
+});
+
+test("asset projection CLI refuses missing explicit database or unknown options before connecting", () => {
+  for (const [args, database, expected] of [
+    [[], "", /Explicit DATABASE_URL is required/],
+    [["--drop"], "postgres://synthetic:synthetic@127.0.0.1:1/asset_backfill_test", /Usage: assets:backfill/],
+  ]) {
+    assert.throws(() => execFileSync(process.execPath, ["--import", "tsx", "scripts/backfill-rich-text-assets.ts", ...args], {
+      env: { ...process.env, DATABASE_URL: database }, stdio: "pipe",
+    }), error => expected.test(error.stderr?.toString() ?? ""));
+  }
+});
+
 test("gallery security evidence follows current SQL and rejects bypassed final qualification", () => {
   const files = workingFiles(process.cwd());
   const route = "src/app/api/awards/years/[year]/[competitionId]/route.ts";

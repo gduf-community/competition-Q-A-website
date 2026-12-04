@@ -156,6 +156,9 @@ function consumesRegistrationScope(call, sourceModule) {
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
+  // These exact implementations enforce the integrated aggregate/stream bounds.
+  ["src/app/api/admin/analytics/route.ts#GET", ["responseLimit"]],
+  ["src/server/services/security-situation-live-service.ts#openSituationLiveStream", ["responseLimit"]],
   // Reviewed gallery SQL projections: approved rows joined to live users/events; C rechecks after assets.
   ...["listAwardYearSummaries", "listAwardCompetitionsByYear", "finalizeAwardCompetitionPage"].map(symbol =>
     [`src/server/repositories/award-gallery-repository.ts#${symbol}`, ["authorization", "currentPermissions", "sensitiveData"]]),
@@ -181,6 +184,7 @@ const mechanismControls = new Map([
     [`src/server/repositories/club-repository.ts#${symbol}`, ["sensitiveData"]]),
   ...["listClubContents", "listContentsForReview", "listClubAdmins", "getClubContacts"].map(symbol =>
     [`src/server/repositories/club-repository.ts#${symbol}`, ["responseLimit", "sensitiveData"]]),
+  ["src/server/repositories/club-repository.ts#listManagedClubContentSummaries", ["responseLimit", "sensitiveData"]],
   ["src/server/repositories/club-repository.ts#getPublishedClubContentById", ["authorization", "currentPermissions", "responseLimit"]],
   ["src/server/repositories/club-repository.ts#listPublishedClubContents", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
   ["src/app/api/clubs/[slug]/contents/[id]/route.ts#toPublicClubContent", ["sensitiveData"]],
@@ -204,6 +208,8 @@ const mechanismControls = new Map([
   ["src/app/api/me/award-certificates/route.ts#readAwardFormData", ["bodyLimit"]],
   ["src/server/permissions/competition-permissions.ts#assertCanEditCompetitionContent", ["authorization"]],
   ["src/server/services/public-asset-service.ts#getPublicAssetVersion", ["authorization", "currentPermissions", "sensitiveData"]],
+  ...["currentPublicAssetVersion", "resolvePublicAssetUrls"].map(symbol =>
+    [`src/server/services/public-asset-service.ts#${symbol}`, ["authorization", "currentPermissions", "sensitiveData"]]),
   // Private object policy owns every scope and revalidates the request session and references after I/O.
   ["src/server/services/upload-download-service.ts#readPrivateUploadService", ["authorization", "currentPermissions", "sensitiveData"]],
   ["src/server/repositories/award-showcase-repository.ts#filterCurrentlyApprovedAwards", ["authorization", "currentPermissions"]],
@@ -217,6 +223,7 @@ const mechanismControls = new Map([
   ["src/server/repositories/award-showcase-repository.ts#searchAwardMemberCandidates", ["responseLimit", "sensitiveData"]],
   ...[
     "src/app/api/admin/award-certificates/[id]/review/route.ts#reviewSchema",
+    "src/app/api/admin/notices/route.ts#noticeIdSchema",
     "src/app/api/admin/award-certificates/[id]/route.ts#updateAwardShowcaseSchema",
     "src/app/api/me/award-certificates/[id]/members/route.ts#addMembersSchema",
     "src/app/api/me/award-certificates/route.ts#awardUploadSchema",
@@ -253,6 +260,7 @@ const mechanismControls = new Map([
     .map(symbol => [`src/server/repositories/application-commands.ts#${symbol}`, ["authorization", "currentPermissions", "audit"]]),
   ["src/server/repositories/application-commands.ts#cancelApplicationByApplicant", ["authorization", "currentPermissions", "audit", "stateMachine"]],
   ["src/server/repositories/application-commands.ts#reviewApplication", ["audit"]],
+  ["src/server/repositories/application-commands.ts#bulkReviewApplications", ["audit"]],
   ["src/lib/security/spreadsheet.ts#neutralizeSpreadsheetCell", ["sensitiveData"]],
 ]);
 const code = /\.(?:[cm]?[jt]sx?)$/;
@@ -419,7 +427,9 @@ export function sourceGraph(files) {
       const shadowed = new Set();
       function collectLocalBindings(current) {
         if (current !== node && ts.isFunctionDeclaration(current)) {
-          if (current.name) shadowed.add(current.name.text);
+          // Script entrypoints call their own module-level functions. Only a
+          // function-local declaration shadows a canonical module binding.
+          if (!ts.isSourceFile(node) && current.name) shadowed.add(current.name.text);
           return; // Its name is hoisted here; the unused function body is not traversed below.
         }
         if (current !== node && (ts.isArrowFunction(current) || ts.isFunctionExpression(current)) && ts.isVariableDeclaration(current.parent)) return;
