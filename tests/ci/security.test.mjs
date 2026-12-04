@@ -25,6 +25,8 @@ test("script witnesses follow called module functions without following unused b
     ["function migrateClubWorkflow(){};async function main(){await migrateClubWorkflow()};main();", true],
     ["function migrateClubWorkflow(){};async function unused(){await migrateClubWorkflow()};", false],
     ["function migrateClubWorkflow(){};async function main(){function migrateClubWorkflow(){};await migrateClubWorkflow()};main();", false],
+    ["function migrateClubWorkflow(){};{function migrateClubWorkflow(){};migrateClubWorkflow();}", false],
+    ["function migrateClubWorkflow(){};if(true){function migrateClubWorkflow(){};migrateClubWorkflow();}", false],
   ]) {
     const graph = sourceGraph(new Map([[script, source]]));
     assert.equal(Boolean(graph.witnesses(script).get(proof)?.has("audit")), expected);

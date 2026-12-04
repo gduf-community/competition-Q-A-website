@@ -429,7 +429,7 @@ export function sourceGraph(files) {
         if (current !== node && ts.isFunctionDeclaration(current)) {
           // Script entrypoints call their own module-level functions. Only a
           // function-local declaration shadows a canonical module binding.
-          if (!ts.isSourceFile(node) && current.name) shadowed.add(current.name.text);
+          if ((!ts.isSourceFile(node) || current.parent !== node) && current.name) shadowed.add(current.name.text);
           return; // Its name is hoisted here; the unused function body is not traversed below.
         }
         if (current !== node && (ts.isArrowFunction(current) || ts.isFunctionExpression(current)) && ts.isVariableDeclaration(current.parent)) return;

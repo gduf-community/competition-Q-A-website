@@ -271,7 +271,7 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "611f4119dc170d67ec7576a567e535467816395ba212c640c673fe3289bb72f5",
+      "sha256": "854f7f41bc5cf8bd95a92a9d9e74b6c279d4663109c68a0628036fed280080a2",
       "scope": "2026-12-04 integration: retain consumed-denial, guard-option and local-shadow rejection rules. Explicitly register the reviewed batched public-reference, club summary, bulk-audit, UUID and aggregate/SSE bound mechanisms; follow actually called script module functions while still ignoring unused bodies and rejecting function-local shadows. Baseline and scanner exceptions are unchanged.",
       "controls": {
         "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
@@ -3935,6 +3935,10 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/applications.test.ts",
+          "name": "admin performance: dashboard aggregates preserve scoped counts and empty buckets"
         }
       ],
       "reviewNotes": "getSessionUser({requireCurrentAuthorization:true}) is the first awaited const and the immediately following id guard returns 401. This bypasses environment/JWT-role fallback and rehydrates current persisted identity/grants. canAccessDashboard then rejects denied roles; output filters competition/application/notice aggregates to current scope and returns only fixed numeric buckets. Authorization-store failure cannot release dashboard data. The current reader is credited only in this exact consumed shape, never merely because called."
