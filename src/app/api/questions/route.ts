@@ -38,12 +38,12 @@ export async function GET(request: Request) {
       const result = await searchPublicQuestions(competitionId, query, status ?? undefined);
       if (!result) return Response.json({ message: "比赛不存在。" }, { status: 404 });
       return Response.json({ ...result, competitionId, filters: { ...(status ? { status } : {}) }, questions: result.items.map(hit => hit.item),
-        page: query.page, pageSize: query.pageSize, hasMore: query.page * query.pageSize < result.total });
+        page: query.page, pageSize: query.pageSize, hasMore: query.page * query.pageSize < result.total, searchCapabilities: { regex: isPublicRegexEnabled() } });
     }
     const query = querySchema.parse(Object.fromEntries(url.searchParams));
     const competition = await getCompetitionById(query.competitionId);
     if (!competition || ["draft", "archived"].includes(competition.status)) return Response.json({ message: "比赛不存在。" }, { status: 404 });
-    const questions = await listQuestionsByCompetition(query.competitionId, { limit: query.pageSize + 1, offset: (query.page - 1) * query.pageSize });
+    const questions = await listQuestionsByCompetition(query.competitionId, { limit: query.pageSize + 1, offset: (query.page - 1) * query.pageSize, summary: true });
     return Response.json({ questions: questions.slice(0, query.pageSize), page: query.page, pageSize: query.pageSize, hasMore: questions.length > query.pageSize });
   });
 }

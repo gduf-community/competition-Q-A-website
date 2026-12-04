@@ -5,6 +5,7 @@ import { hasGlobalDashboardScope, isAdminRole } from "@/lib/auth/authorization";
 import { resolveValidOperatorUserId } from "@/lib/auth/operator-session";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { getApplicationById, getApplicationAccessMetadata } from "@/server/repositories/application-repository";
@@ -44,7 +45,9 @@ export async function POST(
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await params;
-      const body = reviewSchema.parse(await guardedRequest.json());
+      const input = await readApplicationJson(guardedRequest);
+      if (input instanceof Response) return input;
+      const body = reviewSchema.parse(input);
 
       const metadata = await getApplicationAccessMetadata(id);
       if (metadata) assertCanReadRegistrationPII(sessionUser, metadata.competitionId);
@@ -71,7 +74,7 @@ export async function POST(
       }
 
       const operatorUserId = await resolveValidOperatorUserId(sessionUser);
-      if (!operatorUserId) {
+      if (!operatorUserId || !Number.isSafeInteger(sessionUser.sessionVersion) || !sessionUser.sessionExpiresAt || sessionUser.sessionExpiresAt <= Date.now()) {
         return NextResponse.json(
           { message: "登录会话已失效，请重新登录后重试。" },
           { status: 401 },
@@ -88,6 +91,8 @@ export async function POST(
           role: sessionUser.role,
           roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+          sessionVersion: sessionUser.sessionVersion,
+          sessionExpiresAt: sessionUser.sessionExpiresAt,
         },
         comment: sanitizePlainText(body.comment),
       });

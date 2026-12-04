@@ -39,15 +39,18 @@ function fixture(mode: Mode = "active", role = "super_admin", clubScopes: string
     "@/lib/db/config": { isDemoDataEnabled: () => false, isDatabaseConfigured: () => true },
     "@/lib/db/schema": { users: { id: "id" }, roleAssignments: { userId: "userId", revokedAt: "revokedAt", expiresAt: "expiresAt" } },
     "@/lib/db/client": { getDb: () => ({
-      query: { users: { findFirst: async () => {
+      select: () => ({ from: () => ({ leftJoin: () => ({ where: async () => {
         state.currentUserReads++;
         if (mode === "store-error") throw new Error("SyntheticAuthorizationStoreFailure");
-        return storedUser;
-      } } },
-      select: () => ({ from: () => ({ where: async () => mode === "revoked" ? [] : [
-        { role, scopeType: "global", revokedAt: null, expiresAt: null },
-        ...clubScopes.map(clubSlug => ({ role: "club_admin", scopeType: "club", clubSlug, revokedAt: null, expiresAt: null })),
-      ] }) }),
+        // The real JOIN filters disabled users, but retains an active user with
+        // a null assignment when all grants have been revoked.
+        if (mode === "disabled") return [];
+        const assignments = mode === "revoked" ? [] : [
+          { id: "global-grant", userId: actorId, role, scopeType: "global", competitionId: null, clubSlug: null, revokedAt: null, expiresAt: null },
+          ...clubScopes.map(clubSlug => ({ id: "club-" + clubSlug, userId: actorId, role: "club_admin", scopeType: "club", clubSlug, competitionId: null, revokedAt: null, expiresAt: null })),
+        ];
+        return assignments.length ? assignments.map(assignment => ({ user: storedUser, assignment })) : [{ user: storedUser, assignment: null }];
+      } }) }) }),
     }) },
     "@/lib/security/personal-data": { resolveStoredEmail: () => "synthetic@example.invalid" },
     "@/lib/data/clubs": { clubsData: [{ id: clubSlug }] },

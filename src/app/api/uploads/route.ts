@@ -17,7 +17,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
 import { assertUploadAllowedForScope } from "@/lib/storage/upload-policy";
-import { readUploadedFile } from "@/lib/storage/storage-driver";
+import { readUploadedFile, headUploadedFile } from "@/lib/storage/storage-driver";
 import { normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { assertCanEditCompetitionContent } from "@/server/permissions/competition-permissions";
@@ -217,7 +217,16 @@ async function getUpload(request: Request) {
         } }, "privateNoStore"),
       });
     };
+    const sendHead = (metadata: Awaited<ReturnType<typeof headUploadedFile>>) => new NextResponse(null, {
+      headers: { "Content-Type": metadata.mimeType, "Content-Length": String(metadata.sizeBytes),
+        "Content-Disposition": `${metadata.mimeType.startsWith("image/") ? "inline" : "attachment"}; filename="${encodeURIComponent(parsedStorageKey.fileName)}"` },
+    });
     if (isPublicScope) {
+      if (request.method === "HEAD") {
+        const metadata = await headUploadedFile(storageKey, request.signal);
+        if (publicVersion !== await getPublicAssetVersion(storageKey)) return NextResponse.json({ message: "File not found." }, { status: 404 });
+        return sendHead(metadata);
+      }
       const file = await readUploadedFile(parsedStorageKey.storageKey);
       if (publicVersion !== await getPublicAssetVersion(storageKey)) {
         return NextResponse.json({ message: "File not found." }, { status: 404 });
@@ -231,6 +240,10 @@ async function getUpload(request: Request) {
         return NextResponse.json({ message: "File unavailable." }, { status: isUploadNotFoundError(error) ? 404 : 503 });
       },
     }, async () => {
+      if (request.method === "HEAD") {
+        const metadata = await readPrivateUploadService(parsedStorageKey.storageKey, { head: true, signal: request.signal });
+        return metadata ? sendHead(metadata) : NextResponse.json({ message: "Forbidden." }, { status: 403 });
+      }
       const file = await readPrivateUploadService(parsedStorageKey.storageKey);
       return file ? sendFile(file) : NextResponse.json({ message: "Forbidden." }, { status: 403 });
     });

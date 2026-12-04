@@ -12,7 +12,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const notice = await getNoticeById(id);
+    const notice = await getNoticeById(id, { summary: true });
     if (
       !notice ||
       notice.status !== "published" ||
@@ -67,7 +67,7 @@ export async function POST(
         reader.releaseLock();
       }
     }
-    const notice = await getNoticeById(parsed.data);
+    const notice = await getNoticeById(parsed.data, { summary: true });
     if (!notice || notice.status !== "published" || !notice.competitionId ||
       (notice.expiresAt && new Date(notice.expiresAt).getTime() <= Date.now())) {
       return NextResponse.json({ message: "通知不存在。" }, { status: 404 });

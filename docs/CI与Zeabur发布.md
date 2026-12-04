@@ -4,6 +4,10 @@
 
 API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运行。普通 CI 不部署，不接触生产凭据；独立 release 工作流仍遵循原有边界。
 
+文档链接、源码生成的路由/Schema 索引与 Agent 文字预算由 `pnpm lint` 中的 `check:docs` 执行。报名安全证据只识别实际消费的拒绝结果、显式当前授权和 awaited 审计操作；[可执行反例](../tests/ci/security.test.mjs)验证未使用、未等待和局部同名绑定不能冒领安全能力。
+
+文档链接、源码生成的路由/Schema 索引与 Agent 文字预算由 `pnpm lint` 中的 `check:docs` 执行。报名安全证据只识别实际消费的拒绝结果、显式当前授权和 awaited 审计操作；[可执行反例](../tests/ci/security.test.mjs)验证未使用、未等待和局部同名绑定不能冒领安全能力。
+
 ## API 检查与产物
 
 [workflow](../.github/workflows/ci.yml)响应批准的 `pull_request_review` 或 `workflow_dispatch`。批准事件核对review提交、事件head/base与当前live PR一致，所有checkout、产物与 `CI approved` 状态绑定批准的精确HEAD；新提交不能沿用旧批准。手动 `base_sha` 填完整40位SHA做模块影响分析，留空检查全部模块。保留 plan、modules、quality、build、database，安全检查分别由 security-inheritance、dependency-audit、secret-scanning 和 sast 执行；`CI required` 要求全部成功。
@@ -19,6 +23,8 @@ PostgreSQL job 使用本次随机创建的 loopback 合成测试库，验证迁�
 API standalone 打包保留环境文件/外部链接拒绝与解包探针。runtime manifest 记录 unit、仓库、精确 SHA、companion SHA、平台/架构、锁文件与 payload SHA256；只上传 runtime.tar.gz 和 manifest，保留 14 天。产物用于核验，上传不会部署。
 
 ## 手动检查
+
+2026-12-04 整合候选将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为 [Web #248](https://github.com/gduf-community/ai-data-competitions-ui/pull/248) 的 `8863546fdedf2fb16a7eeb19e838a0d11b8e4919`。保留批准或手动触发规则；手动运行使用真实 main 的完整 `base_sha`，执行合成 PostgreSQL、实际消费者合同，以及普通/显式 Regex 两套 HTTP。此配置影响开发与 CI，不部署生产。
 
 ```bash
 gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <branch>
@@ -39,6 +45,8 @@ GitHub Actions 不修改 production ref、调用部署平台或执行生产迁�
 
 
 ## 安全继承与扫描门禁（API #162 第二阶段）
+
+2026-12-04 整合时确认实验摘要 `sourceBaselines.api` 的 40 位值是实际 Git commit，Gitleaks 将其误报为通用 API key。根 `.gitleaksignore` 仅记录原提交、报告路径、规则和行号的精确指纹；不排除目录、文件或规则，后续提交仍扫描，合成真实密钥自检继续执行。
 
 2026-10-31 第一阶段将原 `security` 拆为三个独立作业，并保留既有 `sast` 作业：
 

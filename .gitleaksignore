@@ -1,0 +1,3 @@
+# The historical ablation record's sourceBaselines.api is a Git commit SHA, not a credential.
+# Ignore only this immutable finding; new commits, lines and secrets remain scanned.
+7ee3a77b2f9ff9af14c4ae39069bee84182b9ec9:docs/archive/records/agent-context-ablation-2026-12-04.json:generic-api-key:6

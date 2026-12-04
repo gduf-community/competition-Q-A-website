@@ -8,5 +8,7 @@ export async function register() {
     const { observeDatabasePool } = await import("@/lib/db/pool-metrics");
     // Observe the configured lazy pool before any handler can acquire a client.
     observeDatabasePool();
+    const { startSecurityRuleProcessor } = await import("@/server/services/security-rule-engine");
+    startSecurityRuleProcessor();
   }
 }

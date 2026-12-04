@@ -18,6 +18,32 @@ const entry = "src/app/api/sample/route.ts";
 const guard = "src/lib/security/api-guard.ts#withApiGuard";
 const negative = { file: "tests/unit/sample.test.ts", name: "denies anonymous and foreign objects" };
 
+test("script witnesses follow called module functions without following unused bodies or local shadows", () => {
+  const script = "scripts/migrate-club-workflow.ts";
+  const proof = script + "#migrateClubWorkflow";
+  for (const [source, expected] of [
+    ["function migrateClubWorkflow(){};async function main(){await migrateClubWorkflow()};main();", true],
+    ["function migrateClubWorkflow(){};async function unused(){await migrateClubWorkflow()};", false],
+    ["function migrateClubWorkflow(){};async function main(){function migrateClubWorkflow(){};await migrateClubWorkflow()};main();", false],
+    ["function migrateClubWorkflow(){};{function migrateClubWorkflow(){};migrateClubWorkflow();}", false],
+    ["function migrateClubWorkflow(){};if(true){function migrateClubWorkflow(){};migrateClubWorkflow();}", false],
+  ]) {
+    const graph = sourceGraph(new Map([[script, source]]));
+    assert.equal(Boolean(graph.witnesses(script).get(proof)?.has("audit")), expected);
+  }
+});
+
+test("asset projection CLI refuses missing explicit database or unknown options before connecting", () => {
+  for (const [args, database, expected] of [
+    [[], "", /Explicit DATABASE_URL is required/],
+    [["--drop"], "postgres://synthetic:synthetic@127.0.0.1:1/asset_backfill_test", /Usage: assets:backfill/],
+  ]) {
+    assert.throws(() => execFileSync(process.execPath, ["--import", "tsx", "scripts/backfill-rich-text-assets.ts", ...args], {
+      env: { ...process.env, DATABASE_URL: database }, stdio: "pipe",
+    }), error => expected.test(error.stderr?.toString() ?? ""));
+  }
+});
+
 test("gallery security evidence follows current SQL and rejects bypassed final qualification", () => {
   const files = workingFiles(process.cwd());
   const route = "src/app/api/awards/years/[year]/[competitionId]/route.ts";
@@ -484,6 +510,156 @@ test("a session reader cannot prove authentication or current permissions", () =
   for (const control of ["authentication", "currentPermissions"]) {
     assert.ok(errors.some(message => message.includes(control + " evidence does not match")));
   }
+});
+
+test("registration JSON evidence requires an awaited result and an immediate returned Response denial", () => {
+  const reader = "src/lib/security/application-json.ts#readApplicationJson";
+  for (const [body, accepted] of [
+    ['const input=await read(request); if(input instanceof Response)return input;', true],
+    ['const input=await read(request).catch(()=>({})); if(input instanceof Response)return input;', true],
+    ['await read(request);', false],
+    ['const input=read(request); if(input instanceof Response)return input;', false],
+    ['const input=await read(request);', false],
+    ['let input=await read(request); if(input instanceof Response)return input;', false],
+    ['const input=await read(request); if(input instanceof Response)return new Response("ignored");', false],
+    ['const input=await read(request); if(other instanceof Response)return input;', false],
+    ['const input=await read(request); if(input instanceof FakeResponse)return input;', false],
+    ['const input=await read(request); if(input instanceof Response && extra)return input;', false],
+    ['const input=await read(request).catch(()=>({approved:true})); if(input instanceof Response)return input;', false],
+    ['const input=await read(request).catch(()=>null); if(input instanceof Response)return input;', false],
+    ['const input=await read(request).catch(unknown); if(input instanceof Response)return input;', false],
+    ['const Response=FakeResponse; const input=await read(request); if(input instanceof Response)return input;', false],
+  ]) {
+    const { files } = fixture(`import {withApiGuard} from "@/lib/security/api-guard";
+      import {readApplicationJson as read} from "@/lib/security/application-json";
+      export function POST(request){return withApiGuard(request,{auth:true},async()=>{${body} return new Response("ok");});}`);
+    files.set("src/lib/security/application-json.ts", "export async function readApplicationJson(){return new Response(null,{status:413});}");
+    assert.equal(sourceGraph(files).witnesses(entry, "POST").get(reader)?.has("bodyLimit") ?? false, accepted, body);
+  }
+  const { files } = fixture('import {readApplicationJson} from "../lookalike"; export async function POST(request){const input=await readApplicationJson(request);if(input instanceof Response)return input;return new Response("ok");}');
+  files.set("src/app/api/lookalike.ts", "export async function readApplicationJson(){return {};}");
+  assert.ok(!sourceGraph(files).witnesses(entry, "POST").get("src/app/api/lookalike.ts#readApplicationJson")?.has("bodyLimit"));
+});
+
+test("current session evidence requires explicit current authorization and the first adjacent id/401 guard", () => {
+  const reader = "src/lib/auth/session.ts#getSessionUser";
+  const valid = 'const user=await getSessionUser({requireCurrentAuthorization:true}); if(!user.id)return Response.json({}, {status:401});';
+  for (const [body, accepted] of [
+    [valid, true],
+    [valid.replace("{requireCurrentAuthorization:true}", "{}"), false],
+    [valid.replace("true", "false"), false],
+    [valid.replace("{requireCurrentAuthorization:true}", "{requireCurrentAuthorization:true,...options}"), false],
+    [valid.replace("if(!user.id)return Response.json({}, {status:401});", ""), false],
+    [valid.replace("!user.id", "!other.id"), false],
+    [valid.replace("!user.id", "!user.name"), false],
+    [valid.replace("401", "403"), false],
+    [valid.replace("return Response.json", "Response.json"), false],
+    ["const before=true; " + valid, false],
+    ["if(extra){" + valid + "}", false],
+    [valid.replace("const user", "let user"), false],
+    [valid.replace("await getSessionUser", "getSessionUser"), false],
+    [valid.replace("if(!user.id)", "if(!user.id && extra)"), false],
+    [valid.replace("return Response.json", "return FakeResponse.json"), false],
+    ["const Response=FakeResponse; " + valid, false],
+  ]) {
+    const { files } = fixture(`import {getSessionUser} from "@/lib/auth/session"; export async function POST(request){${body}return new Response("private");}`);
+    files.set("src/lib/auth/session.ts", "export async function getSessionUser(){return {};}");
+    const caps = sourceGraph(files).witnesses(entry, "POST").get(reader);
+    for (const control of ["authentication", "currentPermissions"]) assert.equal(caps?.has(control) ?? false, accepted, body);
+    assert.equal(caps?.has("authorization") ?? false, false, body);
+  }
+});
+
+test("registration scope readers need a consumed empty-grant rejection and cannot borrow role capabilities", () => {
+  const reader = "src/server/permissions/registration-data-permissions.ts#getRegistrationDataScope";
+  for (const [body, accepted] of [
+    ['const scope=getRegistrationDataScope(user);if(!scope.grants.length)throw new RegistrationDataError("denied",403);', true],
+    ['const scope=getRegistrationDataScope(user);if(!scope.grants.length || extra)throw new RegistrationDataError("denied",403);', true],
+    ['getRegistrationDataScope(user);', false],
+    ['const scope=getRegistrationDataScope(user);', false],
+    ['const scope=getRegistrationDataScope(user);if(scope.grants.length)throw new RegistrationDataError("denied",403);', false],
+    ['const scope=getRegistrationDataScope(user);if(!scope.grants.length && extra)throw new RegistrationDataError("denied",403);', false],
+    ['const scope=getRegistrationDataScope(user);if(!other.grants.length)throw new RegistrationDataError("denied",403);', false],
+    ['const scope=getRegistrationDataScope(user);if(!scope.grants.length)throw new Error("not a denial response");', false],
+    ['const scope=getRegistrationDataScope(user);if(!scope.grants.length)throw new RegistrationDataError("wrong",400);', false],
+  ]) {
+    const { files } = fixture(`import {getRegistrationDataScope,RegistrationDataError} from "@/server/permissions/registration-data-permissions";export function POST(){${body}return new Response("private");}`);
+    files.set("src/server/permissions/registration-data-permissions.ts", "export function getRegistrationDataScope(){return {grants:[]};}export class RegistrationDataError extends Error{}");
+    const caps = sourceGraph(files).witnesses(entry, "POST").get(reader);
+    assert.equal(caps?.has("authorization") ?? false, accepted, body);
+    for (const control of controls.filter(control => control !== "authorization")) assert.ok(!caps?.has(control), control);
+  }
+});
+
+test("registration export audit evidence requires the actual awaited operation", () => {
+  const files = workingFiles(process.cwd());
+  const exported = "src/app/api/admin/applications/export/route.ts", audit = exported + "#persistExportOutcome";
+  const graph = sourceGraph(files);
+  assert.deepEqual([...graph.witnesses(exported, "GET").get(audit)], ["audit"]);
+  for (const replacement of ["persistExportOutcome(", "void persistExportOutcome(", "await ignoredAudit("]) {
+    const changed = new Map(files);
+    changed.set(exported, files.get(exported).replace("await persistExportOutcome(", replacement));
+    assert.ok(!sourceGraph(changed).witnesses(exported, "GET").get(audit)?.has("audit"), replacement);
+  }
+});
+
+test("registration evidence resolves each real method and never treats all session or schema readers as guards", () => {
+  const files = workingFiles(process.cwd()), graph = sourceGraph(files);
+  const reader = "src/lib/security/application-json.ts#readApplicationJson";
+  for (const [route, method] of [
+    ["src/app/api/applications/route.ts", "POST"],
+    ["src/app/api/applications/[id]/route.ts", "PUT"],
+    ["src/app/api/applications/[id]/withdraw/route.ts", "POST"],
+    ["src/app/api/admin/applications/route.ts", "POST"],
+    ["src/app/api/admin/applications/[id]/review/route.ts", "POST"],
+  ]) {
+    const caps = graph.witnesses(route, method);
+    assert.deepEqual([...caps.get(reader)], ["bodyLimit"], route);
+    assert.ok(caps.get(guard)?.has("currentPermissions"), route);
+  }
+  assert.ok(!graph.witnesses("src/app/api/admin/applications/route.ts", "GET").get(reader)?.has("bodyLimit"));
+  const session = graph.witnesses("src/app/api/admin/dashboard/route.ts", "GET").get("src/lib/auth/session.ts#getSessionUser");
+  assert.deepEqual([...session].sort(), ["authentication", "currentPermissions"]);
+  const scoped = graph.witnesses("src/app/api/admin/applications/route.ts", "GET").get("src/server/permissions/registration-data-permissions.ts#getRegistrationDataScope");
+  assert.deepEqual([...scoped], ["authorization"]);
+});
+
+test("local hoisted functions and aliases cannot impersonate reviewed security mechanisms", () => {
+  const mechanisms = [
+    [entry, 'import {getSessionUser} from "@/lib/auth/session";', 'const user=await getSessionUser({requireCurrentAuthorization:true});if(!user.id)return Response.json({}, {status:401});', "getSessionUser", "src/lib/auth/session.ts#getSessionUser", ["authentication", "currentPermissions"]],
+    [entry, 'import {readApplicationJson as read} from "@/lib/security/application-json";', 'const input=await read(request);if(input instanceof Response)return input;', "read", "src/lib/security/application-json.ts#readApplicationJson", ["bodyLimit"]],
+    [entry, 'import {readPrivateUploadService} from "@/server/services/upload-download-service";', "await readPrivateUploadService(request);", "readPrivateUploadService", "src/server/services/upload-download-service.ts#readPrivateUploadService", ["authorization", "currentPermissions", "sensitiveData"]],
+    ["src/app/api/admin/applications/export/route.ts", "async function persistExportOutcome(){}", "await persistExportOutcome();", "persistExportOutcome", "src/app/api/admin/applications/export/route.ts#persistExportOutcome", ["audit"]],
+  ];
+  for (const [route, prefix, call, name, proof, capabilities] of mechanisms) {
+    for (const [local, accepted] of [
+      ["", true],
+      [`function ${name}(){return {};}`, false],
+      [`const ${name}=()=>({});`, false],
+      [`const {replacement:${name}}={replacement:()=>({})};`, false],
+      [`class ${name}{}`, false],
+    ]) {
+      const files = new Map([
+        [route, `${prefix} export async function POST(request){${call}${local}return new Response("private");}`],
+        ["src/lib/auth/session.ts", "export function getSessionUser(){}"],
+        ["src/lib/security/application-json.ts", "export function readApplicationJson(){}"],
+        ["src/server/services/upload-download-service.ts", "export function readPrivateUploadService(){}"],
+      ]);
+      const caps = sourceGraph(files).witnesses(route, "POST").get(proof);
+      for (const capability of capabilities) assert.equal(caps?.has(capability) ?? false, accepted, proof + " " + local);
+    }
+    if (name === "getSessionUser") continue; // Its consuming id guard must start the method itself.
+    const files = new Map([
+      [route, `${prefix} import {withApiGuard} from "@/lib/security/api-guard";export function POST(request){return withApiGuard(request,{auth:true},async(${name})=>{${call}return new Response("private");});}`],
+      ["src/lib/security/application-json.ts", "export function readApplicationJson(){}"],
+      ["src/server/services/upload-download-service.ts", "export function readPrivateUploadService(){}"],
+      ["src/lib/security/api-guard.ts", "export function withApiGuard(){}"],
+    ]);
+    for (const capability of capabilities) assert.ok(!sourceGraph(files).witnesses(route, "POST").get(proof)?.has(capability), proof + " callback parameter");
+  }
+  const { files } = fixture('import {readApplicationJson as read} from "@/lib/security/application-json";export async function POST(request){const input=await read(request);if(input instanceof Response)return input;return new Response("ok");}export function GET(){function read(){}return new Response("other method");}');
+  files.set("src/lib/security/application-json.ts", "export function readApplicationJson(){}");
+  assert.ok(sourceGraph(files).witnesses(entry, "POST").get("src/lib/security/application-json.ts#readApplicationJson")?.has("bodyLimit"), "an unrelated method does not shadow this method");
 });
 
 test("boolean role predicates prove authorization only when the rejected branch denies access", () => {

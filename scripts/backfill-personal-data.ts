@@ -6,6 +6,7 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { registrationTeamMembers, users } from "@/lib/db/schema";
 import {
   buildProtectedUserFields,
+  maskEmail,
   resolveStoredEmail,
   resolveStoredPhone,
   resolveStoredStudentNo,
@@ -138,6 +139,7 @@ async function backfillUsers() {
       id: users.id,
       email: users.email,
       emailHash: users.emailHash,
+      emailMasked: users.emailMasked,
       emailCiphertext: users.emailCiphertext,
       studentNo: users.studentNo,
       studentNoHash: users.studentNoHash,
@@ -156,6 +158,8 @@ async function backfillUsers() {
 
   for (const row of rows) {
     const protectedFields = buildUserFieldUpdates(row);
+    const email = resolveRecoverableEmail(row);
+    if (email && row.emailMasked !== maskEmail(email)) protectedFields.emailMasked = maskEmail(email);
 
     if (Object.keys(protectedFields).length === 0) {
       if (hasShadowWithoutCiphertext(row)) {

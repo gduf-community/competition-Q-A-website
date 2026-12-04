@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
-import { normalizeSearchText, type SearchMode } from "@/lib/search";
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { escapeLikePattern, normalizeSearchText, type SearchMode } from "@/lib/search";
 
 import { buildSignupEmailCodeIdentifier } from "@/lib/auth/email-verification";
 import { buildPasswordResetIdentifier } from "@/lib/auth/password-reset";
@@ -53,6 +53,7 @@ export interface AdminUserRecord {
 
 interface ListAdminUsersOptions {
   userId?: string;
+  userIds?: string[];
   keyword?: string;
   mode?: SearchMode;
   canSearchExactEmail?: boolean;
@@ -196,7 +197,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
         status: usersTable.status,
       })
       .from(usersTable)
-      .where(options.userId ? eq(usersTable.id, options.userId) : undefined)
+      .where(options.userId ? eq(usersTable.id, options.userId) : options.userIds ? (options.userIds.length ? inArray(usersTable.id, options.userIds) : sql`false`) : undefined)
       .orderBy(desc(usersTable.createdAt)),
     db
       .select({
@@ -209,7 +210,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
         expiresAt: roleAssignments.expiresAt,
       })
       .from(roleAssignments)
-      .where(buildActiveAssignmentFilter(options.userId)),
+      .where(and(buildActiveAssignmentFilter(options.userId), options.userIds ? (options.userIds.length ? inArray(roleAssignments.userId, options.userIds) : sql`false`) : undefined)),
   ]);
 
   const competitionIds = roleRows
@@ -305,6 +306,78 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
 export async function getAdminUserById(userId: string, reader?: UserReader) {
   const users = await listAdminUsers({ userId }, reader);
   return users.find((item) => item.id === userId);
+}
+
+/** Filter before hydration; historical missing email projections alone use a bounded scan. */
+export async function listAdminUserPage(options: ListAdminUsersOptions, page: number, pageSize: number) {
+  if (isDemoDataEnabled()) {
+    const all = await listAdminUsers(options);
+    return { users: all.slice((page - 1) * pageSize, page * pageSize), total: all.length, page, pageSize };
+  }
+  return getDb().transaction(async tx => {
+    const rawKeyword = options.keyword?.trim().toLowerCase() ?? "";
+    const q = normalizeSearchText(rawKeyword, options.mode);
+    const textMatches = (text: string) => options.mode === "exact" ? normalizeSearchText(text, "exact") === q : normalizeSearchText(text).includes(q);
+    let keywordCondition: SQL | undefined;
+    if (rawKeyword) {
+      const fallbackIds: string[] = [];
+      let cursor: string | undefined;
+      // PostgreSQL lower() follows the database collation. In C databases it
+      // leaves Greek/Latin capitals unchanged, unlike the existing JS matcher.
+      // Read only minimal exceptional fields and keep those comparisons in JS.
+      const exceptionalText = String.raw`[^\u0001-\u007f\u3400-\u9fff]`;
+      const fallbackRows = or(isNull(usersTable.emailMasked),
+        sql`normalize(${usersTable.emailMasked}, NFKC) ~ ${exceptionalText}`,
+        !rawKeyword.includes("@") ? sql`normalize(${usersTable.name}, NFKC) ~ ${exceptionalText}` : undefined,
+        !rawKeyword.includes("@") ? sql`normalize(${usersTable.college}, NFKC) ~ ${exceptionalText}` : undefined);
+      for (;;) {
+        const missing = await tx.select({ id: usersTable.id, name: usersTable.name, college: usersTable.college,
+          emailMasked: usersTable.emailMasked, email: usersTable.email,
+          emailHash: usersTable.emailHash, emailCiphertext: usersTable.emailCiphertext }).from(usersTable)
+          .where(and(fallbackRows, cursor ? gt(usersTable.id, cursor) : undefined)).orderBy(asc(usersTable.id)).limit(250);
+        for (const row of missing) {
+          const email = row.emailMasked === null ? resolveStoredEmail(row) : "";
+          const masked = row.emailMasked ?? maskEmail(email) ?? "";
+          const matches = rawKeyword.includes("@")
+            ? masked.toLowerCase().includes(rawKeyword) || (options.canSearchExactEmail && email.toLowerCase() === rawKeyword)
+            : [row.name, row.college ?? "-", masked].some(textMatches);
+          if (matches) fallbackIds.push(row.id);
+        }
+        if (missing.length < 250) break;
+        cursor = missing[missing.length - 1].id;
+      }
+      const normalized = (column: SQL) => {
+        const trimmed = sql`regexp_replace(normalize(${column}, NFKC), '^\\s+|\\s+$', '', 'g')`;
+        return options.mode === "exact" ? sql`lower(${trimmed})` : sql`lower(regexp_replace(${trimmed}, '\\s+', ' ', 'g'))`;
+      };
+      const matchColumn = (column: SQL) => and(sql`normalize(${column}, NFKC) !~ ${exceptionalText}`,
+        options.mode === "exact" ? sql`${normalized(column)} = ${q}` : sql`${normalized(column)} like ${`%${escapeLikePattern(q)}%`} escape '!'`);
+      const maskedMatch = rawKeyword.includes("@")
+        ? and(sql`normalize(${usersTable.emailMasked}, NFKC) !~ ${exceptionalText}`, sql`lower(${usersTable.emailMasked}) like ${`%${escapeLikePattern(rawKeyword)}%`} escape '!'`)
+        : matchColumn(sql`${usersTable.emailMasked}`);
+      const emailMatch = rawKeyword.includes("@") && options.canSearchExactEmail ? or(eq(usersTable.emailHash, hashEmailLookup(rawKeyword)), and(sql`normalize(${usersTable.email}, NFKC) !~ ${exceptionalText}`, sql`lower(${usersTable.email}) = ${rawKeyword}`)) : undefined;
+      const fallbackMatch = fallbackIds.length ? sql`${usersTable.id} in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(fallbackIds)}::jsonb) as value)` : undefined;
+      if (rawKeyword.includes("@")) keywordCondition = or(maskedMatch, emailMatch, fallbackMatch);
+      else {
+        const statuses = (Object.keys(adminUserStatusSearchMap) as PlatformUser["status"][]).filter(status => adminUserStatusSearchMap[status].some(textMatches));
+        const storedRoles: UserRole[] = ["super_admin", "business_admin", "competition_admin", "analytics_viewer", "security_admin", "temporary_admin", "content_editor", "supervisor", "student_user", "club_admin"];
+        const matchingRoles = storedRoles.flatMap(role => (["global", "competition", "club"] as const).filter(scopeType => {
+          const normalizedRole = scopeType === "club" ? role : normalizeUserRole(role);
+          return [normalizedRole, getRoleLabel(normalizedRole)].some(textMatches);
+        }).map(scopeType => and(eq(roleAssignments.role, role), eq(roleAssignments.scopeType, scopeType))!));
+        const roleMatch = matchingRoles.length ? sql`exists(select 1 from ${roleAssignments} where ${and(eq(roleAssignments.userId, usersTable.id), buildActiveAssignmentFilter(), or(...matchingRoles))})` : undefined;
+        const fallbackStudent = ["student_user", getRoleLabel("student_user")].some(textMatches) ? sql`not exists(select 1 from ${roleAssignments} where ${and(eq(roleAssignments.userId, usersTable.id), buildActiveAssignmentFilter())})` : undefined;
+        keywordCondition = or(matchColumn(sql`${usersTable.name}`), matchColumn(sql`coalesce(${usersTable.college}, '-')`), maskedMatch, fallbackMatch,
+          statuses.length ? inArray(usersTable.status, statuses) : undefined, roleMatch, fallbackStudent);
+      }
+    }
+    const [total] = await tx.select({ value: count() }).from(usersTable).where(keywordCondition);
+    const rows = await tx.select({ id: usersTable.id }).from(usersTable).where(keywordCondition)
+      .orderBy(desc(usersTable.createdAt), desc(usersTable.id)).limit(pageSize).offset((page - 1) * pageSize);
+    const users = await listAdminUsers({ userIds: rows.map(row => row.id) }, tx);
+    const byId = new Map(users.map(row => [row.id, row]));
+    return { users: rows.map(row => byId.get(row.id)!), total: total.value, page, pageSize };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function updateUserStatus(

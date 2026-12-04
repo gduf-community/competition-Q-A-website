@@ -1,7 +1,17 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { attachmentVisibilityEnum, competitionCtaTypeEnum, competitionRecognitionEnum, competitionStatusEnum, registrationModeEnum, userRoleEnum } from "./enums";
 import { sql } from "drizzle-orm";
 import { users } from "./users";
+
+export const publicPortalGenerations = pgTable("public_portal_generation", {
+  resource: varchar("resource", { length: 32 }).primaryKey(),
+  revision: bigint("revision", { mode: "bigint" }).default(sql`0`).notNull(),
+});
+
+export const richTextAssetProjections = pgTable("rich_text_asset_projection", {
+  contentStorageKey: varchar("content_storage_key", { length: 512 }).primaryKey(),
+  imageKeys: text("image_keys").array().notNull(),
+}, table => ({ imageKeysIdx: index("rich_text_asset_projection_keys_idx").using("gin", table.imageKeys) }));
 
 export const competitions = pgTable(
   "competition",
@@ -67,6 +77,15 @@ export const competitions = pgTable(
   (table) => ({
     slugUnique: uniqueIndex("competition_slug_unique").on(table.slug),
     statusIdx: index("competition_status_idx").on(table.status),
+    searchMissingIdx: index("competition_search_missing_idx").on(table.competitionYear, table.id).where(sql`${table.searchText} IS NULL`),
+    publicRegistrationBoundaryIdx: index("competition_public_registration_boundary_idx").on(table.registrationEndAt).where(sql`${table.status} NOT IN ('draft','archived')`),
+    publicEventBoundaryIdx: index("competition_public_event_boundary_idx").on(table.eventEndAt).where(sql`${table.status} NOT IN ('draft','archived')`),
+    searchTitleExactIdx: index("competition_search_title_exact_idx").on(sql`md5(COALESCE(${table.searchText} #>> '{fields,title,exact}', '') COLLATE "C")`),
+    searchCategoryExactIdx: index("competition_search_category_exact_idx").on(sql`md5(COALESCE(${table.searchText} #>> '{fields,category,exact}', '') COLLATE "C")`),
+    searchDepartmentExactIdx: index("competition_search_department_exact_idx").on(sql`md5(COALESCE(${table.searchText} #>> '{fields,department,exact}', '') COLLATE "C")`),
+    searchTitleFuzzyIdx: index("competition_search_title_fuzzy_idx").using("gin", sql`(COALESCE(${table.searchText} #>> '{fields,title,fuzzy}', '') COLLATE "C") gin_trgm_ops`),
+    searchCategoryFuzzyIdx: index("competition_search_category_fuzzy_idx").using("gin", sql`(COALESCE(${table.searchText} #>> '{fields,category,fuzzy}', '') COLLATE "C") gin_trgm_ops`),
+    searchDepartmentFuzzyIdx: index("competition_search_department_fuzzy_idx").using("gin", sql`(COALESCE(${table.searchText} #>> '{fields,department,fuzzy}', '') COLLATE "C") gin_trgm_ops`),
   }),
 );
 

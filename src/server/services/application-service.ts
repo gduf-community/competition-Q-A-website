@@ -6,8 +6,9 @@ import {
   sanitizePlainText,
 } from "@/lib/security/text-sanitize";
 import * as commands from "@/server/repositories/application-commands";
+export { BulkReviewUncertainCommitError } from "@/server/repositories/application-commands";
 import type { SubmitApplicationInput } from "@/server/repositories/application-commands";
-import { getApplicationById } from "@/server/repositories/application-repository";
+import { getApplicationById, getApplicationAccessMetadataBatch } from "@/server/repositories/application-repository";
 import {
   assertCanReviewApplications,
   type PermissionActor,
@@ -104,6 +105,8 @@ interface BulkReviewServiceInput {
     role: UserRole;
     roles?: UserRole[];
     scopedCompetitionIds?: string[];
+    sessionVersion?: number;
+    sessionExpiresAt?: number;
   };
   comment: string;
 }
@@ -117,8 +120,9 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
   assertCanReviewApplications(actor, input.competitionId);
   const sanitizedComment = sanitizePlainText(input.comment);
 
+  const applications = new Map((await getApplicationAccessMetadataBatch(input.ids)).map(row => [row.registrationNo, row]));
   for (const id of input.ids) {
-    const application = await getApplicationById(id);
+    const application = applications.get(id);
     if (!application) {
       throw new Error(`报名记录不存在：${id}`);
     }
@@ -134,5 +138,6 @@ export async function bulkReviewApplicationsService(input: BulkReviewServiceInpu
   return commands.bulkReviewApplications({
     ids: input.ids, competitionId: input.competitionId, action: input.action,
     operator: input.operator, comment: sanitizedComment,
+    preflight: [...applications.values()],
   });
 }

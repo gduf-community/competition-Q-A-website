@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "node scripts/build-api.mjs",
     "start": "node scripts/start-api.mjs",
-    "lint": "eslint . && node scripts/check-boundaries.mjs && node scripts/module-ci.mjs check",
+    "lint": "eslint . && node scripts/check-boundaries.mjs && node scripts/module-ci.mjs check && node scripts/check-docs.mjs",
     "test:boundaries": "node scripts/check-boundaries.mjs",
     "test:permissions": "node --import tsx scripts/permission-regression.mjs",
     "admin:create-debug": "node scripts/create-debug-admin.mjs",
@@ -39,11 +39,13 @@
     "check:framework": "node scripts/check-framework.mjs",
     "test:search": "node --import tsx --test tests/unit/search.test.ts",
     "search:backfill": "tsx scripts/backfill-search.ts",
+    "assets:backfill": "tsx scripts/backfill-rich-text-assets.ts",
     "release:ecs": "node scripts/release-ecs.mjs",
     "security:check": "node scripts/check-security.mjs",
     "security:audit": "node scripts/check-security.mjs audit build/security/audit.json",
     "security:sast": "node scripts/check-security.mjs sarif build/security/codeql",
-    "verify:feature": "node scripts/verify-feature.mjs"
+    "verify:feature": "node scripts/verify-feature.mjs",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.908.0",

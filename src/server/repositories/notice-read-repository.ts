@@ -53,8 +53,5 @@ export async function markNoticeIdsRead(userId: string, noticeIds: string[]) {
         readAt: new Date(),
       })),
     )
-    .onConflictDoUpdate({
-      target: [noticeReadStates.userId, noticeReadStates.noticeId],
-      set: { readAt: new Date() },
-    });
+    .onConflictDoNothing({ target: [noticeReadStates.userId, noticeReadStates.noticeId] });
 }

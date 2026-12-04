@@ -113,6 +113,7 @@ export function buildProtectedUserFields(input: {
       ? {
           email: email.legacyValue,
           emailHash: email.hash,
+          emailMasked: maskEmail(normalizeSensitiveValue("email", input.email!)),
           emailCiphertext: email.ciphertext,
         }
       : {}),
@@ -138,7 +139,9 @@ export function buildProtectedTeamMemberFields(input: {
   studentNo?: string | null;
   phone?: string | null;
 }) {
-  return buildProtectedUserFields(input);
+  const fields = buildProtectedUserFields(input);
+  delete fields.emailMasked;
+  return fields;
 }
 
 export function buildProtectedSnapshotFields(input: {
@@ -214,22 +217,23 @@ export function resolveSnapshotPhone(snapshot: SensitiveSnapshot) {
 
 export function resolveSnapshotMaskedEmail(snapshot: SensitiveSnapshot) {
   const masked = readSnapshotString(snapshot, "emailMasked");
-  return masked ?? (resolveSnapshotEmail(snapshot) ? maskEmail(resolveSnapshotEmail(snapshot)!) : null);
+  if (masked !== null) return masked;
+  const email = resolveSnapshotEmail(snapshot);
+  return email ? maskEmail(email) : null;
 }
 
 export function resolveSnapshotMaskedStudentNo(snapshot: SensitiveSnapshot) {
   const masked = readSnapshotString(snapshot, "studentNoMasked");
-  return (
-    masked ??
-    (resolveSnapshotStudentNo(snapshot)
-      ? maskStudentNo(resolveSnapshotStudentNo(snapshot)!)
-      : null)
-  );
+  if (masked !== null) return masked;
+  const studentNo = resolveSnapshotStudentNo(snapshot);
+  return studentNo ? maskStudentNo(studentNo) : null;
 }
 
 export function resolveSnapshotMaskedPhone(snapshot: SensitiveSnapshot) {
   const masked = readSnapshotString(snapshot, "phoneMasked");
-  return masked ?? (resolveSnapshotPhone(snapshot) ? maskPhone(resolveSnapshotPhone(snapshot)!) : null);
+  if (masked !== null) return masked;
+  const phone = resolveSnapshotPhone(snapshot);
+  return phone ? maskPhone(phone) : null;
 }
 
 export function maskEmail(value: string) {

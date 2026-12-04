@@ -12,9 +12,7 @@ import {
 } from "@/lib/security/situation-geo";
 
 const EAST_EIGHT_TIMEZONE = "Asia/Shanghai";
-
-function getEastEightParts(date: Date) {
-  const formatter = new Intl.DateTimeFormat("zh-CN", {
+const formatter = new Intl.DateTimeFormat("zh-CN", {
     timeZone: EAST_EIGHT_TIMEZONE,
     year: "numeric",
     month: "2-digit",
@@ -23,7 +21,11 @@ function getEastEightParts(date: Date) {
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
-  });
+});
+
+export type SituationMetricRow = Pick<AccessLogRecord, "ip" | "country" | "province" | "city" | "isp" | "metadata" | "createdAt" | "riskLevel" | "isGuangdong" | "isBlocked" | "isWhitelisted"> & { count?: number };
+
+function getEastEightParts(date: Date) {
 
   const parts = formatter.formatToParts(date);
   const getValue = (type: Intl.DateTimeFormatPartTypes) =>
@@ -76,7 +78,7 @@ function formatSlot(date: Date, withMinutes: boolean) {
 }
 
 function buildTrendPoints(
-  rows: AccessLogRecord[],
+  rows: SituationMetricRow[],
   now: Date,
   bucketMs: number,
   count: number,
@@ -94,8 +96,8 @@ function buildTrendPoints(
     if (ts < start || ts > now.getTime()) continue;
     const idx = Math.floor((ts - start) / bucketMs);
     if (idx < 0 || idx >= points.length) continue;
-    points[idx].total += 1;
-    if (row.isBlocked) points[idx].blocked += 1;
+    points[idx].total += row.count ?? 1;
+    if (row.isBlocked) points[idx].blocked += row.count ?? 1;
   }
 
   return points.map((point) => ({
@@ -106,7 +108,7 @@ function buildTrendPoints(
 }
 
 export function calculateOverview(
-  rows: AccessLogRecord[],
+  rows: SituationMetricRow[],
   now: Date,
 ): SituationOverviewPayload {
   const nowTs = now.getTime();
@@ -127,6 +129,7 @@ export function calculateOverview(
   };
 
   for (const row of rows) {
+    const count = row.count ?? 1;
     const ts = new Date(row.createdAt).getTime();
     if (ts < oneDayAgoTs || ts > nowTs) continue;
 
@@ -136,29 +139,29 @@ export function calculateOverview(
       total: 0,
       blocked: 0,
     };
-    provinceItem.total += 1;
-    if (row.isBlocked) provinceItem.blocked += 1;
+    provinceItem.total += count;
+    if (row.isBlocked) provinceItem.blocked += count;
     provinceCounter.set(province, provinceItem);
 
-    riskCounter.set(row.riskLevel, (riskCounter.get(row.riskLevel) ?? 0) + 1);
+    riskCounter.set(row.riskLevel, (riskCounter.get(row.riskLevel) ?? 0) + count);
 
-    windows.twentyFourHours.total += 1;
-    if (row.isBlocked) windows.twentyFourHours.blocked += 1;
+    windows.twentyFourHours.total += count;
+    if (row.isBlocked) windows.twentyFourHours.blocked += count;
 
     if (ts >= oneHourAgoTs) {
-      windows.oneHour.total += 1;
-      if (row.isBlocked) windows.oneHour.blocked += 1;
+      windows.oneHour.total += count;
+      if (row.isBlocked) windows.oneHour.blocked += count;
     }
     if (ts >= fiveMinutesAgoTs) {
-      windows.fiveMinutes.total += 1;
-      if (row.isBlocked) windows.fiveMinutes.blocked += 1;
+      windows.fiveMinutes.total += count;
+      if (row.isBlocked) windows.fiveMinutes.blocked += count;
     }
 
     if (ts >= dayStartTs) {
-      today.total += 1;
-      if (row.isGuangdong || isGuangdongRegion(geo)) today.guangdong += 1;
-      if (row.isBlocked) today.blocked += 1;
-      if (row.isWhitelisted) today.whitelist += 1;
+      today.total += count;
+      if (row.isGuangdong || isGuangdongRegion(geo)) today.guangdong += count;
+      if (row.isBlocked) today.blocked += count;
+      if (row.isWhitelisted) today.whitelist += count;
     }
   }
 
@@ -188,7 +191,7 @@ export function calculateOverview(
   };
 }
 
-export function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
+export function buildMapPayload(rows: SituationMetricRow[]): SituationMapPayload {
   const pointMap = new Map<string, SituationMapPoint>();
   let total = 0;
   let guangdong = 0;
@@ -196,11 +199,12 @@ export function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
   let whitelist = 0;
 
   for (const row of rows) {
-    total += 1;
+    const count = row.count ?? 1;
+    total += count;
     const geo = resolveAccessLogGeo(row);
-    if (row.isGuangdong || isGuangdongRegion(geo)) guangdong += 1;
-    if (row.isBlocked) blocked += 1;
-    if (row.isWhitelisted) whitelist += 1;
+    if (row.isGuangdong || isGuangdongRegion(geo)) guangdong += count;
+    if (row.isBlocked) blocked += count;
+    if (row.isWhitelisted) whitelist += count;
 
     const metadata = asRecord(row.metadata);
     const { lng: lngFromMeta, lat: latFromMeta } = readGeoMeta(metadata);
@@ -225,7 +229,7 @@ export function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
         city: geo.city,
         lng: center.lng,
         lat: center.lat,
-        count: 1,
+        count,
         blocked: row.isBlocked,
         riskLevel: row.riskLevel,
         lastSeen: row.createdAt,
@@ -233,7 +237,7 @@ export function buildMapPayload(rows: AccessLogRecord[]): SituationMapPayload {
       continue;
     }
 
-    existing.count += 1;
+    existing.count += count;
     existing.blocked = existing.blocked || row.isBlocked;
     if (
       new Date(row.createdAt).getTime() > new Date(existing.lastSeen).getTime()

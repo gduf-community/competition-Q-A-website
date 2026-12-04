@@ -8,15 +8,14 @@ import {
   isContentManagerRole,
   isSuperAdminRole,
 } from "@/lib/auth/authorization";
-import { getSessionUser } from "@/lib/auth/session";
 import {
   getMissingRelationSetupMessage,
   isDrizzleQueryError,
 } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { listCompetitions } from "@/server/repositories/competition-repository";
-import { listNotices } from "@/server/repositories/notice-repository";
+import { listCompetitionOptions } from "@/server/repositories/competition-repository";
+import { getNoticeById, listNoticeSummaries } from "@/server/repositories/notice-repository";
 
 const createNoticeSchema = z.object({
   competitionId: z.string().trim().min(1).nullable(),
@@ -24,30 +23,42 @@ const createNoticeSchema = z.object({
   content: z.string().trim().min(1),
   status: z.enum(["draft", "published", "withdrawn"]),
 });
+const noticeIdSchema = z.uuid();
 
-export async function GET() {
-  try {
-    const sessionUser = await getSessionUser();
+export async function GET(request: Request) {
+  return withApiGuard(request, {
+    scope: "api:admin:notices:read",
+    auth: true,
+    requireCurrentAuthorization: true,
+    onError(error) {
+      console.error("[admin/notices] list failed:", error);
+      const setupMessage = getMissingRelationSetupMessage(error, "competition_notice", "通知");
+      return NextResponse.json(
+        { message: setupMessage ?? "加载通知失败，请稍后重试。" },
+        { status: setupMessage ? 503 : 500 },
+      );
+    },
+  }, async ({ sessionUser }) => {
     if (!canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
-    const [notices, competitions] = await Promise.all([
-      listNotices(),
-      listCompetitions(),
-    ]);
     const scopedCompetitionIds =
       isSuperAdminRole(sessionUser)
         ? null
-        : new Set(sessionUser.scopedCompetitionIds);
-    const visibleNotices =
-      scopedCompetitionIds === null
-        ? notices
-        : notices.filter((item) => item.competitionId && scopedCompetitionIds.has(item.competitionId));
-    const visibleCompetitions =
-      scopedCompetitionIds === null
-        ? competitions
-        : competitions.filter((item) => scopedCompetitionIds.has(item.id));
+        : sessionUser.scopedCompetitionIds;
+    const id = new URL(request.url).searchParams.get("id");
+    if (id !== null) {
+      if (!noticeIdSchema.safeParse(id).success) return jsonWithPrivateNoStore({ message: "通知编号不合法。" }, { status: 400 });
+      const metadata = await getNoticeById(id, { summary: true });
+      if (!metadata || (scopedCompetitionIds !== null && (!metadata.competitionId || !scopedCompetitionIds.includes(metadata.competitionId)))) return jsonWithPrivateNoStore({ message: "通知不存在。" }, { status: 404 });
+      const notice = await getNoticeById(id);
+      if (!notice || notice.competitionId !== metadata.competitionId) return jsonWithPrivateNoStore({ message: "通知归属已变化，请重试。" }, { status: 409 });
+      return jsonWithPrivateNoStore({ notice });
+    }
+    const [visibleNotices, visibleCompetitions] = await Promise.all([
+      listNoticeSummaries(scopedCompetitionIds), listCompetitionOptions(scopedCompetitionIds),
+    ]);
 
     return jsonWithPrivateNoStore({
       notices: visibleNotices,
@@ -58,21 +69,7 @@ export async function GET() {
       canManageGlobal:
         isContentManagerRole(sessionUser) && hasGlobalDashboardScope(sessionUser),
     });
-  } catch (error) {
-    console.error("[admin/notices] list failed:", error);
-    const setupMessage = getMissingRelationSetupMessage(
-      error,
-      "competition_notice",
-      "通知",
-    );
-    if (setupMessage) {
-      return NextResponse.json({ message: setupMessage }, { status: 503 });
-    }
-    return NextResponse.json(
-      { message: "加载通知失败，请稍后重试。" },
-      { status: 500 },
-    );
-  }
+  });
 }
 
 export async function POST(request: Request) {

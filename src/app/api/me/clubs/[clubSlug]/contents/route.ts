@@ -11,7 +11,7 @@ import {
   buildClubPermissionActor,
 } from "@/server/permissions/club-permissions";
 import {
-  listClubContents,
+  listManagedClubContentSummaries,
 } from "@/server/repositories/club-repository";
 import { createClubErrorHandler, readBoundedJson } from "@/app/api/club-error-response";
 import { createClubContentSchema } from "@/lib/validation/club-content-schema";
@@ -49,7 +49,7 @@ export async function GET(
         status: searchParams.get("status") ?? undefined,
       });
 
-      const contents = await listClubContents(clubSlug, query.type, query.status);
+      const contents = await listManagedClubContentSummaries(clubSlug, query.type, query.status);
       return jsonWithPrivateNoStore({ data: contents.map(content => ({ ...content, allowedActions: getAllowedClubContentActions(actor, content) })) });
     },
   );

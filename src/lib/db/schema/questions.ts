@@ -2,6 +2,7 @@ import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar
 import { competitions } from "./competitions";
 import { users } from "./users";
 import { questionStatusEnum } from "./enums";
+import { sql } from "drizzle-orm";
 
 export const questions = pgTable(
   "question",
@@ -35,6 +36,11 @@ export const questions = pgTable(
       "question_competition_pinned_created_idx",
     ).on(table.competitionId, table.isPinned, table.createdAt),
     authorIdx: index("question_author_idx").on(table.authorId),
+    searchMissingIdx: index("question_search_missing_idx").on(table.competitionId, table.id).where(sql`${table.searchText} IS NULL`),
+    searchTitleExactIdx: index("question_search_title_exact_idx").on(sql`md5(COALESCE(${table.searchText} #>> '{fields,title,exact}', '') COLLATE "C")`),
+    searchBodyExactIdx: index("question_search_body_exact_idx").on(sql`md5(COALESCE(${table.searchText} #>> '{fields,body,exact}', '') COLLATE "C")`),
+    searchTitleFuzzyIdx: index("question_search_title_fuzzy_idx").using("gin", sql`(COALESCE(${table.searchText} #>> '{fields,title,fuzzy}', '') COLLATE "C") gin_trgm_ops`),
+    searchBodyFuzzyIdx: index("question_search_body_fuzzy_idx").using("gin", sql`(COALESCE(${table.searchText} #>> '{fields,body,fuzzy}', '') COLLATE "C") gin_trgm_ops`),
   }),
 );
 

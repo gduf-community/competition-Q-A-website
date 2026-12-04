@@ -67,7 +67,27 @@ const localRateRedis = createServer(async (incoming, response) => {
     assert.equal(incoming.headers.authorization, "Bearer synthetic-local-rate-token");
     let raw = "";
     for await (const chunk of incoming) { raw += String(chunk); if (raw.length > 65536) throw new Error("Fixture request too large"); }
-    const results = (JSON.parse(raw) as Array<[string, string, number?]>).map(([command, key, milliseconds]) => {
+    const results = (JSON.parse(raw) as Array<[string, string, ...Array<string | number>]>).map(commandInput => {
+      const [command, key, milliseconds] = commandInput;
+      if (command === "EVAL") {
+        const dimensions = Number(milliseconds);
+        assert.ok(Number.isSafeInteger(dimensions) && dimensions > 0 && dimensions <= 3);
+        const keys = commandInput.slice(3, 3 + dimensions).map(String);
+        const args = commandInput.slice(3 + dimensions).map(Number);
+        assert.equal(args.length, dimensions * 2);
+        // External Redis fixture only. The exact Lua is separately verified on
+        // a real Redis server; here preserve its ordered counter/TTL protocol.
+        for (let index = 0; index < dimensions; index++) {
+          const now = Date.now();
+          let bucket = rateBuckets.get(keys[index]);
+          if (!bucket || bucket.expires <= now) bucket = { count: 0, expires: now + args[index * 2] };
+          bucket.count++;
+          if (!Number.isFinite(bucket.expires)) bucket.expires = now + args[index * 2];
+          rateBuckets.set(keys[index], bucket);
+          if (bucket.count > args[index * 2 + 1]) return { result: [index + 1, Math.max(1, bucket.expires - now)] };
+        }
+        return { result: [0, 0] };
+      }
       let entry = rateBuckets.get(key);
       if (entry && entry.expires <= Date.now()) { rateBuckets.delete(key); entry = undefined; }
       if (command === "INCR") { entry ??= { count: 0, expires: Infinity }; entry.count++; rateBuckets.set(key, entry); return { result: entry.count }; }
@@ -903,6 +923,10 @@ test("actual HTTP success and auth denial retain headers; legacy pages belong on
   assert.equal((await session.json()).user.role, "super_admin");
   const denied = await request("/api/me/session");
   assert.equal(denied.status, 401); assertSecurity(denied, true);
+  const deniedNotices = await request("/api/admin/notices");
+  assert.equal(deniedNotices.status, 401); assertSecurity(deniedNotices, true);
+  const invalidNoticeId = await request("/api/admin/notices?id=invalid", { headers: { cookie: adminCookie } });
+  assert.equal(invalidNoticeId.status, 400); assertSecurity(invalidNoticeId, true);
   for (const route of ["/", "/login", "/register", "/competitions", "/me", "/admin"]) {
     const removed = await fetch(apiOrigin + route, { redirect: "manual" });
     assert.equal(removed.status, 404);
@@ -1120,7 +1144,11 @@ test("actual content routes create, update and read the stored competition and n
   const result = (await updated.json()).notice;
   assert.equal(result.competitionId, null); assert.equal(result.content, "<p>更新正文</p>");
   const fresh = await request("/api/admin/notices", { headers: { cookie: adminCookie } });
-  assert.equal((await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id).content, "<p>更新正文</p>");
+  const summary = (await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id);
+  assert.equal("content" in summary, false);
+  const detail = await request(`/api/admin/notices?id=${notice.id}`, { headers: { cookie: adminCookie } });
+  assert.equal(detail.status, 200);
+  assert.equal((await detail.json()).notice.content, "<p>更新正文</p>");
 });
 
 test("public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters", async () => {
@@ -1672,7 +1700,13 @@ test("split Web question pages show current commands, scoped capabilities and pa
   assert.equal(answerComment.status,201); const commentId=(await answerComment.json()).result.id;
   const visible=await request(page,{headers:{cookie:studentCookie}}); assert.equal(visible.status,200);
   const html=await visible.text();
-  for (const text of ["可见的迁移回答","问题根评论","问题树形回复","回答所属评论","采纳此回答"]) assert.ok(html.includes(text),text);
+  for (const text of ["可见的迁移回答","问题根评论","采纳此回答"]) assert.ok(html.includes(text),text);
+  assert.ok(!html.includes("问题树形回复")); assert.ok(!html.includes("回答所属评论"));
+  assert.ok(html.includes(`parent=${rootId}`)); assert.ok(html.includes(`thread=${answerId}`));
+  const replies = await request(`${page}?parent=${rootId}`, { headers: { cookie: studentCookie } });
+  assert.equal(replies.status, 200); assert.ok((await replies.text()).includes("问题树形回复"));
+  const answerThread = await request(`${page}?thread=${answerId}`, { headers: { cookie: studentCookie } });
+  assert.equal(answerThread.status, 200); assert.ok((await answerThread.text()).includes("回答所属评论"));
   assert.doesNotMatch(html, /href="javascript:|<img[^>]+onerror=/i);
   const preview=await fetch(previewOrigin+page); assert.equal(preview.status,200); assert.ok(!(await preview.text()).includes("写下你的回答"));
   assert.equal((await command({operation:"accept",questionId,answerId})).status,200);
@@ -2244,7 +2278,11 @@ test("admin search HTTP: strict aliases, scoped exact filters, current roles, ma
   assert.ok(String(payload.data[0].email).includes("*")); assert.ok(!JSON.stringify(payload).includes("password_hash"));
   const specialized=await request("/api/admin/users?q="+encodeURIComponent(email),{headers:{cookie:security.cookie}});
   assert.equal(specialized.status,200); assert.equal((await specialized.json()).users.length,1);
-  for (const route of ["/api/admin/users?q=x&keyword=y","/api/admin/users?mode=regex","/api/admin/users?page=2"]) assert.equal((await request(route,{headers:{cookie:security.cookie}})).status,400);
+  for (const route of ["/api/admin/users?q=x&keyword=y","/api/admin/users?mode=regex","/api/admin/users?page=0"]) assert.equal((await request(route,{headers:{cookie:security.cookie}})).status,400);
+  const secondPage = await request("/api/admin/users?page=2&pageSize=1",{headers:{cookie:security.cookie}});
+  assert.equal(secondPage.status, 200);
+  const userPage = await secondPage.json();
+  assert.equal(userPage.page, 2); assert.equal(userPage.pageSize, 1); assert.ok(userPage.users.length <= 1);
   const exporter=await piiOperator([{role:"super_admin"}]);
   await pool.query('UPDATE "user" SET name=\'HTTP%_!PII\' WHERE id=$1',[f.owner]);
   const headers={cookie:exporter.cookie};
@@ -2963,6 +3001,45 @@ test("phase one: explicit notice clicks require CSRF, stay separate from GET and
   assert.equal(analytics.status, 200);
   assert.ok((await analytics.json()).notifications.estimatedClicks >= 1);
   if (webDirectory) assert.equal((await fetch(previewOrigin + clickPath, { method: "POST", headers: { origin: previewOrigin } })).status, 404);
+});
+
+test("registration JSON writes reject declared and chunked overflow without changing business state", async () => {
+  const fixture = await registrationPIIFixture();
+  const number = fixture.number(fixture.a);
+  await pool.query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [number]);
+  const ownerCookie = `${cookieName}=${await encode({ token: { uid: fixture.owner, sessionVersion: 0 }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
+  const personal = await apiRequest("/api/me/applications", { headers: { cookie: ownerCookie } });
+  assert.equal(personal.status, 200); assertSecurity(personal, true);
+  const publicSession = (await personal.json()).sessionUser;
+  assert.equal(publicSession.id, fixture.owner);
+  for (const key of ["registrationGrants", "sessionVersion", "sessionExpiresAt"]) assert.equal(Object.hasOwn(publicSession, key), false, key);
+  assert.ok(Object.keys(publicSession).every(key => ["id", "name", "email", "role", "roles", "scopedCompetitionIds", "scopedClubSlugs", "source"].includes(key)));
+  const operator = await piiOperator([{ role: "super_admin" }]);
+  const routes = [
+    { path: "/api/applications", method: "POST", cookie: ownerCookie },
+    { path: `/api/applications/${number}`, method: "PUT", cookie: ownerCookie },
+    { path: `/api/applications/${number}/withdraw`, method: "POST", cookie: ownerCookie },
+    { path: `/api/admin/applications/${number}/review`, method: "POST", cookie: operator.cookie },
+    { path: "/api/admin/applications", method: "POST", cookie: operator.cookie },
+  ];
+  const snapshot = async () => (await pool.query("SELECT (SELECT count(*) FROM registration)::int AS registrations, (SELECT count(*) FROM registration_revision)::int AS revisions, (SELECT count(*) FROM registration_audit_log)::int AS audits, (SELECT status FROM registration WHERE registration_no=$1) AS status", [number])).rows[0];
+  const before = await snapshot();
+  for (const route of routes) {
+    const headers = { origin, cookie: route.cookie, "x-csrf-token": csrf, "content-type": "application/json" };
+    const denied = await apiRequest(route.path, { method: route.method, headers: { ...headers, cookie: `competition_csrf_token=${csrf}` }, body: " ".repeat(1024 * 1024 + 1) });
+    assert.equal(denied.status, 401, route.path); assertSecurity(denied, true);
+    const declared = await apiRequest(route.path, { method: route.method, headers, body: " ".repeat(1024 * 1024 + 1) });
+    assert.equal(declared.status, 413, route.path + ": " + await declared.clone().text()); assertSecurity(declared, true);
+    assert.equal((await declared.json()).code, "BODY_LIMIT");
+    const stream = new ReadableStream({ start(controller) { for (let i = 0; i < 17; i++) controller.enqueue(new Uint8Array(65536).fill(32)); controller.close(); } });
+    const chunked = await apiRequest(route.path, { method: route.method, headers, body: stream, duplex: "half" } as RequestInit);
+    assert.equal(chunked.status, 413, route.path + ": " + await chunked.clone().text()); assertSecurity(chunked, true);
+    assert.equal((await chunked.json()).code, "BODY_LIMIT");
+  }
+  assert.deepEqual(await snapshot(), before);
+  const withdrawn = await apiRequest(`/api/applications/${number}/withdraw`, { method: "POST", headers: { origin, cookie: ownerCookie, "x-csrf-token": csrf, "content-type": "application/json" }, body: "{" });
+  assert.equal(withdrawn.status, 200, await withdrawn.clone().text()); assertSecurity(withdrawn, true);
+  assert.equal((await snapshot()).status, "withdrawn");
 });
 
 test("phase one: legacy and command question POSTs reject chunked/declared oversized bodies and retain valid writes", async () => {

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { CACHE_HEADERS, getSecurityHeaders, PATH_CACHE_OVERRIDES, PRIVATE_API_PATHS, PRIVATE_NO_STORE_HEADERS, toConfigHeaders } from "./src/lib/security/header-policy";
 
 const nextConfig: NextConfig = {
+  agentRules: false,
   poweredByHeader: false,
   output: "standalone",
   serverExternalPackages: ["xlsx"], // bounded worker parser resolves the packaged dependency at runtime
