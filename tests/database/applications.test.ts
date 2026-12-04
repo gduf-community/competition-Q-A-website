@@ -3044,6 +3044,9 @@ test("admin performance: dashboard aggregates preserve scoped counts and empty b
   const { getAdminDashboardData } = await import("@/server/repositories/observability-repository");
   const f = await fixture();
   const app = await submitApplicationService(f, { id: f.applicantUserId });
+  // Keep the count fixture inside the week in both UTC CI and local app time;
+  // the legacy dashboard interprets minute-formatted display times in host TZ.
+  await query("UPDATE registration SET submitted_at=now()-interval '2 days' WHERE registration_no=$1", [app.id]);
   const notice = randomUUID();
   await query("INSERT INTO competition_notice(id,competition_id,title,content,status) VALUES($1,$2,'统计摘要','正文不应被读取','draft')", [notice, f.competitionId]);
   const scoped = await getAdminDashboardData([f.competitionId]);
