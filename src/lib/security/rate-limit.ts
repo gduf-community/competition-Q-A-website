@@ -13,6 +13,7 @@ interface RateLimitIncrResult {
 export interface RateLimitStore {
   incr(key: string, windowMs: number): Promise<RateLimitIncrResult>;
   reset(key: string): Promise<void>;
+  incrUntilBlocked?(entries: { key: string; windowMs: number; limit: number }[]): Promise<{ index: number; resetAt: number } | null>;
 }
 
 export class RateLimitExceededError extends Error {
@@ -136,6 +137,27 @@ class UpstashRateLimitStore implements RateLimitStore {
   async reset(key: string) {
     await this.pipeline([["DEL", key]]);
   }
+
+  async incrUntilBlocked(entries: { key: string; windowMs: number; limit: number }[]) {
+    const script = `
+      for i, key in ipairs(KEYS) do
+        local count = redis.call('INCR', key)
+        local ttl = redis.call('PTTL', key)
+        if count == 1 or ttl <= 0 then
+          ttl = tonumber(ARGV[i * 2 - 1])
+          redis.call('PEXPIRE', key, ttl)
+        end
+        if count > tonumber(ARGV[i * 2]) then return {i, ttl} end
+      end
+      return {0, 0}`;
+    const [reply] = await this.pipeline([["EVAL", script, entries.length,
+      ...entries.map(entry => entry.key), ...entries.flatMap(entry => [entry.windowMs, entry.limit])]]);
+    const result = reply?.result;
+    if (!Array.isArray(result) || result.length !== 2 || !Number.isInteger(result[0]) ||
+        result[0] < 0 || result[0] > entries.length || !Number.isFinite(result[1]) ||
+        (result[0] > 0 && result[1] <= 0)) throw new Error("Invalid batch rate-limit reply.");
+    return result[0] === 0 ? null : { index: result[0] - 1, resetAt: Date.now() + result[1] };
+  }
 }
 
 let resolvedRateLimitStore: RateLimitStore | null = null;
@@ -224,6 +246,24 @@ export async function enforceRateLimit(input: EnforceRateLimitInput) {
 export async function resetRateLimit(input: ResetRateLimitInput) {
   const store = getRateLimitStore();
   await store.reset(buildRateLimitKey(input.namespace, input.key));
+}
+
+/** Ordered dimensions share one atomic Redis operation; later counters stay untouched on rejection. */
+export async function enforceRateLimits(inputs: EnforceRateLimitInput[]) {
+  if (!inputs.length) return;
+  if (isProduction && inputs.some(input => input.requireDistributedInProduction) && !resolveUpstashConfig()) {
+    throw new RateLimitConfigurationError("Sensitive rate limit requires Upstash Redis in production.");
+  }
+  const store = getRateLimitStore();
+  if (!store.incrUntilBlocked) {
+    for (const input of inputs) await enforceRateLimit(input);
+    return;
+  }
+  const blocked = await store.incrUntilBlocked(inputs.map(input => ({
+    key: buildRateLimitKey(input.namespace, input.key), windowMs: input.windowMs, limit: input.limit,
+  })));
+  if (blocked) throw new RateLimitExceededError(inputs[blocked.index].message ?? "请求过于频繁，请稍后重试。",
+    Math.ceil(Math.max(1, blocked.resetAt - Date.now()) / 1000));
 }
 
 export function resolveRateLimitClientKey(

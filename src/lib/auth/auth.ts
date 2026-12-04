@@ -11,7 +11,7 @@ import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { clearLoginRateLimits } from "@/lib/auth/login-rate-limit";
 import { reportEvent } from "@/lib/server/observability";
 import { hashEmailLookup, resolveStoredEmail } from "@/lib/security/personal-data";
-import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { enforceRateLimits } from "@/lib/security/rate-limit";
 import {
   hashSecurityIdentifier,
   resolveClientIp,
@@ -117,29 +117,25 @@ async function enforceLoginRateLimit(request: Request, email: string) {
   const ip = resolveClientIp(request) ?? "unknown";
   const normalizedEmail = email || "unknown";
 
-  await enforceRateLimit({
+  await enforceRateLimits([{
     namespace: "auth:login:ip-email",
     key: `${ip}:${normalizedEmail}`,
     limit: 5,
     windowMs: 10 * 60 * 1000,
     message: "登录失败次数过多，请稍后再试。",
-  });
-
-  await enforceRateLimit({
+  }, {
     namespace: "auth:login:ip",
     key: ip,
     limit: 30,
     windowMs: 10 * 60 * 1000,
     message: "当前 IP 登录请求过于频繁，请稍后再试。",
-  });
-
-  await enforceRateLimit({
+  }, {
     namespace: "auth:login:email",
     key: normalizedEmail,
     limit: 10,
     windowMs: 10 * 60 * 1000,
     message: "当前账号登录请求过于频繁，请稍后再试。",
-  });
+  }]);
 }
 
 if (isProduction && (!authSecret || authSecret.length < 32)) {
