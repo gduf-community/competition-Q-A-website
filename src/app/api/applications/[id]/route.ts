@@ -5,6 +5,7 @@ import { RegistrationInputError } from "@/lib/registration-policy";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { getApplicationForEdit } from "@/server/repositories/application-repository";
 import { updateApplicationService } from "@/server/services/application-service";
 import { assertRegistrationTransition } from "@/server/services/application-status-service";
@@ -86,6 +87,7 @@ export async function PUT(
     {
       scope: "api:applications:update",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:applications:update",
         limit: 6,
@@ -110,7 +112,9 @@ export async function PUT(
 
       assertRegistrationTransition(editData.status, "submitted");
 
-      const body = applicationFieldsSchema.parse(await guardedRequest.json());
+      const input = await readApplicationJson(guardedRequest);
+      if (input instanceof Response) return input;
+      const body = applicationFieldsSchema.parse(input);
       if (editData.mode === "team" && !body.teamName?.trim()) {
         return NextResponse.json(
           { message: "团队报名必须填写团队名称。" },

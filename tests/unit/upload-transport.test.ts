@@ -20,12 +20,14 @@ const require=createRequire(path.join(root,'package.json'));
 const mocks:Record<string,string>={
  '@/lib/server/observability':'export async function reportEvent(){};export async function reportApiError(){}',
  '@/lib/security/rate-limit':'export async function enforceRateLimit(){};export function resolveRateLimitClientKey(){return "fixture"};export class RateLimitExceededError extends Error{};export class RateLimitConfigurationError extends Error{}',
- '@/server/repositories/application-repository':'export async function canUserDownloadRegistrationAttachment(){return false}',
- '@/server/services/public-asset-service':'export async function getAssetReferences(){return []};export async function getPublicAssetVersion(){return null}',
- '@/lib/storage/storage-driver':'export async function readUploadedFile(){throw Error("Unexpected read")};export async function saveUploadedFile(input){if(process.env.FIXTURE_S3_FAIL)throw Error("SyntheticStorageFailure");const b=await input.file.arrayBuffer();if(process.env.FIXTURE_STORAGE_WAIT){await new Promise((resolve,reject)=>{const timer=setTimeout(resolve,1000);const abort=()=>{clearTimeout(timer);reject(new Error("SyntheticAbort"))};input.signal.addEventListener("abort",abort,{once:true});if(input.signal.aborted)abort();});input.signal.throwIfAborted();}return {sizeBytes:b.byteLength,storageKey:"synthetic",publicUrl:"synthetic",originalName:"synthetic",storedName:"synthetic",mimeType:"application/pdf"}}',
+ '@/server/repositories/application-repository':'export async function canUserDownloadRegistrationAttachment(){return process.env.FIXTURE_REGISTRATION_ALLOWED==="true"};export async function listApplicationsVisibleToUser(){return []};export async function listApplicationsForExport(){return [{id:"synthetic-application",competitionTitle:"synthetic-export-private",applicantName:"synthetic-applicant",studentNo:"202600001",college:"college",major:"major",grade:"2026",phone:"13800000000",email:"student@example.invalid"}]};export async function listRegistrationTeamMembersForExport(){return []}',
+ '@/lib/db/client':'export function getDb(){return {insert(){return {async values(value){process.env.FIXTURE_AUDIT_CALLS=String(Number(process.env.FIXTURE_AUDIT_CALLS||0)+1);await new Promise(resolve=>setTimeout(resolve,5));if(process.env.FIXTURE_AUDIT_FAIL)throw new Error("SyntheticAuditFailure");process.env.FIXTURE_AUDIT_RECORD=JSON.stringify(value);process.env.FIXTURE_AUDIT_COMPLETED="true";}}}}}',
+ '@/lib/db/schema':'export const eventLogs={};',
+ '@/server/services/public-asset-service':'export async function getAssetReferences(){return process.env.FIXTURE_REF_OWNER?[{owner:process.env.FIXTURE_REF_OWNER}]:[]};export async function getPublicAssetVersion(){return null}',
+ '@/lib/storage/storage-driver':'export async function readUploadedFile(){if(!process.env.FIXTURE_DOWNLOAD)throw Error("Unexpected read");process.env.FIXTURE_READ_COUNT=String(Number(process.env.FIXTURE_READ_COUNT||0)+1);return Buffer.from("%PDF-1.7 synthetic private bytes")};export async function saveUploadedFile(input){if(process.env.FIXTURE_S3_FAIL)throw Error("SyntheticStorageFailure");const b=await input.file.arrayBuffer();if(process.env.FIXTURE_STORAGE_WAIT){await new Promise((resolve,reject)=>{const timer=setTimeout(resolve,1000);const abort=()=>{clearTimeout(timer);reject(new Error("SyntheticAbort"))};input.signal.addEventListener("abort",abort,{once:true});if(input.signal.aborted)abort();});input.signal.throwIfAborted();}return {sizeBytes:b.byteLength,storageKey:"synthetic",publicUrl:"synthetic",originalName:"synthetic",storedName:"synthetic",mimeType:"application/pdf"}}',
 
  'next-auth/jwt':'export async function getToken(){return null}',
- '@/lib/auth/session':'export async function resolveCurrentSessionUser(){return undefined};export async function getSessionUser(){const role=process.env.FIXTURE_ROLE;return {id:role?"synthetic-user":undefined,role:role||"student_user",roles:role?[role]:[],scopedCompetitionIds:[],scopedClubSlugs:[],source:role?"authjs":"anonymous",sessionVersion:0,sessionExpiresAt:Date.now()+60000}}',
+ '@/lib/auth/session':'export async function resolveCurrentSessionUser(){return undefined};export async function getSessionUser(options={}){process.env.FIXTURE_CURRENT_AUTH=String(options.requireCurrentAuthorization??false);const role=process.env.FIXTURE_ROLE;return {id:role?"synthetic-user":undefined,name:"synthetic-user",email:"student@example.invalid",role:role||"student_user",roles:role?[role]:[],source:"authjs",sessionVersion:9,sessionExpiresAt:Date.now()+60000,registrationGrants:process.env.FIXTURE_REGISTRATION_GRANT==="true"?[{id:"synthetic-grant",role:"business_admin",scopeType:"global",competitionId:null,clubSlug:null,expiresAt:null,revokedAt:null}]:[],scopedCompetitionIds:(process.env.FIXTURE_COMPETITIONS||"").split(",").filter(Boolean),scopedClubSlugs:(process.env.FIXTURE_CLUBS||"").split(",").filter(Boolean)}}',
  '@/lib/security/situation-geo':'export function resolveSituationGeo(){return {country:"fiction",province:"fiction"}}; export function isGuangdongRegion(){return false}',
  '@/lib/security/situation-policy':'export function evaluateSituationAccessDecision({policy}){return {allowed:policy.allow,reason:"fixture",riskLevel:"low"}}',
  '@/lib/security/security-event':'export async function safeEmitSecurityEvent(){};export function resolveClientIp(){return "203.0.113.8"}',
@@ -46,7 +48,7 @@ async function load(entry="src/lib/security/upload-transport.ts"){
   };
   new Function('require','module','exports',compiled)(resolve,mod,mod.exports);return mod.exports;
  }
- return compile(path.join(root,entry)) as {POST:(request:Request)=>Promise<Response>;withUploadTransport:(request:Request,handler:()=>Promise<Response>)=>Promise<Response>};
+ return compile(path.join(root,entry)) as {POST:(request:Request)=>Promise<Response>;GET:(request:Request)=>Promise<Response>;HEAD:(request:Request)=>Promise<Response>;withUploadTransport:(request:Request,handler:()=>Promise<Response>)=>Promise<Response>};
 }
 test('upload transport: real token/IP validation precedes body; allow/deny preserve headers and cookie',async()=>{
  const saved={...process.env};process.env.API_SERVICE_TOKEN='a'.repeat(64);process.env.WEB_TRUSTED_ORIGIN='https://fixture.invalid';Object.assign(process.env,{NODE_ENV:'production'});
@@ -106,5 +108,48 @@ test('actual upload route: token/transport/origin/CSRF/auth/permission failures,
  delete process.env.FIXTURE_STORAGE_WAIT;
  const retryForm=new FormData();retryForm.set('scope','competition');retryForm.set('competitionId','synthetic');retryForm.set('files',new File(['%PDF-1.7 synthetic'],'fixture.pdf',{type:'application/pdf'}));
  assert.equal((await POST(new Request('https://fixture.invalid/api/uploads',{method:'POST',headers:valid,body:retryForm}))).status,201);
+ }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
+});
+
+test('registration export awaits one persisted outcome and releases no export bytes after audit failure or denial',async()=>{
+ const saved={...process.env};
+ try{
+ const {GET}=await load('src/app/api/admin/applications/export/route.ts');
+ for(const [role,grant,auditFailure,status]of [
+  ['business_admin',true,false,200],['business_admin',true,true,503],
+  ['',false,false,401],['business_admin',false,false,403],
+ ]as [string,boolean,boolean,number][]){
+  Object.assign(process.env,{FIXTURE_ROLE:role,FIXTURE_REGISTRATION_GRANT:String(grant),FIXTURE_AUDIT_CALLS:'0',FIXTURE_AUDIT_COMPLETED:'false',FIXTURE_AUDIT_RECORD:''});
+  if(auditFailure)process.env.FIXTURE_AUDIT_FAIL='true';else delete process.env.FIXTURE_AUDIT_FAIL;
+  const response=await GET(new Request('https://fixture.invalid/api/admin/applications/export?competitionId=123e4567-e89b-42d3-a456-426614174000'));
+  assert.equal(response.status,status);
+  assert.equal(Number(process.env.FIXTURE_AUDIT_CALLS),1);
+  assert.equal(process.env.FIXTURE_AUDIT_COMPLETED,String(!auditFailure));
+  assert.match(response.headers.get('cache-control')??'',/no-store/);
+  const body=await response.text();
+  assert.equal(body.includes('synthetic-export-private'),status===200);
+  if(!auditFailure){
+   const record=JSON.parse(process.env.FIXTURE_AUDIT_RECORD!);
+   assert.equal(record.metadataJson.outcome,status===200?'allowed':'denied');
+   assert.equal(record.metadataJson.rowCount,status===200?1:0);
+   assert.ok(!process.env.FIXTURE_AUDIT_RECORD!.includes('synthetic-export-private'));
+  }
+ }
+ }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
+});
+
+test('personal application list keeps the existing public session fields and excludes current authorization internals',async()=>{
+ const saved={...process.env};
+ try{
+ Object.assign(process.env,{FIXTURE_ROLE:'business_admin',FIXTURE_REGISTRATION_GRANT:'true'});
+ const {GET}=await load('src/app/api/me/applications/route.ts');
+ const response=await GET(new Request('https://fixture.invalid/api/me/applications'));
+ assert.equal(response.status,200);
+ assert.equal(process.env.FIXTURE_CURRENT_AUTH,'true');
+ const payload=await response.json();
+ assert.deepEqual(Object.keys(payload.sessionUser).sort(),['id','name','email','role','roles','scopedCompetitionIds','scopedClubSlugs','source'].sort());
+ for(const field of ['registrationGrants','sessionVersion','sessionExpiresAt'])assert.equal(field in payload.sessionUser,false);
+ assert.ok(!JSON.stringify(payload).includes('synthetic-grant'));
+ assert.match(response.headers.get('cache-control')??'',/no-store/);
  }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
 });

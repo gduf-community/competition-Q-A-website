@@ -12,6 +12,48 @@ import { uploadFilesService } from "@/server/services/upload-service";
 import sharp from "sharp";
 import { resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
 import { hasValidServiceToken } from "@/lib/security/service-auth";
+import { APPLICATION_JSON_LIMIT, readApplicationJson } from "@/lib/security/application-json";
+
+test("application JSON rejects oversized declared/chunked UTF-8 input and releases the body", async () => {
+  const exact = JSON.stringify("x".repeat(APPLICATION_JSON_LIMIT - 2));
+  assert.equal(Buffer.byteLength(exact), APPLICATION_JSON_LIMIT);
+  assert.equal((await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body: exact })) as string).length, APPLICATION_JSON_LIMIT - 2);
+  const unicode = { value: "中文🙂" };
+  assert.deepEqual(await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body: JSON.stringify(unicode) })), unicode);
+  const unicodeOverflow = JSON.stringify("中".repeat(Math.floor(APPLICATION_JSON_LIMIT / 3)));
+  assert.ok(unicodeOverflow.length < APPLICATION_JSON_LIMIT && Buffer.byteLength(unicodeOverflow) > APPLICATION_JSON_LIMIT);
+  const unicodeResponse = await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body: unicodeOverflow }));
+  assert.ok(unicodeResponse instanceof Response);
+  assert.equal(unicodeResponse.status, 413);
+  for (const declared of [String(APPLICATION_JSON_LIMIT + 1), "0", undefined]) {
+    let cancelled = false;
+    let bytes = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) { const chunk = new Uint8Array(32 * 1024).fill(32); bytes += chunk.length; controller.enqueue(chunk); },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 });
+    const request = new Request("https://fixture.invalid", { method: "POST", headers: declared ? { "content-length": declared } : {}, body: stream, duplex: "half" } as RequestInit);
+    const response = await readApplicationJson(request);
+    assert.ok(response instanceof Response);
+    assert.equal(response.status, 413);
+    assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal((await response.json()).code, "BODY_LIMIT");
+    assert.ok(cancelled);
+    assert.equal(request.body?.locked, false);
+    assert.ok(bytes <= APPLICATION_JSON_LIMIT + 32 * 1024);
+  }
+});
+
+test("application JSON keeps malformed-body semantics without swallowing an oversized withdrawal", async () => {
+  for (const body of [undefined, "broken"]) {
+    await assert.rejects(readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body })), SyntaxError);
+    assert.deepEqual(await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body })).catch(() => ({})), {});
+  }
+  const oversized = await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body: " ".repeat(APPLICATION_JSON_LIMIT + 1) })).catch(() => ({}));
+  assert.ok(oversized instanceof Response);
+  assert.equal(oversized.status, 413);
+});
 
 test("service authentication fails closed and accepts only the configured Bearer credential", () => {
   const token = "a".repeat(64);

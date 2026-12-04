@@ -89,7 +89,7 @@ function buildStatusDistribution(
 }
 
 export async function GET() {
-  const sessionUser = await getSessionUser();
+  const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
   if (!sessionUser.id) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
   }

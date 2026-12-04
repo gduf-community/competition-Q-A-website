@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import {
   getApplicationDetailForUser,
 } from "@/server/repositories/application-repository";
@@ -22,6 +23,7 @@ export async function POST(request: Request, ctx: RouteContext) {
     {
       scope: "api:applications:withdraw",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "api:applications:withdraw",
         limit: 10,
@@ -50,9 +52,9 @@ export async function POST(request: Request, ctx: RouteContext) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await ctx.params;
-      const body = withdrawSchema.parse(
-        await guardedRequest.json().catch(() => ({})),
-      );
+      const input = await readApplicationJson(guardedRequest).catch(() => ({}));
+      if (input instanceof Response) return input;
+      const body = withdrawSchema.parse(input);
 
       const existing = await getApplicationDetailForUser({
         applicationId: id,

@@ -5,6 +5,7 @@ import { RegistrationInputError } from "@/lib/registration-policy";
 
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { submitApplicationService } from "@/server/services/application-service";
 
 const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
     {
       scope: "api:applications:submit",
       auth: true,
+      requireCurrentAuthorization: true,
       rateLimit: {
         namespace: "applications:submit",
         limit: 6,
@@ -75,7 +77,9 @@ export async function POST(request: Request) {
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const body = applicationSubmissionSchema.parse(await guardedRequest.json());
+      const input = await readApplicationJson(guardedRequest);
+      if (input instanceof Response) return input;
+      const body = applicationSubmissionSchema.parse(input);
       const application = await submitApplicationService({
         ...body,
       }, sessionUser);
