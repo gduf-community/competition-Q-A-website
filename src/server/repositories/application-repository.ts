@@ -9,6 +9,7 @@ export type { ApplicationExportRecord, ApplicationTeamMemberExportRecord } from 
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   inArray,
@@ -67,7 +68,7 @@ function applicationKeywordCondition(filters: QueryFilters) {
     : sql`${column} ILIKE ${`%${escapeLikePattern(filters.keyword!)}%`} ESCAPE '!'`));
 }
 
-function applicationListQuery(db: Database) {
+function applicationListQuery(db: Pick<Database, "select">) {
   return db.select({
     registrationId: registrations.id,
     registrationNo: registrations.registrationNo,
@@ -121,16 +122,7 @@ function mapQueryRowToApplication(
   };
 }
 
-async function queryApplications(filters: QueryFilters = {}) {
-  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) {
-    return [];
-  }
-
-  if (isDemoDataEnabled()) {
-    return queryDemoApplications(filters);
-  }
-
-  const db = getDb();
+function applicationConditions(filters: QueryFilters) {
   const conditions: SQL[] = [];
 
   const keywordCondition = applicationKeywordCondition(filters);
@@ -148,8 +140,8 @@ async function queryApplications(filters: QueryFilters = {}) {
     conditions.push(eq(registrations.competitionId, filters.competitionId));
   }
 
-  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length > 0) {
-    conditions.push(inArray(registrations.competitionId, filters.allowedCompetitionIds));
+  if (filters.allowedCompetitionIds) {
+    conditions.push(filters.allowedCompetitionIds.length ? inArray(registrations.competitionId, filters.allowedCompetitionIds) : sql`false`);
   }
 
   if (filters.applicantUserId) {
@@ -159,10 +151,15 @@ async function queryApplications(filters: QueryFilters = {}) {
   if (filters.applicantName) {
     conditions.push(eq(applicantUser.name, filters.applicantName));
   }
+  return and(...conditions);
+}
 
-  const rows = await applicationListQuery(db)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(registrations.updatedAt));
+async function queryApplications(filters: QueryFilters = {}) {
+  if (filters.allowedCompetitionIds && filters.allowedCompetitionIds.length === 0) return [];
+  if (isDemoDataEnabled()) return queryDemoApplications(filters);
+
+  const rows = await applicationListQuery(getDb()).where(applicationConditions(filters))
+    .orderBy(desc(registrations.updatedAt), desc(registrations.id));
 
   return rows.map((row) => mapQueryRowToApplication(row, "owner")); /*
     id: row.registrationNo,
@@ -304,12 +301,37 @@ export async function getApplicationAccessMetadata(id: string) {
   return row;
 }
 
+export async function getApplicationAccessMetadataBatch(ids: string[]) {
+  if (!ids.length) return [];
+  if (isDemoDataEnabled()) return queryDemoApplications({}).filter(row => ids.includes(row.id))
+    .map(row => ({ id: row.id, registrationNo: row.id, competitionId: row.competitionId, status: row.status }));
+  return getDb().select({ id: registrations.id, registrationNo: registrations.registrationNo,
+    competitionId: registrations.competitionId, status: registrations.status })
+    .from(registrations).where(inArray(registrations.registrationNo, ids));
+}
+
 export async function listApplications() {
   return queryApplications();
 }
 
 export async function listApplicationsWithFilters(filters: QueryFilters) {
   return queryApplications(filters);
+}
+
+export async function listApplicationPage(filters: QueryFilters, page: number, pageSize: number) {
+  if (isDemoDataEnabled()) {
+    const all = queryDemoApplications(filters);
+    return { applications: all.slice((page - 1) * pageSize, page * pageSize), total: all.length, page, pageSize };
+  }
+  return getDb().transaction(async tx => {
+    const predicate = applicationConditions(filters);
+    const [total] = await tx.select({ value: count() }).from(registrations)
+      .innerJoin(competitions, eq(registrations.competitionId, competitions.id))
+      .innerJoin(applicantUser, eq(registrations.applicantUserId, applicantUser.id)).where(predicate);
+    const rows = await applicationListQuery(tx).where(predicate)
+      .orderBy(desc(registrations.updatedAt), desc(registrations.id)).limit(pageSize).offset((page - 1) * pageSize);
+    return { applications: rows.map(row => mapQueryRowToApplication(row)), total: total.value, page, pageSize };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 async function queryApplicationsByTeamMemberEmail(email: string) {

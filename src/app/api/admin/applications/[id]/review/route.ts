@@ -71,7 +71,7 @@ export async function POST(
       }
 
       const operatorUserId = await resolveValidOperatorUserId(sessionUser);
-      if (!operatorUserId) {
+      if (!operatorUserId || !Number.isSafeInteger(sessionUser.sessionVersion) || !sessionUser.sessionExpiresAt || sessionUser.sessionExpiresAt <= Date.now()) {
         return NextResponse.json(
           { message: "登录会话已失效，请重新登录后重试。" },
           { status: 401 },
@@ -88,6 +88,8 @@ export async function POST(
           role: sessionUser.role,
           roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+          sessionVersion: sessionUser.sessionVersion,
+          sessionExpiresAt: sessionUser.sessionExpiresAt,
         },
         comment: sanitizePlainText(body.comment),
       });

@@ -11,8 +11,8 @@ import {
 } from "@/lib/auth/role-utils";
 import { getSessionUser } from "@/lib/auth/session";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { listCompetitions } from "@/server/repositories/competition-repository";
-import { listAdminUsers } from "@/server/repositories/user-repository";
+import { listCompetitionOptions } from "@/server/repositories/competition-repository";
+import { listAdminUserPage } from "@/server/repositories/user-repository";
 import { parseSearchQuery, SearchQueryError } from "@/lib/search";
 
 export async function GET(request: Request) {
@@ -26,27 +26,24 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   let query;
   try {
-    if ([...url.searchParams.keys()].some(key => !["q", "keyword", "mode"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "用户列表为完整集合，不接受分页或任意字段。");
+    if ([...url.searchParams.keys()].some(key => !["q", "keyword", "mode", "page", "pageSize"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "用户列表参数不合法。");
     query = parseSearchQuery(url.searchParams, { preserveText: true });
   } catch (error) { return jsonWithPrivateNoStore({ code: error instanceof SearchQueryError ? error.code : "INVALID_QUERY", message: "用户搜索参数不合法。" }, { status: 400 }); }
   const keyword = query.q || undefined;
   const canSearchExactEmail = hasPermission(sessionUser, "user.search.email_exact");
 
-  const [users, competitions] = await Promise.all([
-    listAdminUsers({
+  const [page, competitions] = await Promise.all([
+    listAdminUserPage({
       keyword,
       mode: query.mode,
       canSearchExactEmail,
-    }),
-    listCompetitions(),
+    }, query.page, query.pageSize),
+    listCompetitionOptions(null),
   ]);
 
   return jsonWithPrivateNoStore({
-    users,
-    competitions: competitions.map((item) => ({
-      id: item.id,
-      title: item.title,
-    })),
+    ...page,
+    competitions,
     permissions: {
       canManageRoles: canManageUserRoles(sessionUser),
       canDeleteUsers: canDeleteUsers(sessionUser),
