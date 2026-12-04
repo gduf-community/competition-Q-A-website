@@ -1,4 +1,5 @@
-import { readUploadedFile } from "@/lib/storage/storage-driver";
+import { readUploadedFile, headUploadedFile } from "@/lib/storage/storage-driver";
+import type { UploadedFileHead } from "@/lib/storage/types";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import { canReadPrivateUserUploads, hasGlobalDashboardScope, hasRole, isSuperAdminRole } from "@/lib/auth/authorization";
 import { parseUploadStorageKey, type ParsedUploadStorageKey } from "@/lib/storage/storage-key";
@@ -44,12 +45,14 @@ async function canReadPrivateUpload(actor: SessionUser, key: ParsedUploadStorage
 }
 
 /** Buffer inside the authorization boundary; never return bytes from an expired/revoked snapshot. */
-export async function readPrivateUploadService(storageKey: string): Promise<Buffer | null> {
+export function readPrivateUploadService(storageKey: string): Promise<Buffer | null>;
+export function readPrivateUploadService(storageKey: string, options: { head: true; signal?: AbortSignal }): Promise<UploadedFileHead | null>;
+export async function readPrivateUploadService(storageKey: string, options?: { head: true; signal?: AbortSignal }): Promise<Buffer | UploadedFileHead | null> {
   const key = parseUploadStorageKey(storageKey);
   if (!key || key.storageKey !== storageKey) return null;
   const actor = await getSessionUser({ requireCurrentAuthorization: true });
   if (!await canReadPrivateUpload(actor, key)) return null;
-  const bytes = await readUploadedFile(key.storageKey);
+  const bytes = options?.head ? await headUploadedFile(key.storageKey, options.signal) : await readUploadedFile(key.storageKey);
   // Revalidates the original request cookie, JWT expiry, session version and active assignments.
   const current = await getSessionUser({ requireCurrentAuthorization: true });
   if (current.id !== actor.id || !await canReadPrivateUpload(current, key) ||

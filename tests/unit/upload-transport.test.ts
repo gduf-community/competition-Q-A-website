@@ -24,12 +24,12 @@ const mocks:Record<string,string>={
  '@/server/services/public-asset-service':'export async function getAssetReferences(){return []};export async function getPublicAssetVersion(){return null}',
  '@/lib/storage/storage-driver':'export async function readUploadedFile(){throw Error("Unexpected read")};export async function saveUploadedFile(input){if(process.env.FIXTURE_S3_FAIL)throw Error("SyntheticStorageFailure");const b=await input.file.arrayBuffer();if(process.env.FIXTURE_STORAGE_WAIT){await new Promise((resolve,reject)=>{const timer=setTimeout(resolve,1000);const abort=()=>{clearTimeout(timer);reject(new Error("SyntheticAbort"))};input.signal.addEventListener("abort",abort,{once:true});if(input.signal.aborted)abort();});input.signal.throwIfAborted();}return {sizeBytes:b.byteLength,storageKey:"synthetic",publicUrl:"synthetic",originalName:"synthetic",storedName:"synthetic",mimeType:"application/pdf"}}',
 
- 'next-auth/jwt':'export async function getToken(){return null}',
- '@/lib/auth/session':'export async function resolveCurrentSessionUser(){return undefined};export async function getSessionUser(){const role=process.env.FIXTURE_ROLE;return {id:role?"synthetic-user":undefined,role:role||"student_user",roles:role?[role]:[],scopedCompetitionIds:[],scopedClubSlugs:[],source:role?"authjs":"anonymous",sessionVersion:0,sessionExpiresAt:Date.now()+60000}}',
+ 'next-auth/jwt':'export async function getToken(){return process.env.FIXTURE_TRANSPORT_USER?{uid:"synthetic-user",sessionVersion:0}:null}',
+ '@/lib/auth/session':'export async function resolveCurrentSessionUser(){process.env.FIXTURE_IDENTITY_READS=String(Number(process.env.FIXTURE_IDENTITY_READS||0)+1);const role=process.env.FIXTURE_TRANSPORT_USER;return role?{id:"synthetic-user",role,roles:[role],scopedCompetitionIds:[],scopedClubSlugs:[],source:"authjs"}:undefined};export async function getSessionUser(){const role=process.env.FIXTURE_ROLE;return {id:role?"synthetic-user":undefined,role:role||"student_user",roles:role?[role]:[],scopedCompetitionIds:[],scopedClubSlugs:[],source:role?"authjs":"anonymous",sessionVersion:0,sessionExpiresAt:Date.now()+60000}}',
  '@/lib/security/situation-geo':'export function resolveSituationGeo(){return {country:"fiction",province:"fiction"}}; export function isGuangdongRegion(){return false}',
- '@/lib/security/situation-policy':'export function evaluateSituationAccessDecision({policy}){return {allowed:policy.allow,reason:"fixture",riskLevel:"low"}}',
+ '@/lib/security/situation-policy':'export function evaluateSituationAccessDecision({policy,isAdmin}){return {allowed:policy.allow||(isAdmin&&policy.adminBypass),reason:"fixture",riskLevel:"low"}}',
  '@/lib/security/security-event':'export async function safeEmitSecurityEvent(){};export function resolveClientIp(){return "203.0.113.8"}',
- '@/server/repositories/security-situation-repository':'export async function getAccessPolicy(){return {config:{allow:process.env.FIXTURE_ALLOW!=="false"}}};export async function checkIpWhitelisted(){return false};export async function createAccessLog(){}',
+ '@/server/repositories/security-situation-repository':'export async function getAccessPolicy(){return {config:{allow:process.env.FIXTURE_ALLOW!=="false",adminBypass:true}}};export async function checkIpWhitelisted(){return false};export async function createAccessLog(){}',
 };
 async function load(entry="src/lib/security/upload-transport.ts"){
  const cache=new Map<string,unknown>();
@@ -62,19 +62,56 @@ test('upload transport: real token/IP validation precedes body; allow/deny prese
  }
  }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
 });
-test('transport preserves the reviewed baseline except explicit session-version and cookie binding',()=>{
+test('transport retains the reviewed surrounding baseline and explicit session-version/cookie binding',()=>{
  const current=readFileSync('src/lib/security/transport-guard.ts','utf8').replaceAll('\r\n','\n');
  const versionCheck='resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0)';
  assert.ok(current.includes(versionCheck));
  // #162 deliberately adds current session-version validation; retain the prior
  // transport snapshot after excluding precisely that call-site change.
  assert.ok(current.includes('cookieName, salt: cookieName'));
- const source=current.replace(versionCheck,'resolveCurrentSessionUser(userId)')
+ const start=current.indexOf('  const whitelistMatched =');
+ const end=current.indexOf('  const isGuangdong =',start);
+ assert.ok(start>0&&end>start);
+ // M03's identity decision is exercised below. Preserve the older digest for
+ // every surrounding transport statement instead of replacing its baseline.
+ const originalDecision=`  const currentUser = userId ? await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0).catch(() => undefined) : undefined;
+  const role = currentUser?.role ?? null;
+  const isAdmin = currentUser ? canAccessDashboard(currentUser) : false;
+  const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
+  const decision = evaluateSituationAccessDecision({
+    country: geo.country,
+    province: geo.province,
+    isWhitelisted: whitelistMatched,
+    isAdmin,
+    isLocalIp: isLocalIp(ip),
+    policy: policy.config,
+  });
+`;
+ const source=(current.slice(0,start)+originalDecision+current.slice(end)).replace(versionCheck,'resolveCurrentSessionUser(userId)')
   .replace('  const cookieName = process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token";\n','')
   .replace(', cookieName, salt: cookieName','');
  // Digest is from the main baseline, normalized to LF on every platform.
  // Re-locked after reviewed fix ac5948d（保留鉴权边界并降低上传内存占用）。
  assert.equal(createHash('sha256').update(source).digest('hex'),'ac0daa1e1cfd9dddd0e577f3175dfa65bede25b7851683e184238da6fe1642f9');
+});
+
+test('transport skips ordinary identity reads but preserves bypass and role-bearing log reads',async()=>{
+ const saved={...process.env};
+ Object.assign(process.env,{API_SERVICE_TOKEN:'a'.repeat(64),WEB_TRUSTED_ORIGIN:'https://fixture.invalid',NODE_ENV:'production'});
+ try{
+  const {withUploadTransport}=await load();
+  const headers={authorization:'Bearer '+'a'.repeat(64),'x-forwarded-host':'fixture.invalid','x-forwarded-proto':'https','x-forwarded-for':'203.0.113.8',accept:'text/html'};
+  for(const [allow,role,path,method,expected,reads] of [
+   [true,'student_user','/api/uploads','POST',201,0],
+   [false,'student_user','/api/uploads','POST',403,1],
+   [false,'super_admin','/api/uploads','POST',201,1],
+   [true,'super_admin','/api/web/access','GET',201,1],
+  ] as [boolean,string,string,string,number,number][]){
+   process.env.FIXTURE_ALLOW=String(allow);process.env.FIXTURE_TRANSPORT_USER=role;process.env.FIXTURE_IDENTITY_READS='0';
+   const response=await withUploadTransport(new NextRequest('https://fixture.invalid'+path,{method,headers}),async()=>new Response('{}',{status:201}));
+   assert.equal(response.status,expected);assert.equal(Number(process.env.FIXTURE_IDENTITY_READS),reads);
+  }
+ }finally{for(const key of Object.keys(process.env))if(!(key in saved))delete process.env[key];Object.assign(process.env,saved);}
 });
 
 test('actual upload route: token/transport/origin/CSRF/auth/permission failures, synthetic storage failure and cleanup',async()=>{

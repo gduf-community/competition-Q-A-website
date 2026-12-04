@@ -39,6 +39,7 @@
     "check:framework": "node scripts/check-framework.mjs",
     "test:search": "node --import tsx --test tests/unit/search.test.ts",
     "search:backfill": "tsx scripts/backfill-search.ts",
+    "assets:backfill": "tsx scripts/backfill-rich-text-assets.ts",
     "release:ecs": "node scripts/release-ecs.mjs",
     "security:check": "node scripts/check-security.mjs",
     "security:audit": "node scripts/check-security.mjs audit build/security/audit.json",

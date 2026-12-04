@@ -5,7 +5,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { parsePrivateMultipart, acquireUploadSlot, MultipartUploadError } from '../../src/lib/storage/multipart-upload';
-import { assertFileContentMatchesExtension } from '../../src/lib/storage/file-security';
+import { assertFileContentMatchesExtension, resolveMimeTypeFromBytes } from '../../src/lib/storage/file-security';
 // Windows 下 os.tmpdir() 读取 TEMP 而非 TMPDIR。两个测试文件并行跑在独立子进程，
 // 只设 TMPDIR 会共享真实系统临时目录，互相看到对方在途的 competition-upload-* 目录。
 // 三个环境变量都指向隔离目录，结束后恢复。
@@ -79,7 +79,7 @@ test('local storage close failure still removes only its exclusively-created fil
  const require=createRequire(import.meta.url),source=readFileSync('src/lib/storage/local-storage.ts','utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  const mod={exports:{}};let removed=0,opened=0;
- const resolver=(name:string)=>name==='node:fs/promises'?{mkdir:async()=>{},open:async(_p:string,flag:string)=>{assert.equal(flag,'wx');opened++;return {writeFile:async()=>{},close:async()=>{throw Error('SyntheticCloseFailure')}};},rm:async()=>{removed++;}}:name==='@/lib/storage/public-url'?{buildUploadPublicUrlFromKey:()=>''}:name==='@/lib/storage/storage-key'||name==='./storage-key'?{sanitizeSegment:(s:string)=>s,resolveUploadVisibilityByScope:()=> 'private'}:require(name);
+ const resolver=(name:string)=>name==='node:fs/promises'?{mkdir:async()=>{},open:async(_p:string,flag:string)=>{assert.equal(flag,'wx');opened++;return {writeFile:async()=>{},close:async()=>{throw Error('SyntheticCloseFailure')}};},rm:async()=>{removed++;}}:name==='@/lib/storage/public-url'?{buildUploadPublicUrlFromKey:()=>''}:name==='@/lib/storage/storage-key'||name==='./storage-key'?{sanitizeSegment:(s:string)=>s,resolveUploadVisibilityByScope:()=> 'private'}:name==='./file-security'?{resolveMimeTypeFromBytes}:require(name);
  new Function('require','module','exports',js)(resolver,mod,mod.exports);
  await assert.rejects((mod.exports as {saveLocalFile:(input:unknown)=>Promise<unknown>}).saveLocalFile({scope:'avatar',file:{name:'synthetic.pdf',arrayBuffer:async()=>new ArrayBuffer(1)}}));assert.equal(opened,1);assert.equal(removed,1);
 });

@@ -1,7 +1,7 @@
-import type { SaveUploadedFileInput, UploadedFileMeta } from "@/lib/storage/types";
+import type { SaveUploadedFileInput, UploadedFileMeta, UploadedFileHead } from "@/lib/storage/types";
 
-import { readLocalFileByStorageKey, saveLocalFile } from "./local-storage";
-import { readS3File, saveS3File } from "./s3-storage";
+import { readLocalFileByStorageKey, saveLocalFile, headLocalFile, readLocalFileWithMetadata } from "./local-storage";
+import { readS3File, saveS3File, headS3File, readS3FileWithMetadata } from "./s3-storage";
 
 export type StorageDriver = "local" | "s3";
 
@@ -30,4 +30,18 @@ export async function saveUploadedFile(
     return saveS3File(input);
   }
   return saveLocalFile(input);
+}
+
+export async function headUploadedFile(storageKey: string, signal?: AbortSignal): Promise<UploadedFileHead> {
+  signal?.throwIfAborted();
+  const metadata = resolveStorageDriver() === "s3" ? await headS3File(storageKey, signal) : await headLocalFile(storageKey);
+  signal?.throwIfAborted();
+  return metadata;
+}
+
+export async function readUploadedFileWithMetadata(storageKey: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const result = resolveStorageDriver() === "s3" ? await readS3FileWithMetadata(storageKey, signal) : await readLocalFileWithMetadata(storageKey);
+  signal?.throwIfAborted();
+  return result;
 }
