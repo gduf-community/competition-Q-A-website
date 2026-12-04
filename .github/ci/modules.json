@@ -72,6 +72,7 @@
         "tests/unit/official-awards.test.ts",
         "tests/unit/boundaries.test.ts",
         "tests/ci/module-ci.test.mjs",
+        "tests/ci/docs.test.mjs",
         "tests/ci/api-runtime.test.mjs",
         "tests/ci/toolchain.test.mjs",
         "tests/ci/email-confirmation.test.mjs",

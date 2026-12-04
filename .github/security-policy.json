@@ -7418,6 +7418,64 @@
           "sha256": "e827bb5502a7706294d0696d7abe5812a04984ffc8c3c468b694c46e6aba27f9"
         }
       ]
+    },
+    {
+      "entry": "scripts/check-docs.mjs",
+      "sha256": "89137191f74f9c58ec189a921d0753a0787635404c45580f11d9d36acf4e9668",
+      "scope": "2026-12-04 source-text enforcement review: read-only static indexing and agentRules metadata; no production or HTTP authority. Actual rejection/header fixtures executed separately; no baseline or exception changes.; 2026-12-04 latest-main PR integration: source-fact/document budget enforcement and agentRules metadata only; retain main package versions and runtime header policy Actual combined validation is reported separately.",
+      "controls": {
+        "authentication": "not-applicable: Local checkout tooling/configuration is not an HTTP handler and consumes no user session; execution uses the local runner identity.",
+        "authorization": "not-applicable: No caller-selected business object or grant is authorized by these local source/configuration operations.",
+        "currentPermissions": "not-applicable: These entries neither resolve nor cache business grants; live route authorization remains in separately reviewed handlers.",
+        "origin": "not-applicable: No browser request, Cookie, Origin or Referer is consumed by this local entry.",
+        "rateLimit": "not-applicable: This is not a public request service and initiates no paid provider or production operation; it is local build/CI work.",
+        "schema": "not-applicable: There is no HTTP input schema here; static source parsing/configuration and malformed-fixture rejection are verified by the linked tests.",
+        "bodyLimit": "not-applicable: No HTTP body is read. The checkout is trusted local input; this review claims no general OS sandbox or repository-size bound.",
+        "responseLimit": "not-applicable: No business response/export is produced; CLI source facts and diagnostics are local output, not a public data endpoint.",
+        "cache": "not-applicable: No business data cache is accessed. Next configuration declares runtime header policy; its private cache/security values are exercised by the linked header test.",
+        "sensitiveData": "not-applicable: No database rows, environment-file values or storage bytes are loaded; static source declarations are not evaluated as runtime configuration.",
+        "audit": "not-applicable: These operations change no business record, grant, migration or service; CI diagnostics are not represented as business event audits.",
+        "stateMachine": "not-applicable: There is no business transition or lifecycle mutation in local source/configuration work."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/docs.test.mjs",
+          "name": "source facts handle real exports, grouped routes and literal schema without importing the application"
+        },
+        {
+          "file": "tests/ci/docs.test.mjs",
+          "name": "documentation CI rejects broken links, unknown commands and orphaned modules"
+        }
+      ]
+    },
+    {
+      "entry": "next.config.ts",
+      "sha256": "e6342d36a3cfef9208db3bfe4599cb6dc6d081ccd92cd8225f4f257559bbc567",
+      "scope": "2026-12-04 source-text enforcement review: read-only static indexing and agentRules metadata; no production or HTTP authority. Actual rejection/header fixtures executed separately; no baseline or exception changes.; 2026-12-04 latest-main PR integration: source-fact/document budget enforcement and agentRules metadata only; retain main package versions and runtime header policy Actual combined validation is reported separately.",
+      "controls": {
+        "authentication": "not-applicable: Local checkout tooling/configuration is not an HTTP handler and consumes no user session; execution uses the local runner identity.",
+        "authorization": "not-applicable: No caller-selected business object or grant is authorized by these local source/configuration operations.",
+        "currentPermissions": "not-applicable: These entries neither resolve nor cache business grants; live route authorization remains in separately reviewed handlers.",
+        "origin": "not-applicable: No browser request, Cookie, Origin or Referer is consumed by this local entry.",
+        "rateLimit": "not-applicable: This is not a public request service and initiates no paid provider or production operation; it is local build/CI work.",
+        "schema": "not-applicable: There is no HTTP input schema here; static source parsing/configuration and malformed-fixture rejection are verified by the linked tests.",
+        "bodyLimit": "not-applicable: No HTTP body is read. The checkout is trusted local input; this review claims no general OS sandbox or repository-size bound.",
+        "responseLimit": "not-applicable: No business response/export is produced; CLI source facts and diagnostics are local output, not a public data endpoint.",
+        "cache": "not-applicable: No business data cache is accessed. Next configuration declares runtime header policy; its private cache/security values are exercised by the linked header test.",
+        "sensitiveData": "not-applicable: No database rows, environment-file values or storage bytes are loaded; static source declarations are not evaluated as runtime configuration.",
+        "audit": "not-applicable: These operations change no business record, grant, migration or service; CI diagnostics are not represented as business event audits.",
+        "stateMachine": "not-applicable: There is no business transition or lifecycle mutation in local source/configuration work."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/header-policy.test.ts",
+          "name": "Next configuration and response adapters consume one environment-specific policy"
+        },
+        {
+          "file": "tests/unit/header-policy.test.ts",
+          "name": "JSON errors override public caching while preserving status, retry and body"
+        }
+      ]
     }
   ],
   "auditExceptions": [],

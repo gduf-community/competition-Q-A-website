@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+
+test("source facts handle real exports, grouped routes and literal schema without importing the application", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-doc-facts-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (file, text) => {
+    const destination = path.join(root, file);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, text);
+  };
+  write("src/app/(group)/api/items/route.ts", 'export async function GET() {}; export const { POST, DELETE: PATCH } = handlers; export { handler as HEAD, type PUT } from "./handler"; export type { OPTIONS } from "./handler"; // export function OPTIONS() {}');
+  write("src/lib/db/schema/example.ts", 'import {pgTable as table, pgEnum} from "drizzle-orm/pg-core"; export const status=pgEnum("status", ["draft", "live"]); export const items=table("item", {id: uuid("id").primaryKey(), title: text("title").notNull()}, table=>({unique:uniqueIndex("title").on(table.title)})); throw new Error("must never execute");');
+  const run = () => spawnSync(process.execPath, ["scripts/check-docs.mjs", root, "--facts"], { encoding: "utf8" });
+  let result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const facts = JSON.parse(result.stdout);
+  assert.deepEqual(facts.routes[0].methods, ["GET", "HEAD", "PATCH", "POST"]);
+  assert.equal(facts.routes[0].url, "/api/items");
+  assert.equal(facts.tables[0].name, "item");
+  assert.deepEqual(facts.tables[0].fields.map(field => field.property), ["id", "title"]);
+  assert.match(facts.tables[0].constraints, /uniqueIndex/);
+  assert.deepEqual(facts.enums[0].values, ["draft", "live"]);
+  write("src/app/(group)/api/items/route.ts", 'export * from "./handler"');
+  result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /wildcard route exports/);
+  write("src/app/(group)/api/items/route.ts", 'export const GET=handler');
+  write("src/lib/db/schema/example.ts", 'import {pgTable} from "drizzle-orm/pg-core"; export const items=pgTable("item", {...hidden});');
+  result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /fields must be explicit/);
+});
+
+test("documentation CI rejects broken links, unknown commands and orphaned modules", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-doc-check-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (file, text) => {
+    const destination = path.join(root, file);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, text);
+  };
+  write("src/app/api/items/route.ts", "export function GET() {}");
+  fs.mkdirSync(path.join(root, "src/lib/db/schema"), { recursive: true });
+  fs.mkdirSync(path.join(root, "src/lib/db/migrations"), { recursive: true });
+  write("package.json", '{"scripts":{"check:docs":"node scripts/check-docs.mjs"}}');
+  write("README.md", "[docs](docs/README.md)");
+  write("docs/README.md", "[modules](modules/README.md) [server](服务器迁移说明.md) [manual](生产数据库迁移与回滚手册.md)");
+  write("docs/modules/README.md", "modules");
+  write("docs/服务器迁移说明.md", "No migrations");
+  write("docs/生产数据库迁移与回滚手册.md", "[record](服务器迁移说明.md)");
+  write("src/lib/db/migrations/README.md", "No migrations");
+  const run = () => spawnSync(process.execPath, ["scripts/check-docs.mjs", root], { encoding: "utf8" });
+  assert.equal(run().status, 0);
+  write("docs/modules/unindexed.md", "pnpm run nonexistent\n[broken](missing.md)");
+  const result = run();
+  assert.notEqual(result.status, 0);
+  for (const reason of ["Unknown package script", "broken link", "Not reachable", "Module missing from index"]) assert.ok(result.stderr.includes(reason), result.stderr);
+  write("AGENTS.md", "x".repeat(513));
+  write(".cursor/rules/example.mdc", "extra instructions");
+  write("src/archive/AGENTS.md", "source folders are not historical docs");
+  const contextResult = run();
+  assert.notEqual(contextResult.status, 0);
+  assert.match(contextResult.stderr, /context budget exceeds/);
+  assert.match(contextResult.stderr, /Additional agent text/);
+  assert.match(contextResult.stderr, /src\/archive\/AGENTS\.md/);
+});
