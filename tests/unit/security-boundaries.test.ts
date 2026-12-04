@@ -45,6 +45,33 @@ test("application JSON rejects oversized declared/chunked UTF-8 input and releas
   }
 });
 
+test("application JSON stops aborted streams without accepting a partial body or a withdrawal fallback", { timeout: 1000 }, async () => {
+  for (const abortBeforeRead of [true, false]) {
+    const controller = new AbortController();
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) { stream.enqueue(new TextEncoder().encode('{"value":1}')); },
+      cancel() { cancelled = true; },
+    });
+    const request = new Request("https://fixture.invalid", {
+      method: "POST", body, signal: controller.signal, duplex: "half",
+    } as RequestInit);
+    if (abortBeforeRead) controller.abort();
+    const pending = readApplicationJson(request).catch(() => ({}));
+    if (!abortBeforeRead) {
+      await new Promise(resolve => setImmediate(resolve));
+      controller.abort();
+    }
+    const response = await pending;
+    assert.ok(response instanceof Response);
+    assert.equal(response.status, 408);
+    assert.equal((await response.json()).code, "REQUEST_ABORTED");
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    assert.equal(cancelled, true);
+    assert.equal(request.body?.locked, false);
+  }
+});
+
 test("application JSON keeps malformed-body semantics without swallowing an oversized withdrawal", async () => {
   for (const body of [undefined, "broken"]) {
     await assert.rejects(readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body })), SyntaxError);
