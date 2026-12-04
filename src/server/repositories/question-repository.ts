@@ -1,7 +1,7 @@
 import type { QuestionStatus } from "@/lib/types";
-import { and, asc, count, desc, eq, ne, notInArray, sql } from "drizzle-orm";
-import { makeSearchProjection, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
-import { scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
+import { and, asc, count, desc, eq, getTableColumns, ne, notInArray, sql } from "drizzle-orm";
+import { makeSearchProjection, searchCandidatesSQL, searchScoreSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
+import { searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
@@ -16,6 +16,13 @@ export type { QuestionWithAuthor } from "@/lib/contracts/questions";
 const questionSearchFields: readonly SearchField<QuestionWithAuthor>[] = [
   { key: "title", weight: 10, text: item => item.title }, { key: "body", weight: 3, text: item => item.body },
 ];
+
+const questionSummaryColumns = {
+  id: questions.id, competitionId: questions.competitionId, authorId: questions.authorId,
+  title: questions.title, body: sql<string>`left(${questions.body}, 180)`,
+  status: questions.status, isPinned: questions.isPinned, answerCount: questions.answerCount,
+  createdAt: questions.createdAt,
+};
 
 export async function searchPublicQuestions(competitionId: string, query: SearchQuery, status?: "open" | "closed") {
   if (isDemoDataEnabled()) {
@@ -41,18 +48,22 @@ export async function searchPublicQuestions(competitionId: string, query: Search
       if (missing.total) throw new SearchServiceError("SEARCH_NOT_READY", "搜索数据尚未完成回填，请稍后重试。");
     }
     const score = searchScoreSQL(sql`${questions.searchText}`, query, questionSearchFields);
-    const where = and(base, query.q ? sql`${score} > 0` : undefined);
+    const where = and(base, searchCandidatesSQL(sql`${questions.searchText}`, query, questionSearchFields));
     await deadline();
     const [total] = await tx.select({ total: count() }).from(questions).where(where);
     await deadline();
-    const rows = await tx.select({ question: questions, authorName: users.name, authorImage: users.image }).from(questions)
+    const rows = await tx.select({ question: questionSummaryColumns, authorName: users.name, authorImage: users.image, score,
+      titleMatched: searchCandidatesSQL(sql`${questions.searchText}`, query, [questionSearchFields[0]]),
+      bodyMatched: searchCandidatesSQL(sql`${questions.searchText}`, query, [questionSearchFields[1]]),
+    }).from(questions)
       .innerJoin(users, eq(questions.authorId, users.id)).where(where)
       .orderBy(sql`${score} DESC`, desc(questions.isPinned), desc(questions.createdAt), asc(questions.id))
       .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
     return { items: rows.map(row => {
       const item = formatRow(row.question, row.authorName, row.authorImage);
-      const hit = scoreSearchItem(item, query, questionSearchFields);
-      return { ...hit, item: { ...item, body: Array.from(item.body).slice(0, 180).join("") } };
+      return { item, score: row.score, matchedFields: query.q ? [
+        ...(row.titleMatched ? ["title"] : []), ...(row.bodyMatched ? ["body"] : []),
+      ] : [] };
     }), total: total.total, query };
   }, { isolationLevel: "repeatable read", accessMode: "read only" }));
 }
@@ -72,7 +83,7 @@ export interface UpdateQuestionInput {
 }
 
 function formatRow(
-  row: typeof questions.$inferSelect,
+  row: Pick<typeof questions.$inferSelect, "id" | "competitionId" | "authorId" | "title" | "body" | "status" | "isPinned" | "answerCount" | "createdAt">,
   authorName: string,
   authorImage: string | null,
 ): QuestionWithAuthor {
@@ -93,7 +104,7 @@ function formatRow(
 
 export async function listQuestionsByCompetition(
   competitionId: string,
-  options?: { includeHidden?: boolean; limit?: number; offset?: number },
+  options?: { includeHidden?: boolean; limit?: number; offset?: number; summary?: boolean },
 ): Promise<QuestionWithAuthor[]> {
   if (isDemoDataEnabled()) {
     let result = mockQuestions.filter((item) => item.competitionId === competitionId);
@@ -106,7 +117,9 @@ export async function listQuestionsByCompetition(
     });
     if (options?.offset) result = result.slice(options.offset);
     if (options?.limit) result = result.slice(0, options.limit);
-    return result.map((item) => ({ ...item, authorImage: item.authorImage ?? null }));
+    return result.map((item) => ({ ...item, authorImage: item.authorImage ?? null,
+      ...(options?.summary ? { body: Array.from(item.body).slice(0, 180).join("") } : {}),
+    }));
   }
 
   const db = getDb();
@@ -117,7 +130,7 @@ export async function listQuestionsByCompetition(
 
   const rows = await db
     .select({
-      question: questions,
+      question: options?.summary ? questionSummaryColumns : getTableColumns(questions),
       authorName: users.name,
       authorImage: users.image,
     })

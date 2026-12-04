@@ -7,7 +7,8 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
-import { listCompetitions } from "@/server/repositories/competition-repository";
+import { listAdminCompetitionPage, listCompetitionOptions, listCompetitionSchedules } from "@/server/repositories/competition-repository";
+import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
 import { createCompetitionService } from "@/server/services/competition-status-service";
 
 import { competitionContent, competitionSchedule, createCompetitionSchema } from "./input";
@@ -43,20 +44,25 @@ function mapCreateCompetitionError(error: unknown) {
   return { status: 500, message: "创建比赛失败，请稍后重试。" };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const sessionUser = await getSessionUser();
   if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }
 
-  const competitions = await listCompetitions();
-  const visible = competitions.filter(
-    (item) =>
-      hasGlobalDashboardScope(sessionUser) ||
-      sessionUser.scopedCompetitionIds.includes(item.id),
-  );
-
-  return jsonWithPrivateNoStore({ competitions: visible });
+  const ids = hasGlobalDashboardScope(sessionUser) ? null : sessionUser.scopedCompetitionIds;
+  try {
+    const params = new URL(request.url).searchParams;
+    if ([...params.keys()].some(key => !["q", "keyword", "mode", "page", "pageSize", "projection"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "比赛列表参数不合法。");
+    const projection = searchParameter(params, "projection");
+    if (projection === "options") return jsonWithPrivateNoStore({ competitions: await listCompetitionOptions(ids) });
+    if (projection === "schedule") return jsonWithPrivateNoStore({ competitions: await listCompetitionSchedules(ids) });
+    if (projection !== null) throw new SearchQueryError("INVALID_QUERY", "比赛投影参数不合法。");
+    return jsonWithPrivateNoStore(await listAdminCompetitionPage(ids, parseSearchQuery(params)));
+  } catch (error) {
+    if (error instanceof SearchQueryError) return jsonWithPrivateNoStore({ message: error.message }, { status: 400 });
+    throw error;
+  }
 }
 
 export async function POST(request: Request) {

@@ -15,8 +15,8 @@ import {
 } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
-import { listCompetitions } from "@/server/repositories/competition-repository";
-import { listNotices } from "@/server/repositories/notice-repository";
+import { listCompetitionOptions } from "@/server/repositories/competition-repository";
+import { getNoticeById, listNoticeSummaries } from "@/server/repositories/notice-repository";
 
 const createNoticeSchema = z.object({
   competitionId: z.string().trim().min(1).nullable(),
@@ -25,29 +25,29 @@ const createNoticeSchema = z.object({
   status: z.enum(["draft", "published", "withdrawn"]),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const sessionUser = await getSessionUser();
+    const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
     if (!canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
-    const [notices, competitions] = await Promise.all([
-      listNotices(),
-      listCompetitions(),
-    ]);
     const scopedCompetitionIds =
       isSuperAdminRole(sessionUser)
         ? null
-        : new Set(sessionUser.scopedCompetitionIds);
-    const visibleNotices =
-      scopedCompetitionIds === null
-        ? notices
-        : notices.filter((item) => item.competitionId && scopedCompetitionIds.has(item.competitionId));
-    const visibleCompetitions =
-      scopedCompetitionIds === null
-        ? competitions
-        : competitions.filter((item) => scopedCompetitionIds.has(item.id));
+        : sessionUser.scopedCompetitionIds;
+    const id = new URL(request.url).searchParams.get("id");
+    if (id !== null) {
+      if (!z.uuid().safeParse(id).success) return jsonWithPrivateNoStore({ message: "通知编号不合法。" }, { status: 400 });
+      const metadata = await getNoticeById(id, { summary: true });
+      if (!metadata || (scopedCompetitionIds !== null && (!metadata.competitionId || !scopedCompetitionIds.includes(metadata.competitionId)))) return jsonWithPrivateNoStore({ message: "通知不存在。" }, { status: 404 });
+      const notice = await getNoticeById(id);
+      if (!notice || notice.competitionId !== metadata.competitionId) return jsonWithPrivateNoStore({ message: "通知归属已变化，请重试。" }, { status: 409 });
+      return jsonWithPrivateNoStore({ notice });
+    }
+    const [visibleNotices, visibleCompetitions] = await Promise.all([
+      listNoticeSummaries(scopedCompetitionIds), listCompetitionOptions(scopedCompetitionIds),
+    ]);
 
     return jsonWithPrivateNoStore({
       notices: visibleNotices,

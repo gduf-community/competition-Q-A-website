@@ -9,12 +9,13 @@ import {
 
 const bodySchema = z.object({
   noticeIds: z.array(z.string().uuid()).min(1).max(100),
+  expectedUserId: z.uuid().optional(),
 });
 
 export async function GET(request: Request) {
   return withApiGuard(request, { scope: "api:me:notices:read:list", auth: true }, async ({ sessionUser }) => {
     const noticeIds = await listReadNoticeIds(sessionUser.id!);
-    return NextResponse.json({ noticeIds });
+    return NextResponse.json({ noticeIds, userId: sessionUser.id });
   });
 }
 
@@ -34,6 +35,9 @@ export async function POST(request: Request) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const body = bodySchema.parse(await guardedRequest.json());
+      if (body.expectedUserId && body.expectedUserId !== sessionUser.id) {
+        return NextResponse.json({ message: "登录身份已改变，请刷新后重试。" }, { status: 409 });
+      }
       await markNoticeIdsRead(sessionUser.id!, [...new Set(body.noticeIds)]);
       return NextResponse.json({ success: true });
     },

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import {
@@ -15,6 +15,7 @@ import { resolveS3Config } from "./s3-config";
 import { bufferedS3Integrity } from "./s3-integrity";
 
 import { sanitizeFileName, sanitizeSegment } from "./local-storage";
+import { resolveMimeTypeFromBytes } from "./file-security";
 
 let cachedClient: S3Client | null = null;
 
@@ -34,6 +35,10 @@ export function getS3Client() {
 }
 
 export async function readS3File(storageKey: string, signal?: AbortSignal): Promise<Buffer> {
+  return (await readS3FileWithMetadata(storageKey, signal)).file;
+}
+
+export async function readS3FileWithMetadata(storageKey: string, signal?: AbortSignal) {
   const parsedStorageKey = parseUploadStorageKey(storageKey);
   if (!parsedStorageKey) {
     throw new Error("Invalid S3 storage key.");
@@ -55,7 +60,26 @@ export async function readS3File(storageKey: string, signal?: AbortSignal): Prom
   for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks);
+  const file = Buffer.concat(chunks);
+  return { file, metadata: {
+    sizeBytes: file.length,
+    mimeType: response.ContentType ?? resolveMimeTypeFromBytes(parsedStorageKey.fileName, file),
+    etag: response.ETag ? `${response.VersionId ?? ""}:${response.ETag}` : "",
+    lastModified: response.LastModified ?? new Date(0),
+  } };
+}
+
+export async function headS3File(storageKey: string, signal?: AbortSignal) {
+  const key = parseUploadStorageKey(storageKey);
+  if (!key) throw new Error("Invalid S3 storage key.");
+  const metadata = await getS3Client().send(new HeadObjectCommand({
+    Bucket: getS3Config().bucket, Key: key.storageKey,
+  }), { abortSignal: signal });
+  if (!Number.isSafeInteger(metadata.ContentLength) || metadata.ContentLength! < 0 || !metadata.ETag || !metadata.LastModified) {
+    throw new Error("Stored file metadata unavailable.");
+  }
+  return { sizeBytes: metadata.ContentLength!, mimeType: metadata.ContentType ?? resolveMimeTypeFromBytes(key.fileName, new Uint8Array()),
+    etag: `${metadata.VersionId ?? ""}:${metadata.ETag}`, lastModified: metadata.LastModified };
 }
 
 export async function saveS3File(

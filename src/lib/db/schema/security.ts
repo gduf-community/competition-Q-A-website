@@ -118,11 +118,19 @@ export const apiErrorLogs = pgTable(
   }),
 );
 
+export const securityRuleTargets = pgTable("security_rule_target", {
+  key: text("key").primaryKey(),
+  targetType: varchar("target_type", { length: 8 }).notNull(),
+  targetValue: varchar("target_value", { length: 255 }).notNull(),
+  nextEvaluateAt: timestamp("next_evaluate_at", { withTimezone: true }).notNull(),
+}, table => ({ dueIdx: index("security_rule_target_due_idx").on(table.nextEvaluateAt) }));
+
 export const securityEvents = pgTable(
   "security_events",
   {
     id: uuid("id").defaultRandom().primaryKey(),
     source: varchar("source", { length: 64 }).notNull(),
+    ruleProcessedAt: timestamp("rule_processed_at", { withTimezone: true }),
     eventType: varchar("event_type", { length: 120 }).notNull(),
     severity: varchar("severity", { length: 16 }).default("info").notNull(),
     ip: varchar("ip", { length: 128 }),
@@ -156,6 +164,7 @@ export const securityEvents = pgTable(
       table.eventType,
       table.createdAt,
     ),
+    rulePendingIdx: index("security_events_rule_pending_idx").on(table.createdAt, table.id).where(sql`${table.ruleProcessedAt} is null`),
     severityCreatedIdx: index("security_events_severity_created_idx").on(
       table.severity,
       table.createdAt,
@@ -232,6 +241,7 @@ export const securityActions = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     actionType: varchar("action_type", { length: 120 }).notNull(),
+    ruleProcessedAt: timestamp("rule_processed_at", { withTimezone: true }),
     targetType: varchar("target_type", { length: 64 }).notNull(),
     targetValue: varchar("target_value", { length: 255 }).notNull(),
     sourceAlertId: uuid("source_alert_id").references(() => securityAlerts.id, {
@@ -264,6 +274,7 @@ export const securityActions = pgTable(
       table.status,
       table.createdAt,
     ),
+    rulePendingIdx: index("security_actions_rule_pending_idx").on(table.updatedAt, table.id).where(sql`${table.ruleProcessedAt} is null`),
     targetIdx: index("security_actions_target_idx").on(
       table.targetType,
       table.targetValue,
@@ -364,6 +375,11 @@ export const ipWhitelist = pgTable(
     ),
   }),
 );
+
+export const accessPolicyCacheLeases = pgTable("access_policy_cache_lease", {
+  instanceId: uuid("instance_id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, table => ({ expiryIdx: index("access_policy_cache_lease_expiry_idx").on(table.expiresAt) }));
 
 export const accessPolicy = pgTable(
   "access_policy",

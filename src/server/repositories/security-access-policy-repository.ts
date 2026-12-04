@@ -3,6 +3,7 @@ import type {
   IpWhitelistEntryRecord,
   AccessPolicyRecord,
 } from "@/lib/security/types";
+import { randomUUID } from "node:crypto";
 import {
   asRecord,
   defaultAccessPolicyConfig,
@@ -13,7 +14,7 @@ import {
 import { ipWhitelist, accessPolicy } from "@/lib/db/schema";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getDb } from "@/lib/db/client";
-import { eq, desc, and, or, isNull, gte } from "drizzle-orm";
+import { eq, desc, and, or, isNull, gte, sql } from "drizzle-orm";
 import {
   normalizeCidrInput,
   normalizeIp,
@@ -113,7 +114,7 @@ function toPolicyConfigJson(config: AccessPolicyConfig) {
   };
 }
 
-export async function getAccessPolicy() {
+async function readAccessPolicy() {
   if (isDemoDataEnabled()) {
     return memoryState.policy;
   }
@@ -136,8 +137,54 @@ export async function getAccessPolicy() {
       enabled: true,
       config: toPolicyConfigJson(defaultAccessPolicyConfig),
     })
+    .onConflictDoNothing({ target: accessPolicy.policyType })
     .returning();
-  return mapPolicyRow(created);
+  if (created) return mapPolicyRow(created);
+  const [existing] = await db.select().from(accessPolicy).where(eq(accessPolicy.policyType, POLICY_TYPE)).limit(1);
+  if (!existing) throw new Error("Access policy unavailable.");
+  return mapPolicyRow(existing);
+}
+
+const policyInstanceId = randomUUID();
+type PolicySnapshot = { value: AccessPolicyRecord; expiresAt: number };
+let policySnapshot: PolicySnapshot | undefined;
+let policyLoading: Promise<PolicySnapshot | undefined> | undefined;
+
+async function loadPolicyLease(): Promise<PolicySnapshot | undefined> {
+  // The local monotonic deadline starts BEFORE all SQL and is shorter than the
+  // server lease. A delayed response or a disconnected reader cannot extend it.
+  const expiresAt = performance.now() + 900;
+  return getDb().transaction(async tx => {
+    const gate = await tx.execute<{ acquired: boolean }>(sql`SELECT pg_try_advisory_xact_lock_shared(867091235) AS acquired`);
+    if (!gate.rows[0]?.acquired) return undefined;
+    // This must be a second READ COMMITTED statement, after taking the gate:
+    // a statement snapshot taken before an intervening writer could be stale.
+    const rows = await tx.execute<Omit<typeof accessPolicy.$inferSelect, "id" | "createdAt" | "updatedAt"> & { id: string; createdAt: string; updatedAt: string }>(sql`
+      WITH snapshot AS MATERIALIZED (SELECT * FROM access_policy WHERE policy_type=${POLICY_TYPE} LIMIT 1),
+      lease AS (INSERT INTO access_policy_cache_lease(instance_id,expires_at)
+        SELECT ${policyInstanceId}::uuid,clock_timestamp()+interval '1 second' FROM snapshot
+        ON CONFLICT(instance_id) DO UPDATE SET expires_at=excluded.expires_at RETURNING instance_id)
+      SELECT p.id,p.name,p.policy_type AS "policyType",p.enabled,p.config,p.created_at AS "createdAt",p.updated_at AS "updatedAt"
+      FROM snapshot p CROSS JOIN lease`);
+    const row = rows.rows[0];
+    const id = Number(row?.id);
+    if (row && (!Number.isSafeInteger(id) || id <= 0)) throw new Error("Invalid access policy identity.");
+    return row ? { value: mapPolicyRow({ ...row, id, createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt) }), expiresAt } : undefined;
+  }, { isolationLevel: "read committed" });
+}
+
+export async function getAccessPolicy() {
+  if (isDemoDataEnabled()) return memoryState.policy;
+  if (policySnapshot && performance.now() < policySnapshot.expiresAt) return policySnapshot.value;
+  if (!policyLoading) policyLoading = loadPolicyLease().finally(() => { policyLoading = undefined; });
+  const loaded = await policyLoading;
+  if (loaded && performance.now() < loaded.expiresAt) {
+    policySnapshot = loaded;
+    return loaded.value;
+  }
+  // A writer owns the gate, the row needs initialization, or loading exceeded
+  // the local budget. Read current DB state without creating a stale cache entry.
+  return readAccessPolicy();
 }
 
 export async function updateAccessPolicy(input: {
@@ -170,6 +217,7 @@ export async function updateAccessPolicy(input: {
     })
     .where(eq(accessPolicy.id, current.id))
     .returning();
+  policySnapshot = undefined;
   return mapPolicyRow(updated);
 }
 

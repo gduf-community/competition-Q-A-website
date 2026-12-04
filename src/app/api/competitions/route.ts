@@ -29,7 +29,9 @@ export async function GET(request: Request) {
       const query = parseSearchQuery(params, { allowRegex: isPublicRegexEnabled() });
       const status = searchParameter(params, "status");
       const year = searchParameter(params, "year");
-      if ([...params.keys()].some(key => !["search", "q", "keyword", "mode", "page", "pageSize", "status", "year"].includes(key)) ||
+      const defaultYear = searchParameter(params, "defaultYear");
+      if ([...params.keys()].some(key => !["search", "q", "keyword", "mode", "page", "pageSize", "status", "year", "defaultYear"].includes(key)) ||
+        (defaultYear !== null && defaultYear !== "latest") ||
         (status !== null && !publicCompetitionFilterStatuses.includes(status as typeof publicCompetitionFilterStatuses[number])) ||
         (year !== null && (!/^[0-9]{4}$/.test(year) || Number(year) < 1900))) {
         throw new SearchQueryError("INVALID_QUERY", "无效的比赛筛选参数。");
@@ -37,6 +39,7 @@ export async function GET(request: Request) {
       await enforcePublicRegexRate(request, query);
       const result = await searchPublicCompetitions(query, {
         ...(year !== null ? { year: Number(year) } : {}),
+        ...(defaultYear === "latest" ? { defaultYear } : {}),
         ...(status !== null ? { status: status as typeof publicCompetitionFilterStatuses[number] } : {}),
       });
       await reportEvent({ eventType: "view_competition_list", targetType: "competition_list", sourcePage: "/api/competitions",

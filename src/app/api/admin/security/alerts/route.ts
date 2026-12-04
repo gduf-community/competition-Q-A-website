@@ -5,7 +5,6 @@ import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { listSecurityAlerts } from "@/server/repositories/security-repository";
-import { runSecurityRuleEngine } from "@/server/services/security-rule-engine";
 
 const querySchema = z.object({
   alertType: z.string().trim().min(1).max(120).optional(),
@@ -27,8 +26,6 @@ export async function GET(request: Request) {
   }
 
   try {
-    await runSecurityRuleEngine();
-
     const url = new URL(request.url);
     const parsed = querySchema.parse({
       alertType: url.searchParams.get("alert_type")?.trim() || undefined,

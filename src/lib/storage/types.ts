@@ -7,6 +7,13 @@ export interface UploadedFileMeta {
   mimeType: string;
 }
 
+export interface UploadedFileHead {
+  sizeBytes: number;
+  mimeType: string;
+  etag: string;
+  lastModified: Date;
+}
+
 export type UploadScope =
   | "notice"
   | "competition"

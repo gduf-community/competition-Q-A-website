@@ -12,8 +12,9 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { listApplicationsWithFilters, getApplicationAccessMetadata } from "@/server/repositories/application-repository";
-import { bulkReviewApplicationsService } from "@/server/services/application-service";
+import { listApplicationPage, getApplicationAccessMetadataBatch } from "@/server/repositories/application-repository";
+import { listCompetitionOptions } from "@/server/repositories/competition-repository";
+import { bulkReviewApplicationsService, BulkReviewUncertainCommitError } from "@/server/services/application-service";
 import { assertCanReadRegistrationPII, getRegistrationDataScope, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 
 const querySchema = z.object({
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
     },
   }, async ({ sessionUser }) => {
   const url = new URL(request.url);
-  if ([...url.searchParams.keys()].some(key => !["q", "keyword", "mode", "status", "competitionId"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "报名完整列表不接受分页或任意字段。");
+  if ([...url.searchParams.keys()].some(key => !["q", "keyword", "mode", "status", "competitionId", "page", "pageSize"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "报名列表参数不合法。");
   const query = parseSearchQuery(url.searchParams);
   const parsed = querySchema.safeParse({
     keyword: query.q || undefined,
@@ -53,12 +54,13 @@ export async function GET(request: Request) {
     throw new RegistrationDataError("无权读取该比赛报名个人信息。", 403);
   }
 
-  const applications = await listApplicationsWithFilters({
+  const page = await listApplicationPage({
     ...parsed.data,
     mode: query.mode,
     allowedCompetitionIds: scope.allowedCompetitionIds,
-  });
-  return jsonWithPrivateNoStore({ applications });
+  }, query.page, query.pageSize);
+  const competitionOptions = await listCompetitionOptions(scope.allowedCompetitionIds ?? null);
+  return jsonWithPrivateNoStore({ ...page, competitionOptions });
   });
 }
 
@@ -81,6 +83,7 @@ export async function POST(request: Request) {
         }
       },
       onError(error) {
+        if (error instanceof BulkReviewUncertainCommitError) return jsonWithPrivateNoStore({ code: "COMMIT_UNCERTAIN", message: error.message, confirmedUpdated: error.confirmedUpdated }, { status: 503 });
         if (error instanceof RegistrationDataError) return jsonWithPrivateNoStore({ message: error.message }, { status: error.status });
         const message = error instanceof Error ? error.message : "";
         const safe = /^(报名记录不存在|报名 .* 不属于当前筛选比赛|报名不属于当前筛选比赛|非法状态流转|当前状态不允许|比赛已归档|当前角色无权|没有权限)/.test(message);
@@ -90,10 +93,8 @@ export async function POST(request: Request) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const body = bulkSchema.parse(await guardedRequest.json());
-      for (const id of body.ids) {
-        const metadata = await getApplicationAccessMetadata(id);
-        if (metadata) assertCanReadRegistrationPII(sessionUser, metadata.competitionId);
-      }
+      const metadata = await getApplicationAccessMetadataBatch(body.ids);
+      for (const item of metadata) assertCanReadRegistrationPII(sessionUser, item.competitionId);
 
       if (!hasGlobalDashboardScope(sessionUser) && !body.competitionId) {
         return NextResponse.json(
@@ -121,7 +122,7 @@ export async function POST(request: Request) {
       }
 
       const operatorUserId = await resolveValidOperatorUserId(sessionUser);
-      if (!operatorUserId) {
+      if (!operatorUserId || !Number.isSafeInteger(sessionUser.sessionVersion) || !sessionUser.sessionExpiresAt || sessionUser.sessionExpiresAt <= Date.now()) {
         return NextResponse.json(
           { message: "登录会话已失效，请重新登录后重试。" },
           { status: 401 },
@@ -139,6 +140,8 @@ export async function POST(request: Request) {
           role: sessionUser.role,
           roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds,
+          sessionVersion: sessionUser.sessionVersion,
+          sessionExpiresAt: sessionUser.sessionExpiresAt,
         },
       });
 

@@ -1,6 +1,10 @@
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { sanitizeSegment } from "@/lib/storage/local-storage";
 import { readUploadedFile, saveUploadedFile } from "@/lib/storage/storage-driver";
+import { getDb } from "@/lib/db/client";
+import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
+import { richTextAssetProjections } from "@/lib/db/schema";
+import { normalizeUploadPublicUrl, normalizeUploadStorageKey } from "@/lib/storage/public-url";
 import {
   extractPlainTextFromHtml,
   sanitizeRichTextHtml,
@@ -18,6 +22,7 @@ interface ResolveRichTextContentInput {
   entityId: string;
   storageKey?: string | null;
   fallbackPlainText?: string | null;
+  requireStoredContent?: boolean;
 }
 
 interface StoreRichTextContentInput {
@@ -64,6 +69,15 @@ export function normalizeRichTextContent(raw: string | null | undefined) {
   };
 }
 
+/** Each fresh object key has one immutable, sanitized image-reference projection. */
+export async function indexRichTextAssets(contentStorageKey: string, html: string) {
+  const imageKeys = [...new Set([...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].map(match => {
+    const value = match[1].replace(/&amp;/g, "&");
+    return normalizeUploadStorageKey(normalizeUploadPublicUrl(value) ?? value);
+  }).filter(key => Boolean(parseUploadStorageKey(key))))];
+  await getDb().insert(richTextAssetProjections).values({ contentStorageKey, imageKeys }).onConflictDoNothing();
+}
+
 export async function storeRichTextContent(
   input: StoreRichTextContentInput,
 ): Promise<StoredRichTextContent> {
@@ -85,6 +99,10 @@ export async function storeRichTextContent(
     competitionId: buildRichTextBucket(input.entityType, input.entityId),
     mimeType: "text/html; charset=utf-8",
   });
+
+  // Publish only after the projection exists. A failed resource transaction leaves
+  // an unused object/projection; neither grants access without its current DB row.
+  if (isDatabaseConfigured() && !isDemoDataEnabled()) await indexRichTextAssets(saved.storageKey, normalized.html);
 
   return {
     html: normalized.html,
@@ -109,6 +127,7 @@ export async function resolveRichTextContent(
         return sanitized;
       }
     } catch (error) {
+      if (input.requireStoredContent) throw error;
       console.error("[rich-text] read failed:", error);
     }
   }

@@ -79,12 +79,14 @@ test("common security, contracts, migrations, lock and unknown paths select all 
     assert.deepEqual(affectedModules([file], manifest).modules, all, file);
   }
 });
-test("notice queries retain actual consumers after homepage stopped reading notices", () => {
+test("notice queries exclude dashboard and analytics after their aggregate read-model split", () => {
   const result = affectedModules(["src/server/repositories/notice-repository.ts"], manifest, reverseSourceImports([sourceSnapshot(process.cwd())]));
   assert.ok(result.modules.includes("notices"));
-  assert.ok(result.modules.includes("analytics"));
+  assert.ok(!result.modules.includes("analytics"));
   assert.ok(!result.modules.includes("portal"));
   assert.ok(!result.modules.includes("questions"));
+  const aggregates = affectedModules(["src/server/repositories/observability-repository.ts"], manifest, reverseSourceImports([sourceSnapshot(process.cwd())]));
+  assert.ok(aggregates.modules.includes("analytics"));
 });
 test("dependencies propagate transitively and cycles terminate", () => {
   const fixture = { globalPaths: [], modules: {

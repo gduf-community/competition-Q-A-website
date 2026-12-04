@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
@@ -76,6 +76,48 @@ export async function listCommentsByQuestion(
   return rows.map((row) =>
     formatRow(row.comment, row.authorName, row.authorImage),
   );
+}
+
+/** Page direct children; expanding a reply uses its id as parentId. */
+export async function listCommentPage(questionId: string, answerId: string | null, parentId: string | null, page: number, pageSize: number) {
+  const offset = (page - 1) * pageSize;
+  if (isDemoDataEnabled()) {
+    const all = (await listCommentsByQuestion(questionId, answerId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    const children = all.filter(item => item.parentId === parentId);
+    const comments = children.slice(offset, offset + pageSize);
+    const replyCounts = Object.fromEntries(comments.map(item => [item.id, all.filter(child => child.parentId === item.id).length]));
+    return { comments, replyCounts, total: children.length, page, pageSize, hasMore: offset + pageSize < children.length };
+  }
+  return getDb().transaction(async tx => {
+    const scope = and(eq(questionComments.questionId, questionId), answerId === null ? isNull(questionComments.answerId) : eq(questionComments.answerId, answerId));
+    const where = and(scope, parentId === null ? isNull(questionComments.parentId) : eq(questionComments.parentId, parentId));
+    const [total] = await tx.select({ value: count() }).from(questionComments).where(where);
+    const rows = await tx.select({ comment: questionComments, authorName: users.name, authorImage: users.image })
+      .from(questionComments).innerJoin(users, eq(questionComments.authorId, users.id)).where(where)
+      .orderBy(asc(questionComments.createdAt), asc(questionComments.id)).limit(pageSize).offset(offset);
+    const ids = rows.map(row => row.comment.id);
+    const counts = ids.length ? await tx.select({ parentId: questionComments.parentId, total: count() }).from(questionComments)
+      .where(and(scope, inArray(questionComments.parentId, ids))).groupBy(questionComments.parentId) : [];
+    return { comments: rows.map(row => formatRow(row.comment, row.authorName, row.authorImage)),
+      replyCounts: Object.fromEntries(counts.map(row => [row.parentId!, row.total])),
+      total: total.value, page, pageSize, hasMore: offset + pageSize < total.value };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+export async function countCommentsByAnswer(questionId: string, answerIds: string[]) {
+  if (isDemoDataEnabled()) {
+    const counts: Record<string, number> = {};
+    for (const comment of mockComments) if (comment.questionId === questionId && (comment.answerId === null || answerIds.includes(comment.answerId))) {
+      const key = comment.answerId ?? "question";
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  }
+  const rows = await getDb().select({ answerId: questionComments.answerId, total: count() }).from(questionComments)
+    .where(and(eq(questionComments.questionId, questionId), or(isNull(questionComments.answerId),
+      answerIds.length ? inArray(questionComments.answerId, answerIds) : undefined)))
+    .groupBy(questionComments.answerId);
+  return Object.fromEntries(rows.map(row => [row.answerId ?? "question", row.total]));
 }
 
 export async function getCommentById(

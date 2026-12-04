@@ -4,6 +4,8 @@ import type { ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
 import type { ApplicationStatus, UserRole } from "@/lib/types";
 import { getDb } from "@/lib/db/client";
+import { resolveCurrentSessionUser } from "@/lib/auth/session";
+import { assertCanReadRegistrationPII } from "@/server/permissions/registration-data-permissions";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { competitions, registrationAuditLogs, registrations, registrationTeamMembers, registrationRevisions, users } from "@/lib/db/schema";
 import { ACTIVE_REGISTRATION_STATUSES, normalizeSelectedSubTrackKey, assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
@@ -588,22 +590,32 @@ export interface ReviewApplicationCommandInput {
   id: string;
   competitionId?: string;
   action: Extract<ReviewAction, "approve" | "reject" | "withdraw" | "cancel">;
-  operator: { userId?: string; role: UserRole; roles?: UserRole[]; scopedCompetitionIds?: string[]; name: string };
+  operator: { userId?: string; role: UserRole; roles?: UserRole[]; scopedCompetitionIds?: string[]; name: string; sessionVersion?: number; sessionExpiresAt?: number };
   comment: string;
 }
 
-export async function reviewApplication(input: ReviewApplicationCommandInput) {
-  const { id, operator, comment } = input;
-  if (isDemoDataEnabled()) {
-    throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
+export class BulkReviewUncertainCommitError extends Error {
+  constructor(readonly confirmedUpdated: number) {
+    super("部分批次的提交状态无法确认，请刷新列表核对后再操作。");
   }
+}
 
-  const db = getDb();
-  await db.transaction(async (tx) => {
+async function reviewApplicationInTransaction(tx: DbTx, input: ReviewApplicationCommandInput) {
+  const { id, operator, comment } = input;
     const { current, competition } = await lockRegistrationForCommand(tx, id);
 
     if (input.competitionId && current.competitionId !== input.competitionId) throw new Error("报名不属于当前筛选比赛。");
-    assertCanReviewApplications(operator, current.competitionId);
+    let reviewer = operator;
+    // HTTP callers carry signed session claims; legacy trusted service callers
+    // retain their existing actor contract. Refresh on this connection after locks.
+    if (operator.sessionVersion !== undefined) {
+      if (!operator.userId || !operator.sessionExpiresAt || operator.sessionExpiresAt <= Date.now()) throw new Error("登录会话已失效，请重新登录后重试。");
+      const actor = await resolveCurrentSessionUser(operator.userId, operator.sessionVersion, tx);
+      if (!actor) throw new Error("登录会话已失效，请重新登录后重试。");
+      assertCanReadRegistrationPII(actor, current.competitionId);
+      reviewer = { ...operator, ...actor };
+    }
+    assertCanReviewApplications(reviewer, current.competitionId);
     if (competition.status === "archived") throw new Error("比赛已归档，不允许审核报名。");
     const toStatus = toNextStatus(current.status, input.action);
 
@@ -626,15 +638,20 @@ export async function reviewApplication(input: ReviewApplicationCommandInput) {
       toStatus,
       action: mapReviewAction(toStatus),
       operatorUserId: operator.userId ?? null,
-      operatorRole: operator.role,
+      operatorRole: reviewer.role,
       comment,
     });
-  });
-
-  return id;
 }
 
-export async function bulkReviewApplications(input: Omit<ReviewApplicationCommandInput, "id"> & { ids: string[] }) {
+export async function reviewApplication(input: ReviewApplicationCommandInput) {
+  if (isDemoDataEnabled()) throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
+  await getDb().transaction(tx => reviewApplicationInTransaction(tx, input));
+  return input.id;
+}
+
+export async function bulkReviewApplications(input: Omit<ReviewApplicationCommandInput, "id"> & {
+  ids: string[]; preflight: Array<{ registrationNo: string; competitionId: string }>;
+}) {
   if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
   }
@@ -644,13 +661,38 @@ export async function bulkReviewApplications(input: Omit<ReviewApplicationComman
   }
 
   let updatedCount = 0;
-  for (const id of input.ids) {
+  const identities = new Map(input.preflight.map(row => [row.registrationNo, row.competitionId]));
+  const ids = [...new Set(input.ids)].sort((a, b) => {
+    const left = identities.get(a) ?? "", right = identities.get(b) ?? "";
+    return left < right ? -1 : left > right ? 1 : a < b ? -1 : a > b ? 1 : 0;
+  });
+  for (let offset = 0; offset < ids.length; offset += 25) {
+    let committed = 0;
+    let workFinished = false;
     try {
-      await reviewApplication({ ...input, id });
-      updatedCount += 1;
-    } catch {
-      // Continue for other records in batch mode.
+    committed = await getDb().transaction(async tx => {
+      let updated = 0;
+      for (const id of ids.slice(offset, offset + 25)) {
+        try {
+          await tx.transaction(savepoint => reviewApplicationInTransaction(savepoint, { ...input, id }));
+          updated++;
+        } catch {
+          // Roll back this record and its audit, then continue the execution phase.
+        }
+      }
+      workFinished = true;
+      return updated;
+    });
+    } catch (error) {
+      const databaseError = error as { code?: string; cause?: { code?: string } };
+      const code = databaseError.cause?.code ?? databaseError.code ?? "";
+      // Before COMMIT is sent, or for PostgreSQL's explicit abort/constraint
+      // errors, this batch contributes no confirmed writes. A lost COMMIT reply
+      // is ambiguous and must never be reported as a successful zero-write batch.
+      if (workFinished && !/^(23|25|40)/.test(code)) throw new BulkReviewUncertainCommitError(updatedCount);
+      continue;
     }
+    updatedCount += committed;
   }
 
   return { updated: updatedCount };

@@ -64,10 +64,6 @@ function riskByDeadline(daysToDeadline: number) {
   return 0.08;
 }
 
-function formatMonthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function monthLabel(monthKey: string) {
   const [, month] = monthKey.split("-");
   return `${Number(month)}月`;
@@ -88,7 +84,8 @@ export async function GET(request: Request) {
     running = true;
     const scopedIds = globalAnalyticsScope(sessionUser.roles) ? null : new Set(sessionUser.scopedCompetitionIds);
     const { competitions: visibleCompetitions, applications: visibleApplications, notices: visibleNotices,
-      eventLogs: visibleEventLogs, totalUsers } = await getAdminAnalyticsData(scopedIds === null ? null : [...scopedIds]);
+      eventLogs: visibleEventLogs, totalUsers, applicationTotals, monthlyApplications,
+      byCollege, byMajor, byGrade, noticeCounts, noticeEffects } = await getAdminAnalyticsData(scopedIds === null ? null : [...scopedIds]);
     // Authorization may change while the bounded SQL snapshot is being read.
     const current = await getSessionUser({ requireCurrentAuthorization: true });
     if (!current.id || !canReadAnalytics(current) ||
@@ -115,8 +112,8 @@ export async function GET(request: Request) {
 
     const competitionRanking = visibleCompetitions.map((competition) => {
       const related = applicationMap.get(competition.id) ?? [];
-      const registrations = related.length;
-      const approved = related.filter((item) => item.status === "approved").length;
+      const registrations = related.reduce((sum, item) => sum + item.total, 0);
+      const approved = related.filter((item) => item.status === "approved").reduce((sum, item) => sum + item.total, 0);
 
       const detailViews = scopedEventCount(
         "view_competition_detail",
@@ -156,28 +153,15 @@ export async function GET(request: Request) {
       );
     }
 
-    const monthMap = new Map<string, number>();
-    for (const application of visibleApplications) {
-      const parsed = parseDateTime(application.submittedAt);
-      if (!parsed) continue;
-      const key = formatMonthKey(parsed);
-      monthMap.set(key, (monthMap.get(key) ?? 0) + 1);
-    }
-
-    const registrationTrend = [...monthMap.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-6)
-      .map(([month, value]) => ({
-        period: monthLabel(month),
-        value,
-      }));
+    const registrationTrend = monthlyApplications.map(({month, total}) => ({ period: monthLabel(month), value: total }));
 
     const now = Date.now();
+    const competitionsById = new Map(visibleCompetitions.map(row => [row.id, row]));
     const riskItems = competitionRanking.map<AdminAnalyticsRiskItem>((item) => {
-    const competition = visibleCompetitions.find((row) => row.id === item.competitionId);
+    const competition = competitionsById.get(item.competitionId);
     const pendingReviews = (
       applicationMap.get(item.competitionId) ?? []
-    ).filter((entry) => entry.status === "submitted").length;
+    ).filter((entry) => entry.status === "submitted").reduce((sum, entry) => sum + entry.total, 0);
 
     const endAt = competition?.registrationEndAt
       ? new Date(competition.registrationEndAt)
@@ -248,18 +232,11 @@ export async function GET(request: Request) {
       (item) => item.riskLevel === "medium",
     ).length;
 
-    const closedCount = visibleApplications.filter(
-      (item) => item.status === "approved" || item.status === "rejected",
-    );
-    const approvedCount = closedCount.filter((item) => item.status === "approved").length;
+    const closedCount = applicationTotals.closed;
+    const approvedCount = applicationTotals.approved;
     const approvalRate =
-      closedCount.length > 0 ? round((approvedCount / closedCount.length) * 100, 1) : 0;
-
-    const thisWeekSubmissions = visibleApplications.reduce((count, item) => {
-      const date = parseDateTime(item.submittedAt);
-      if (!date) return count;
-      return now - date.getTime() <= 7 * 24 * 60 * 60 * 1000 ? count + 1 : count;
-    }, 0);
+      closedCount > 0 ? round((approvedCount / closedCount) * 100, 1) : 0;
+    const thisWeekSubmissions = applicationTotals.thisWeek;
 
     const eventHomeViews = scopedEventCount("view_home");
     const eventListViews = scopedEventCount("view_competition_list");
@@ -272,11 +249,11 @@ export async function GET(request: Request) {
     const eventOfficialClicks = scopedEventCount("click_official_link");
 
     const submittedCount =
-      eventSubmitCount > 0 ? eventSubmitCount : visibleApplications.length;
+      eventSubmitCount > 0 ? eventSubmitCount : applicationTotals.total;
     const approvedTotal =
       eventApprovedCount > 0
         ? eventApprovedCount
-        : visibleApplications.filter((item) => item.status === "approved").length;
+        : applicationTotals.approved;
     const registerClicks = eventRegisterClicks;
     const detailViews = eventDetailViews;
     const listViews = eventListViews;
@@ -300,14 +277,6 @@ export async function GET(request: Request) {
       ),
     ];
 
-    const collegeMap = new Map<string, number>();
-    const majorMap = new Map<string, number>();
-    const gradeMap = new Map<string, number>();
-    for (const app of visibleApplications) {
-      collegeMap.set(app.college, (collegeMap.get(app.college) ?? 0) + 1);
-      majorMap.set(app.major, (majorMap.get(app.major) ?? 0) + 1);
-      gradeMap.set(app.grade, (gradeMap.get(app.grade) ?? 0) + 1);
-    }
     // Statistics never return named applicant profiles. Authorized PII workflows
     // remain in the existing registration list/detail/export APIs.
     const highIntentUsers: AdminAnalyticsPayload["users"]["highIntentUsers"] = [];
@@ -333,19 +302,7 @@ export async function GET(request: Request) {
         };
       }
 
-      const relatedApps = applicationMap.get(notice.competitionId) ?? [];
-      const from = publishedAt.getTime();
-      const to24h = from + 24 * 60 * 60 * 1000;
-      const to72h = from + 72 * 60 * 60 * 1000;
-
-      let within24h = 0;
-      let within72h = 0;
-      for (const app of relatedApps) {
-        const timestamp = parseDateTime(app.submittedAt)?.getTime();
-        if (!timestamp || timestamp < from) continue;
-        if (timestamp <= to24h) within24h += 1;
-        if (timestamp <= to72h) within72h += 1;
-      }
+      const { within24h = 0, within72h = 0 } = noticeEffects.find(row => row.id === notice.id) ?? {};
 
       return {
         noticeId: notice.id,
@@ -356,11 +313,9 @@ export async function GET(request: Request) {
       };
     });
 
-    const publishedCount = publishedNotices.length;
-    const draftCount = visibleNotices.filter((item) => item.status === "draft").length;
-    const withdrawnCount = visibleNotices.filter(
-      (item) => item.status === "withdrawn",
-    ).length;
+    const publishedCount = noticeCounts.find(row => row.status === "published")?.total ?? 0;
+    const draftCount = noticeCounts.find(row => row.status === "draft")?.total ?? 0;
+    const withdrawnCount = noticeCounts.find(row => row.status === "withdrawn")?.total ?? 0;
     const noticeCenterViews = scopedEventCount("view_notification", "published");
     const notificationClicks = visibleEventLogs.filter(
       (event) => event.eventType === "click_notification_competition",
@@ -403,9 +358,8 @@ export async function GET(request: Request) {
         activeCompetitions: visibleCompetitions.filter((item) =>
           activeCompetitionStatuses.has(item.status),
         ).length,
-        applications: visibleApplications.length,
-        pendingReviews: visibleApplications.filter((item) => item.status === "submitted")
-          .length,
+        applications: applicationTotals.total,
+        pendingReviews: applicationTotals.pending,
         approvalRate,
         publishedNotices: publishedCount,
         thisWeekSubmissions,
@@ -423,11 +377,9 @@ export async function GET(request: Request) {
         totalUsers:
           scopedIds === null
             ? totalUsers
-            : new Set(visibleApplications.map((item) => item.applicantKey)).size,
-        activeApplicants: new Set(visibleApplications.map((item) => item.applicantKey)).size,
-        byCollege: toDistribution(collegeMap).slice(0, 8),
-        byMajor: toDistribution(majorMap).slice(0, 8),
-        byGrade: toDistribution(gradeMap),
+            : applicationTotals.activeApplicants,
+        activeApplicants: applicationTotals.activeApplicants,
+        byCollege, byMajor, byGrade,
         highIntentUsers,
       },
       notifications: {

@@ -149,6 +149,8 @@ export interface ExperiencePostRow {
   updatedAt: Date;
 }
 
+export type ExperiencePostSummaryRow = Omit<ExperiencePostRow, "content"> & { excerpt: string };
+
 export interface ExperiencePostForReviewRow extends ExperiencePostRow {
   userName: string;
   userImage: string | null;
@@ -232,7 +234,7 @@ export interface PublicProfile {
   college: string | null;
   image: string | null;
   hallOfFame: PublicHallOfFameEntry;
-  experiencePosts: PublicExperiencePost[];
+  experiencePosts: Array<Omit<PublicExperiencePost, "content"> & { excerpt: string }>;
 }
 
 export interface TitleInfo {

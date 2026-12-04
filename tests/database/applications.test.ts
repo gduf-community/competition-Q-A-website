@@ -862,9 +862,10 @@ for (const table of ['registration_team_member','registration_revision','registr
   });
 }
 
-test("bulk review retains per-record transactions when another record is withdrawn after preflight", async () => {
-  const firstInput = await fixture();
-  const secondInput = await fixture();
+test("bulk review retains per-record savepoints when another record is withdrawn after preflight", async () => {
+  let firstInput = await fixture();
+  let secondInput = await fixture();
+  if (firstInput.competitionId > secondInput.competitionId) [firstInput, secondInput] = [secondInput, firstInput];
   const first = await submitApplicationService(firstInput, { id: firstInput.applicantUserId });
   const second = await submitApplicationService(secondInput, { id: secondInput.applicantUserId });
   const blocker = await testPool.connect();
@@ -1870,14 +1871,15 @@ test("award asset resolution splits more than 100 competition buckets without ch
   }
 });
 
-test("public asset resolution bounds other scopes to two database lookups", async () => {
+test("public asset resolution shares one bucket lookup across all eighty avatar URLs", async () => {
   const user = randomUUID();
   await query('INSERT INTO "user"(id,name,email) VALUES($1,\'合成人物\',$2)', [user, `${user}@example.invalid`]);
   getDb();
   const appPool = (globalThis as typeof globalThis & { __competitionPool: Pool }).__competitionPool;
   const original = appPool.query;
-  let active = 0, peak = 0;
+  let active = 0, peak = 0, calls = 0;
   appPool.query = function(this: Pool, ...args: unknown[]) {
+    calls++;
     active++;
     peak = Math.max(peak, active);
     return Reflect.apply(original, this, args).finally(() => { active--; });
@@ -1886,7 +1888,8 @@ test("public asset resolution bounds other scopes to two database lookups", asyn
     const data = Array.from({ length: 80 }, (_, index) => ({ image: `uploads/private/avatar/user-${user}/${index}.png` }));
     const result = await resolvePublicAssetUrls(data);
     assert.ok(result.every(row => row.image === ""));
-    assert.equal(peak, 2);
+    assert.equal(peak, 1);
+    assert.equal(calls, 1);
     assert.equal(active, 0);
   } finally {
     appPool.query = original;
@@ -2996,7 +2999,7 @@ test("password reset increments session version atomically and rejects old Auth.
   assert.equal((await query('SELECT session_version FROM "user" WHERE id=$1', [f.userId])).rows[0].session_version, 1);
 });
 
-test("analytics SQL isolates scopes, aggregates events, excludes raw PII and fails on size/lock budgets", async () => {
+test("analytics SQL isolates scopes, aggregates 10001 registrations, excludes PII and enforces lock budgets", async () => {
   const { getAdminAnalyticsData } = await import("@/server/repositories/observability-repository");
   const f = await fixture();
   const app = await submitApplicationService(f, { id: f.applicantUserId });
@@ -3018,7 +3021,14 @@ test("analytics SQL isolates scopes, aggregates events, excludes raw PII and fai
   assert.deepEqual((await getAdminAnalyticsData([])).eventLogs, []);
   const { form_version_id } = (await query("SELECT form_version_id FROM registration WHERE registration_no=$1", [app.id])).rows[0];
   const bulk = await query("INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status) SELECT replace(gen_random_uuid()::text,'-',''),$1,$2,$3,'individual','cancelled' FROM generate_series(1,10000) RETURNING id", [f.competitionId, form_version_id, f.applicantUserId]);
-  try { await assert.rejects(getAdminAnalyticsData([f.competitionId]), /resource limit/); }
+  try {
+    const aggregated = await getAdminAnalyticsData([f.competitionId]);
+    assert.equal(aggregated.applicationTotals.total, 10001);
+    assert.equal(aggregated.applications.reduce((sum, row) => sum + row.total, 0), 10001);
+    assert.equal(aggregated.applications.length, 2);
+    assert.equal(aggregated.applicationTotals.activeApplicants, 1);
+    assert.ok(Buffer.byteLength(JSON.stringify(aggregated)) < 10000);
+  }
   finally { await query("DELETE FROM registration WHERE id=ANY($1::uuid[])", [bulk.rows.map(row => row.id)]); }
   const lock = await testPool.connect();
   try {
@@ -3028,4 +3038,203 @@ test("analytics SQL isolates scopes, aggregates events, excludes raw PII and fai
     assert.ok(performance.now() - started < 3000);
   } finally { await lock.query("ROLLBACK"); lock.release(); }
   assert.equal((await getAdminAnalyticsData([f.competitionId])).applications.length, 1);
+});
+
+test("admin performance: dashboard aggregates preserve scoped counts and empty buckets", async () => {
+  const { getAdminDashboardData } = await import("@/server/repositories/observability-repository");
+  const f = await fixture();
+  const app = await submitApplicationService(f, { id: f.applicantUserId });
+  const notice = randomUUID();
+  await query("INSERT INTO competition_notice(id,competition_id,title,content,status) VALUES($1,$2,'统计摘要','正文不应被读取','draft')", [notice, f.competitionId]);
+  const scoped = await getAdminDashboardData([f.competitionId]);
+  assert.equal(scoped.stats.competitions, 1);
+  assert.equal(scoped.stats.applications, 1);
+  assert.equal(scoped.stats.notices, 1);
+  assert.equal(scoped.stats.users, 1);
+  assert.equal(scoped.stats.pendingReviews, 1);
+  assert.equal(scoped.reviewTrend.reduce((sum, row) => sum + row.total, 0), 1);
+  await query("UPDATE registration SET status='approved' WHERE registration_no=$1", [app.id]);
+  assert.equal((await getAdminDashboardData([f.competitionId])).stats.approvalRate, 100);
+  const empty = await getAdminDashboardData([]);
+  assert.ok(Object.values(empty.stats).every(value => value === 0));
+  assert.ok(empty.reviewTrend.every(row => row.total === 0));
+  assert.ok(empty.statusDistribution.every(row => row.total === 0));
+});
+
+test("admin performance: application SQL pages retain full totals, stable ties and scope", async () => {
+  const { listApplicationPage } = await import("@/server/repositories/application-repository");
+  const f = await fixture();
+  const app = await submitApplicationService(f, { id: f.applicantUserId });
+  const form = (await query("SELECT form_version_id FROM registration WHERE registration_no=$1", [app.id])).rows[0].form_version_id;
+  await query("INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status,updated_at) SELECT replace(gen_random_uuid()::text,'-',''),$1,$2,$3,'individual','cancelled','2026-01-01' FROM generate_series(1,60)", [f.competitionId, form, f.applicantUserId]);
+  const first = await listApplicationPage({ allowedCompetitionIds: [f.competitionId] }, 1, 50);
+  const second = await listApplicationPage({ allowedCompetitionIds: [f.competitionId] }, 2, 50);
+  assert.equal(first.total, 61); assert.equal(second.total, 61);
+  assert.deepEqual([first.applications.length, second.applications.length], [50, 11]);
+  assert.equal(new Set([...first.applications, ...second.applications].map(row => row.id)).size, 61);
+  assert.deepEqual((await listApplicationPage({ allowedCompetitionIds: [] }, 1, 50)).applications, []);
+  assert.equal((await listApplicationPage({ allowedCompetitionIds: [f.competitionId], status: 'submitted' }, 1, 50)).total, 1);
+});
+
+test("admin performance: user pages preserve Unicode, role and masked-email searches before and after backfill", async () => {
+  const { listAdminUserPage } = await import("@/server/repositories/user-repository");
+  const f = await fixture();
+  const protectedFields = buildProtectedUserFields({ email: `xy-${randomUUID()}@masked-page.example.invalid` });
+  await getDb().update((await import('@/lib/db/schema')).users).set({ ...protectedFields, name: '分页ＣＵＭＣＭ', college: '分页学院' }).where((await import('drizzle-orm')).eq((await import('@/lib/db/schema')).users.id, f.applicantUserId!));
+  for (const keyword of ['cumcm', '分页学院', 'masked-page.example.invalid', 'xy***@masked-page.example.invalid']) {
+    const expected = await listAdminUsers({ keyword });
+    const actual = await listAdminUserPage({ keyword }, 1, 50);
+    assert.deepEqual(actual.users.map(row => row.id).sort(), expected.map(row => row.id).sort());
+    assert.equal(actual.total, expected.length);
+  }
+  await query('UPDATE "user" SET email_masked=NULL WHERE id=$1', [f.applicantUserId]);
+  const legacy = await listAdminUserPage({ keyword: 'masked-page.example.invalid' }, 1, 50);
+  assert.ok(legacy.users.some(row => row.id === f.applicantUserId));
+  assert.equal((await listAdminUserPage({ keyword: protectedFields.emailMasked }, 2, 1)).users.length, 0);
+});
+
+test("admin performance: repeated notice reads preserve the first read timestamp", async () => {
+  const { markNoticeIdsRead } = await import("@/server/repositories/notice-read-repository");
+  const f = await fixture(); const notice = randomUUID();
+  await query("INSERT INTO competition_notice(id,title,content,status) VALUES($1,'已读语义','正文','published')", [notice]);
+  await markNoticeIdsRead(f.applicantUserId!, [notice]);
+  await query("UPDATE notice_read_state SET read_at='2020-01-01T00:00:00Z' WHERE user_id=$1 AND notice_id=$2", [f.applicantUserId, notice]);
+  await markNoticeIdsRead(f.applicantUserId!, [notice, notice]);
+  assert.equal((await query("SELECT read_at FROM notice_read_state WHERE user_id=$1 AND notice_id=$2", [f.applicantUserId, notice])).rows[0].read_at.toISOString(), '2020-01-01T00:00:00.000Z');
+});
+
+test("admin performance: content summaries omit bodies while detail readers retain the complete text", async () => {
+  const { listMyExperiencePosts, getPublishedPostsForUser, getExperiencePostForReview, listForReview, listPublishedPostsByCompetition } = await import('@/server/repositories/experience-post-repository');
+  const { listNoticeSummaries } = await import('@/server/repositories/notice-repository');
+  const f = await fixture();
+  const body = '<p>完整经验正文 ' + '合成内容'.repeat(3000) + '</p>';
+  const post = await createExperiencePost(f.applicantUserId!, { competitionId: f.competitionId, title: '摘要测试经验', content: body }, contentAdmin);
+  assert.ok(post);
+  await query("UPDATE experience_post SET status='published',published_at=now() WHERE id=$1", [post.id]);
+  for (const rows of [await listMyExperiencePosts(f.applicantUserId!), await getPublishedPostsForUser(f.applicantUserId!), await listForReview('published'), await listPublishedPostsByCompetition(f.competitionId)]) {
+    const summary = rows.find(row => row.id === post.id)!;
+    assert.ok(summary); assert.equal('content' in summary, false); assert.equal('contentStorageKey' in summary, false);
+    assert.ok(summary.excerpt.length <= 120);
+  }
+  assert.ok((await getExperiencePostForReview(post.id))?.content.includes('合成内容'.repeat(100)));
+  const notice = await createNoticeService({ competitionId: f.competitionId, title: '摘要测试通知', content: body, status: 'draft' }, contentAdmin);
+  const summary = (await listNoticeSummaries([f.competitionId])).find(row => row.id === notice!.id)!;
+  assert.ok(summary); assert.equal('content' in summary, false); assert.ok(summary.excerpt.length <= 120);
+  assert.ok((await getNoticeById(notice!.id))?.content.includes('合成内容'.repeat(100)));
+});
+
+test("admin performance: bulk preflight rejects the whole selection before any writes", async () => {
+  const a = await fixture(), b = await fixture();
+  const first = await submitApplicationService(a, { id: a.applicantUserId });
+  const second = await submitApplicationService(b, { id: b.applicantUserId });
+  await withdrawApplicationService(second.id, undefined, { id: b.applicantUserId });
+  await assert.rejects(bulkReviewApplicationsService({ ids: [first.id, second.id], action: 'approve', comment: '应无写入', operator: reviewInput(a, first.id, 'approve').operator }), /非法状态流转/);
+  assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [first.id])).rows[0].status, 'submitted');
+  assert.equal((await query("SELECT count(*)::int AS n FROM registration_audit_log WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) AND action='approve'", [first.id])).rows[0].n, 0);
+});
+
+test("admin performance: a batch waiting on a row lock rechecks the signed operator's current grant", async () => {
+  const f = await fixture(); const app = await submitApplicationService(f, { id: f.applicantUserId });
+  await query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'super_admin','global')", [f.applicantUserId]);
+  const lock = await testPool.connect(); let operation: Promise<{updated:number}> | undefined;
+  try {
+    await lock.query('BEGIN'); await lock.query('SELECT id FROM registration WHERE registration_no=$1 FOR UPDATE', [app.id]);
+    operation = bulkReviewApplicationsService({ ids: [app.id], action: 'approve', comment: '撤权后拒绝', operator: {
+      ...reviewInput(f, app.id, 'approve').operator, sessionVersion: 0, sessionExpiresAt: Date.now() + 60000,
+    } });
+    await waitForDatabaseLock('%registration%', 'transactionid');
+    await query('UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1', [f.applicantUserId]);
+    await lock.query('COMMIT');
+    assert.deepEqual(await operation, { updated: 0 });
+    assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [app.id])).rows[0].status, 'submitted');
+  } finally { await lock.query('ROLLBACK'); await operation; lock.release(); }
+});
+
+async function batchPerformanceFixture() {
+  const f = await fixture(); const app = await submitApplicationService(f, { id: f.applicantUserId });
+  const form = (await query('SELECT form_version_id FROM registration WHERE registration_no=$1', [app.id])).rows[0].form_version_id;
+  const rows = await query("INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status,payload_json) SELECT replace(gen_random_uuid()::text,'-',''),$1,$2,$3,'individual','submitted',jsonb_build_object('selectedSubTrack','perf-'||i) FROM generate_series(1,25) AS i RETURNING registration_no", [f.competitionId, form, f.applicantUserId]);
+  return { f, ids: [app.id, ...rows.rows.map(row => row.registration_no as string)].sort() };
+}
+
+test("admin performance: a known aborted transaction is excluded from counts and later batches continue", async t => {
+  const { f, ids } = await batchPerformanceFixture();
+  const db = getDb(), transact = db.transaction.bind(db); let injected = false;
+  t.mock.method(db, 'transaction', async (work: Parameters<typeof db.transaction>[0], config: Parameters<typeof db.transaction>[1]) => {
+    if (injected) return transact(work, config);
+    injected = true;
+    return transact(async tx => { await work(tx); throw Object.assign(new Error('synthetic serialization abort'), { code: '40001' }); }, config);
+  });
+  const result = await bulkReviewApplicationsService({ ids, action: 'approve', comment: '回滚计数', operator: reviewInput(f, ids[0], 'approve').operator });
+  assert.deepEqual(result, { updated: 1 });
+  const statuses = await query('SELECT status,count(*)::int AS n FROM registration WHERE registration_no=ANY($1::text[]) GROUP BY status', [ids]);
+  assert.equal(statuses.rows.find(row => row.status === 'approved').n, 1);
+  assert.equal(statuses.rows.find(row => row.status === 'submitted').n, 25);
+});
+
+test("admin performance: an uncertain commit stops execution without claiming the committed batch was unwritten", async t => {
+  const { BulkReviewUncertainCommitError } = await import('@/server/services/application-service');
+  const { f, ids } = await batchPerformanceFixture();
+  const db = getDb(), transact = db.transaction.bind(db);
+  t.mock.method(db, 'transaction', async (work: Parameters<typeof db.transaction>[0], config: Parameters<typeof db.transaction>[1]) => {
+    await transact(work, config);
+    throw Object.assign(new Error('synthetic lost COMMIT reply'), { code: 'ECONNRESET' });
+  });
+  await assert.rejects(bulkReviewApplicationsService({ ids, action: 'approve', comment: '未知提交核对', operator: reviewInput(f, ids[0], 'approve').operator }), error => {
+    assert.ok(error instanceof BulkReviewUncertainCommitError); assert.equal(error.confirmedUpdated, 0); return true;
+  });
+  assert.equal((await query("SELECT count(*)::int AS n FROM registration WHERE registration_no=ANY($1::text[]) AND status='approved'", [ids])).rows[0].n, 25);
+  assert.equal((await query("SELECT count(*)::int AS n FROM registration WHERE registration_no=ANY($1::text[]) AND status='submitted'", [ids])).rows[0].n, 1);
+});
+test("admin performance: user SQL paging retains JS Unicode casing even with a C database collation", async () => {
+  const { listAdminUserPage } = await import('@/server/repositories/user-repository');
+  const f = await fixture();
+  const protectedEmail = buildProtectedUserFields({ email: `di-${randomUUID()}@ä.example.invalid` });
+  await query('UPDATE "user" SET name=$1,college=$2,email=$3,email_hash=$4,email_ciphertext=$5,email_masked=$6 WHERE id=$7', ['İ ΟΣ Ä', '测试 Ä 学院', protectedEmail.email, protectedEmail.emailHash, protectedEmail.emailCiphertext, protectedEmail.emailMasked, f.applicantUserId]);
+  for (const [keyword, mode] of [['i̇ ος ä', 'exact'], ['ä', 'fuzzy'], ['测试 ä 学院', 'exact'], ['ä.example.invalid', 'fuzzy']] as const) {
+    const expected = await listAdminUsers({ keyword, mode });
+    const actual = await listAdminUserPage({ keyword, mode }, 1, 50);
+    assert.deepEqual(actual.users.map(row => row.id).sort(), expected.map(row => row.id).sort());
+  }
+});
+test("admin performance: competition pages preserve the old table's full keyword match set", async () => {
+  const { listAdminCompetitionPage } = await import('@/server/repositories/competition-repository');
+  const { matchSearchText } = await import('@/lib/search');
+  const entries = [
+    { id: randomUUID(), title: 'ＡＬＰＨＡ 数学', department: '算法学院', status: 'draft', recognition: 'school_listed', category: 'category-secret' },
+    { id: randomUUID(), title: '普通比赛', department: '其他学院', status: 'finished', recognition: 'national_listed', category: 'category-secret' },
+    { id: randomUUID(), title: 'ÖΣ', department: '外语学院', status: 'upcoming', recognition: 'unlisted', category: 'category-secret' },
+  ];
+  for (const row of entries) await query("INSERT INTO competition(id,slug,title,category,summary,department,status,recognition,search_text) VALUES($1::uuid,$1::text,$2,$3,'synthetic',$4,$5,$6,$7)", [row.id, row.title, row.category, row.department, row.status, row.recognition, makeSearchProjection({title:row.title,category:row.category,department:row.department})]);
+  for (const q of ['alpha other', 'draft', 'school_listed', 'öς', 'category-secret', '算法']) {
+    const request = parseSearchQuery(new URLSearchParams({ q }));
+    const expected = entries.filter(row => [row.title, row.department, row.status, row.recognition].some(value => matchSearchText(value, request) > 0));
+    const actual = await listAdminCompetitionPage(entries.map(row => row.id), request);
+    assert.deepEqual(actual.competitions.map(row => row.id).sort(), expected.map(row => row.id).sort(), q);
+    assert.equal(actual.total, expected.length);
+  }
+  await query('UPDATE competition SET title=$1 WHERE id=$2', ['fresh-alpha', entries[0].id]);
+  assert.equal((await query('SELECT search_text FROM competition WHERE id=$1', [entries[0].id])).rows[0].search_text, null);
+  assert.equal((await listAdminCompetitionPage([entries[0].id], parseSearchQuery(new URLSearchParams({q:'fresh-alpha'})))).total, 1);
+  const prefix = randomUUID().slice(0, 24), missingIds: string[] = [];
+  for (let index = 1; index <= 260; index++) missingIds.push(prefix + index.toString(16).padStart(12, '0'));
+  await query("INSERT INTO competition(id,slug,title,category,summary,department,status) SELECT id::uuid,id,CASE WHEN ordinal=260 THEN 'fallbackneedle' ELSE 'nonmatching' END,'synthetic','synthetic','synthetic','draft' FROM unnest($1::text[]) WITH ORDINALITY AS rows(id,ordinal)", [missingIds]);
+  const late = await listAdminCompetitionPage(missingIds, parseSearchQuery(new URLSearchParams({q:'fallbackneedle'})));
+  assert.equal(late.total, 1); assert.deepEqual(late.competitions.map(row => row.id), [missingIds[259]]);
+  assert.equal('description' in late.competitions[0], false);
+});
+
+test("admin performance: an individual audit failure rolls back that record but not the other batch records", async () => {
+  const a = await fixture(), b = await fixture();
+  const first = await submitApplicationService(a, { id: a.applicantUserId });
+  const second = await submitApplicationService(b, { id: b.applicantUserId });
+  const identity = (await query('SELECT id FROM registration WHERE registration_no=$1', [first.id])).rows[0].id;
+  await query("CREATE FUNCTION fail_performance_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.registration_id='" + identity + "'::uuid AND NEW.action='approve' THEN RAISE EXCEPTION 'SyntheticAuditFailure'; END IF; RETURN NEW; END $$");
+  await query('CREATE TRIGGER fail_performance_audit BEFORE INSERT ON registration_audit_log FOR EACH ROW EXECUTE FUNCTION fail_performance_audit()');
+  try {
+    assert.deepEqual(await bulkReviewApplicationsService({ ids: [first.id, second.id], action: 'approve', comment: '独立审计回滚', operator: reviewInput(a, first.id, 'approve').operator }), { updated: 1 });
+    assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [first.id])).rows[0].status, 'submitted');
+    assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [second.id])).rows[0].status, 'approved');
+    assert.equal((await query("SELECT count(*)::int AS n FROM registration_audit_log WHERE registration_id=$1 AND action='approve'", [identity])).rows[0].n, 0);
+  } finally { await query('DROP TRIGGER fail_performance_audit ON registration_audit_log'); await query('DROP FUNCTION fail_performance_audit()'); }
 });

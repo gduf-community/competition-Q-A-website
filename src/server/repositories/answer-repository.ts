@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
@@ -60,6 +60,23 @@ export async function listAnswersByQuestion(
   return rows.map((row) =>
     formatRow(row.answer, row.authorName, row.authorImage),
   );
+}
+
+export async function listAnswerPage(questionId: string, page: number, pageSize: number) {
+  const offset = (page - 1) * pageSize;
+  if (isDemoDataEnabled()) {
+    const all = (await listAnswersByQuestion(questionId)).sort((a, b) => Number(b.isAccepted) - Number(a.isAccepted) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    return { answers: all.slice(offset, offset + pageSize), total: all.length, page, pageSize, hasMore: offset + pageSize < all.length };
+  }
+  return getDb().transaction(async tx => {
+    const where = eq(answers.questionId, questionId);
+    const [total] = await tx.select({ value: count() }).from(answers).where(where);
+    const rows = await tx.select({ answer: answers, authorName: users.name, authorImage: users.image })
+      .from(answers).innerJoin(users, eq(answers.authorId, users.id)).where(where)
+      .orderBy(desc(answers.isAccepted), asc(answers.createdAt), asc(answers.id)).limit(pageSize).offset(offset);
+    return { answers: rows.map(row => formatRow(row.answer, row.authorName, row.authorImage)),
+      total: total.value, page, pageSize, hasMore: offset + pageSize < total.value };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function getAnswerById(

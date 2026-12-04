@@ -13,7 +13,29 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }> }>;
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, unknown> }>;
+  // Performance projections are additive. Verify them, then retain the original
+  // metadata digest for every pre-existing object instead of replacing its baseline.
+  assert.equal(tables["public.public_portal_generation"].columns.revision.type, "bigint");
+  assert.equal(tables["public.rich_text_asset_projection"].columns.image_keys.type, "text[]");
+  assert.ok(tables["public.security_rule_target"]);
+  assert.ok(tables["public.access_policy_cache_lease"]);
+  assert.equal(tables["public.user"].columns.email_masked.type, "varchar(255)");
+  delete tables["public.user"].columns.email_masked;
+  for (const name of ["security_events", "security_actions"]) {
+    assert.ok(tables["public." + name].columns.rule_processed_at);
+    delete tables["public." + name].columns.rule_processed_at;
+    delete tables["public." + name].indexes[name + "_rule_pending_idx"];
+  }
+  for (const name of ["competition", "question"]) {
+    for (const key of Object.keys(tables["public." + name].indexes)) {
+      if (key.startsWith(name + "_search_") || key.startsWith(name + "_public_")) delete tables["public." + name].indexes[key];
+    }
+  }
+  delete tables["public.public_portal_generation"];
+  delete tables["public.rich_text_asset_projection"];
+  delete tables["public.security_rule_target"];
+  delete tables["public.access_policy_cache_lease"];
   const awardColumns = tables["public.award_certificate"].columns;
   assert.equal(awardColumns.award_scope.type, "varchar(120)");
   assert.equal(awardColumns.award_scope.notNull, true);

@@ -86,18 +86,25 @@ export async function transportGuard(request: NextRequest) {
       : typeof token?.sub === "string"
         ? token.sub
         : null;
-  const currentUser = userId ? await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0).catch(() => undefined) : undefined;
-  const role = currentUser?.role ?? null;
-  const isAdmin = currentUser ? canAccessDashboard(currentUser) : false;
   const whitelistMatched = ip ? await checkIpWhitelisted(ip) : false;
-  const decision = evaluateSituationAccessDecision({
+  const decisionInput = {
     country: geo.country,
     province: geo.province,
     isWhitelisted: whitelistMatched,
-    isAdmin,
     isLocalIp: isLocalIp(ip),
     policy: policy.config,
-  });
+  };
+  const regionalDecision = evaluateSituationAccessDecision({ ...decisionInput, isAdmin: false });
+  // Current roles are needed for an admin bypass or a persisted role-bearing log.
+  // Ordinary allowed requests leave their independent business authorization intact.
+  const needsIdentity = (!regionalDecision.allowed && policy.config.adminBypass) ||
+    shouldRecordAccessLog(request, pathname, !regionalDecision.allowed);
+  const currentUser = needsIdentity && userId
+    ? await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0).catch(() => undefined) : undefined;
+  const role = currentUser?.role ?? null;
+  const decision = currentUser
+    ? evaluateSituationAccessDecision({ ...decisionInput, isAdmin: canAccessDashboard(currentUser) })
+    : regionalDecision;
   const isGuangdong = isGuangdongRegion(geo);
 
   try {

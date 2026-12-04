@@ -18,10 +18,11 @@ import { normalizeValidIp } from "@/lib/security/ip-utils";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getDb } from "@/lib/db/client";
 import type { SQL } from "drizzle-orm";
-import { eq, sql, gte, lte, and, desc, lt } from "drizzle-orm";
+import { eq, sql, gte, lte, and, desc, asc, lt } from "drizzle-orm";
 import {
   calculateOverview,
   buildMapPayload,
+  type SituationMetricRow,
 } from "./security-situation-metrics";
 
 const ACCESS_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -193,12 +194,19 @@ export async function listSituationAccessLogs(filter: AccessLogFilter = {}) {
 export async function listRecentSituationAccessLogs(input: {
   since?: Date;
   limit?: number;
+  after?: { createdAt: string; id: number };
 }) {
   await pruneOldAccessLogs();
   const since = input.since ?? new Date(Date.now() - 5 * 60 * 1000);
   const limit = normalizePageSize(input.limit, 50, 500);
 
   if (isDemoDataEnabled()) {
+    if (input.after) {
+      const cursor = input.after;
+      return memoryState.accessLogs.filter(item => item.createdAt > cursor.createdAt ||
+        (item.createdAt === cursor.createdAt && item.id > cursor.id))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id).slice(0, limit);
+    }
     return memoryState.accessLogs
       .filter((item) => new Date(item.createdAt).getTime() >= since.getTime())
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -206,6 +214,15 @@ export async function listRecentSituationAccessLogs(input: {
   }
 
   const db = getDb();
+  if (input.after) {
+    const cursor = input.after;
+    const rows = await db.select({ row: accessLog, timestamp: sql<string>`${accessLog.createdAt}::text` })
+      .from(accessLog)
+      .where(sql`(${accessLog.createdAt}, ${accessLog.id}) > (${cursor.createdAt}::timestamptz, ${cursor.id})`)
+      .orderBy(asc(accessLog.createdAt), asc(accessLog.id)).limit(limit);
+    // Keep PostgreSQL's sub-millisecond precision in the cursor instead of rounding through Date.
+    return rows.map(({ row, timestamp }) => ({ ...mapAccessLogRow(row), createdAt: timestamp }));
+  }
   const rows = await db
     .select()
     .from(accessLog)
@@ -215,7 +232,7 @@ export async function listRecentSituationAccessLogs(input: {
   return rows.map(mapAccessLogRow);
 }
 
-async function listSituationAccessLogsInRange(input: { from: Date; to: Date }) {
+async function listSituationAccessLogsInRange(input: { from: Date; to: Date }): Promise<SituationMetricRow[]> {
   await pruneOldAccessLogs(input.to);
   if (isDemoDataEnabled()) {
     return memoryState.accessLogs
@@ -227,8 +244,19 @@ async function listSituationAccessLogsInRange(input: { from: Date; to: Date }) {
   }
 
   const db = getDb();
+  const metadata = sql<Record<string, unknown>>`jsonb_build_object('lng', ${accessLog.metadataJson}->'lng', 'lat', ${accessLog.metadataJson}->'lat')`;
+  // Buckets are relative to the same fixed now as the existing rolling trends.
+  // A separate day flag keeps the East-eight midnight boundary exact inside a minute bucket.
+  const slot = sql`floor((extract(epoch from ${accessLog.createdAt}) * 1000 - ${input.to.getTime()}) / 60000)`;
+  const today = sql`${accessLog.createdAt} >= (date_trunc('day', ${input.to}::timestamptz at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai')`;
   const rows = await db
-    .select()
+    .select({
+      ip: accessLog.ip, country: accessLog.country, province: accessLog.province, city: accessLog.city,
+      isp: accessLog.isp, metadata: metadata.as("geo_metadata"), riskLevel: accessLog.riskLevel,
+      isGuangdong: accessLog.isGuangdong, isBlocked: accessLog.isBlocked, isWhitelisted: accessLog.isWhitelisted,
+      slot: slot.as("time_slot"), today: today.as("is_today"), count: sql<number>`count(*)::int`,
+      createdAt: sql<string>`max(${accessLog.createdAt})::text`,
+    })
     .from(accessLog)
     .where(
       and(
@@ -236,21 +264,31 @@ async function listSituationAccessLogsInRange(input: { from: Date; to: Date }) {
         lte(accessLog.createdAt, input.to),
       ),
     )
-    .orderBy(desc(accessLog.createdAt))
-    .limit(20_000);
-  return rows.map(mapAccessLogRow);
+    .groupBy(accessLog.ip, accessLog.country, accessLog.province, accessLog.city, accessLog.isp,
+      accessLog.riskLevel, accessLog.isGuangdong, accessLog.isBlocked, accessLog.isWhitelisted,
+      sql`geo_metadata`, sql`time_slot`, sql`is_today`)
+    .orderBy(sql`max(${accessLog.createdAt}) desc`, accessLog.ip);
+  return rows.map(row => ({ ...row, createdAt: new Date(row.createdAt).toISOString(), riskLevel: row.riskLevel as SituationRiskLevel }));
 }
 
-export async function getSituationOverview(now = new Date()) {
-  const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const rows = await listSituationAccessLogsInRange({ from, to: now });
-  return calculateOverview(rows, now);
+async function readSituationSnapshot(now: Date) {
+  const rows = await listSituationAccessLogsInRange({ from: new Date(now.getTime() - 24 * 60 * 60 * 1000), to: now });
+  return { overview: calculateOverview(rows, now), map: buildMapPayload(rows) };
 }
 
-export async function getSituationMap(now = new Date()) {
-  const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const rows = await listSituationAccessLogsInRange({ from, to: now });
-  return buildMapPayload(rows);
+let pendingSnapshot: ReturnType<typeof readSituationSnapshot> | undefined;
+function getSituationSnapshot(now?: Date) {
+  if (now) return readSituationSnapshot(now);
+  // Share only concurrent work, without introducing a stale authorization/data TTL.
+  return pendingSnapshot ??= readSituationSnapshot(new Date()).finally(() => { pendingSnapshot = undefined; });
+}
+
+export async function getSituationOverview(now?: Date) {
+  return (await getSituationSnapshot(now)).overview;
+}
+
+export async function getSituationMap(now?: Date) {
+  return (await getSituationSnapshot(now)).map;
 }
 
 async function pruneOldAccessLogs(now = new Date()) {

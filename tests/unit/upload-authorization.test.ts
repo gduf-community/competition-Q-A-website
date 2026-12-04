@@ -17,7 +17,7 @@ function actor(overrides: Partial<SessionUser> = {}): SessionUser {
 }
 function fixture(initial = actor()) {
   const state = {
-    initial, current: initial, sessionReads: 0, reads: 0, saves: 0, registrationAllowed: false,
+    initial, current: initial, sessionReads: 0, reads: 0, heads: 0, saves: 0, registrationAllowed: false,
     references: [] as { owner: string | null }[], publicVersion: null as string | null,
     afterRead: () => {}, afterParse: () => {}, afterReferences: () => {}, authorizationUnavailable: false,
     fields: new Map<string, string>([["scope", "avatar"]]),
@@ -42,6 +42,9 @@ function fixture(initial = actor()) {
     },
     "@/lib/storage/storage-driver": {
       readUploadedFile: async () => { state.reads++; state.afterRead(); return png; },
+      headUploadedFile: async () => { state.heads++; state.afterRead(); return {
+        sizeBytes: png.length, mimeType: "image/png", etag: "synthetic", lastModified: new Date(0),
+      }; },
       saveUploadedFile: async () => { state.saves++; return { storageKey: "synthetic", publicUrl: "synthetic" }; },
     },
     "@/lib/storage/multipart-upload": {
@@ -152,7 +155,11 @@ test("private HEAD and GET never cache and fail closed when current session expi
     const f = fixture(); const key = `uploads/private/avatar/user-${ownerId}/a.png`;
     const response = await f.get(key, head);
     assert.equal(response.status, 200); assert.match(response.headers.get("cache-control") ?? "", /no-store/);
-    if (head) assert.equal((await response.arrayBuffer()).byteLength, 0);
+    if (head) {
+      assert.equal((await response.arrayBuffer()).byteLength, 0);
+      assert.equal(response.headers.get("content-length"), String(png.length));
+      assert.equal(f.state.reads, 0); assert.equal(f.state.heads, 1);
+    }
     f.state.afterRead = () => { f.state.current = actor({ id: undefined, source: "anonymous" }); };
     assert.equal((await f.get(key, head)).status, 403);
     f.state.current = actor(); f.state.afterRead = () => { f.state.authorizationUnavailable = true; };
