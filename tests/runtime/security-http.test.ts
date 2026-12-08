@@ -1687,7 +1687,7 @@ test("public competition attachment links only expose existing public files", as
   assert.equal("storageKey" in body.competition.attachmentLinks[0], false);
   assert.equal(JSON.stringify(body).includes("admin_only"), false);
   assert.equal(JSON.stringify(body).includes("内部附件.txt"), false);
-  const normal = await request(`/api/competitions/${competitionId}`, {
+  const normal = await apiRequest(`/api/competitions/${competitionId}`, {
     headers: { cookie: adminCookie },
   });
   assert.equal(normal.status, 200);
