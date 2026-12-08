@@ -8,7 +8,7 @@ import { test } from "node:test";
 import * as tar from "tar";
 
 const unit = "api";
-test("ECS staging verifies exact bytes, preserves internal links, rejects overwrite and escaping links without activation", t => {
+test("ECS staging verifies exact bytes, preserves internal links, rejects overwrite and escaping links without activation", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "competition-ecs-test-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "source"), releases = path.join(root, "releases");
@@ -20,8 +20,8 @@ test("ECS staging verifies exact bytes, preserves internal links, rejects overwr
   fs.symlinkSync("ecs-start.mjs", path.join(source, "internal-link"));
   const payload = path.join(root, "runtime.tar.gz"), manifestFile = path.join(root, "runtime-manifest.json");
   const sha = "a".repeat(40);
-  function archive() {
-    tar.createSync({ file: payload, cwd: source, gzip: true }, ["."]);
+  async function archive() {
+    await tar.c({ file: payload, cwd: source, gzip: true }, ["."]);
     const digest = createHash("sha256").update(fs.readFileSync(payload)).digest("hex");
     const manifest = { version: 1, unit, sha, payloadSha256: digest, platform: process.platform, arch: process.arch,
       node: "v22.23.5", repository: "gduf-community/" + (unit === "api" ? "competition-Q-A-website" : "ai-data-competitions-ui"), server };
@@ -32,7 +32,7 @@ test("ECS staging verifies exact bytes, preserves internal links, rejects overwr
     return spawnSync("python3", ["deploy/ecs/stage-release.py", "--unit", unit, "--sha", sha, "--digest", digest,
       "--payload", payload, "--manifest", manifestFile, "--releases", releases], { encoding: "utf8" });
   }
-  const digest = archive();
+  const digest = await archive();
   assert.notEqual(stage("b".repeat(64)).status, 0);
   assert.deepEqual(fs.readdirSync(releases), []);
   const result = stage(digest);
@@ -42,7 +42,7 @@ test("ECS staging verifies exact bytes, preserves internal links, rejects overwr
   assert.notEqual(stage(digest).status, 0);
   fs.rmSync(path.join(releases, sha), { recursive: true });
   fs.symlinkSync("../../outside", path.join(source, "escape"));
-  assert.notEqual(stage(archive()).status, 0);
+  assert.notEqual(stage(await archive()).status, 0);
   assert.deepEqual(fs.readdirSync(releases), []);
   assert.equal(fs.existsSync(path.join(root, "outside")), false);
 });

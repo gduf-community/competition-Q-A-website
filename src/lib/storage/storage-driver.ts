@@ -22,6 +22,15 @@ export async function readUploadedFile(storageKey: string, signal?: AbortSignal)
   return readLocalFileByStorageKey(storageKey);
 }
 
+export async function uploadedFileExists(storageKey: string): Promise<boolean> {
+  try {
+    await headUploadedFile(storageKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveUploadedFile(
   input: SaveUploadedFileInput,
 ): Promise<UploadedFileMeta> {

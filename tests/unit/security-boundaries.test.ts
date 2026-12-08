@@ -94,6 +94,7 @@ test("service authentication fails closed and accepts only the configured Bearer
 
 import { createCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME, isValidCsrfPair } from "@/lib/security/csrf";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { normalizePublicAttachmentStorageKey } from "@/lib/contracts/public-attachment";
 import { parseUploadStorageKey } from "@/lib/storage/storage-key";
 import { assertUploadAllowedForScope, MAX_CLUB_FILE_SIZE_BYTES } from "@/lib/storage/upload-policy";
 import { toNextStatus } from "@/server/services/application-status-service";
@@ -206,6 +207,31 @@ test("storage keys preserve legacy private scopes and reject non-canonical paths
     "uploads/private/avatar/user/%2e%2e", "uploads/private/avatar/user//a.png",
     "uploads/private/unknown/user/a.png", "uploads/private/avatar/user/nested/a.png"]) {
     assert.equal(parseUploadStorageKey(key), null, key);
+  }
+});
+
+test("public attachment storage keys normalize legacy competition keys only", () => {
+  assert.equal(
+    normalizePublicAttachmentStorageKey("competition/c-1/guide.pdf", "c-1"),
+    "uploads/competition/c-1/guide.pdf",
+  );
+  assert.equal(
+    normalizePublicAttachmentStorageKey("uploads/public/competition/c-1/guide.pdf", "c-1"),
+    "uploads/public/competition/c-1/guide.pdf",
+  );
+  assert.equal(
+    normalizePublicAttachmentStorageKey("uploads/competition/c-1/guide.pdf", "c-1"),
+    "uploads/competition/c-1/guide.pdf",
+  );
+  for (const key of [
+    "competition/c-2/guide.pdf",
+    "uploads/public/competition/c-2/guide.pdf",
+    "seed/math-modeling-2026/guide.pdf",
+    "uploads/private/competition/c-1/guide.pdf",
+    "uploads/registration/application-1/guide.pdf",
+    "",
+  ]) {
+    assert.equal(normalizePublicAttachmentStorageKey(key, "c-1"), null, key);
   }
 });
 
