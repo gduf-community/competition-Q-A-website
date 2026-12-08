@@ -16,7 +16,7 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用本阶段固定的配套提交"
         required: true
         type: string
-        default: "8863546fdedf2fb16a7eeb19e838a0d11b8e4919"
+        default: "41e726e73ba5120ab86c337d5844727a4b44166f"
 
 permissions:
   contents: read
@@ -99,7 +99,7 @@ jobs:
           version: "10.34.5"
           run_install: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install locked dependencies
@@ -136,7 +136,7 @@ jobs:
           version: "10.34.5"
           run_install: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install locked dependencies
@@ -170,7 +170,7 @@ jobs:
           version: "10.34.5"
           run_install: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install locked dependencies
@@ -210,7 +210,7 @@ jobs:
           version: "10.34.5"
           run_install: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install locked dependencies
@@ -227,7 +227,7 @@ jobs:
         env:
           # GITHUB_SHA is the workflow event SHA (PR merge ref on reviews), not the checked-out candidate.
           CI_CANDIDATE_SHA: ${{ needs.plan.outputs.head_sha }}
-          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '8863546fdedf2fb16a7eeb19e838a0d11b8e4919' }}
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '41e726e73ba5120ab86c337d5844727a4b44166f' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -273,7 +273,7 @@ jobs:
           version: "10.34.5"
           run_install: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install locked dependencies
@@ -293,7 +293,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: ${{ inputs.companion_web_sha || '8863546fdedf2fb16a7eeb19e838a0d11b8e4919' }}
+          ref: ${{ inputs.companion_web_sha || '41e726e73ba5120ab86c337d5844727a4b44166f' }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -337,7 +337,7 @@ jobs:
         with:
           version: "10.34.5"
           run_install: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile
@@ -359,7 +359,7 @@ jobs:
         with:
           version: "10.34.5"
           run_install: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile
@@ -441,7 +441,7 @@ jobs:
         with:
           version: "10.34.5"
           run_install: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile

@@ -24,6 +24,8 @@ API standalone 打包保留环境文件/外部链接拒绝与解包探针。runt
 
 ## 手动检查
 
+2026-12-08 整合候选使用 setup-node 7.2.0 的官方固定 SHA，并将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为本轮 Web `41e726e73ba5120ab86c337d5844727a4b44166f`。手动 CI 显式传入本轮 API main 基线 `e3a7c25bf0e6e1a3fbe23ef716cf3d9eba203e67` 和该 Web SHA；来源 PR 保持开放，批准与发布门槛不变。
+
 2026-12-04 整合候选将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为 [Web #248](https://github.com/gduf-community/ai-data-competitions-ui/pull/248) 的 `8863546fdedf2fb16a7eeb19e838a0d11b8e4919`。保留批准或手动触发规则；手动运行使用真实 main 的完整 `base_sha`，执行合成 PostgreSQL、实际消费者合同，以及普通/显式 Regex 两套 HTTP。此配置影响开发与 CI，不部署生产。
 
 ```bash
