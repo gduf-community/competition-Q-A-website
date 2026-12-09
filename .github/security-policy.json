@@ -1567,8 +1567,8 @@
     },
     {
       "entry": "src/app/api/portal/assets/route.ts",
-      "sha256": "2b0d08401f48428122cdd2d1adaf8cea337cc8aabd3b46d2283bb5a9189649a6",
-      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
+      "sha256": "b9ac226d71e76317a1bc01bde989e20d2deec4871e3a51eba4d319656e7421d8",
+      "scope": "API #178, 2026-12-09: strict entity-tag list parsing and weak comparison in the existing public asset route. Malformed conditional headers cannot produce304; valid304 still performs current-reference/version checks without OSS body reads. Existing source-byte budget, format checks, auth/service identity, quotas and error/cache semantics remain. Real PostgreSQL/S3-counter regression and baseline reproduction, not independent approval or deployment evidence.",
       "handlers": {
         "GET": {
           "controls": {
@@ -9243,7 +9243,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
+          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -9255,12 +9255,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "0c6b4c6839f5da65fedd1d109816bcd884d332cdceaa8df55fb103fc3ad69619"
+          "sha256": "9abeb703c503930c0b2256015815b4f0880c6a118f49dcd647fc42bed8c5f91c"
         },
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
+          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
         }
       ],
       "sha256": "3c1fdf9a24fa4b379fe1a66d7477865c68095f862d47c7989486d81489aeff62",
