@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -60,5 +61,17 @@ test("API staging rejects imports from another runtime or artifact", () => {
   } finally {
     if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-api-boundary-")) throw new Error("Unexpected fixture cleanup target");
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("asset browser verification rejects missing or non-disposable configuration before starting services", () => {
+  const env = { ...process.env, TEST_WEB_DIRECTORY: process.cwd(), TEST_BROWSER_EXECUTABLE: process.execPath };
+  for (const database of ["", "postgresql://synthetic:do-not-print@example.invalid/remote_test", "postgresql://postgres@127.0.0.1/production", "postgresql://postgres@127.0.0.1/local_test?options=unsafe"]) {
+    const result = spawnSync(process.execPath, ["scripts/verify-asset-cache-browser.mjs"], {
+      env: { ...env, TEST_DATABASE_URL: database }, encoding: "utf8", windowsHide: true,
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /explicit loopback/);
+    assert.doesNotMatch(result.stderr, /do-not-print|example.invalid/);
   }
 });
