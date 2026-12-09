@@ -630,8 +630,8 @@
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "ccad62eea1b512ef8cda0ee6ac10e25a3426ef558b6cd1e1aab8402f5b37dde0",
-      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
+      "sha256": "50e26ce132c949ab118b267f59d1759edbc9f6e6305ad372ee4067691cacaa3a",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -690,14 +690,19 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award homepage and detail distinguish empty or missing data from database, member and asset failures"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "887e5880a2ad58a2a8fee2b1493f7b05e04e0782f12c8b44dfa87746f9c15750",
-      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
+      "sha256": "3d86cc1d66b1ccbd267d335e40525ba9dbe3c348ec5cf7dbfe50a1d1f23e2f93",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -764,14 +769,19 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
     },
     {
       "entry": "src/app/api/clubs/[slug]/contents/[id]/route.ts",
-      "sha256": "0b0c498d89bb001136492d42c4e7494befb80f4db3ccd25d35c6b19234f869ed",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/contents/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "c4e2d036f582b5454d861ff167e71487a7096222f74d0aba035b770e4080fa14",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -815,13 +825,18 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/clubs/[slug]/contents/route.ts",
-      "sha256": "097033412cc457c896c69f58690635c1a548fac39f77b0319a7cd485e1687735",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/contents/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "f338fbb63b4a453082853ec582c6874642bb82cc0efde505fee388ae011d1b49",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -869,13 +884,18 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/clubs/[slug]/route.ts",
-      "sha256": "fede82291faaa634c6a15cf5934469b44c773137c61b0a63dd8ffcfd7d99aa03",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/clubs/[slug]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "5f43ea080190eb90c0cb4785f4acab8475932f0d4f430d250b4636e8c395cc80",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -919,13 +939,18 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
-      "sha256": "025cfafdf02ae5df1d74db193e6585814ae39e2a9334c576398316e9d9d57c9e",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/[id]/showcase/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2507ca51ad4807130c25bf7fc69a107255935937d4708c3daeaf680fd8521472",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -968,14 +993,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "public competition showcase, published experiences and public honors, preserving hidden-competition denial"
     },
     {
       "entry": "src/app/api/competitions/route.ts",
-      "sha256": "3cb71816f8488285273fc2a7c11ddcd3b171adc7b21382f42ec8ac439a185fc5",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "a5c48916fae21b633d4f8eee803281d87b7c00c740cf29e9fd8746ff23827672",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1022,14 +1052,19 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "validated public filters, database pagination up to 100 rows and summaries excluding draft/archived competitions"
     },
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
-      "sha256": "d47fb4a148a666f0a70b0ab03fd4e69acb59ff1fdeb223046c5524183f4b48c1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "742c2895c83b167de13e15a2f43bccf0004f5d9c6d6770532a2e4ae38e4fa9e4",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1076,14 +1111,19 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "79c655877ca802d110892d0ad9cfbcb0499e8180b69f43ba0d77b0a96cc4f34b",
-      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
+      "sha256": "468d00179c13655d6c6a0568657339772fc8570ca688ad99980d98be2f94d5f4",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1146,6 +1186,11 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award homepage and detail distinguish empty or missing data from database, member and asset failures"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
@@ -1376,8 +1421,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "36e9b872e7a9ff12e8bc176bd327e0dac000f8482ae941226ae913442c354567",
-      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
+      "sha256": "71dcd3af4318bae943aa5e0be3a53c12c8b802d5cf68e1ce49c7397f39fa4ab8",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1456,14 +1501,19 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/notices/published/route.ts",
-      "sha256": "8a277855c81657613bac23b88e86d131f7da41baacb8abbb07ce87dd3281f486",
-      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
+      "sha256": "fd1de8d791b293a3ac0fde74c9480721ee0f31f424bfe4ffc4bbf9d0c09a113e",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1506,14 +1556,19 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "published, non-expired notice feed with existing parsed limit capped at 100; draft content excluded"
     },
     {
       "entry": "src/app/api/portal/assets/route.ts",
-      "sha256": "632f9c66a36026ba247a3859aa5379b723ac8229f626acc913899ee9c3bb7df5",
-      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
+      "sha256": "2b0d08401f48428122cdd2d1adaf8cea337cc8aabd3b46d2283bb5a9189649a6",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1524,7 +1579,7 @@
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
             "schema": "src/app/api/portal/assets/route.ts#schema",
             "bodyLimit": "not-applicable: GET consumes no business body for canonical key plus SHA256 version, live reference checks before/after source read, MIME verification and 120/minute quota; body parsing and allocation are not part of this method",
-            "responseLimit": "not-applicable: canonical key plus SHA256 version, live reference checks before/after source read, MIME verification and 120/minute quota; the inherited full metadata-list/single-object contract has no new binary export or caller-selected field projection. Full-list endpoints remain unpaginated where already specified; this review does not claim a new byte cap",
+            "responseLimit": "not-applicable: The single-object read contract has no new collection/export expansion. Public GET now explicitly passes the configured finite upload budget to a length-checked reader; actual limits and failure/recovery are verified by storage and HTTP negative tests. The static inheritance checker has no optional-byte-reader capability, so this record claims no additional automatic proof or total in-flight response memory ceiling.",
             "cache": "src/lib/security/response-headers.ts#secureResponse",
             "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
             "audit": "not-applicable: GET is read-only for canonical key plus SHA256 version, live reference checks before/after source read, MIME verification and 120/minute quota, with no new fact, grant or administrative state mutation requiring a new audit record",
@@ -1540,7 +1595,7 @@
             "rateLimit": "src/lib/security/rate-limit.ts#enforceRateLimit",
             "schema": "src/app/api/portal/assets/route.ts#schema",
             "bodyLimit": "not-applicable: HEAD consumes no request body and uses the same strict key/version query schema and current reference checks as GET.",
-            "responseLimit": "not-applicable: Authorized HEAD reads only file metadata and returns no body; a matching conditional GET returns 304 only after the same current-reference recheck. This does not add a byte limit to normal file GET.",
+            "responseLimit": "not-applicable: HEAD and matching conditional GET return no body after metadata and current-reference checks. Normal GET uses the explicit source-byte budget, which is separately exercised by actual HTTP and stream tests.",
             "cache": "src/lib/security/response-headers.ts#secureResponse",
             "sensitiveData": "src/server/services/public-asset-service.ts#getPublicAssetVersion",
             "audit": "not-applicable: GET is read-only for canonical key plus SHA256 version, live reference checks before/after source read, MIME verification and 120/minute quota, with no new fact, grant or administrative state mutation requiring a new audit record",
@@ -1584,14 +1639,23 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public asset byte reads reject stored objects above the upload budget and recover without changing eligibility"
         }
       ],
       "reviewNotes": "canonical key plus SHA256 version, live reference checks before/after source read, MIME verification and 120/minute quota"
     },
     {
       "entry": "src/app/api/portal/competitions/[id]/route.ts",
-      "sha256": "4efdddf9b1534a6b1ad07ad5646496dc06718ca7ce96081bf8161da2a3c45c9f",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/portal/competitions/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "8398fcaf1801f30a04998a73448bed237bd1fbdeb88109c066ec685544b24fe5",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1634,14 +1698,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "one public competition and current published rich-text assets; draft/archived records remain unavailable"
     },
     {
       "entry": "src/app/api/profiles/[id]/experiences/[postId]/route.ts",
-      "sha256": "e53c7d35cc6ad658443c3cd7fe212965541d27c8bd20af3abb35e0edd83f2b53",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/experiences/[postId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "9714b014e4157b9255cd9b5410b2c44fc177b4db0889f2cf387ea2bc6c2d6347",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1684,14 +1753,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "one published experience belonging to the requested public profile; current cover/rich-text asset qualification"
     },
     {
       "entry": "src/app/api/profiles/[id]/route.ts",
-      "sha256": "8c6712f7d2be540ab17d43bb0ace3f25a6eefa41ea2bd69ed74b3ee043081177",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "88e49e0d24826efe675f197d466c84d2c312f6291d0141c579df8b2b2685b0cd",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1734,14 +1808,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "active public person and published experiences with avatar/college/title privacy switches retained"
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "1706a7bc3ba80b5aa01a662a0b2fffce3d001f538df1898f516c3edc26110e37",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/uploads/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0e577d521cd0dd4807253ec979920d036121295191bcd121169b97d219caf20a",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1920,6 +1999,11 @@
         {
           "file": "tests/database/policy-leases.test.ts",
           "name": "only the approved live lease can serve during DB failure; expired loads fail closed and recover"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"
@@ -1988,8 +2072,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "bc86069b541616f05d48ed931d114c173235c39a2eb601e2c210220d0616f2e0",
-      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
+      "sha256": "88496dd6d862ddf5531d9a074de301b74be8981a6dcbdc3472cd1c783c0ea564",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2048,6 +2132,11 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -2237,8 +2326,8 @@
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/admins/route.ts",
-      "sha256": "209d03e267c9f3676a66be0fcd3a4d9979f19533a87687fdd11923d55259c275",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/admins/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "ef81e7e6e961ed705e13c97e77cb32a0a09e4136a704733465f645dbc3939fab",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2301,13 +2390,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contacts/route.ts",
-      "sha256": "bd9456d863fb441042e36630251b5e231b547b5808de20ea6d61f67487817680",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/contacts/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5865a0ef93cc388fce7e6b7c6633a32baf1550f0170b281966f01ea48a49d6a6",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2375,6 +2469,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -2426,8 +2525,8 @@
     },
     {
       "entry": "src/app/api/admin/users/[id]/route.ts",
-      "sha256": "72c8f122754231576f89f4f90aa30e240b022b0544142e3b9ce3e2dac6c50769",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/users/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "eb02f9fa17934120175e733fc20d3292fb4493497cc512898ac9b3725db995c3",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -2532,13 +2631,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/archive/route.ts",
-      "sha256": "fbf6347b4d520fada73e18fa9e5b9f5710900892fa344ec9ec995df975cac2c2",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/contents/[id]/archive/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "776d79903f39b36a2740a0d46adf4087f9cac1e24ce9de3792823d9edce4ab34",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -2602,13 +2706,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/offline/route.ts",
-      "sha256": "bd77200168151ac328822e47ad6c7d8b7dd68b65a33c0e0785da449078a5e17a",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/contents/[id]/offline/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "1d3110c1055e64baa244140ee88d0e9c3262a5a1fd3655c33de72d08efa6969b",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -2672,13 +2781,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/publish/route.ts",
-      "sha256": "507f6098e5842550e877eaae93877deff1b929718d6d017029c344ccbaa971b1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/contents/[id]/publish/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "72a19df628b6c88d2995b9f7f7a5f6e658310e817c85fad5dc258c6663bb191b",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -2742,13 +2856,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/[id]/route.ts",
-      "sha256": "4be8214fc647bee0dfd20af615f1f1d9eb68e01b645734d20664f2ea9ce8c206",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/contents/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "589b62ca7badb55a8a4e1184b7e78fa44c288dcd7c6db578fcf0a841cf82a73f",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2846,13 +2965,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/contents/route.ts",
-      "sha256": "db216c13ce3f0a826951aca781029ef4ddc9659e75fb6e3d22246121d386faf8",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/[clubSlug]/contents/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c86fcfccbe6cf347f96bb3addb6c128ff7702fe3543ae4e15ad5b5cae75b0245",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2941,13 +3065,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/contents/[id]/archive/route.ts",
-      "sha256": "f597fc874d14a5c0ed1ffaa3636b08a4d93e9ac692a62cdea89b87ebbb8e7a6c",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/contents/[id]/archive/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "95a66457362c814707b534aca00ed8058357e58794a87e62088b57d922920c1e",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3011,13 +3140,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/contents/[id]/offline/route.ts",
-      "sha256": "307bd338e504a47ef22c39ffe687ecdddc12d66f9d94c0877378c950809050d0",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/contents/[id]/offline/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "345a08e1e313a77119984f5359e75ac303fac2042afe9a66ab06b86993851950",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3081,13 +3215,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/contents/[id]/review/route.ts",
-      "sha256": "4f829a10dd5e127660357e29dfbeb93f9c6ba8d9a3738fdaccdd667925a5adce",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/contents/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "eef0b8306949acdf42047393899e218aae92c0b5cbdfd1c33c23d36fec356cb8",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3135,13 +3274,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/clubs/contents/route.ts",
-      "sha256": "61b91f64645046bf3f167e6fc11946b55604de0c0339fe384fa3e85f6a343492",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/clubs/contents/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4db1d710053538536100fb4b92f10b334d5404f5ebd0d15e6c47a298983b0431",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3189,13 +3333,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/offline/route.ts",
-      "sha256": "9db810b7099a81ba4737e6564c00fd7c3aed6a31a1a8aa438da299f06e951c5e",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/clubs/[clubSlug]/contents/[id]/offline/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "46b94de7e7f66206196fe172ca4e62b74d96927837eaca48295b10a3b64731bd",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3259,13 +3408,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/publish/route.ts",
-      "sha256": "20266de8e1bec549a1332c435e09c3d54e49e251ff53e846a76b1b41ddf8b629",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/clubs/[clubSlug]/contents/[id]/publish/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "1e2ceda74520718a3ae5f52de46da2f5bef0060e322a571ece61bfcf1d61929d",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3329,13 +3483,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/route.ts",
-      "sha256": "99f1aaabfa07099a4458d1a9a083f327bb5dd3bb697b95d4b6d9652ec9cae80b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/clubs/[clubSlug]/contents/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "d10810fce7fc2187e95e58b6b4545f4e8a45cb0a93b506c8096ed26479c8ace1",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3433,13 +3592,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/submit/route.ts",
-      "sha256": "6c6ab7eeafcc6dcb8a9fb6df43b501240dd83d0a05465594e4a6898b51fb2d03",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/clubs/[clubSlug]/contents/[id]/submit/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a98f84b73152e562498ab7415427db0909dc3499f0f33afa031fc406a70f86b7",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3487,13 +3651,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/[id]/withdraw/route.ts",
-      "sha256": "2e6cdc90d756fb87b0db98a082e0f763a068e37c7ffcaa2b5a9387a3ac4fd14d",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/clubs/[clubSlug]/contents/[id]/withdraw/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0d920cdd703b30ab4d186f533f72fc80a5d77d1ad2cc7c02e6a3033570e0b625",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -3541,13 +3710,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/clubs/[clubSlug]/contents/route.ts",
-      "sha256": "b07d033fd53f7e59cbe1c81802fef92fae6928060a936bd85856bf3c4a6fb136",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/clubs/[clubSlug]/contents/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "7a5fa44fb7f42812110154ada663bcbbb03a1c16da84d3909dfc94a491943c82",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3636,13 +3810,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "scripts/migrate-club-workflow.ts",
-      "sha256": "8002c6f08eaf507b0e9228aef75891b8cfcab9b9ada72732bb15b4c3e625520e",
-      "scope": "2026-12-04 PR integration against main 3f377131: scripts/migrate-club-workflow.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "b8bbbd89fd77fa2aaa51c3d6bb778831884b2d2602057fba7cf4246976fc16f0",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "controls": {
         "authentication": "not-applicable: No HTTP/user session. Caller supplies selected PostgreSQL client or CLUB_MIGRATION_DATABASE_URL and authenticates with database credentials; application session is not operator DB identity.",
         "authorization": "not-applicable: Operator-only maintenance, not application object API. Remote flag plus external release-window approval and least-privilege DB credentials are required; no user role bypass is granted.",
@@ -3669,6 +3848,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -3699,8 +3883,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
-      "sha256": "038c48f88a0cf491ba7fd93f5784633847c27275012f3b94b0e7623677429572",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "b7d828ad843572a821f8922b0193d30efc4d63f58ab34aa3a7a81775de57a29b",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3763,14 +3947,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged"
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
-      "sha256": "41811a3a171045a45d32bc7633e83bd2a1d17d58b0bd782d9d7423428722e110",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a57ee77f01f44087b0c86bf729e30eebeca9e6f9b35b740690ce8190057b8cff",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3849,14 +4038,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
     },
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
-      "sha256": "efec663223931041ca1b2972d6b13063abc4c4c3901cc00e03d88206b101b2c1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0849f943c0858b0ef022f3efad4784578d917267019637c0850cf72e51926014",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3951,6 +4145,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
@@ -3986,8 +4185,8 @@
     },
     {
       "entry": "scripts/backfill-award-images.ts",
-      "sha256": "00c60458f64e8b5810c80ba26d2b8e813b8b1317b5cccffa331e757d67c9cbf7",
-      "scope": "2026-12-04 PR integration against main 3f377131: scripts/backfill-award-images.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3aac99feeee02160f55a5fb9c0522a51c4a6bfb10e3adf688a1696d774aa1062",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "negativeTests": [
         {
           "file": "tests/unit/award-level.test.ts",
@@ -4000,6 +4199,11 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "controls": {
@@ -4073,8 +4277,8 @@
     },
     {
       "entry": "src/app/api/admin/experience-posts/[id]/review/route.ts",
-      "sha256": "2507823971d427bb9f092cbc9582d18e781206bc0e8ae290a7c7d2d51ab8c19f",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/experience-posts/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "88c6fd491c94edafc83b34d0beb5312593bb3d73c839c131baea208ef6035ac1",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4117,13 +4321,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/experience-posts/invite/route.ts",
-      "sha256": "a0882e641cbe694103cbd0973035779b4c0ee6ae01e4447f68c9caddbe9bb4f2",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/experience-posts/invite/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "52a846e3735fd6d976145465fff377f72501382b405080d01edeaff98a45d0e5",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4166,13 +4375,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/experience-posts/route.ts",
-      "sha256": "92cc7b7b403d21bab8f8f5fc0bf219a181ae39573b43991c88516862656796ec",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/experience-posts/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "43b737a6d61009c7cd4738ff2c760a9b5906ce2a14ebe4b6b20126d97b8d63ac",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4215,13 +4429,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/notices/[id]/route.ts",
-      "sha256": "e2cb47a97810bfc7ff72a9a9eeb1ac7570b8c50a05a750c878a64443788db788",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/notices/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "59fe048e3700ef5f95beca9f632f6332748e0b37844223cc888f031e31199f4c",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -4280,13 +4499,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/notices/route.ts",
-      "sha256": "35666c2a42692c7c360427f2f1e7a3c4022e59a110aa6ef02009bcc3d316462a",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/notices/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "55803a1f4d18dae96d7444f6d7936a1c0c7fa7a5dd9cc76aa90bd6a52e7e295b",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4345,13 +4569,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/offline/route.ts",
-      "sha256": "468bc9dac80621d9de3e808f4eec690c66bc973cb0ae7250f0179ae75866191b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/offline/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2042f995e5a7a38671160bd321866e5847b4a55b218a4ff4e3326bb52eb5c20f",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4390,13 +4619,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/route.ts",
-      "sha256": "6d5d2a632d0567206df4eb2774ab1234cc64a0f2e3f7263d667be7df54a4ab4c",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "534032cd184882d60258050958c3ac411ac823d2848dfd68c958b22298c8be58",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4467,13 +4701,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/submit/route.ts",
-      "sha256": "586aaa279a0d992b98dffefe7d971fb2052fd19ed71d82440648bf559233c7b7",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/submit/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4cdbcef4784ae9d871e4d8fff9109f1d6f4ee3ec17995530620f4e4eb9694d67",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4512,13 +4751,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/withdraw/route.ts",
-      "sha256": "39d0cd44e8647840e3f6e16fdede06ddcd6c274f174c7e8c3f1722093d16964f",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/withdraw/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "107272e29aa008ed720373e6daa2dc00512d5ccf37116131b25f75e12824575a",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4557,13 +4801,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/route.ts",
-      "sha256": "b36da3e278524b90f10b5d64b18ece9dea11230e4e4db7efc6b7331165f44258",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "83ba2c5628d39c5801c8ff35b3391c937f181c4e270a432fabb1e150e5d289a9",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4618,6 +4867,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -4680,8 +4934,8 @@
     },
     {
       "entry": "src/app/api/notices/[id]/open/route.ts",
-      "sha256": "6a4b76f3805e72b3988d40c42c91a50e9b74cba71c81bf32fbbff71fc04e88dd",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/notices/[id]/open/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0f70baac427d5c4752fdd7a58deff9755de7e00bb5e637fb3425733b1a210dc7",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4736,6 +4990,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -4820,8 +5079,8 @@
     },
     {
       "entry": "scripts/cleanup-official-award-sources.ts",
-      "sha256": "78607ff2ddd55df164844e8fee022cf633f40d21de922e1965523f60ca0ac774",
-      "scope": "2026-12-04 PR integration against main 3f377131: scripts/cleanup-official-award-sources.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "43ac0c073363b93b792a029b24fc64e2940235b5f5e7e8db607160aec0bd9027",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "controls": {
         "authentication": "not-applicable: Existing session and credential checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
         "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
@@ -4848,6 +5107,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -5117,8 +5381,8 @@
     },
     {
       "entry": "src/app/api/admin/applications/route.ts",
-      "sha256": "4106939d21b6d981798a1c8419322d10231a5f13128824bf4a09cc4a937cd997",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/applications/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "6b309e9e08fa770aa5d1e661d126929709d68c31e96b6509656cd7f35e780730",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5221,14 +5485,19 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: an uncertain commit stops execution without claiming the committed batch was unwritten"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "reviewNotes": "GET rejects an empty raw-grant set and a selected competition outside the same allowed scope, then passes allowedCompetitionIds into the explicit SQL projection. POST checks each id PII scope, selected scoped competition and current operator; service preflight and transaction both validate actual scope. Individual transactions commit state/audit together, preserving partial-batch behavior. The 1 MiB reader denial precedes bulk parsing/writes."
     },
     {
       "entry": "src/app/api/admin/competitions/[id]/route.ts",
-      "sha256": "8fa02222dde08fa56d2b5e326bf991034fbe71e40d6547ea0185be8c5d1f4ef2",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/competitions/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c0835318edbebf19e93c11fd63a28729e8dea0de399f7f2c1a724e96f621137e",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5295,13 +5564,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/competitions/route.ts",
-      "sha256": "a3ce35060868b08964132d0b7499ec9e07ec2d316b1284285f7e410f26115e26",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/competitions/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5ab6cda3714468f8c2f90edc53cd8ffd93b53d9d301d8617ad28f85da5f754f1",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5356,13 +5630,18 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: competition pages preserve the old table's full keyword match set"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/milestones/route.ts",
-      "sha256": "f654810ad483eefe8a1528566b602a6b80b990ed79d18dfd4d983fecab1ca395",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/[id]/milestones/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2e1a5187513b38636e9e93982a3565851da93da5720d0c79909593c5ec89c3a9",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5393,6 +5672,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -5435,8 +5719,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
-      "sha256": "862a5eed3a6fd640a493360d774358ec3be2a0ee36815803dc476c629657ad9d",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4b460f38ddda1ea0c45e5e98de8ed2d248d49b335de78abfefc695376489b74d",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5467,13 +5751,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
-      "sha256": "fca6a4ea69f9ce3e320013018f6904ec88d6c2a6c37560bfebd5bd8b980c338d",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "20cd707307c5b69e02fefea5fd8b28deaee9d52e86ea0a61eaf9f4a3228a4ce6",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5504,13 +5793,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
-      "sha256": "aa5f09d5df7416c65e17e892211a1b21c04154504d4820ab3ed17b0574776025",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "d5eed5edb4874cfe9d3fab58326275f8f6f8d8df5238b611182f61d5f72c2068",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5541,6 +5835,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -5842,8 +6141,8 @@
     },
     {
       "entry": "src/app/api/admin/official-awards/imports/route.ts",
-      "sha256": "8143fb3ce15d03e2d2559d6a3ffb95497a8847503aa58cf14139f0ed5dd674c1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/official-awards/imports/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5f1e0281d9f7087645003009b159a9c6e86c378e24725ba300d27538f9b123f6",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5874,6 +6173,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -6797,8 +7101,8 @@
     },
     {
       "entry": "src/app/api/admin/users/route.ts",
-      "sha256": "b30754c2573235d854e64370060d11abdf0eec352ec6dbb75e123668518c1ff8",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/users/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "65facd22e68dc2df481d514df48dce6498c5985e2aa118b18727ea71b9d3f70c",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -6833,6 +7137,11 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: user pages preserve Unicode, role and masked-email searches before and after backfill"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -7286,8 +7595,8 @@
     },
     {
       "entry": "src/app/api/competitions/[id]/official-link/route.ts",
-      "sha256": "537d021f2b2dac2162a9b533406bf0e508c7ffa16cae5b3dd17ad318e5769171",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/[id]/official-link/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2b99ac3b51abc9dfdfb0f057021235873e961cb322466cb0ed54c0899a1ef9e9",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7314,13 +7623,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/competitions/[id]/route.ts",
-      "sha256": "ea01f6c3b51de6cc7f704674d5c3fe0ce2df35a2e65b8642269df998bb5be055",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "b97cb3074dd27c01037de37070e5e5d15dbad120692428fa934e63e305b1dc04",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7351,6 +7665,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -7505,8 +7824,8 @@
     },
     {
       "entry": "src/app/api/me/avatar/route.ts",
-      "sha256": "6989de516bf276741ff9b59464c23e88eba22a2c357bc3d2465e88ffd324a8c1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/avatar/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4e08f2d02dbfb0743e9700901bc59cdb18b1fc9ccedc966fcf9d25a259c01faf",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -7537,6 +7856,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -7579,8 +7903,8 @@
     },
     {
       "entry": "src/app/api/me/competition-options/route.ts",
-      "sha256": "ab202c8a1ef6bc9c3984bc61cb25873d24739d8964bc5de234047def055a1505",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/competition-options/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "6858af89173bf668169578fc0be29a03750b390447da36521b94f394b5cc1c96",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7611,13 +7935,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
-      "sha256": "e487ff89470ca89a7c982cd9a53d7d88c441e1b3c80507daeadbedff11388bd5",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "29443a5ce7d592344b97230e34dfdf0b9a5a065fc605ff6f3a16562b2c3d8d88",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -7648,13 +7977,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/route.ts",
-      "sha256": "798e53df12022be3c8af66e77c6592d8465c625585ff65585b559cf904be6b22",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/photo-requests/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c0587ea3c0fcf7d7152cb38d91e95b0e15c549e83148304013f87b987dee285f",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7701,6 +8035,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -7882,8 +8221,8 @@
     },
     {
       "entry": "src/app/api/questions/[id]/route.ts",
-      "sha256": "e26d04e58354aa36512a57759786382583834b6c36b556669575a58338199edf",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/questions/[id]/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "ca27be97c1183755f9a769f0ad49ac9d82d124b42e8c763f1a73fda520ac7451",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7918,13 +8257,18 @@
         {
           "file": "tests/database/public-pagination.test.ts",
           "name": "answer and direct-child comment pages stay bounded, stable, and retain access to every thread"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/questions/commands/route.ts",
-      "sha256": "1e29aa828e1862a00f26d7f8ea406fdf214a5af8becf98973efe252b4dbb7ed4",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/questions/commands/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a8efcc8d9389fac2991683bf03d26d2ef1c09d934e7e8c27ee678a775a4ce4a8",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -7955,13 +8299,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
     {
       "entry": "src/app/api/questions/route.ts",
-      "sha256": "f16e30c7187cfce9f5791087c354e949564dfd00d360ccb31671751a4fc4059f",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/questions/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2175545149409d989433404de4a65e48d29081dd980c99711c3f940a09f2fecd",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -8008,6 +8357,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -8173,8 +8527,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/awards/route.ts",
-      "sha256": "c7fd8692299ae8c3ba39581fb7fd5deb099a6b039160cfdaada7a217dc620e22",
-      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
+      "sha256": "6b0abfac7be5eea8720d415922d671b2f6d667b367d744df4115675ef8c435b0",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -8221,6 +8575,11 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ]
     },
@@ -8753,8 +9112,8 @@
     },
     {
       "entry": "shared-security:private-upload",
-      "sha256": "9dd2088c48886084c4091d936859a4601d8a57e2b8034e645860005d5c43361f",
-      "scope": "2026-12-04 PR integration against main 3f377131: shared-security:private-upload. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a3c1000046d550eff3d59c90d0580e04795e93b56a8e3a6051ec216912f628b0",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "consumerImpact": "All listed upload consumers retain one canonical key/scope parser, current version/expiry and owner/reference checks before and after I/O. HEAD and conditional reads inspect metadata only after authorization; shared auth reads and public-reference changes do not grant a private scope.",
       "affectedRoutes": [
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
@@ -8790,6 +9149,11 @@
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies",
           "sha256": "1a5051f4a4faf997cedf18a19135876afd832bdc9ad3a24c7ef7d78d0f8c0f19"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "consumerTests": [
@@ -8880,13 +9244,18 @@
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
           "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
       "consumerTests": [
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "0ebaa187ae52f2293194d45d8d4a227b4b2b3c335c67afceca00fa75bfa5ed38"
+          "sha256": "0c6b4c6839f5da65fedd1d109816bcd884d332cdceaa8df55fb103fc3ad69619"
         },
         {
           "file": "tests/database/public-performance.test.ts",
@@ -8894,8 +9263,8 @@
           "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
         }
       ],
-      "sha256": "059503db009949a3ba7fcaa13b301601424732b23f22e1bc084f58f6fbd34082",
-      "scope": "2026-12-04 PR integration against main 3f377131: shared-security:public-asset. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3c1fdf9a24fa4b379fe1a66d7477865c68095f862d47c7989486d81489aeff62",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.",
       "affectedRoutes": [
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
@@ -8945,10 +9314,15 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "asset projection CLI refuses missing explicit database or unknown options before connecting"
+        },
+        {
+          "file": "tests/unit/storage-read-budget.test.ts",
+          "name": "real S3 HTTP reads stop oversized chunked and declared bodies and close on cancellation",
+          "sha256": "6a887e28723d2a79c83195d77a2bda1a95f9dba1c51d8111798322a9b6b00805"
         }
       ],
-      "sha256": "fb50ce0a923f44f1fe38a1b3d402144e82936e6b1ed46338aafa15c3c6c49938",
-      "scope": "2026-12-04 PR integration against main 3f377131: scripts/backfill-rich-text-assets.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance."
+      "sha256": "edf86ebc73d513d24b37a558b6cc8574d42a02c7516dfbd2f34eb9df10adca04",
+      "scope": "API #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval."
     },
     {
       "entry": "scripts/public-read-diagnostics.mjs",

@@ -1,3 +1,4 @@
+import { MAX_SINGLE_FILE_SIZE_BYTES } from "@/lib/storage/upload-policy";
 import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -39,12 +40,12 @@ export async function GET(request:Request) {
         if (match) return secureResponse(new NextResponse(null, { status: 304, headers }));
         if (request.method === 'HEAD') return secureResponse(new NextResponse(null, { headers }));
       }
-      const { file, metadata }=await measure("storage", () => readUploadedFileWithMetadata(key.storageKey, request.signal));
+      const { file, metadata }=await measure("storage", () => readUploadedFileWithMetadata(key.storageKey, request.signal, MAX_SINGLE_FILE_SIZE_BYTES));
       if (version !== await measure("eligibility", () => getPublicAssetVersion(key.storageKey))) return error(404,'NOT_FOUND');
       try { assertFileContentMatchesExtension(key.fileName, file); }
       catch { return error(415,'UNSUPPORTED_MEDIA_TYPE'); }
       const mime=resolveMimeTypeFromBytes(key.fileName,file);
-      const response=secureResponse(new NextResponse(new Uint8Array(file),{headers:{
+      const response=secureResponse(new NextResponse(new Uint8Array(file.buffer, file.byteOffset, file.byteLength),{headers:{
         ...assetHeaders(version, metadata, key.fileName), 'Content-Type':mime,
       }}));
       response.headers.set('Cache-Control','public, max-age=0, must-revalidate');

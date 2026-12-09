@@ -39,9 +39,9 @@ export async function headUploadedFile(storageKey: string, signal?: AbortSignal)
   return metadata;
 }
 
-export async function readUploadedFileWithMetadata(storageKey: string, signal?: AbortSignal) {
+export async function readUploadedFileWithMetadata(storageKey: string, signal?: AbortSignal, maxBytes?: number) {
   signal?.throwIfAborted();
-  const result = resolveStorageDriver() === "s3" ? await readS3FileWithMetadata(storageKey, signal) : await readLocalFileWithMetadata(storageKey);
+  const result = resolveStorageDriver() === "s3" ? await readS3FileWithMetadata(storageKey, signal, maxBytes) : await readLocalFileWithMetadata(storageKey, signal, maxBytes);
   signal?.throwIfAborted();
   return result;
 }
