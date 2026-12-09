@@ -1,23 +1,38 @@
 /**
- * Competition attachments may use the modern public uploads/ prefix or a
- * legacy competition/ prefix. The legacy form is kept as the driver's
- * 4-segment legacy key so local/S3 readers can use their legacy path.
- * Only competition-scope keys belonging to the requested competition pass.
+ * Competition attachments may use any configured public uploads namespace or
+ * a legacy competition/ prefix. Namespace validation remains authoritative in
+ * the storage driver; this contract only enforces competition ownership,
+ * visibility shape and traversal safety.
  */
 export function normalizePublicAttachmentStorageKey(
   rawStorageKey: string,
   competitionId: string,
 ): string | null {
   const key = rawStorageKey.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-
-  const modern = key.match(
-    /^uploads\/public\/competition\/([^/]+)\/([^/]+)$/,
-  );
-  if (modern) {
-    return modern[1] === competitionId ? key : null;
+  if (
+    !key ||
+    key.includes("//") ||
+    key.split("/").some((segment) => segment === "." || segment === "..")
+  ) {
+    return null;
   }
 
-  const legacy = key.match(/^(?:uploads\/)?competition\/([^/]+)\/([^/]+)$/);
+  const namespaced = key.match(
+    /^[A-Za-z0-9._-]+\/public\/competition\/([^/]+)\/([^/]+)$/,
+  );
+  if (namespaced) {
+    return namespaced[1] === competitionId ? key : null;
+  }
+
+  const namespacedLegacy = key.match(
+    /^[A-Za-z0-9._-]+\/competition\/([^/]+)\/([^/]+)$/,
+  );
+  if (namespacedLegacy) {
+    return namespacedLegacy[1] === competitionId ? key : null;
+  }
+
+  // Older rows may contain the scope-relative key without the uploads/ prefix.
+  const legacy = key.match(/^competition\/([^/]+)\/([^/]+)$/);
   if (legacy) {
     return legacy[1] === competitionId
       ? `uploads/competition/${legacy[1]}/${legacy[2]}`

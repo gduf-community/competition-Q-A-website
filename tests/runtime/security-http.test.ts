@@ -1853,6 +1853,23 @@ test("admin upload writes the competition attachment key used by the public down
   assert.equal(legacyIdAfter, legacyAdminOnlyId);
   assert.equal(legacyVisibility, "admin_only");
 
+  const collision = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        `同名对象.txt|||${uploadedFile.storageKey}`,
+      ],
+    }),
+  });
+  assert.equal(collision.status, 200, await collision.clone().text());
+
   const detail = await apiRequest(`/api/portal/competitions/${competitionId}`);
   assert.equal(detail.status, 200);
   const attachment = (await detail.json()).competition.attachmentLinks.find(

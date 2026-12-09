@@ -223,6 +223,21 @@ test("public attachment storage keys normalize legacy competition keys only", ()
     normalizePublicAttachmentStorageKey("uploads/competition/c-1/guide.pdf", "c-1"),
     "uploads/competition/c-1/guide.pdf",
   );
+  const previousPrefix = process.env.S3_OBJECT_PREFIX;
+  process.env.S3_OBJECT_PREFIX = "media";
+  try {
+    assert.equal(
+      normalizePublicAttachmentStorageKey("media/public/competition/c-1/guide.pdf", "c-1"),
+      "media/public/competition/c-1/guide.pdf",
+    );
+    assert.equal(
+      normalizePublicAttachmentStorageKey("media/competition/c-1/guide.pdf", "c-1"),
+      "media/competition/c-1/guide.pdf",
+    );
+  } finally {
+    if (previousPrefix === undefined) delete process.env.S3_OBJECT_PREFIX;
+    else process.env.S3_OBJECT_PREFIX = previousPrefix;
+  }
   for (const key of [
     "competition/c-2/guide.pdf",
     "uploads/public/competition/c-2/guide.pdf",

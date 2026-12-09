@@ -891,6 +891,7 @@ export async function updateCompetitionInTransaction(
       const existingById = new Map(
         existingRows.map((row) => [row.id, row]),
       );
+      const usedExistingIds = new Set<string>();
       const attachments = input.attachments
         .map((value) => parseAttachmentInput(value, id))
         .filter((attachment) => attachment.name.length > 0)
@@ -899,28 +900,34 @@ export async function updateCompetitionInTransaction(
             all.findIndex((item) => item.name === attachment.name) === index,
         )
         .map((attachment) => {
-          const existing =
-            existingByName.get(attachment.name) ??
-            (attachment.storageKey
+          const explicitExisting = attachment.attachmentId
+            ? existingById.get(attachment.attachmentId)
+            : attachment.storageKey
               ? existingByStorageKey.get(attachment.storageKey)
-              : undefined) ??
-            (attachment.attachmentId
-              ? existingById.get(attachment.attachmentId)
-              : undefined);
+              : undefined;
+          const existing =
+            explicitExisting ??
+            (attachment.attachmentId || attachment.storageKey
+              ? undefined
+              : existingByName.get(attachment.name));
+          const reusable = existing && !usedExistingIds.has(existing.id)
+            ? existing
+            : undefined;
+          if (reusable) usedExistingIds.add(reusable.id);
           return {
-            ...(existing
+            ...(reusable
               ? {
-                  id: existing.id,
-                  visibility: existing.visibility,
-                  mimeType: existing.mimeType,
-                  sizeBytes: existing.sizeBytes,
-                  createdAt: existing.createdAt,
+                  id: reusable.id,
+                  visibility: reusable.visibility,
+                  mimeType: reusable.mimeType,
+                  sizeBytes: reusable.sizeBytes,
+                  createdAt: reusable.createdAt,
                 }
               : {}),
             competitionId: id,
             name: attachment.name,
             storageKey:
-              attachment.storageKey || existing?.storageKey || "",
+              attachment.storageKey || reusable?.storageKey || "",
           };
         });
 
