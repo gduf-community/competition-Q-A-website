@@ -1,3 +1,4 @@
+import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { NextResponse } from "next/server";
 
@@ -17,20 +18,22 @@ function parseLimit(raw: string | null) {
 }
 
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const limit = parseLimit(searchParams.get("limit"));
-    const notices = await listPublishedNotices(limit);
-    return NextResponse.json(await resolvePublicAssetUrls({ notices }));
-  } catch (error) {
-    await reportApiError(error, {
-      scope: "api:notices:published",
-      request,
-      statusCode: 500,
-    });
-    return NextResponse.json(
-      { message: "加载通知失败，请稍后重试。" },
-      { status: 500 },
-    );
-  }
+  return withPublicReadTiming(request, "notices", async (request, measure) => {
+    try {
+      const { searchParams } = new URL(request.url);
+      const limit = parseLimit(searchParams.get("limit"));
+      const notices = await measure("data", () => listPublishedNotices(limit));
+      return NextResponse.json(await measure("assets", () => resolvePublicAssetUrls({ notices })));
+    } catch (error) {
+      await reportApiError(error, {
+        scope: "api:notices:published",
+        request,
+        statusCode: 500,
+      });
+      return NextResponse.json(
+        { message: "加载通知失败，请稍后重试。" },
+        { status: 500 },
+      );
+    }
+  });
 }

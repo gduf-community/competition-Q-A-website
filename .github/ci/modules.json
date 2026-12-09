@@ -86,7 +86,8 @@
         "tests/ci/email-channel-router.test.mjs",
         "tests/unit/s3-config.test.ts",
         "tests/unit/multipart-upload.test.ts",
-        "tests/unit/upload-authorization.test.ts"
+        "tests/unit/upload-authorization.test.ts",
+        "tests/unit/public-read-timing.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [

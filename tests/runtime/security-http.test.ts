@@ -2135,6 +2135,21 @@ test("award gallery excludes metadata when withdrawal commits between certificat
   }
 });
 
+test("public read timing correlates real HTTP success, authentication denial and invalid assets", async () => {
+  for (const [route, status] of [["/api/web/access", 204], ["/api/notices/published", 200], ["/api/awards", 200],
+    ["/api/homepage", 200], ["/api/me/session", 401], ["/api/portal/assets?key=invalid", 400]] as const) {
+    const response = await apiRequest(route, { headers: { "x-request-id": "untrusted-secret" } });
+    assert.equal(response.status, status, route);
+    assertSecurity(response);
+    const id = response.headers.get("x-request-id");
+    assert.match(id ?? "", /^[a-f0-9-]{36}$/);
+    assert.match(response.headers.get("server-timing") ?? "", /^api;dur=\d+\.\d(?:, (?:data|query|assets|eligibility|storage);dur=\d+\.\d)*$/);
+    await response.arrayBuffer();
+    for (let attempt = 0; !serverOutput.includes(`"requestId":"${id}"`) && attempt < 100; attempt++) await delay(10);
+    assert.ok(serverOutput.includes(`"requestId":"${id}"`), "response ID must resolve to the safe timing log");
+  }
+});
+
 test("awards bulk HTTP stays available under concurrent reads and reports database failures", async (t) => {
   const competition = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'批量奖状HTTP','合成','摘要','学院','upcoming')", [competition]);
@@ -2181,6 +2196,11 @@ test("awards bulk HTTP stays available under concurrent reads and reports databa
       assert.equal(failed.status, 500);
       assertSecurity(failed, true);
       assert.deepEqual(await failed.json(), { message: 'Internal server error.' });
+      const id = failed.headers.get("x-request-id");
+      assert.match(id ?? "", /^[a-f0-9-]{36}$/);
+      assert.match(failed.headers.get("server-timing") ?? "", /query;dur=/);
+      const errors = await pool.query("SELECT request_id FROM api_error_log WHERE request_id=$1", [id]);
+      assert.equal(errors.rowCount, 1, "response and persisted API error must share the generated ID");
     } finally { await pool.query('ALTER TABLE unavailable_gallery_fixture RENAME TO award_certificate'); }
     assert.equal((await apiRequest('/api/awards')).status, 200);
   } finally {

@@ -618,8 +618,8 @@
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "e473dc499110ae47eda608a53d6189ecb33756d9360cdb60c7628c125b5e81d1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "290ee85490b9212c0346b15e4f113343cc7122b3e84e4861626db91d88e31ead",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -666,14 +666,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
         }
       ],
       "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "2a4e44f895419f939b05460ea134685e1b550868dc2528233e30e3374db2b5ad",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5f12f9a3a8aa3833f8dd4e78d96ee1dd3bbeaa2f3310b4a8686cc4122e51190a",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -728,6 +732,14 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ],
       "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
@@ -1046,8 +1058,8 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "a4ccccfb4ee45995e844c46a191580b6768f4442fb50ac4f6630149c0ab72262",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/homepage/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "746230f1867a5362a6ebf991413675b731cf338ef303122a1f27d20af6cbf1bc",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1094,6 +1106,14 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
@@ -1390,8 +1410,8 @@
     },
     {
       "entry": "src/app/api/notices/published/route.ts",
-      "sha256": "e3f15de529ccb83189d4ce00bb28d1ae4bfb0f048c279a37c4a70ad05d525fcb",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/notices/published/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "8a277855c81657613bac23b88e86d131f7da41baacb8abbb07ce87dd3281f486",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1426,14 +1446,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ],
       "reviewNotes": "published, non-expired notice feed with existing parsed limit capped at 100; draft content excluded"
     },
     {
       "entry": "src/app/api/portal/assets/route.ts",
-      "sha256": "860e7c00c6be7a93393d4ab84fe7e5c38b48cd66c263c2b49d184ceeb474a582",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/portal/assets/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "632f9c66a36026ba247a3859aa5379b723ac8229f626acc913899ee9c3bb7df5",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1496,6 +1524,14 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ],
       "reviewNotes": "canonical key plus SHA256 version, live reference checks before/after source read, MIME verification and 120/minute quota"
@@ -1900,8 +1936,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "7727f6ad8d05d26b97b1476185c242b1e068fdf073a6f808de54f22a5d36ea0c",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/years/[year]/[competitionId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "7ad2b7728b6940458f9103324a54b98d073d58244199e7acf6a453636fd2dd7c",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1952,6 +1988,10 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
         }
       ]
     },
@@ -7733,8 +7773,8 @@
     },
     {
       "entry": "src/app/api/me/session/route.ts",
-      "sha256": "8a08e58ba9a95759cd276756b8b19964127df984b2a5788f2bbc77d9cac6dcb2",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/session/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3bd8617408bc4bb855d7af4fd200ed64eed241a10489e18053a51db443c5c909",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7765,6 +7805,14 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ]
     },
@@ -7975,8 +8023,8 @@
     },
     {
       "entry": "src/app/api/web/access/route.ts",
-      "sha256": "1ede913541558028bf971a53475b3fb9e9fa5391c014a97055e1b0cfd72c58cb",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/web/access/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "68004902b1fe16e97aba1c418f91cfeff5fbf5aecc391d8dd43c7ebf4fb01f28",
+      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -8007,6 +8055,14 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ]
     },
@@ -8762,7 +8818,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "eea5d832841089704fa24a35c8922c1ee94359b2b1434ab16ae45b37c9143bb7"
+          "sha256": "2bec0abf3bcbedb6e2cae4c74814c0d3b3c71045fbf7e1821c15438cfc41b1f8"
         },
         {
           "file": "tests/database/public-performance.test.ts",

@@ -1,3 +1,4 @@
+import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 // Read the current gallery in bulk; avoid two full publication fingerprints per request.
 export const dynamic = "force-dynamic";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
@@ -8,11 +9,12 @@ export async function GET(request: Request) {
   const started = performance.now();
   let status = 500;
   try {
-    const response = await withApiGuard(request, { scope: "api:awards:public" }, async () => {
-      const { awards } = await resolvePublicAssetUrls({ awards: await listApprovedAwardsForGallery() });
+    const response = await withPublicReadTiming(request, "awards", (timedRequest, measure) => withApiGuard(timedRequest, { scope: "api:awards:public" }, async () => {
+      const rows = await measure("query", () => listApprovedAwardsForGallery());
+      const { awards } = await measure("assets", () => resolvePublicAssetUrls({ awards: rows }));
       // This final current-state read also removes metadata when assets have already been revoked.
-      return Response.json({ awards: await filterCurrentlyApprovedAwards(awards) });
-    });
+      return Response.json({ awards: await measure("eligibility", () => filterCurrentlyApprovedAwards(awards)) });
+    }));
     status = response.status;
     return response;
   } finally {
