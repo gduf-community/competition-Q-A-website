@@ -8762,7 +8762,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "eea5d832841089704fa24a35c8922c1ee94359b2b1434ab16ae45b37c9143bb7"
+          "sha256": "73ebb1e84a7d7ed7af50a8ae706189529244d8e888d2a88a1597c132cd5faa64"
         },
         {
           "file": "tests/database/public-performance.test.ts",
