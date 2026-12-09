@@ -11,10 +11,12 @@ import {
   memoryState,
   normalizeUuid,
 } from "./security-situation-shared";
-import { ipWhitelist, accessPolicy } from "@/lib/db/schema";
+import { ipWhitelist, accessPolicy, securityEvents } from "@/lib/db/schema";
+import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getDb } from "@/lib/db/client";
-import { eq, desc, and, or, isNull, gte, sql } from "drizzle-orm";
+import { eq, desc, and, or, isNull, gte, gt, inArray, sql } from "drizzle-orm";
 import {
   normalizeCidrInput,
   normalizeIp,
@@ -27,8 +29,12 @@ const WHITELIST_CACHE_TTL_MS = 30_000;
 
 let whitelistCache: {
   expiresAt: number;
-  cidrs: string[];
+  entries: Array<{ id: number; cidr: string; expiresAt: Date | null }>;
 } | null = null;
+
+export function invalidateIpWhitelistCache() {
+  whitelistCache = null;
+}
 
 function normalizePolicyConfig(input: unknown): AccessPolicyConfig {
   const record = asRecord(input);
@@ -190,6 +196,7 @@ export async function getAccessPolicy() {
 export async function updateAccessPolicy(input: {
   enabled?: boolean;
   config?: Partial<AccessPolicyConfig>;
+  actor?: SessionUser;
 }) {
   const current = await getAccessPolicy();
   const nextConfig: AccessPolicyConfig = {
@@ -208,15 +215,28 @@ export async function updateAccessPolicy(input: {
   }
 
   const db = getDb();
-  const [updated] = await db
-    .update(accessPolicy)
-    .set({
-      enabled: input.enabled ?? current.enabled,
-      config: toPolicyConfigJson(nextConfig),
-      updatedAt: new Date(),
-    })
-    .where(eq(accessPolicy.id, current.id))
-    .returning();
+  const updated = await db.transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx.execute(sql`set local statement_timeout = '10s'`);
+    const [fresh] = await tx.select().from(accessPolicy).where(eq(accessPolicy.id, current.id)).for("update");
+    if (!fresh) throw new Error("Access policy unavailable.");
+    if (input.actor) {
+      const actor = input.actor.id ? await resolveCurrentSessionUser(input.actor.id, input.actor.sessionVersion ?? 0, tx) : undefined;
+      if (!actor || !canManageSecurityCenter(actor) || (input.actor.sessionExpiresAt !== undefined && input.actor.sessionExpiresAt <= Date.now())) throw new Error("Forbidden.");
+    }
+    const [row] = await tx
+      .update(accessPolicy)
+      .set({
+        enabled: input.enabled ?? fresh.enabled,
+        config: toPolicyConfigJson({ ...normalizePolicyConfig(fresh.config), ...(input.config ?? {}) }),
+        updatedAt: new Date(),
+      })
+      .where(eq(accessPolicy.id, current.id))
+      .returning();
+    if (input.actor) await tx.insert(securityEvents).values({ source: "admin", eventType: "security.access_policy.updated", severity: "high", userId: input.actor.id,
+      metadataJson: { policyId: row.id, before: { enabled: fresh.enabled, config: fresh.config }, after: { enabled: row.enabled, config: row.config } } });
+    return row;
+  });
   policySnapshot = undefined;
   return mapPolicyRow(updated);
 }
@@ -293,7 +313,7 @@ export async function createIpWhitelistEntry(input: {
   return mapWhitelistRow(created);
 }
 
-export async function deleteIpWhitelistEntry(id: number) {
+export async function deleteIpWhitelistEntry(id: number, actor?: SessionUser) {
   if (isDemoDataEnabled()) {
     const before = memoryState.whitelist.length;
     memoryState.whitelist = memoryState.whitelist.filter(
@@ -304,10 +324,22 @@ export async function deleteIpWhitelistEntry(id: number) {
   }
 
   const db = getDb();
-  const deleted = await db
-    .delete(ipWhitelist)
-    .where(eq(ipWhitelist.id, id))
-    .returning({ id: ipWhitelist.id });
+  const deleted = await db.transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx.execute(sql`set local statement_timeout = '10s'`);
+    if (actor) {
+      await tx.select({ id: ipWhitelist.id }).from(ipWhitelist).where(eq(ipWhitelist.id, id)).for("update");
+      const current = actor.id ? await resolveCurrentSessionUser(actor.id, actor.sessionVersion ?? 0, tx) : undefined;
+      if (!current || !canManageSecurityCenter(current) || (actor.sessionExpiresAt !== undefined && actor.sessionExpiresAt <= Date.now())) throw new Error("Forbidden.");
+    }
+    const rows = await tx
+      .delete(ipWhitelist)
+      .where(eq(ipWhitelist.id, id))
+      .returning();
+    if (actor && rows.length) await tx.insert(securityEvents).values({ source: "admin", eventType: "security.ip_whitelist.deleted", severity: "medium", userId: actor.id,
+      metadataJson: { entryId: id, ipCidr: rows[0].ipCidr } });
+    return rows;
+  });
   whitelistCache = null;
   return deleted.length > 0;
 }
@@ -334,7 +366,7 @@ export async function checkIpWhitelisted(ip: string, now = new Date()) {
   if (!whitelistCache || whitelistCache.expiresAt <= nowTs) {
     const db = getDb();
     const rows = await db
-      .select({ cidr: ipWhitelist.ipCidr })
+      .select({ id: ipWhitelist.id, cidr: ipWhitelist.ipCidr, expiresAt: ipWhitelist.expiresAt })
       .from(ipWhitelist)
       .where(
         and(
@@ -344,11 +376,18 @@ export async function checkIpWhitelisted(ip: string, now = new Date()) {
       );
     whitelistCache = {
       expiresAt: nowTs + WHITELIST_CACHE_TTL_MS,
-      cidrs: rows.map((row) => row.cidr),
+      entries: rows,
     };
   }
 
-  return whitelistCache.cidrs.some((cidr) =>
-    cidrContainsIp(cidr, normalizedIp),
+  const candidates = whitelistCache.entries.filter((entry) =>
+    (!entry.expiresAt || entry.expiresAt.getTime() > nowTs) && cidrContainsIp(entry.cidr, normalizedIp),
   );
+  if (!candidates.length) return false;
+  // Cached candidates cannot authorize a deleted, disabled or expired entry on another replica.
+  const current = await getDb().select({ cidr: ipWhitelist.ipCidr }).from(ipWhitelist).where(and(
+    inArray(ipWhitelist.id, candidates.map(entry => entry.id)), eq(ipWhitelist.enabled, true),
+    or(isNull(ipWhitelist.expiresAt), gt(ipWhitelist.expiresAt, now)),
+  ));
+  return current.some(entry => cidrContainsIp(entry.cidr, normalizedIp));
 }

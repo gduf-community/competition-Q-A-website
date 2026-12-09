@@ -2,9 +2,9 @@ import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 
 export const APPLICATION_JSON_LIMIT = 1024 * 1024;
 
-export async function readApplicationJson(request: Request): Promise<unknown> {
-  const oversized = () => jsonWithPrivateNoStore({ code: "BODY_LIMIT", message: "报名请求正文不能超过 1 MiB。" }, { status: 413 });
-  const aborted = () => jsonWithPrivateNoStore({ code: "REQUEST_ABORTED", message: "报名请求已中断，请重试。" }, { status: 408 });
+export async function readApplicationJson(request: Request, label = "报名"): Promise<unknown> {
+  const oversized = () => jsonWithPrivateNoStore({ code: "BODY_LIMIT", message: `${label}请求正文不能超过 1 MiB。` }, { status: 413 });
+  const aborted = () => jsonWithPrivateNoStore({ code: "REQUEST_ABORTED", message: `${label}请求已中断，请重试。` }, { status: 408 });
   if (request.signal.aborted) {
     void request.body?.cancel().catch(() => undefined);
     return aborted();

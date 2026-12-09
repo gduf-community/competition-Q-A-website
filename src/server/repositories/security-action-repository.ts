@@ -1,4 +1,8 @@
-import { securityActions, securityActionReceipts } from "@/lib/db/schema";
+import { securityActions, securityActionReceipts, ipWhitelist } from "@/lib/db/schema";
+import { canManageSecurityCenter } from "@/lib/auth/authorization";
+import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import { normalizeCidrInput } from "@/lib/security/ip-utils";
+import { invalidateIpWhitelistCache } from "./security-access-policy-repository";
 import type {
   SecurityActionRecord,
   SecurityActionStatus,
@@ -54,6 +58,79 @@ function mapSecurityActionReceiptRow(
     raw: asRecord(row.rawJson),
     observedAt: row.observedAt.toISOString(),
   };
+}
+
+export class SecurityActionExecutionError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/** The effect, state transition and mandatory audit receipt commit together. */
+export async function applySecurityAction(input: {
+  id: string;
+  operation: "execute" | "rollback";
+  actor: SessionUser;
+  detail?: string;
+}) {
+  const result = await getDb().transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx.execute(sql`set local statement_timeout = '10s'`);
+    const [row] = await tx.select().from(securityActions).where(eq(securityActions.id, input.id)).for("update");
+    if (!row) throw new SecurityActionExecutionError(404, "动作不存在");
+    const actor = input.actor.id ? await resolveCurrentSessionUser(input.actor.id, input.actor.sessionVersion ?? 0, tx) : undefined;
+    if (!actor || !canManageSecurityCenter(actor) || (input.actor.sessionExpiresAt !== undefined && input.actor.sessionExpiresAt <= Date.now())) {
+      throw new SecurityActionExecutionError(403, "当前会话无权执行安全动作。");
+    }
+    if (row.actionType !== "allow_ip" || row.targetType !== "ip") {
+      throw new SecurityActionExecutionError(501, "该安全动作尚未配置真实执行器，未执行任何变更。");
+    }
+    const expectedStatus = input.operation === "execute" ? "pending" : "success";
+    if (row.status !== expectedStatus) throw new SecurityActionExecutionError(409, "动作状态已改变，请刷新后重试。");
+    const now = new Date();
+    const metadata = { ...asRecord(row.metadataJson) };
+    const cidr = normalizeCidrInput(row.targetValue);
+    if (!cidr) throw new SecurityActionExecutionError(409, "动作目标无效。");
+    if (input.operation === "execute") {
+      if (!row.createdBy || row.createdBy === actor.id) {
+        throw new SecurityActionExecutionError(403, "请由另一位安全管理员复核并执行放行动作。");
+      }
+      if (!row.ttlSeconds || row.ttlSeconds < 1 || row.ttlSeconds > 86400 || !row.expiresAt || row.expiresAt <= now || row.expiresAt.getTime() > row.createdAt.getTime() + row.ttlSeconds * 1000) {
+        throw new SecurityActionExecutionError(409, "放行动作须具有未到期且不超过 24 小时的有效期。");
+      }
+      const [entry] = await tx.insert(ipWhitelist).values({
+        ipCidr: cidr, remark: `security action ${row.id}: ${row.reason}`.slice(0, 500),
+        enabled: true, expiresAt: row.expiresAt, createdBy: actor.id!,
+      }).onConflictDoNothing().returning();
+      if (!entry) throw new SecurityActionExecutionError(409, "目标已有白名单，请先复核现有条目。");
+      metadata.whitelist_entry_id = entry.id;
+      metadata.executed_by = actor.id;
+      metadata.executed_at = now.toISOString();
+    } else {
+      const entryId = Number(metadata.whitelist_entry_id);
+      if (!Number.isSafeInteger(entryId) || entryId <= 0) throw new SecurityActionExecutionError(409, "动作缺少白名单执行凭据，无法安全回滚。");
+      const deleted = await tx.delete(ipWhitelist).where(and(
+        eq(ipWhitelist.id, entryId), eq(ipWhitelist.ipCidr, cidr),
+        eq(ipWhitelist.remark, `security action ${row.id}: ${row.reason}`.slice(0, 500)),
+      )).returning({ id: ipWhitelist.id });
+      if (!deleted.length) throw new SecurityActionExecutionError(409, "关联白名单不存在或已改变，未标记为已回滚。");
+      metadata.rollback_by = actor.id;
+      metadata.rollback_at = now.toISOString();
+    }
+    const status = input.operation === "execute" ? "success" : "rolled_back";
+    const [updated] = await tx.update(securityActions).set({
+      status, metadataJson: metadata, updatedAt: now, ruleProcessedAt: null,
+      ...(input.operation === "execute" ? { approvedBy: actor.id, executedAt: now } : {}),
+    }).where(eq(securityActions.id, row.id)).returning();
+    const [receipt] = await tx.insert(securityActionReceipts).values({
+      actionId: row.id, executor: "application", status,
+      detail: input.detail ?? `manual ${input.operation}`,
+      rawJson: { actorUserId: actor.id, actorRole: actor.role, createdBy: row.createdBy }, observedAt: now,
+    }).returning();
+    return { action: mapSecurityActionRow(updated), receipt: mapSecurityActionReceiptRow(receipt) };
+  });
+  invalidateIpWhitelistCache();
+  return result;
 }
 
 export async function createSecurityAction(input: SecurityActionInput) {
