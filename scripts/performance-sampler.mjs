@@ -16,7 +16,7 @@ if (process.env.PERF_SAMPLE_DIR) {
   const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString();
   const snapshot = (phase) => {
     append(output, JSON.stringify({ at: new Date().toISOString(), phase, pid: process.pid, startedAt,
-      uptime: process.uptime(), memory: process.memoryUsage(), counters, tables,
+      uptime: process.uptime(), memory: process.memoryUsage(), cpuMicros: process.cpuUsage(), counters, tables,
       eventLoopP95Ms: Number.isFinite(loop.percentile(95)) ? loop.percentile(95) / 1e6 : null }) + "\n");
     loop.reset();
   };

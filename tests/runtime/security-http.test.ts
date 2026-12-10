@@ -2218,6 +2218,7 @@ test("award homepage and detail distinguish empty or missing data from database,
 
 test("public read timing correlates real HTTP success, authentication denial and invalid assets", async () => {
   for (const [route, status] of [["/api/web/access", 204], ["/api/notices/published", 200], ["/api/awards", 200],
+    ["/api/awards/years", 200], ["/api/awards/years/9997", 404],
     ["/api/homepage", 200], ["/api/me/session", 401], ["/api/portal/assets?key=invalid", 400]] as const) {
     const response = await apiRequest(route, { headers: { "x-request-id": "untrusted-secret" } });
     assert.equal(response.status, status, route);
@@ -2229,6 +2230,38 @@ test("public read timing correlates real HTTP success, authentication denial and
     for (let attempt = 0; !serverOutput.includes(`"requestId":"${id}"`) && attempt < 100; attempt++) await delay(10);
     assert.ok(serverOutput.includes(`"requestId":"${id}"`), "response ID must resolve to the safe timing log");
   }
+});
+
+test("Web public read timings resolve gate, SSR and BFF to real API response records", { skip: !webDirectory }, async (t) => {
+  const records = () => serverOutput.split(/\r?\n/).filter(line => line.includes("[web:public-read] ")).flatMap(line => {
+    try { return [JSON.parse(line.slice(line.indexOf("{"))) as { phase: string; apiRequestId: string | null; upstreamStatus: number; headersMs: number; totalMs: number; failed: boolean }]; }
+    catch { return []; } // The rolling buffer can start in a partial line.
+  });
+  const previous = new Set(records().map(row => row.apiRequestId));
+  const page = await request("/awards", { headers: { "x-request-id": "synthetic-caller-id" } });
+  assert.equal(page.status, 200); await page.arrayBuffer();
+  let pageRecords = records().filter(row => !previous.has(row.apiRequestId));
+  for (let attempt = 0; attempt < 100 && !["gate", "ssr"].every(phase => pageRecords.some(row => row.phase === phase)); attempt++) {
+    await delay(10); pageRecords = records().filter(row => !previous.has(row.apiRequestId));
+  }
+  t.diagnostic(JSON.stringify({ evidence: "paired-web-page-records", records: pageRecords }));
+  for (const phase of ["gate", "ssr"]) {
+    const record = pageRecords.find(row => row.phase === phase); assert.ok(record, phase);
+    assert.match(record.apiRequestId ?? "", /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    assert.ok(serverOutput.includes(`"requestId":"${record.apiRequestId}"`), "Web ID must resolve to an actual API log");
+    assert.equal(record.upstreamStatus, phase === "gate" ? 204 : 200); assert.equal(record.failed, false);
+    assert.ok(Number.isFinite(record.totalMs) && record.totalMs >= record.headersMs);
+  }
+  const asset = await request("/api/portal/assets?key=invalid", { headers: { "x-request-id": "synthetic-caller-id" } });
+  assert.equal(asset.status, 400); assertSecurity(asset); await asset.arrayBuffer();
+  assert.match(asset.headers.get("server-timing") ?? "", /^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*, bff;dur=\d+(?:\.\d+)?$/);
+  const id = asset.headers.get("x-request-id");
+  for (let attempt = 0; attempt < 100 && !records().some(row => row.phase === "bff" && row.apiRequestId === id); attempt++) await delay(10);
+  const bff = records().find(row => row.phase === "bff" && row.apiRequestId === id); assert.ok(bff);
+  assert.equal(bff.upstreamStatus, 400); assert.equal(bff.failed, false);
+  assert.ok(serverOutput.includes(`"requestId":"${id}"`));
+  assert.doesNotMatch(JSON.stringify([...pageRecords, bff]), /synthetic-caller-id|Bearer|cookie|127\.0\.0\.1|\/api\//i);
+  t.diagnostic(JSON.stringify({ evidence: "paired-web-public-read", pagePhases: pageRecords, asset: bff }));
 });
 
 test("awards bulk HTTP stays available under concurrent reads and reports database failures", async (t) => {

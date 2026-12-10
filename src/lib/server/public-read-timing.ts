@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 type Phase = "data" | "query" | "assets" | "eligibility" | "storage";
-type Resource = "access" | "session" | "homepage" | "notices" | "awards" | "award" | "award-page" | "asset";
+type Resource = "access" | "session" | "homepage" | "notices" | "awards" | "award-years" | "award-year" | "award" | "award-page" | "asset";
 
 /** API spans end at Response creation, before body transfer. Child spans may overlap. */
 export async function withPublicReadTiming(
