@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { readStorageBody } from "@/lib/storage/read-body";
 import { randomUUID } from "node:crypto";
 
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -102,7 +104,8 @@ export async function readS3File(storageKey: string, signal?: AbortSignal): Prom
   return (await readS3FileWithMetadata(storageKey, signal)).file;
 }
 
-export async function readS3FileWithMetadata(storageKey: string, signal?: AbortSignal) {
+export async function readS3FileWithMetadata(storageKey: string, signal?: AbortSignal, maxBytes?: number) {
+  signal?.throwIfAborted();
   const parsedStorageKey = parseUploadStorageKey(storageKey);
   if (!parsedStorageKey) {
     throw new Error("Invalid S3 storage key.");
@@ -116,14 +119,14 @@ export async function readS3FileWithMetadata(storageKey: string, signal?: AbortS
     storageKeyCandidates(parsedStorageKey),
     signal,
   );
-  if (!response.Body) {
-    throw new Error("S3 object body is empty.");
+  if (!(response.Body instanceof Readable)) throw new Error("S3 object body is unavailable.");
+  if (response.ContentLength !== undefined && (!Number.isSafeInteger(response.ContentLength) || response.ContentLength < 0 ||
+      maxBytes !== undefined && response.ContentLength > maxBytes)) {
+    response.Body.destroy();
+    throw new Error("Stored file exceeds read limit or has invalid length.");
   }
-  const chunks: Uint8Array[] = [];
-  for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
-    chunks.push(chunk);
-  }
-  const file = Buffer.concat(chunks);
+  const file = await readStorageBody(response.Body, signal, maxBytes);
+  if (response.ContentLength !== undefined && file.length !== response.ContentLength) throw new Error("Stored file length changed during read.");
   return { file, metadata: {
     sizeBytes: file.length,
     mimeType: response.ContentType ?? resolveMimeTypeFromBytes(parsedStorageKey.fileName, file),

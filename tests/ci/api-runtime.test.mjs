@@ -64,6 +64,15 @@ test("API staging rejects imports from another runtime or artifact", () => {
   }
 });
 
+test("asset resource profiler refuses unknown options, remote fixtures and credential URLs before I/O", () => {
+  for (const args of [["--unknown"], ["--baseline-directory", "relative"], ["--worker", process.cwd(), "https://example.invalid", "2"], ["--worker", process.cwd(), "http://synthetic:do-not-print@127.0.0.1", "2"], ["--worker", process.cwd(), "http://127.0.0.1", "1000000"]]) {
+    const result = spawnSync(process.execPath, ["scripts/asset-read-performance.mjs", ...args], { encoding: "utf8", windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /finite loopback fixtures/);
+    assert.doesNotMatch(result.stderr, /do-not-print|example.invalid/);
+  }
+});
+
 test("public-read performance fixture refuses unknown and unbounded inputs before connecting", () => {
   for (const args of [["--unknown"], ["--awards", "999999"], ["--distribution", "invalid"], ["--concurrency", "1000"], ["--requests", "1000000"], ["--requests", "5", "--concurrency", "20"], ["--page", "https://example.invalid"], ["--awards", "10", "--awards", "50"]]) {
     const result = spawnSync(process.execPath, ["scripts/homepage-performance.mjs", ...args], { env: { ...process.env, TEST_DATABASE_URL: "postgresql://synthetic:do-not-print@example.invalid/remote_test" }, encoding: "utf8", windowsHide: true });
@@ -72,6 +81,7 @@ test("public-read performance fixture refuses unknown and unbounded inputs befor
     assert.doesNotMatch(result.stderr, /do-not-print/);
   }
 });
+
 test("frozen Web measurement refuses missing source binding and a changed runtime archive before DB access", () => {
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"public-read-frozen-"));
   try {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -161,7 +161,7 @@ before(async () => {
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
-      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, OFFICIAL_AWARDS_ENCRYPTION_KEY: "a".repeat(64), NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled) },
+      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, UPLOAD_MAX_FILE_MB: "20", OFFICIAL_AWARDS_ENCRYPTION_KEY: "a".repeat(64), NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled) },
   });
   if (webDirectory) {
     await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
@@ -2442,6 +2442,36 @@ test("award gallery excludes metadata when withdrawal commits between certificat
     if (pending) await pending.catch(() => undefined);
     await pool.query('DELETE FROM award_certificate WHERE id=$1', [award]);
     await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
+  }
+});
+
+test("public asset byte reads reject stored objects above the upload budget and recover without changing eligibility", async () => {
+  assert.ok(storageRoot);
+  const competition = randomUUID(), id = randomUUID();
+  const storageKey = `uploads/public/award/${competition}/bounded.png`;
+  const parent = path.join(storageRoot, "public", "award", competition);
+  const file = path.join(parent, "bounded.png");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  await mkdir(parent, { recursive: true }); await writeFile(file, png);
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'字节上限合成比赛','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url) VALUES($1,$2,$3,'字节上限合成比赛','approved',$4)", [id, studentId, competition, storageKey]);
+  try {
+    const detail = await apiRequest("/api/awards/" + id); assert.equal(detail.status, 200);
+    const asset = (await detail.json()).award.imageUrl;
+    await truncate(file, 20 * 1024 * 1024 + 1);
+    const oversized = await apiRequest(asset);
+    assert.equal(oversized.status, 503);
+    assert.deepEqual(await oversized.json(), { code: "UNAVAILABLE" });
+    assertSecurity(oversized, true);
+    await writeFile(file, png);
+    const recovered = await apiRequest(asset);
+    assert.equal(recovered.status, 200);
+    assert.deepEqual(Buffer.from(await recovered.arrayBuffer()), png);
+    await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+    assert.equal((await apiRequest(asset)).status, 404);
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competition]);
   }
 });
 
