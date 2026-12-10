@@ -1877,6 +1877,31 @@ test("public competition attachment links only expose existing public files", as
   );
 });
 
+test("admin competition edits preserve same-name attachment identities and legacy visibility", async () => {
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'附件身份回归','数学','registration_open','摘要','学院','individual',1)", [competitionId]);
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const legacyKey = `competition/${competitionId}/legacy.pdf`;
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key,visibility) VALUES($1,$4,'同名.pdf',$5,'public'),($2,$4,'同名.pdf',$6,'admin_only'),($3,$4,'历史.pdf',$7,'admin_only')", [
+    ...ids, competitionId, `uploads/public/competition/${competitionId}/first.pdf`, `uploads/public/competition/${competitionId}/second.pdf`, legacyKey,
+  ]);
+  const stored = async () => (await pool.query("SELECT id,name,storage_key,visibility,mime_type,size_bytes,created_at FROM competition_attachment WHERE competition_id=$1 ORDER BY id", [competitionId])).rows;
+  const before = await stored();
+  const detail = await request(`/api/admin/competitions/${competitionId}`, { headers: { cookie: adminCookie } });
+  assert.equal(detail.status, 200);
+  const attachments = (await detail.json()).competition.attachments;
+  assert.equal(attachments.length, 3);
+  assert.ok(attachments.every((value: string) => value.includes("|||id:")));
+  for (const values of [[...attachments, attachments[0]], attachments.map((value: string) => value.startsWith("历史.pdf|||") ? `历史.pdf|||${legacyKey}` : value)]) {
+    const edited = await request(`/api/admin/competitions/${competitionId}`, {
+      method: "PATCH", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" },
+      body: JSON.stringify({ title: "仅修改标题", attachments: values }),
+    });
+    assert.equal(edited.status, 200, await edited.clone().text());
+    assert.deepEqual(await stored(), before);
+  }
+});
+
 test("admin upload writes the competition attachment key used by the public download", async () => {
   const competitionId = randomUUID();
   await pool.query(
@@ -1901,6 +1926,8 @@ test("admin upload writes the competition attachment key used by the public down
   const uploadedFile = (await uploaded.json()).files[0];
   assert.match(uploadedFile.storageKey, /^uploads\/public\/competition\//);
   assert.equal(uploadedFile.mimeType, "application/pdf");
+  const placeholderId = randomUUID();
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key) VALUES($1,$2,'上传附件.pdf','')", [placeholderId, competitionId]);
   const adminOnlyAttachmentId = randomUUID();
   await pool.query(
     "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'内部旧附件.txt',$3,'text/plain',1,'admin_only')",
@@ -1920,7 +1947,7 @@ test("admin upload writes the competition attachment key used by the public down
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      attachments: [`上传附件.pdf|||${uploadedFile.storageKey}`, "内部旧附件.txt"],
+      attachments: [`上传附件.pdf|||id:${placeholderId}`, `上传附件.pdf|||${uploadedFile.storageKey}`, "内部旧附件.txt"],
     }),
   });
   assert.equal(updated.status, 200, await updated.clone().text());

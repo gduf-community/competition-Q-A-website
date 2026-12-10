@@ -84,14 +84,9 @@ export async function GET(
     return jsonWithPrivateNoStore({
       competition: {
         ...competition,
-        // Only the admin editor receives storage keys; the public detail route
-        // never returns them. This lets a rename keep the existing row identity
-        // and visibility instead of recreating an admin-only row as public.
-        attachments: attachmentRecords.map((item) =>
-          item.storageKey
-            ? `${item.name}|||${item.storageKey}`
-            : `${item.name}|||id:${item.id}`,
-        ),
+        // Stable row references preserve same-name and legacy-key attachments
+        // without recreating their identity or visibility on an ordinary edit.
+        attachments: attachmentRecords.map((item) => `${item.name}|||id:${item.id}`),
       },
     });
   } catch (error) {

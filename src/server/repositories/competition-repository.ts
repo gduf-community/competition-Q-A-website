@@ -696,11 +696,7 @@ export async function createCompetitionRecord(id: string, input: StoredCompetiti
     if (input.attachments && input.attachments.length > 0) {
       const attachments = input.attachments
         .map((value) => parseAttachmentInput(value, created.id))
-        .filter((attachment) => attachment.name.length > 0)
-        .filter(
-          (attachment, index, all) =>
-            all.findIndex((item) => item.name === attachment.name) === index,
-        );
+        .filter((attachment) => attachment.name.length > 0);
       if (attachments.length > 0) {
         await db.insert(competitionAttachments).values(
           attachments.map((attachment) => ({
@@ -886,7 +882,7 @@ export async function updateCompetitionInTransaction(
       const existingByStorageKey = new Map(
         existingRows
           .filter((row) => row.storageKey.length > 0)
-          .map((row) => [row.storageKey, row]),
+          .map((row) => [normalizePublicAttachmentStorageKey(row.storageKey, id) ?? row.storageKey, row]),
       );
       const existingById = new Map(
         existingRows.map((row) => [row.id, row]),
@@ -895,10 +891,6 @@ export async function updateCompetitionInTransaction(
       const attachments = input.attachments
         .map((value) => parseAttachmentInput(value, id))
         .filter((attachment) => attachment.name.length > 0)
-        .filter(
-          (attachment, index, all) =>
-            all.findIndex((item) => item.name === attachment.name) === index,
-        )
         .map((attachment) => {
           const explicitExisting = attachment.attachmentId
             ? existingById.get(attachment.attachmentId)
@@ -910,26 +902,25 @@ export async function updateCompetitionInTransaction(
             (attachment.attachmentId || attachment.storageKey
               ? undefined
               : existingByName.get(attachment.name));
-          const reusable = existing && !usedExistingIds.has(existing.id)
-            ? existing
-            : undefined;
-          if (reusable) usedExistingIds.add(reusable.id);
+          if (existing && usedExistingIds.has(existing.id)) return null;
+          if (existing) usedExistingIds.add(existing.id);
           return {
-            ...(reusable
+            ...(existing
               ? {
-                  id: reusable.id,
-                  visibility: reusable.visibility,
-                  mimeType: reusable.mimeType,
-                  sizeBytes: reusable.sizeBytes,
-                  createdAt: reusable.createdAt,
+                  id: existing.id,
+                  visibility: existing.visibility,
+                  mimeType: existing.mimeType,
+                  sizeBytes: existing.sizeBytes,
+                  createdAt: existing.createdAt,
                 }
               : {}),
             competitionId: id,
             name: attachment.name,
             storageKey:
-              attachment.storageKey || reusable?.storageKey || "",
+              existing?.storageKey || attachment.storageKey || "",
           };
-        });
+        })
+        .filter((attachment) => attachment !== null);
 
       await tx
         .delete(competitionAttachments)
