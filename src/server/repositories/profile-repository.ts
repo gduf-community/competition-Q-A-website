@@ -143,6 +143,7 @@ export async function getHallOfFameLevel(level: HallOfFameLevel): Promise<Public
     memberStatus: hallOfFameEntries.memberStatus, displayOrder: hallOfFameEntries.displayOrder,
     tag: hallOfFameEntries.tag, displayGrade: hallOfFameEntries.displayGrade,
     displayCollege: hallOfFameEntries.displayCollege, displayMajor: hallOfFameEntries.displayMajor,
+    honorTitle: hallOfFameEntries.honorTitle, awardProject: hallOfFameEntries.awardProject,
     consent: hallOfFameEntries.publicConsentAt, photo: hallOfFameEntries.portraitKey, thumb: hallOfFameEntries.portraitThumbKey,
     college: users.college, showAvatar: userProfiles.publicShowAvatar,
     showCollege: userProfiles.publicShowCollegeMajor, showTitles: userProfiles.publicShowTitles,
@@ -161,6 +162,8 @@ export async function getHallOfFameLevel(level: HallOfFameLevel): Promise<Public
       displayGrade: college && row.consent ? row.displayGrade : null,
       displayCollege: college ? row.consent ? row.displayCollege : row.college : null,
       displayMajor: college && row.consent ? row.displayMajor : null,
+      honorTitle: row.consent && row.showTitles !== false ? row.honorTitle : null,
+      awardProject: row.consent ? row.awardProject : null,
       portraitUrl: image ? row.photo : null, portraitThumbUrl: image ? row.thumb : null,
     };
   });
@@ -207,6 +210,8 @@ export async function getPublicProfile(
         displayOrder: entry.displayOrder, tag: row.showTitles === false ? "" : entry.tag,
         bio: entry.adminBio ?? entry.bio, level: toLevel(entry.level), memberStatus: entry.memberStatus,
         displayName: row.displayName, displayGrade: grade, displayCollege: college, displayMajor: major,
+        honorTitle: consent && row.showTitles !== false ? entry.honorTitle : null,
+        awardProject: consent ? entry.awardProject : null,
         portraitUrl: consent ? image : null, portraitThumbUrl: consent && showAvatar ? entry.portraitThumbKey : null,
         milestones: history.map(item => ({
           id: item.id, eventType: item.eventType, fromLevel: toLevel(item.fromLevel), toLevel: toLevel(item.toLevel)!,

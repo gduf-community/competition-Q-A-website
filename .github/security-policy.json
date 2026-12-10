@@ -982,7 +982,7 @@
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
       "sha256": "8afb38476e673a719a9b51df09ff79e62efdecbb99b45e0133d6d4ffef3d5451",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/competitions/[id]/showcase/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/competitions/[id]/showcase/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/competitions/[id]/showcase/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1099,7 +1099,7 @@
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
       "sha256": "afa05309673a5855a650e8964b68660a8db8de15dee49a7469bd8043b19f04f3",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/hall-of-fame/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/hall-of-fame/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs. API #223 selects two bounded display fields for consented public members. The title visibility switch is respected; hidden members are excluded and the previous asset gate remains authoritative.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1153,6 +1153,10 @@
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match",
           "sha256": "3c6c96b5265d24ea2ed2e70a0f173ec82ec41bfb8dc42864054d47154d49010c"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "hall of fame 193 directory keeps three full groups and revalidates public edits"
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
@@ -1160,7 +1164,7 @@
     {
       "entry": "src/app/api/homepage/route.ts",
       "sha256": "a16106c3ea16132645c19f78638157dd9d673e521e755a6b1514c257405094bf",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/homepage/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/homepage/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/homepage/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1718,7 +1722,7 @@
     {
       "entry": "src/app/api/profiles/[id]/experiences/[postId]/route.ts",
       "sha256": "5236a99ea62a90ebef245f1c335515d898a8995e08f818b474d48dee03bbc188",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/profiles/[id]/experiences/[postId]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/profiles/[id]/experiences/[postId]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/experiences/[postId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1774,7 +1778,7 @@
     {
       "entry": "src/app/api/profiles/[id]/route.ts",
       "sha256": "cad38d3761be8b1ce46cd88e1cdba5cc10eb0a04966d54b1714e97ad86f6a7f4",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/profiles/[id]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/profiles/[id]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 selects two bounded display fields for consented public members. The title visibility switch is respected; hidden members are excluded and the previous asset gate remains authoritative.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1823,6 +1827,10 @@
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies",
           "sha256": "1a5051f4a4faf997cedf18a19135876afd832bdc9ad3a24c7ef7d78d0f8c0f19"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "hall of fame 193 directory keeps three full groups and revalidates public edits"
         }
       ],
       "reviewNotes": "active public person and published experiences with avatar/college/title privacy switches retained"
@@ -1830,7 +1838,7 @@
     {
       "entry": "src/app/api/uploads/route.ts",
       "sha256": "6cf984b6ad2032868b92cf276e1a2b0b8bbd9305578ba9ff0c3a268bed6ad748",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/uploads/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/uploads/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/uploads/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "POST": {
           "controls": {
@@ -2263,11 +2271,11 @@
     },
     {
       "entry": "schema:src/lib/db/schema",
-      "sha256": "ea5a21d3246a089ee0e531914a44b4b7e8015e6cca7c04a14735896a2c0a8350",
-      "scope": "2026-12-04 PR integration against main 3f377131: schema:src/lib/db/schema. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
-      "migrationPlan": "Apply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas.",
-      "rollbackPlan": "Roll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database.",
-      "dataImpact": "Blank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit.",
+      "sha256": "214e3a72518a2d83a0873391078d6e514aafa1d2ff86c7daa68879390fb75604",
+      "scope": "API #223 adds two nullable member display columns to hall_of_fame_entry and retains existing row, publication, and audit constraints.",
+      "migrationPlan": "Apply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database.",
+      "rollbackPlan": "Roll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available.",
+      "dataImpact": "Blank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history.",
       "affectedRoutesSha256": "385ca97ea76a8b214bf162ea8267d9c6bde16209f1ef2d4767f46822e7731a96",
       "controls": {
         "schema": "not-applicable: The schema digest is the review subject; the migration constraints and backfills are exercised by the database tests rather than an HTTP request schema.",
@@ -2310,6 +2318,10 @@
           "file": "tests/database/policy-leases.test.ts",
           "name": "a committed lease survives reader disconnect and policy writes wait before exposing the new row",
           "sha256": "5f81927158a1f19c4a932cd4072e3169158047295efde99ab00ac90e90e20cca"
+        },
+        {
+          "file": "tests/database/hall-of-fame-migration.test.ts",
+          "name": "legacy database upgrades safely, preflight stops duplicates, failures roll back and replay is idempotent"
         }
       ]
     },
@@ -4017,7 +4029,7 @@
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
       "sha256": "ed03f7d19bebe356830d22c1d70ccb69fe63f592850ad8af44a648f50719a471",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4094,7 +4106,7 @@
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
       "sha256": "2da1543f55005c39e805ae976ab847f5c3112355b35dcc4e62158a9d59092207",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/[id]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/[id]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 limits writes to the existing authenticated administrator edit flow. Member self-edit rejects these fields; revision checking and audit writes still apply.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4180,6 +4192,10 @@
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies",
           "sha256": "1a5051f4a4faf997cedf18a19135876afd832bdc9ad3a24c7ef7d78d0f8c0f19"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "hall of fame 192 concurrent edits and withdrawal preserve current records and history"
         }
       ],
       "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
@@ -4187,7 +4203,7 @@
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
       "sha256": "9d26f36c65f4f9c7bdc3c1ddcbcb4a039ecc4bb4628666db85971ae0fbe11b0c",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/me/hall-of-fame/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/me/hall-of-fame/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 limits writes to the existing authenticated administrator edit flow. Member self-edit rejects these fields; revision checking and audit writes still apply.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4289,6 +4305,10 @@
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies",
           "sha256": "1a5051f4a4faf997cedf18a19135876afd832bdc9ad3a24c7ef7d78d0f8c0f19"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "hall of fame 192 concurrent edits and withdrawal preserve current records and history"
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
@@ -5844,7 +5864,7 @@
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/milestones/route.ts",
       "sha256": "c153c951166a28d1ca2e93ceb29e7fcd9fbf6bcce2aa43d42d45fd4ea86468e4",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/[id]/milestones/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/[id]/milestones/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/[id]/milestones/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5883,8 +5903,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/candidates/route.ts",
-      "sha256": "b24cfd7af843ea9fea533a511b4c98138aec4242a6b40982d18453f07f8fa26b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/candidates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5eca2141043e19f2fc9f9f50c6b19566dd5a655c5712c683f9d486f8de2d7de7",
+      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/candidates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5924,7 +5944,7 @@
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
       "sha256": "a4229218b756db174f56a261e521f5142485418a424b70e9a82067a7ed92860e",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5964,7 +5984,7 @@
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
       "sha256": "044a4fdb636f806f620d9ce054c8c6378b679cfc5a63852b9fd84b523cc196c3",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "POST": {
           "controls": {
@@ -6004,7 +6024,7 @@
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
       "sha256": "31aa962edc2950632f217b5d04150ae43bf3fdb3df283da1190b12ec4499425f",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/photo-requests/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/admin/hall-of-fame/photo-requests/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -8304,7 +8324,7 @@
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
       "sha256": "763e7a5cb8c6154d7de41339e3cf233af11c5da031c7266693529296d5824e27",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -8344,7 +8364,7 @@
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/route.ts",
       "sha256": "64cc483b90e64bb2012b91556e977d014516136537692d905d8bea170a6a2367",
-      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/me/hall-of-fame/photo-requests/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: src/app/api/me/hall-of-fame/photo-requests/route.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/photo-requests/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 changes shared hall-of-fame schemas or repositories reached by this route; its handler, authority and method-specific evidence remain unchanged.",
       "handlers": {
         "GET": {
           "controls": {
@@ -9500,7 +9520,7 @@
     {
       "entry": "shared-security:private-upload",
       "sha256": "52442d0f3616b8cb70cd7de02fc083a360690d21f387fe5a3e1155dc51d3f9e1",
-      "scope": "2026-12-08 #19 public read/attachment integration review: shared-security:private-upload. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: shared-security:private-upload. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: shared-security:private-upload. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 dependency delta adds optional display fields while retaining the existing authorization, reference and version witness for this boundary.",
       "consumerImpact": "All listed upload consumers retain one canonical key/scope parser, current version/expiry and owner/reference checks before and after I/O. HEAD and conditional reads inspect metadata only after authorization; shared auth reads and public-reference changes do not grant a private scope.",
       "affectedRoutes": [
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
@@ -9645,7 +9665,7 @@
         }
       ],
       "sha256": "4f70d2ef94346439fc0182cb537a8c854d05d71facda1bc2bfa90e7719c7dbab",
-      "scope": "2026-12-08 #19 public read/attachment integration review: shared-security:public-asset. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: shared-security:public-asset. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\n2026-12-04 PR integration against main 3f377131: shared-security:public-asset. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. API #223 dependency delta adds optional display fields while retaining the existing authorization, reference and version witness for this boundary.",
       "affectedRoutes": [
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
