@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -60,5 +61,14 @@ test("API staging rejects imports from another runtime or artifact", () => {
   } finally {
     if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-api-boundary-")) throw new Error("Unexpected fixture cleanup target");
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("asset resource profiler refuses unknown options, remote fixtures and credential URLs before I/O", () => {
+  for (const args of [["--unknown"], ["--baseline-directory", "relative"], ["--worker", process.cwd(), "https://example.invalid", "2"], ["--worker", process.cwd(), "http://synthetic:do-not-print@127.0.0.1", "2"], ["--worker", process.cwd(), "http://127.0.0.1", "1000000"]]) {
+    const result = spawnSync(process.execPath, ["scripts/asset-read-performance.mjs", ...args], { encoding: "utf8", windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /finite loopback fixtures/);
+    assert.doesNotMatch(result.stderr, /do-not-print|example.invalid/);
   }
 });
