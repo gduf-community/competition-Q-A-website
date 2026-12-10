@@ -20,6 +20,8 @@ export async function DELETE(
     {
       scope: "api:admin:security:ip-whitelist:delete",
       auth: true,
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       rateLimit: {
         namespace: "api:admin:security:ip-whitelist:delete",
         limit: 10,
@@ -38,9 +40,9 @@ export async function DELETE(
         return NextResponse.json({ message: "删除 IP 白名单失败" }, { status: 500 });
       },
     },
-    async () => {
+    async ({ sessionUser }) => {
       const params = paramsSchema.parse(await context.params);
-      const deleted = await deleteIpWhitelistEntry(params.id);
+      const deleted = await deleteIpWhitelistEntry(params.id, sessionUser);
       if (!deleted) {
         return NextResponse.json({ message: "白名单条目不存在" }, { status: 404 });
       }

@@ -1463,6 +1463,19 @@ test("actual club and experience adapters retain ownership, conflict status and 
 
 test("security reads, writes and actions retain authorization, TTL, receipt and rollback", async () => {
   const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const reviewer = await piiOperator([{ role: "security_admin" }]);
+  const reviewerHeaders = { ...adminHeaders, cookie: reviewer.cookie };
+  for (const [route, method] of [["actions", "POST"], ["ip-whitelist", "POST"], ["access-policy", "PATCH"]] as const) {
+    const response = await apiRequest("/api/admin/security/" + route, { method, headers: adminHeaders, body: " ".repeat(1024 * 1024 + 1) });
+    assert.equal(response.status, 413, route); assertSecurity(response, true);
+  }
+  const indefinite = await request("/api/admin/security/actions", { method: "POST", headers: adminHeaders, body: JSON.stringify({ actionType: "allow_ip", targetType: "ip", targetValue: "192.0.2.168/32", reason: "合成无期限放行", ttlSeconds: 0 }) });
+  assert.equal(indefinite.status, 400);
+  const proposed = await request("/api/admin/security/ip-whitelist", { method: "POST", headers: adminHeaders, body: JSON.stringify({ ipCidr: "192.0.2.166/32", remark: "合成兼容入口申请" }) });
+  assert.equal(proposed.status, 201);
+  const proposal = await proposed.json();
+  assert.equal(proposal.pendingApproval, true); assert.equal(proposal.action.status, "pending"); assert.equal(proposal.item, undefined);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM ip_whitelist WHERE ip_cidr='192.0.2.166/32'")).rows[0].n, 0);
   const studentHeaders = { ...adminHeaders, cookie: studentCookie };
   for (const route of ["situation/overview", "situation/map", "situation/events", "access-policy", "ip-whitelist", "actions", "events", "alerts"]) {
     const denied = await request("/api/admin/security/" + route, { headers: studentHeaders });
@@ -1485,7 +1498,9 @@ test("security reads, writes and actions retain authorization, TTL, receipt and 
     const denied = await request(actionPath + "/" + operation, { method: "POST", headers: studentHeaders, body: "{}" });
     assert.equal(denied.status, 403); assertSecurity(denied, true);
   }
-  const executed = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: JSON.stringify({detail:"合成执行"}) });
+  const selfApproved = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: "{}" });
+  assert.equal(selfApproved.status, 403); assertSecurity(selfApproved, true);
+  const executed = await request(actionPath + "/execute", { method: "POST", headers: reviewerHeaders, body: JSON.stringify({detail:"合成执行"}) });
   assert.equal(executed.status, 200); assertSecurity(executed, true);
   const execution = await executed.json();
   assert.equal(execution.action.status, "success"); assert.equal(execution.receipt.status, "success");

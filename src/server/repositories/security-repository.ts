@@ -32,6 +32,8 @@ export {
 } from "./security-alert-repository";
 
 export {
+  applySecurityAction,
+  SecurityActionExecutionError,
   createSecurityAction,
   listSecurityActions,
   getSecurityActionById,

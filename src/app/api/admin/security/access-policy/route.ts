@@ -4,6 +4,7 @@ import { z } from "zod";
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import {
   getAccessPolicy,
@@ -46,6 +47,8 @@ export async function PATCH(request: Request) {
     {
       scope: "api:admin:security:access-policy:update",
       auth: true,
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       rateLimit: {
         namespace: "api:admin:security:access-policy:update",
         limit: 10,
@@ -58,17 +61,20 @@ export async function PATCH(request: Request) {
         }
       },
       onError(error) {
-        if (error instanceof z.ZodError) {
+        if (error instanceof z.ZodError || error instanceof SyntaxError) {
           return NextResponse.json({ message: "请求参数不合法" }, { status: 400 });
         }
         return NextResponse.json({ message: "更新访问策略失败" }, { status: 500 });
       },
     },
-    async ({ request: guardedRequest }) => {
-      const input = patchSchema.parse(await guardedRequest.json());
+    async ({ request: guardedRequest, sessionUser }) => {
+      const raw = await readApplicationJson(guardedRequest, "安全操作");
+      if (raw instanceof Response) return raw;
+      const input = patchSchema.parse(raw);
       const policy = await updateAccessPolicy({
         enabled: input.enabled,
         config: input.config,
+        actor: sessionUser,
       });
       return NextResponse.json({ policy });
     },

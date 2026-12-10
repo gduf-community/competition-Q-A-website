@@ -17,12 +17,45 @@ function normalizeSensitiveValue(kind: SensitiveFieldKind, value: string) {
   return trimmed;
 }
 
-function resolveEncryptionKey() {
+function resolveEncryptionKey(keyId?: string) {
+  if (keyId) {
+    let keys: unknown;
+    try {
+      keys = JSON.parse(process.env.PERSONAL_DATA_ENCRYPTION_KEYS ?? "{}");
+    } catch {
+      throw new Error("Invalid personal data key configuration.");
+    }
+    if (!keys || typeof keys !== "object" || Array.isArray(keys)) {
+      throw new Error("Invalid personal data key configuration.");
+    }
+    const entries = Object.entries(keys);
+    if (entries.length === 0 || entries.length > 10) {
+      throw new Error("Invalid personal data key configuration.");
+    }
+    for (const [id, value] of entries) {
+      if (!/^[A-Za-z0-9_-]{1,32}$/.test(id) || typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) {
+        throw new Error("Invalid personal data key configuration.");
+      }
+      if (value === process.env.AUTH_SECRET?.trim() || value === process.env.PERSONAL_DATA_ENCRYPTION_KEY?.trim()) {
+        throw new Error("Personal data keys must be independent of legacy and authentication keys.");
+      }
+      for (const source of [process.env.AUTH_SECRET?.trim(), process.env.PERSONAL_DATA_ENCRYPTION_KEY?.trim()]) {
+        if (source && Buffer.from(value, "hex").equals(createHash("sha256").update(source).digest())) {
+          throw new Error("Personal data keys must be independent of legacy and authentication keys.");
+        }
+      }
+    }
+    const selected = entries.find(([id]) => id === keyId)?.[1];
+    if (typeof selected !== "string") throw new Error("Personal data key is unavailable.");
+    return Buffer.from(selected, "hex");
+  }
   const configured =
     process.env.PERSONAL_DATA_ENCRYPTION_KEY?.trim() ||
-    process.env.AUTH_SECRET?.trim() ||
-    "competition-personal-data-dev-key";
-  return createHash("sha256").update(configured).digest();
+    process.env.AUTH_SECRET?.trim();
+  if (!configured && process.env.NODE_ENV === "production") {
+    throw new Error("Personal data encryption requires a configured key.");
+  }
+  return createHash("sha256").update(configured || "competition-personal-data-dev-key").digest();
 }
 
 function createSensitiveHash(kind: SensitiveFieldKind, value: string) {
@@ -40,39 +73,55 @@ function buildLegacyShadowValue(kind: SensitiveFieldKind, hash: string) {
 
 function encryptSensitiveValue(kind: SensitiveFieldKind, value: string) {
   const normalized = normalizeSensitiveValue(kind, value);
+  const keyId = process.env.PERSONAL_DATA_ENCRYPTION_KEY_ID?.trim();
+  if (keyId && !/^[A-Za-z0-9_-]{1,32}$/.test(keyId)) {
+    throw new Error("Invalid personal data key configuration.");
+  }
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", resolveEncryptionKey(), iv);
+  const cipher = createCipheriv("aes-256-gcm", resolveEncryptionKey(keyId), iv);
+  if (keyId) cipher.setAAD(Buffer.from(`personal-data:v1:${keyId}:${kind}`));
   const encrypted = Buffer.concat([
     cipher.update(normalized, "utf8"),
     cipher.final(),
   ]);
   const tag = cipher.getAuthTag();
 
-  return `${iv.toString("base64url")}.${tag.toString("base64url")}.${encrypted.toString("base64url")}`;
+  const payload = `${iv.toString("base64url")}.${tag.toString("base64url")}.${encrypted.toString("base64url")}`;
+  return keyId ? `v1.${keyId}.${payload}` : payload;
 }
 
-function decryptSensitiveValue(ciphertext: string | null | undefined) {
+function decryptSensitiveValue(kind: SensitiveFieldKind, ciphertext: string | null | undefined) {
   if (!ciphertext) return null;
 
-  const [ivText, tagText, payloadText] = ciphertext.split(".");
-  if (!ivText || !tagText || !payloadText) {
-    return null;
-  }
-
   try {
+    const parts = ciphertext.split(".");
+    const versioned = parts.length === 5 && parts[0] === "v1";
+    if ((!versioned && parts.length !== 3) || (versioned && !/^[A-Za-z0-9_-]{1,32}$/.test(parts[1]))) {
+      throw new Error("Invalid ciphertext.");
+    }
+    const keyId = versioned ? parts[1] : undefined;
+    const [ivText, tagText, payloadText] = versioned ? parts.slice(2) : parts;
+    const [iv, tag, payload] = [ivText, tagText, payloadText].map(value => {
+      if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("Invalid ciphertext.");
+      const decoded = Buffer.from(value, "base64url");
+      if (decoded.toString("base64url") !== value) throw new Error("Invalid ciphertext.");
+      return decoded;
+    });
+    if (iv.length !== 12 || tag.length !== 16) throw new Error("Invalid ciphertext.");
     const decipher = createDecipheriv(
       "aes-256-gcm",
-      resolveEncryptionKey(),
-      Buffer.from(ivText, "base64url"),
+      resolveEncryptionKey(keyId),
+      iv,
     );
-    decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+    if (keyId) decipher.setAAD(Buffer.from(`personal-data:v1:${keyId}:${kind}`));
+    decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(payloadText, "base64url")),
+      decipher.update(payload),
       decipher.final(),
     ]);
     return decrypted.toString("utf8");
   } catch {
-    return null;
+    throw new Error("Unable to decrypt personal data.");
   }
 }
 
@@ -186,33 +235,33 @@ export function resolveStoredEmail(row: {
   email?: string | null;
   emailCiphertext?: string | null;
 }) {
-  return decryptSensitiveValue(row.emailCiphertext) ?? row.email ?? "";
+  return decryptSensitiveValue("email", row.emailCiphertext) ?? row.email ?? "";
 }
 
 export function resolveStoredStudentNo(row: {
   studentNo?: string | null;
   studentNoCiphertext?: string | null;
 }) {
-  return decryptSensitiveValue(row.studentNoCiphertext) ?? row.studentNo ?? null;
+  return decryptSensitiveValue("studentNo", row.studentNoCiphertext) ?? row.studentNo ?? null;
 }
 
 export function resolveStoredPhone(row: {
   phone?: string | null;
   phoneCiphertext?: string | null;
 }) {
-  return decryptSensitiveValue(row.phoneCiphertext) ?? row.phone ?? null;
+  return decryptSensitiveValue("phone", row.phoneCiphertext) ?? row.phone ?? null;
 }
 
 export function resolveSnapshotEmail(snapshot: SensitiveSnapshot) {
-  return decryptSensitiveValue(readSnapshotString(snapshot, "emailCiphertext"));
+  return decryptSensitiveValue("email", readSnapshotString(snapshot, "emailCiphertext"));
 }
 
 export function resolveSnapshotStudentNo(snapshot: SensitiveSnapshot) {
-  return decryptSensitiveValue(readSnapshotString(snapshot, "studentNoCiphertext"));
+  return decryptSensitiveValue("studentNo", readSnapshotString(snapshot, "studentNoCiphertext"));
 }
 
 export function resolveSnapshotPhone(snapshot: SensitiveSnapshot) {
-  return decryptSensitiveValue(readSnapshotString(snapshot, "phoneCiphertext"));
+  return decryptSensitiveValue("phone", readSnapshotString(snapshot, "phoneCiphertext"));
 }
 
 export function resolveSnapshotMaskedEmail(snapshot: SensitiveSnapshot) {

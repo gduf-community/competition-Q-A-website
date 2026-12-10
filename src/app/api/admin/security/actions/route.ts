@@ -4,6 +4,7 @@ import { z } from "zod";
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import { getSessionUser } from "@/lib/auth/session";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readApplicationJson } from "@/lib/security/application-json";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
 import {
@@ -41,6 +42,9 @@ const createSchema = z.object({
   (value) => isCompatibleSecurityActionTarget(value.actionType, value.targetType),
   { message: "动作类型与目标类型不兼容", path: ["targetType"] },
 ).superRefine((value, ctx) => {
+  if (value.actionType === "allow_ip" && (!value.ttlSeconds || value.ttlSeconds < 1)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ttlSeconds"], message: "放行动作必须设置 1–86400 秒有效期。" });
+  }
   const validTarget = isValidSecurityTargetValue(
     value.targetType,
     value.targetValue,
@@ -134,6 +138,8 @@ export async function POST(request: Request) {
     {
       scope: "api:admin:security:actions:create",
       auth: true,
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       rateLimit: {
         namespace: "api:admin:security:actions:create",
         limit: 10,
@@ -153,11 +159,14 @@ export async function POST(request: Request) {
         if (error instanceof InvalidSourceAlertReferenceError) {
           return NextResponse.json({ message: error.message }, { status: 400 });
         }
+        if (error instanceof SyntaxError) return NextResponse.json({ message: "请求参数不合法" }, { status: 400 });
         return NextResponse.json({ message: "创建动作失败" }, { status: 500 });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
-      const body = createSchema.parse(await guardedRequest.json());
+      const raw = await readApplicationJson(guardedRequest, "安全操作");
+      if (raw instanceof Response) return raw;
+      const body = createSchema.parse(raw);
       const resolvedSource = await resolveSourceAlertId(body.sourceAlertId ?? null);
       const action = await createSecurityAction({
         sourceAlertId: resolvedSource.sourceAlertId,
