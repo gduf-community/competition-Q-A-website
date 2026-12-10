@@ -323,6 +323,7 @@
       "unitTests": [
         "tests/unit/award-gallery.test.ts",
         "tests/unit/award-level.test.ts",
+        "tests/unit/award-images.test.ts",
         "tests/unit/hall-of-fame-contract.test.ts",
         "tests/unit/hall-of-fame-portrait.test.ts"
       ],
