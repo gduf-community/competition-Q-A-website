@@ -1629,7 +1629,72 @@
   },
   "mediumLargeIdentical": true,
   "browserVersion": "159.0.8154.58",
-  "webBuild": "3Nczc1gshBc8kSj5mRR6X",
-  "webCodeRevision": "798f8d9838f5203da9ba3f0a5fc1196f2d9a584f",
-  "sampling": "5 repeats per shape after one warmup; same process within each phase; 2ms RSS sampling; no enforced cgroup"
+  "webBuild": "kfGju3FKdfn3GXK47RB1J",
+  "webCodeRevision": "a8f21939b6b7f78c47e3e9e09a68b278cb969290",
+  "sampling": "5 repeats per shape after one warmup; same process within each phase; 2ms RSS sampling; no enforced cgroup",
+  "visibilityRevision": "33577292594d54a20a347f8b661d7342966ee7ee",
+  "pairedBrowserCases": [
+    {
+      "name": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "home": {
+        "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2F0801bc01-b06f-483b-9596-2fd137b0631a%2Ffeffef52-2d49-4c1f-bde1-9617e3901280-thumb.webp&version=27b40a5d48a8af7669abc21e3e09227583ca93cd97efcd5bbf3017ca0e9a2e3e",
+        "width": 320,
+        "height": 160,
+        "fit": "contain",
+        "transform": "none"
+      },
+      "gallery": {
+        "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2F0801bc01-b06f-483b-9596-2fd137b0631a%2F071d07f6-db29-4654-a318-7ac80e1f2d2d-thumb.webp&version=03fe3c609ec4a7e5aace20db486b8ad7e771a54947643d1740a0710527fd3d50",
+        "width": 160,
+        "height": 320,
+        "fit": "contain"
+      },
+      "detail": {
+        "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2F0801bc01-b06f-483b-9596-2fd137b0631a%2F071d07f6-db29-4654-a318-7ac80e1f2d2d-large.webp&version=29482e7143e96d463e5d0276d0e6a39b1304b7cf3e6b1f2e3ad1fb04ee312d42",
+        "width": 600,
+        "height": 1200,
+        "fit": "contain"
+      },
+      "withdrawnStatus": 404,
+      "errors": []
+    },
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "home": {
+        "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2F0801bc01-b06f-483b-9596-2fd137b0631a%2Ffeffef52-2d49-4c1f-bde1-9617e3901280-thumb.webp&version=27b40a5d48a8af7669abc21e3e09227583ca93cd97efcd5bbf3017ca0e9a2e3e",
+        "width": 320,
+        "height": 160,
+        "fit": "contain",
+        "transform": "none"
+      },
+      "gallery": {
+        "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2F0801bc01-b06f-483b-9596-2fd137b0631a%2F071d07f6-db29-4654-a318-7ac80e1f2d2d-thumb.webp&version=03fe3c609ec4a7e5aace20db486b8ad7e771a54947643d1740a0710527fd3d50",
+        "width": 160,
+        "height": 320,
+        "fit": "contain"
+      },
+      "detail": {
+        "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2F0801bc01-b06f-483b-9596-2fd137b0631a%2F071d07f6-db29-4654-a318-7ac80e1f2d2d-large.webp&version=29482e7143e96d463e5d0276d0e6a39b1304b7cf3e6b1f2e3ad1fb04ee312d42",
+        "width": 600,
+        "height": 1200,
+        "fit": "contain"
+      },
+      "withdrawnStatus": 404,
+      "errors": []
+    },
+    {
+      "name": "legacy-only-medium",
+      "status": 200,
+      "src": "http://127.0.0.1:55531/api/portal/assets?key=uploads%2Fpublic%2Faward%2Fc899707e-aea6-41c9-a76a-e39f8f1e0fe7%2F5271e785-0ad7-4140-b57b-1cda820ad70b-medium.webp&version=035cd616f3c34f87312e394a2dcc41f3bc5ac01c42120be67048adeddfdec5d7"
+    }
+  ],
+  "imageSourceHashes": null
 }
