@@ -409,7 +409,12 @@ jobs:
           else
             range="$SECURITY_BASE_SHA..HEAD"
           fi
-          "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner
+          scan_status=0
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner --report-format json --report-path "$RUNNER_TEMP/gitleaks-findings.json" || scan_status=$?
+          if test -f "$RUNNER_TEMP/gitleaks-findings.json"; then
+            node --input-type=module -e 'import fs from "node:fs"; const groups=new Map(); for(const f of JSON.parse(fs.readFileSync(process.argv[1],"utf8"))){const key=JSON.stringify([f.RuleID,f.File,f.Commit]); const group=groups.get(key)??{rule:f.RuleID,file:f.File,commit:f.Commit,lines:[]}; group.lines.push(f.StartLine); groups.set(key,group);} for(const group of groups.values())console.log(JSON.stringify({...group,count:group.lines.length}));' "$RUNNER_TEMP/gitleaks-findings.json"
+          fi
+          exit "$scan_status"
 
   sast:
     name: Security / CodeQL
