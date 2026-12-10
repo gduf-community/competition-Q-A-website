@@ -18,6 +18,7 @@ test("public read browser verification rejects remote or unbounded configuration
     for (const overrides of [
       { TEST_DATABASE_URL: "" }, { TEST_DATABASE_URL: "postgresql://synthetic-sensitive-uri@remote.example.invalid/disposable_test" },
       { TEST_WEB_DIRECTORY: "relative-web" }, { TEST_HTTP_PORT: "0" }, { PUBLIC_READ_RATE_PROBE: "unbounded" }, { PUBLIC_READ_OUTPUT: "relative-output" },
+      { PUBLIC_READ_FAULT_MODE: "unknown" }, { PUBLIC_READ_FAULT_MODE: "" }, { PUBLIC_READ_FAULT_MODE: "gate503", TEST_PUBLIC_READ_API_RUNTIME: "relative" }, { PUBLIC_READ_FAULT_MODE: "gate503", PUBLIC_READ_AWARD_COUNT: "10", TEST_PUBLIC_READ_API_RUNTIME: process.cwd() }, { TEST_PUBLIC_READ_API_RUNTIME: process.cwd() }, { PUBLIC_READ_AWARD_COUNT: "7" }, { PUBLIC_READ_AWARD_COUNT: "1000", PUBLIC_READ_DISTRIBUTION: "unbounded" }, { PUBLIC_READ_REPEATS: "0" }, { PUBLIC_READ_REPEATS: "6" }, { PUBLIC_READ_AWARD_COUNT: "10", PUBLIC_READ_RATE_PROBE: "true" },
     ]) {
       const child = spawnSync(process.execPath, ["scripts/verify-public-read-browser.mjs"], { windowsHide: true, encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024, env: { ...process.env, ...values, ...overrides } });
       assert.notEqual(child.status, 0); assert.match(child.stderr, /Require explicit loopback/);

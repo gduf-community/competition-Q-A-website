@@ -9273,7 +9273,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "eb3d4e490fb357ca5754a64c8fec6bc70952f603ccbe219935186d05e18d9972"
+          "sha256": "50249733ac4ed2223bbfdaf01ccbf0fb0ba767d2d2760a79c66aca6daea745e1"
         },
         {
           "file": "tests/database/public-performance.test.ts",
@@ -9485,21 +9485,21 @@
     },
     {
       "entry": "scripts/verify-public-read-browser.mjs",
-      "sha256": "72635e774589b189b625356386e9aa5c3256782b0b0423f5f2411d496e44caf4",
-      "scope": "API #148 reproducible browser/controlled shared-IP evidence. Reviewed the real HTTP fixture, synthetic login, finite40-context flow, conditional requests, withdrawal, windowed observed CLS and local trace output. Remote/non-test inputs fail before output or services; no production acceptance or independent approval.",
+      "sha256": "7a9414a701f5e49303e8d949a46e425bfa49b280adaf081f69d3f53966938055",
+      "scope": "API #148 reproducible browser/controlled shared-IP evidence. Reviewed the real HTTP fixture, synthetic login, finite40-context flow, conditional requests, withdrawal, windowed observed CLS and local trace output. Remote/non-test inputs fail before output or services; no production acceptance or independent approval. API #148 scale extension: reviewed optional0/10/50/200/1000rows concentrated/distributed owned fixture,1..5repeats,empty overview vs<=24Cpage assertion, per-context synthetic ingress IP and optional actual-runtime sampling. Existing default/rate modes and publication/session checks remain. No production/field/performance-success or independent approval claim. API #148 finite fault/concurrency extension: reviewed frozen API/archive/source binding, strictly owned DB table rename/transaction lock, local read-only <=1MiB S3 fixture, bounded Web forwarding failures/delays/disconnect and same-config process restart. Uses actual retry button, current session, existing API guard and quota. Caller-reported local evidence, not independent approval or production acceptance.",
       "controls": {
         "authentication": "not-applicable: Operator-run local CLI has no business HTTP entry. Actual browser login uses only the fixed synthetic account in a new disposable database; auth state remains in memory and is not written to reports.",
-        "authorization": "not-applicable: No production grant or object is addressed. The existing harness creates a random http_*_test database; withdrawal updates one parameterized synthetic award only after checking that exact generated database name.",
+        "authorization": "not-applicable: Scale and fault modes use only a fresh exact http_<UUID>_test database and validated owned temporary storage. Fault ALTER/LOCK/restore statements name fixed fixture tables, never operator-provided identifiers. Frozen API unit/repository/SHA/server and archive digest are checked before services; no existing/production DB, grant or object is addressed.",
         "currentPermissions": "not-applicable: The CLI adds no grant cache or authorization rule. Existing API current-session and public-qualification checks run for every real HTTP request, including withdrawal and conditional reads.",
         "origin": "not-applicable: Native requests and browser navigation target constructed loopback Web/API/ingress ports. Companion/browser paths are explicit operator-selected absolute local paths; no new public Origin predicate or transport capability exists.",
-        "rateLimit": "not-applicable: Browser work is fixed40contexts with at least3seconds between case starts. The optional shared fixture identity makes130 sequential requests and one recovery, with Retry-After wait bounded60seconds; existing120/min quota is asserted, not changed.",
-        "schema": "not-applicable: No business payload is accepted. Explicit loopback *_test PostgreSQL, absolute paths, port1024..64990 and strict boolean flags are checked before creating evidence or starting services.",
-        "bodyLimit": "not-applicable: It uploads no HTTP body. The existing fixture generates one small synthetic PNG and fixed database rows. Parent HTTP operations retain10second fetch and30second browser budgets; application byte controls remain unchanged.",
-        "responseLimit": "not-applicable: No public response or export exists. Reports cover finite contexts/requests; four local traces and child logs have diagnostic overhead and are not a process memory ceiling. Fresh output directories reject overwrite.",
+        "rateLimit": "not-applicable: Finite scale/default/rate behavior preserved. One named fault per fixture, two viewports/two identities/1..5repeats (<=20contexts), or exactly eight20samples at workers1/5/10/20 across eight endpoints. Local per-context/asset ingress identities are explicit synthetic dimensions; shared-IP120/min quota evidence remains separate. No application quota or production limit changes.",
+        "schema": "not-applicable: Explicit loopback *_test DB, absolute source/browser/output/frozen paths, bounded port, strict flags/counts and named fault modes checked before output/services. Fault cannot combine with scale/rate, and frozen runtime requires fault mode. Negative subprocess tests reject remote/relative/unknown/incompatible inputs and malformed archive identities.",
+        "bodyLimit": "not-applicable: No uploaded business body. At most1000copies of the existing small synthetic PNG and1000fixture rows; actual HTTP inputs pass the unchanged API size/format/current-publication checks. Fetch/browser deadlines are retained.",
+        "responseLimit": "not-applicable: Each proxy timeout is finite11s/16s, browser navigation35s, request15s/25s; synthetic S3 GET/HEAD has <=1MiB objects. Existing snapshot limits and finite workloads retained. Sanitized event buffer caps10000records and marks truncation; output is fresh and all failed samples retained. Diagnostic overhead is not a hard memory bound.",
         "cache": "not-applicable: No cache policy is added. Browser cold/warm, real200/304, upstream private failures and withdrawal404 are observed through existing endpoints; failed scenarios are retained rather than rewritten as success.",
         "sensitiveData": "not-applicable: Reports retain synthetic timings, status, API-generated IDs, element tags and numeric events without auth state or API credentials. Failure metadata omits bodies/headers beyond the fixed diagnostic subset; raw traces remain local operator artifacts.",
-        "audit": "not-applicable: These are caller-produced laboratory artifacts, separate from business audit. Checkout, build IDs and optional original packaging identity are recorded separately before services; browser version and failures are saved even before final report completion.",
-        "stateMachine": "not-applicable: Production configuration, resource limits, user grants and schema are untouched. The owned test process and browser are closed in finally and the existing fixture drops its own random database; test-cluster lifecycle is separate."
+        "audit": "not-applicable: Source/archive/build IDs and tool/companion IDs remain distinct. Proxy-generated failures carry no invented API request ID. Actual DB500 probes require API-generated IDs persisted in the existing error table. Numeric allowlisted timing and pool logs are retained; no business content/cookies/credentials are exported.",
+        "stateMachine": "not-applicable: Real Web/API guards unchanged. Fault control updates are atomic; held locks/renamed tables restore in finally, and only the owned fixture DB/temp tree is dropped. Restart kills and awaits only its own API child, spawns identical options after2s, and a stopping guard plus awaited pending restart prevents orphan processes during teardown."
       },
       "negativeTests": [
         {
