@@ -9410,6 +9410,31 @@
           "name": "nginx inventory preserves only selected directive metadata and omits configuration secrets"
         }
       ]
+    },
+    {
+      "entry": "scripts/asset-read-performance.mjs",
+      "sha256": "57366dd93f15cd53d9121b194f4dd2365416edf41ae8de017c2e6dfd55b97a23",
+      "scope": "API #157 fixed local S3/Buffer/NextResponse resource experiment. No production access or capacity guarantee. Real experiment must be reported separately; operator checks and negative startup tests are not independent approval.",
+      "controls": {
+        "authentication": "not-applicable: No business endpoint or production credential. Explicit operator CLI, isolated synthetic S3 credentials and environment allowlist in child processes; no dotenv loading.",
+        "authorization": "not-applicable: Operator supplies clean absolute local checkouts. Only source imports, Git reads, a loopback synthetic HTTP object server and a fresh diagnostic output are used; no DB or business state mutation.",
+        "currentPermissions": "not-applicable: No user/session grants or public eligibility cache. The experiment profiles only the source S3 reader and source-derived response expression, not authorization or route SQL.",
+        "origin": "not-applicable: Worker origins require literal 127.0.0.1 HTTP without credentials, path/query/fragment. Main creates that server itself; there is no external HTTP endpoint input.",
+        "rateLimit": "not-applicable: Fixed finite 2/4/8 concurrency, five fresh-process repetitions per source, 20MiB object, at most 140 synthetic object requests. Worker deadline120seconds, no retries or production requests.",
+        "schema": "not-applicable: Only baseline-directory, candidate-directory and output options are accepted. Worker concurrency is restricted to2/4/8; source checkouts must be clean and absolute before the loopback server starts.",
+        "bodyLimit": "not-applicable: No HTTP upload body. Fixture object is fixed20MiB; candidate source receives that exact read budget. Baseline code may lack an intrinsic limit, but the controlled fixture is finite; no universal source limit is claimed.",
+        "responseLimit": "not-applicable: Finite worker stdout/stderr128KiB each and fixed30result rows, partial reports survive worker failure. A512MiBV8heap setting is not an external Buffer or RSS ceiling.",
+        "cache": "not-applicable: Fresh workers alternate source order and use no HTTP authorization/public DTO cache. Warm allocator, real OSS caches, API conditional requests and browser cache behavior are not inferred.",
+        "sensitiveData": "not-applicable: Only synthetic object bytes travel on loopback. No object body, credentials, child stderr, business rows or source directory paths enter the report; source revisions, file hashes and aggregate measurements are retained.",
+        "audit": "not-applicable: Explicit diagnostic output records tool digest, exact source revisions, fixture sizes, every result/failure and finite object counts. This does not mutate production audit data or prove a deployed revision.",
+        "stateMachine": "not-applicable: No business state, production resource limit or service configuration is changed. Child processes and synthetic server are closed; response construction is explicitly a source-derived body-path experiment, not full HTTP/API acceptance."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "asset resource profiler refuses unknown options, remote fixtures and credential URLs before I/O"
+        }
+      ]
     }
   ],
   "auditExceptions": [],
