@@ -4,11 +4,31 @@ import { parseDiagnosticOptions, readSafeTimings, runDiagnostics } from "../../s
 
 import { createServer } from "node:http";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const args = ["--api-origin", "http://127.0.0.1:3001", "--web-origin", "http://127.0.0.1:3000", "--web-sha", "a".repeat(40)];
+
+test("public read browser verification rejects remote or unbounded configuration before creating evidence or services", async () => {
+  const temporary = await mkdtemp(path.join(tmpdir(), "public-browser-preflight-"));
+  const output = path.join(temporary, "must-not-exist");
+  try {
+    const values = { TEST_DATABASE_URL: "postgresql://postgres@127.0.0.1/disposable_test", TEST_WEB_DIRECTORY: path.join(temporary, "web"), TEST_BROWSER_EXECUTABLE: process.execPath, PUBLIC_READ_OUTPUT: output };
+    for (const overrides of [
+      { TEST_DATABASE_URL: "" }, { TEST_DATABASE_URL: "postgresql://synthetic-sensitive-uri@remote.example.invalid/disposable_test" },
+      { TEST_WEB_DIRECTORY: "relative-web" }, { TEST_HTTP_PORT: "0" }, { PUBLIC_READ_RATE_PROBE: "unbounded" }, { PUBLIC_READ_OUTPUT: "relative-output" },
+    ]) {
+      const child = spawnSync(process.execPath, ["scripts/verify-public-read-browser.mjs"], { windowsHide: true, encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024, env: { ...process.env, ...values, ...overrides } });
+      assert.notEqual(child.status, 0); assert.match(child.stderr, /Require explicit loopback/);
+      assert.doesNotMatch(child.stderr, /synthetic-sensitive-uri/);
+      await assert.rejects(stat(output), { code: "ENOENT" });
+    }
+  } finally {
+    assert.equal(path.dirname(temporary), path.resolve(tmpdir())); assert.ok(path.basename(temporary).startsWith("public-browser-preflight-"));
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
 
 test("performance preload records finite CPU counters without persisting inherited private values", async () => {
   const output = await mkdtemp(path.join(tmpdir(), "public-read-cpu-"));
