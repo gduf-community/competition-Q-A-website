@@ -9355,7 +9355,7 @@
     },
     {
       "entry": "scripts/asset-read-performance.mjs",
-      "sha256": "d351e607bc342668950a886d007c3f129a15abd70e62e9d27ea396ab0aa19943",
+      "sha256": "57366dd93f15cd53d9121b194f4dd2365416edf41ae8de017c2e6dfd55b97a23",
       "scope": "API #157 fixed local S3/Buffer/NextResponse resource experiment. No production access or capacity guarantee. Real experiment must be reported separately; operator checks and negative startup tests are not independent approval.",
       "controls": {
         "authentication": "not-applicable: No business endpoint or production credential. Explicit operator CLI, isolated synthetic S3 credentials and environment allowlist in child processes; no dotenv loading.",

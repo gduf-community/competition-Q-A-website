@@ -72,7 +72,7 @@ async function main() {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const report = { collectedAtUtc: new Date().toISOString(), node: process.version, platform: process.platform, toolSha256: digest(fs.readFileSync(script)),
-    sources: sources.map(({ directory: _directory, ...source }) => source), fixture: { bytesPerObject: bytes, chunkBytes: chunk.length, chunkIntervalMs: 2, repetitions: 5, concurrency: [2, 4, 8], order: "alternating baseline/candidate in fresh processes" },
+    sources: sources.map(({ label, revision, next, bodyReaderSha256, routeSha256 }) => ({ label, revision, next, bodyReaderSha256, routeSha256 })), fixture: { bytesPerObject: bytes, chunkBytes: chunk.length, chunkIntervalMs: 2, repetitions: 5, concurrency: [2, 4, 8], order: "alternating baseline/candidate in fresh processes" },
     scope: "Real source S3 reader over a separate loopback HTTP fixture, plus the source-derived NextResponse expression. Fresh processes, forced GC only before/after; five repeats are not stable P95/P99. No API authorization/SQL, full HTTP delivery, real OSS, browser, cgroup, PSI or production limit claim.", results: [] };
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const save = () => fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
