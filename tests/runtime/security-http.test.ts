@@ -33,6 +33,9 @@ const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
 if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
+const sampleDirectory = process.env.TEST_PUBLIC_READ_SAMPLE_DIRECTORY;
+if (sampleDirectory && !path.isAbsolute(sampleDirectory)) throw new Error("Absolute synthetic resource output required");
+const sampleArgs = sampleDirectory ? ["--import", pathToFileURL(path.join(process.cwd(), "scripts/performance-sampler.mjs")).href] : [];
 if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DIRECTORY must be an absolute built Web checkout");
 const origin = webDirectory ? `http://127.0.0.1:${port+1}` : apiOrigin;
 const previewOrigin = `http://127.0.0.1:${port+2}`;
@@ -154,10 +157,10 @@ before(async () => {
   const localRateAddress = localRateRedis.address();
   if (!localRateAddress || typeof localRateAddress === "string") throw new Error("Local Redis fixture did not start");
   const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
-  const serverArgs = [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
+  const serverArgs = [...sampleArgs, path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
   child = spawn(process.execPath, serverArgs, {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
@@ -168,9 +171,9 @@ before(async () => {
     // Web starts without any database, authentication or storage management credentials.
     const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
     for (const [release, ingressPort, webPort] of [["trusted", port+1, port+3], ["public", port+2, port+4]] as const) {
-      const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
+      const processHandle = spawn(process.execPath, [...sampleArgs, path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
+        env: {...webEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "web-"+release } : {}), NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
       });
       webChildren.push(processHandle);
       for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
@@ -1814,7 +1817,7 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[award]);
   assert.equal((await request(replaced)).status,404); assert.equal((await apiRequest("/api/awards/"+award)).status,404);
   await pool.query("UPDATE award_certificate SET status='approved',updated_at=now() WHERE id=$1",[award]);
-  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
+  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,storageRoot,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
 });
 
 test("award member endpoints enforce object-level authorization and strict member validation", async () => {

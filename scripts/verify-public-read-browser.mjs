@@ -3,17 +3,22 @@ import {spawn,execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 
-if(process.argv.includes('--help')){console.log('Set loopback *_test TEST_DATABASE_URL, absolute TEST_WEB_DIRECTORY and TEST_BROWSER_EXECUTABLE; optional absolute PUBLIC_READ_OUTPUT, TEST_HTTP_PORT (55451), PUBLIC_READ_EXPECT_BFF (true/false), PUBLIC_READ_RATE_PROBE (true/false). Browser mode:40 paced contexts, two viewports/identities/network conditions and cold/warm; rate mode:130 requests plus one actual-window recovery. Build both clean checkouts first.');process.exit(0);}
+if(process.argv.includes('--help')){console.log('Set loopback *_test TEST_DATABASE_URL, absolute TEST_WEB_DIRECTORY and TEST_BROWSER_EXECUTABLE; optional absolute PUBLIC_READ_OUTPUT, TEST_HTTP_PORT (55451), PUBLIC_READ_EXPECT_BFF (true/false), PUBLIC_READ_RATE_PROBE (true/false). Browser default:40 paced contexts. Optional PUBLIC_READ_AWARD_COUNT=0/10/50/200/1000 plus PUBLIC_READ_DISTRIBUTION=concentrated/distributed seeds an owned finite scale fixture, uses isolated loopback client IPs and samples actual API/Web resources. PUBLIC_READ_REPEATS=1..5 (default5) selects repeats per viewport/identity/network group. Rate mode remains separate130requests plus actual-window recovery. Build both clean checkouts first.');process.exit(0);}
 const api=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const web=process.env.TEST_WEB_DIRECTORY,executable=process.env.TEST_BROWSER_EXECUTABLE;
 const invalid='Require explicit loopback *_test TEST_DATABASE_URL, absolute TEST_WEB_DIRECTORY/TEST_BROWSER_EXECUTABLE, valid bounded port and boolean measurement options.';
 let databaseUrl;try{databaseUrl=new URL(process.env.TEST_DATABASE_URL??'');}catch{throw Error(invalid);}
 const port=Number(process.env.TEST_HTTP_PORT??55451);
-if(process.argv.length>2||!web||!path.isAbsolute(web)||!executable||!path.isAbsolute(executable)||!['postgres:','postgresql:'].includes(databaseUrl.protocol)||!['127.0.0.1','localhost','[::1]'].includes(databaseUrl.hostname)||!/^\/[a-z0-9_]+_test$/.test(databaseUrl.pathname)||databaseUrl.search||!Number.isInteger(port)||port<1024||port>64990||[process.env.PUBLIC_READ_EXPECT_BFF,process.env.PUBLIC_READ_RATE_PROBE].some(value=>value!==undefined&&!['true','false'].includes(value)))throw Error(invalid);
+const matrixMode=process.env.PUBLIC_READ_AWARD_COUNT!==undefined;
+const awardCount=matrixMode?Number(process.env.PUBLIC_READ_AWARD_COUNT):null;
+const distribution=process.env.PUBLIC_READ_DISTRIBUTION??'concentrated',repetitions=Number(process.env.PUBLIC_READ_REPEATS??5);
+if(matrixMode&&(!/^(0|10|50|200|1000)$/.test(process.env.PUBLIC_READ_AWARD_COUNT)||![0,10,50,200,1000].includes(awardCount))||!['concentrated','distributed'].includes(distribution)||!Number.isInteger(repetitions)||repetitions<1||repetitions>5||!matrixMode&&process.env.PUBLIC_READ_DISTRIBUTION!==undefined||matrixMode&&process.env.PUBLIC_READ_RATE_PROBE==='true')throw Error(invalid);
+if(process.argv.length>2||!web||!path.isAbsolute(web)||!executable||!path.isAbsolute(executable)||!['postgres:','postgresql:'].includes(databaseUrl.protocol)||!['127.0.0.1','localhost','[::1]'].includes(databaseUrl.hostname)||!/^\/[a-z0-9_]+_test$/.test(databaseUrl.pathname)||databaseUrl.search||databaseUrl.hash||!Number.isInteger(port)||port<1024||port>64990||[process.env.PUBLIC_READ_EXPECT_BFF,process.env.PUBLIC_READ_RATE_PROBE].some(value=>value!==undefined&&!['true','false'].includes(value)))throw Error(invalid);
 const output=process.env.PUBLIC_READ_OUTPUT??path.join(api,'.verification/public-read-browser',randomUUID());if(!path.isAbsolute(output))throw Error(invalid);
 const expectBff=process.env.PUBLIC_READ_EXPECT_BFF!=='false',rateProbe=process.env.PUBLIC_READ_RATE_PROBE==='true';
 const {chromium}=createRequire(path.join(web,'package.json'))('playwright-core');
@@ -24,12 +29,12 @@ let packaged;try{packaged=JSON.parse(await readFile(path.join(api,'build/release
 const revisions={tool:git(api,'rev-parse','HEAD'),backendCheckout:git(api,'rev-parse','HEAD'),backendPackagedSource:packaged?.sha??null,web:git(web,'rev-parse','HEAD')};
 const buildIds={backend:(await readFile(path.join(api,'build/api/.next/BUILD_ID'),'utf8')).trim(),web:(await readFile(path.join(web,'.next/BUILD_ID'),'utf8')).trim()};
 await mkdir(path.dirname(output),{recursive:true});await mkdir(output);
-await writeFile(path.join(output,'manifest.json'),JSON.stringify({revisions,buildIds,node:process.version,expectBff,rateProbe,minBrowserCaseIntervalMs:3000,startedAt:new Date().toISOString(),scope:'Build IDs/checkouts and optional packaging identity are distinct. Paired current local builds and one synthetic certificate; no production runtime identity claim.'},null,2));
+await writeFile(path.join(output,'manifest.json'),JSON.stringify({revisions,buildIds,node:process.version,expectBff,rateProbe,matrixMode,awardCount,distribution,repetitions,minBrowserCaseIntervalMs:3000,startedAt:new Date().toISOString(),scope:'Build IDs/checkouts and optional packaging identity are distinct. Paired current local builds; selected finite synthetic fixture is recorded separately. No production runtime identity claim.'},null,2));
 const fixture=path.join(output,'fixture.json'),done=path.join(output,'done'),origin='http://127.0.0.1:'+String(port+1);
 const child=spawn(process.execPath,['--import','tsx','--test','--test-name-pattern','^public image DTOs normalize legacy origins, serve source bytes and reject stale versions$','tests/runtime/security-http.test.ts'],{
-  cwd:api,windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,TEST_DATABASE_URL:databaseUrl.toString(),TEST_WEB_DIRECTORY:web,TEST_HTTP_PORT:String(port),TEST_BROWSER_DONE_FILE:done,TEST_BROWSER_FIXTURE_FILE:fixture},
+  cwd:api,windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,TEST_DATABASE_URL:databaseUrl.toString(),TEST_WEB_DIRECTORY:web,TEST_HTTP_PORT:String(port),TEST_BROWSER_DONE_FILE:done,TEST_BROWSER_FIXTURE_FILE:fixture,...(matrixMode?{TEST_PUBLIC_READ_SAMPLE_DIRECTORY:output}:{})},
 });
-let log='',browser,pool,activeCase=null;
+let log='',browser,pool,activeCase=null,fixtureProfile=null;
 for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{log+=chunk;});
 const exited=new Promise(resolve=>{child.once('error',error=>resolve({error:String(error)}));child.once('exit',code=>resolve({code}));});
 const results=[];
@@ -51,6 +56,27 @@ try{
   let data;
   for(let attempt=0;attempt<1200;attempt++){if(child.exitCode!==null)throw Error('HTTP fixture exited early');try{data=JSON.parse(await readFile(fixture,'utf8'));break;}catch{await delay(100);}}
   assert.ok(data);assert.match(data.databaseName,/^http_[a-f0-9]+_test$/);
+  if(matrixMode){
+    const fixtureDb=new URL(databaseUrl);fixtureDb.pathname='/'+data.databaseName;pool=new Pool({connectionString:fixtureDb.toString()});
+    assert.ok(path.isAbsolute(data.storageRoot));assert.equal(path.dirname(path.resolve(data.storageRoot)),path.resolve(tmpdir()));assert.ok(path.basename(data.storageRoot).startsWith('competition-http-storage-'));
+    const {rows:[owner]}=await pool.query('SELECT user_id,competition_id FROM award_certificate WHERE id=$1',[data.award]);assert.ok(owner);
+    const image=await readFile(path.join(data.storageRoot,'public','award',owner.competition_id,'replacement.png'));
+    await pool.query('DELETE FROM award_certificate');
+    const bucketCount=awardCount===0?0:distribution==='concentrated'?1:Math.min(12,awardCount),buckets=[owner.competition_id];
+    for(let n=1;n<bucketCount;n++){const id=randomUUID();buckets.push(id);await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year) VALUES($1::uuid,$1::text,'规模夹具赛事','合成','合成','合成','upcoming',2026)",[id]);}
+    await pool.query('UPDATE competition SET competition_year=2026 WHERE id=$1',[owner.competition_id]);
+    const ids=[],bucketIds=[],keys=[];
+    for(let n=0;n<awardCount;n++){
+      const bucket=buckets[n%bucketCount],id=n?randomUUID():data.award,key='uploads/public/award/'+bucket+'/scale-'+n+'.png';ids.push(id);bucketIds.push(bucket);keys.push(key);
+      const destination=path.join(data.storageRoot,key.slice('uploads/'.length));await mkdir(path.dirname(destination),{recursive:true});await writeFile(destination,image);
+    }
+    if(awardCount)await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage,award_year) SELECT id,$1::uuid,bucket,'规模夹具证书',key,'approved',true,2026 FROM unnest($2::uuid[],$3::text[],$4::text[]) AS f(id,bucket,key)",[owner.user_id,ids,bucketIds,keys]);
+    const actual=(await pool.query('SELECT count(*)::int AS awards,count(DISTINCT competition_id)::int AS buckets FROM award_certificate')).rows[0];assert.equal(actual.awards,awardCount);assert.equal(actual.buckets,bucketCount);
+    fixtureProfile={awards:awardCount,distribution,buckets:bucketCount,targetCompetition:owner.competition_id,targetBucketAwards:awardCount?Math.ceil(awardCount/bucketCount):0,imageBytes:image.length,imageDimensions:[64,32],source:'existing synthetic PNG copied to distinct canonical object keys',clientIdentity:'separate synthetic loopback IP per context; shared-IP limit evidence remains in separate rate mode'};
+    if(awardCount){const response=await fetch('http://127.0.0.1:'+port+'/api/awards/'+data.award,{headers:{authorization:'Bearer '+'c'.repeat(64),'x-forwarded-host':new URL(origin).host,'x-forwarded-proto':'http','x-forwarded-for':'127.0.0.1'},signal:AbortSignal.timeout(15000)});assert.equal(response.status,200);data.assetUrl=(await response.json()).award.imageUrl;}
+    else{data.award=null;data.assetUrl=null;}
+    await writeFile(path.join(output,'fixture-profile.json'),JSON.stringify(fixtureProfile,null,2));
+  }
   if(rateProbe){
     const samples=[];let tag=null;
     const read=async(index)=>{const started=performance.now(),response=await fetch(origin+data.assetUrl,{headers:{'x-test-client-ip':'127.0.0.2',...(tag?{'if-none-match':tag}:{})},redirect:'manual',signal:AbortSignal.timeout(10000)});tag??=response.headers.get('etag');const bytes=(await response.arrayBuffer()).byteLength;const row={index,status:response.status,headers:{cacheControl:response.headers.get('cache-control'),retryAfter:response.headers.get('retry-after'),serverTiming:response.headers.get('server-timing'),requestId:response.headers.get('x-request-id')},bytes,totalMs:performance.now()-started};samples.push(row);return row;};
@@ -72,15 +98,18 @@ try{
   const authenticated=await loginContext.storageState();await loginContext.close(); // Never persist auth state.
   const scoutContext=await browser.newContext(),scout=await scoutContext.newPage();
   assert.equal((await scout.goto(origin+'/awards')).status(),200);
-  const yearHref=await scout.locator('main a[href^="/awards/year/"]').first().getAttribute('href');assert.ok(yearHref);
+  let yearHref=null,competitionHref=null;
+  if(awardCount!==0){
+  yearHref=await scout.locator('main a[href^="/awards/year/"]').first().getAttribute('href');assert.ok(yearHref);
   assert.equal((await scout.goto(origin+yearHref)).status(),200);
-  const competitionHref=await scout.locator('main a[href^="'+yearHref+'/" ]').first().getAttribute('href');assert.ok(competitionHref);
+  competitionHref=await scout.locator(matrixMode?'main a[href="'+yearHref+'/'+fixtureProfile.targetCompetition+'"]':'main a[href^="'+yearHref+'/" ]').first().getAttribute('href');assert.ok(competitionHref);
+  }else{assert.ok((await scout.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));assert.equal(await scout.locator('main a[href^="/awards/year/"]').count(),0);competitionHref='/awards';}
   assert.equal(new URL(competitionHref,origin).origin,origin);await scoutContext.close();
   console.log(JSON.stringify({scouted:['/awards',yearHref,competitionHref],syntheticAward:data.award}));
   let lastContext,lastPage,nextCaseAt=0;
-  for(const viewport of [{width:390,height:844},{width:1440,height:900}])for(const loggedIn of [false,true])for(const throttled of [false,true])for(let repeat=0;repeat<5;repeat++){
+  for(const viewport of [{width:390,height:844},{width:1440,height:900}])for(const loggedIn of [false,true])for(const throttled of [false,true])for(let repeat=0;repeat<repetitions;repeat++){
     await delay(Math.max(0,nextCaseAt-performance.now()));nextCaseAt=performance.now()+3000;const caseStartedAt=new Date().toISOString();
-    const context=await browser.newContext({viewport,deviceScaleFactor:1,...(loggedIn?{storageState:authenticated}:{})});
+    const context=await browser.newContext({viewport,deviceScaleFactor:1,...(loggedIn?{storageState:authenticated}:{}),...(matrixMode?{extraHTTPHeaders:{'x-test-client-ip':'127.1.0.'+String(results.length+1)}}:{})});
     await context.addInitScript(()=>{
       window.__publicReadMetrics={lcp:null,cls:0,shifts:[],longTasks:[],events:[],unsupported:[]};const m=window.__publicReadMetrics;
       const watch=(type,callback,extra={})=>{try{new PerformanceObserver(list=>{for(const entry of list.getEntries())callback(entry);}).observe({type,buffered:true,...extra});}catch{m.unsupported.push(type);}};
@@ -98,34 +127,36 @@ try{
     cdp.on('Network.requestWillBeSentExtraInfo',e=>{if(header(e.headers,'if-none-match'))conditional.add(e.requestId);});
     cdp.on('Network.responseReceivedExtraInfo',e=>responses.push({id:e.requestId,status:e.statusCode,cacheControl:header(e.headers,'cache-control'),timing:header(e.headers,'server-timing'),requestId:header(e.headers,'x-request-id')}));
     page.on('pageerror',error=>errors.push(error.message));
-    const tracing=repeat===0&&!loggedIn;
+    const tracing=repeat===0&&!loggedIn&&(!matrixMode||awardCount===1000);
     if(tracing)await cdp.send('Tracing.start',{categories:'devtools.timeline,blink.user_timing,v8.execute,disabled-by-default-v8.cpu_profiler',transferMode:'ReturnAsStream'});
     const response=await page.goto(origin+competitionHref);assert.equal(response.status(),200);
-    await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});
+    if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
     const coldMetrics=await capture(page),cut=responses.length;
+    const pageCertificateCount=await page.locator('main a[href^="/awards/"]:not([href*="/year/"])').count();
+    if(matrixMode)assert.equal(pageCertificateCount,awardCount===0?0:Math.min(24,fixtureProfile.targetBucketAwards));
     if(repeat===0)await page.screenshot({path:path.join(output,`${viewport.width}-${loggedIn?'member':'anonymous'}-${throttled?'4g':'normal'}-cold.png`),fullPage:true});
-    assert.equal((await page.reload()).status(),200);await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});
+    assert.equal((await page.reload()).status(),200);if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
     const warmMetrics=await capture(page);
-    const fetched=await page.evaluate(async asset=>{const r=await fetch(asset,{cache:'no-cache'});return {status:r.status,decodedBytes:(await r.arrayBuffer()).byteLength};},data.assetUrl);await delay(50);
+    const fetched=awardCount===0?null:await page.evaluate(async asset=>{const r=await fetch(asset,{cache:'no-cache'});return {status:r.status,decodedBytes:(await r.arrayBuffer()).byteLength};},data.assetUrl);await delay(50);
     const cold=responses.slice(0,cut).filter(r=>urls.get(r.id)?.includes('/api/portal/assets?')),warm=responses.slice(cut).filter(r=>urls.get(r.id)?.includes('/api/portal/assets?'));
-    assert.ok(cold.some(r=>r.status===200));assert.ok(warm.some(r=>r.status===304&&conditional.has(r.id)));assert.equal(fetched.status,200);assert.ok(fetched.decodedBytes>0);
+    if(awardCount===0){assert.deepEqual(cold,[]);assert.deepEqual(warm,[]);assert.equal(fetched,null);}else{assert.ok(cold.some(r=>r.status===200));assert.ok(warm.some(r=>r.status===304&&conditional.has(r.id)));assert.equal(fetched.status,200);assert.ok(fetched.decodedBytes>0);}
     for(const r of [...cold,...warm]){assert.equal(r.cacheControl,'public, max-age=0, must-revalidate');assert.match(r.timing??'',expectBff?/^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*, bff;dur=\d+(?:\.\d+)?$/:/^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*$/);}
     const identity=await page.evaluate(async()=>(await fetch('/api/me/session',{cache:'no-store'})).status);assert.equal(identity,loggedIn?200:401);
-    const detail=page.locator('main a[href="/awards/'+data.award+'"]'),back=page.locator('main a[href="'+yearHref+'"]');let interaction=null;
-    if(await detail.count()){await detail.first().click();await page.waitForURL(origin+'/awards/'+data.award);await delay(100);interaction={action:'C certificate link to detail',...(await capture(page))};}
+    const detail=page.locator(matrixMode?'main a[href^="/awards/"]:not([href*="/year/"])':'main a[href="/awards/'+data.award+'"]'),back=page.locator('main a[href="'+yearHref+'"]');let interaction=null;
+    if(await detail.count()){const href=await detail.first().getAttribute('href');assert.match(href,/^\/awards\/[a-f0-9-]{36}$/);await detail.first().click();await page.waitForURL(origin+href);await delay(100);interaction={action:'C certificate link to detail',...(await capture(page))};}
     else if(await back.count()){await back.first().click();await page.waitForURL(origin+yearHref);await delay(100);interaction={action:'C breadcrumb back to B',...(await capture(page))};}
     assert.deepEqual(errors,[]);
     let trace=null;
     if(tracing){const complete=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));await cdp.send('Tracing.end');const {stream}=await complete;const chunks=[];while(true){const chunk=await cdp.send('IO.read',{handle:stream});chunks.push(Buffer.from(chunk.data,chunk.base64Encoded?'base64':'utf8'));if(chunk.eof)break;}await cdp.send('IO.close',{handle:stream});trace=`trace-${viewport.width}-${throttled?'4g':'normal'}.json`;await writeFile(path.join(output,trace),Buffer.concat(chunks));}
     const safe=rows=>rows.map(({id,...row})=>({...row,conditional:conditional.has(id)}));
-    results.push({startedAt:caseStartedAt,finishedAt:new Date().toISOString(),viewport,dpr:1,loggedIn,throttled,repeat,trace,identity,cold:coldMetrics,warm:warmMetrics,coldProtocol:safe(cold),warmProtocol:safe(warm),browserFetch:fetched,interaction,errors});
+    results.push({startedAt:caseStartedAt,finishedAt:new Date().toISOString(),viewport,dpr:1,loggedIn,throttled,repeat,trace,identity,pageCertificateCount,cold:coldMetrics,warm:warmMetrics,coldProtocol:safe(cold),warmProtocol:safe(warm),browserFetch:fetched,interaction,errors});
     await writeFile(path.join(output,'progress.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({completed:results.length,viewport,loggedIn,throttled,repeat,cold: cold.map(r=>r.status),warm:warm.map(r=>r.status)}));
     if(lastContext)await lastContext.close();lastContext=context;lastPage=page;
   }
-  const fixtureDb=new URL(databaseUrl);fixtureDb.pathname='/'+data.databaseName;pool=new Pool({connectionString:fixtureDb.toString()});assert.equal((await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[data.award])).rowCount,1);
-  const withdrawn=await lastPage.evaluate(async asset=>(await fetch(asset,{cache:'no-cache'})).status,data.assetUrl);assert.equal(withdrawn,404);
-  await writeFile(path.join(output,'report.json'),JSON.stringify({revisions,buildIds,chrome:browser.version(),scoutedPaths:['/awards',yearHref,competitionHref],network:{normal:'loopback, unthrottled',limited:'150ms latency,4Mbps download,0.75Mbps upload,CPU4x'},scope:'One synthetic certificate/small PNG; shared warm API fixture; browser case starts are at least3seconds apart. Cold/warm refers to browser context/reload, not fresh API process. Five repeats per viewport/identity/network group; four first anonymous cases traced (flagged). No stable tail/CWV, full award-count matrix, real-device, real OSS, cgroup or production inference. Lab event candidates remain null if unobserved and are not field INP.',results,withdrawn},null,2));
-  await lastContext.close();console.log('C-page browser matrix completed:40 contexts');
+  let withdrawn=null;if(awardCount!==0){const fixtureDb=new URL(databaseUrl);fixtureDb.pathname='/'+data.databaseName;pool??=new Pool({connectionString:fixtureDb.toString()});assert.equal((await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[data.award])).rowCount,1);
+  withdrawn=await lastPage.evaluate(async asset=>(await fetch(asset,{cache:'no-cache'})).status,data.assetUrl);assert.equal(withdrawn,404);}
+  await writeFile(path.join(output,'report.json'),JSON.stringify({revisions,buildIds,fixtureProfile,repetitions,chrome:browser.version(),scoutedPaths:['/awards',yearHref,competitionHref],network:{normal:'loopback, unthrottled',limited:'150ms latency,4Mbps download,0.75Mbps upload,CPU4x'},scope:'Selected finite synthetic fixture; shared warm API per run, browser context/reload cold/warm and min3second case starts. Actual repetitions and page certificate counts are recorded. Scale mode isolates loopback client IP per context; shared-IP quota evidence is separate. Traces are flagged, largest-scale only in matrix mode. No stable tails/field CWV, real-device, real OSS, cgroup or production inference. Event candidates remain null when unobserved.',results,withdrawn},null,2));
+  await lastContext.close();console.log('Public browser fixture completed:'+results.length+' contexts');
   }
 }catch(error){
   const current=activeCase&&{viewport:activeCase.viewport,loggedIn:activeCase.loggedIn,throttled:activeCase.throttled,repeat:activeCase.repeat,assetResponses:activeCase.responses.filter(row=>activeCase.urls.get(row.id)?.includes('/api/portal/assets?')).map(({id,...row})=>({...row,conditional:activeCase.conditional.has(id)}))};
