@@ -1936,11 +1936,12 @@ test("admin upload writes the competition attachment key used by the public down
 });
 
 test("published notices expose stable limit and offset pagination", async () => {
-  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const ids = Array.from({ length: 5 }, () => randomUUID()).sort();
+  const expected = [...ids].reverse();
   for (let index = 0; index < ids.length; index++) {
     await pool.query(
-      "INSERT INTO competition_notice(id,title,content,status,priority,delivery_scope,allow_popup,published_at,updated_at) VALUES($1::uuid,$2,'paginated notice','published','normal','global',false,now(),now() - ($3::int * interval '1 minute'))",
-      [ids[index], `HTTP 分页通知 ${index + 1}`, index],
+      "INSERT INTO competition_notice(id,title,content,status,priority,delivery_scope,allow_popup,published_at,updated_at) VALUES($1::uuid,$2,'paginated notice','published','normal','global',false,now(),$3::timestamptz)",
+      [ids[index], `HTTP 分页通知 ${index + 1}`, "2026-12-10T00:00:00.000Z"],
     );
   }
   const page = await apiRequest("/api/notices/published?limit=2&offset=2");
@@ -1951,11 +1952,18 @@ test("published notices expose stable limit and offset pagination", async () => 
   assert.equal(body.offset, 2);
   assert.equal(body.notices.length, 2);
   assert.equal(body.hasMore, true);
+  assert.deepEqual(body.notices.map((notice: { id: string }) => notice.id), expected.slice(2, 4));
   const last = await apiRequest("/api/notices/published?limit=2&offset=4");
   assert.equal(last.status, 200);
   const lastBody = await last.json();
   assert.equal(lastBody.notices.length, 1);
   assert.equal(lastBody.hasMore, false);
+  const first = await apiRequest("/api/notices/published?limit=2&offset=0");
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  const paginated = [...firstBody.notices, ...body.notices, ...lastBody.notices].map((notice: { id: string }) => notice.id);
+  assert.deepEqual(paginated, expected);
+  assert.equal(new Set(paginated).size, ids.length);
   const invalid = await apiRequest("/api/notices/published?limit=0&offset=-3");
   assert.equal(invalid.status, 200);
   const invalidBody = await invalid.json();

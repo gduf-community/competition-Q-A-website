@@ -151,7 +151,7 @@ export async function listPublishedNotices(limit = 4, offset = 0) {
         ),
       ),
     )
-    .orderBy(desc(competitionNotices.updatedAt))
+    .orderBy(desc(competitionNotices.updatedAt), desc(competitionNotices.id))
     .limit(limit)
     .offset(offset);
 
