@@ -22,7 +22,16 @@ export function toPublicCompetitionSummary(competition: PublicCompetitionSummary
 /** Summary plus public reading fields; never a registration form or internal row. */
 export type PublicCompetitionDetail = PublicCompetitionSummary & Pick<Competition,
   "location" | "coverLabel" | "description" | "highlights" | "timeline" |
-  "faqs" | "attachments" | "relatedQuestions">;
+  "faqs" | "attachments" | "relatedQuestions"> & {
+    /** Additive attachment links; never expose storage keys or buckets. */
+    attachmentLinks: PublicCompetitionAttachmentLink[];
+  };
+
+export interface PublicCompetitionAttachmentLink {
+  id: string;
+  name: string;
+  href: string;
+}
 
 export interface PublicPortalError {
   message: string;

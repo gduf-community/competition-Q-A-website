@@ -1,3 +1,4 @@
+import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 // Run policy, generation checks and audit on every request; cache only the public DTO loader.
 export const dynamic = "force-dynamic";
 import { after } from "next/server";
@@ -9,13 +10,13 @@ import { listVisibleAwards } from "@/server/repositories/award-showcase-reposito
 import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
 import { reportEvent } from "@/lib/server/observability";
 export async function GET(request: Request) {
-  return withApiGuard(request, {scope: "api:homepage:read"}, async ({sessionUser}) => {
-    const [featuredCompetitions, awardShowcaseEntries, hallOfFameEntries] = await getCachedPublicPortalResource("homepage", {}, () => Promise.all([
+  return withPublicReadTiming(request, "homepage", (timedRequest, measure) => withApiGuard(timedRequest, {scope: "api:homepage:read"}, async ({sessionUser}) => {
+    const [featuredCompetitions, awardShowcaseEntries, hallOfFameEntries] = await measure("data", () => getCachedPublicPortalResource("homepage", {}, () => Promise.all([
       listPublicCompetitionSummaries({sort: "featured", limit: 6}), listVisibleAwards(20), getHallOfFameEntries(),
-    ]));
+    ])));
     // Snapshot identity, fields and occurrence time now; after() only performs the write.
     const event = {userId: sessionUser.id, eventType: "view_home", targetType: "portal", sourcePage: "/api/homepage", metadata: {featuredCompetitionCount: featuredCompetitions.length}, createdAt: new Date()};
     after(() => reportEvent(event));
-    return Response.json(await resolvePublicAssetUrls({featuredCompetitions, awardShowcaseEntries, hallOfFameEntries}));
-  });
+    return Response.json(await measure("assets", () => resolvePublicAssetUrls({featuredCompetitions, awardShowcaseEntries, hallOfFameEntries})));
+  }));
 }

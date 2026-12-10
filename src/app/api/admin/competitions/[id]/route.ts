@@ -11,6 +11,7 @@ import { assertCanManageCompetitions } from "@/server/permissions/competition-pe
 import {
   deleteCompetition,
   getCompetitionById,
+  listAdminCompetitionAttachments,
 } from "@/server/repositories/competition-repository";
 import { CompetitionStatusConflictError, updateCompetitionService } from "@/server/services/competition-status-service";
 
@@ -79,7 +80,15 @@ export async function GET(
     }
 
     assertCanManageCompetitions(sessionUser, id);
-    return jsonWithPrivateNoStore({ competition });
+    const attachmentRecords = await listAdminCompetitionAttachments(id);
+    return jsonWithPrivateNoStore({
+      competition: {
+        ...competition,
+        // Stable row references preserve same-name and legacy-key attachments
+        // without recreating their identity or visibility on an ordinary edit.
+        attachments: attachmentRecords.map((item) => `${item.name}|||id:${item.id}`),
+      },
+    });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("当前角色")) {
       return NextResponse.json({ message: error.message }, { status: 403 });

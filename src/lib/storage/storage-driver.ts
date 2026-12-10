@@ -22,6 +22,15 @@ export async function readUploadedFile(storageKey: string, signal?: AbortSignal)
   return readLocalFileByStorageKey(storageKey);
 }
 
+export async function uploadedFileExists(storageKey: string): Promise<boolean> {
+  try {
+    await headUploadedFile(storageKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveUploadedFile(
   input: SaveUploadedFileInput,
 ): Promise<UploadedFileMeta> {
@@ -39,9 +48,9 @@ export async function headUploadedFile(storageKey: string, signal?: AbortSignal)
   return metadata;
 }
 
-export async function readUploadedFileWithMetadata(storageKey: string, signal?: AbortSignal) {
+export async function readUploadedFileWithMetadata(storageKey: string, signal?: AbortSignal, maxBytes?: number) {
   signal?.throwIfAborted();
-  const result = resolveStorageDriver() === "s3" ? await readS3FileWithMetadata(storageKey, signal) : await readLocalFileWithMetadata(storageKey);
+  const result = resolveStorageDriver() === "s3" ? await readS3FileWithMetadata(storageKey, signal, maxBytes) : await readLocalFileWithMetadata(storageKey, signal, maxBytes);
   signal?.throwIfAborted();
   return result;
 }

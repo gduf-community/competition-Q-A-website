@@ -11,6 +11,8 @@ import { buildSecurityAlerts, processSecurityRuleBatch } from "@/server/services
 import { mapSecurityEventRow } from "@/server/repositories/security-event-repository";
 import { securityEvents } from "@/lib/db/schema";
 import { desc } from "drizzle-orm";
+import { applySecurityAction, createSecurityAction, SecurityActionExecutionError } from "@/server/repositories/security-action-repository";
+import { checkIpWhitelisted, invalidateIpWhitelistCache, createIpWhitelistEntry, deleteIpWhitelistEntry, getAccessPolicy, updateAccessPolicy } from "@/server/repositories/security-access-policy-repository";
 
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required; use a disposable loopback *_test database.");
@@ -23,6 +25,88 @@ const setup = new Pool({ connectionString: rawUrl });
 url.pathname = `/${name}`;
 const pool = new Pool({ connectionString: url.toString() });
 let created = false;
+
+test("security actions require a different current administrator and fail closed with atomic audit", async () => {
+  const creator = randomUUID(), reviewer = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'合成提议人\',$3),($2,\'合成复核人\',$4)', [creator, reviewer, `${creator}@example.invalid`, `${reviewer}@example.invalid`]);
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'security_admin','global'),($2,'security_admin','global')", [creator, reviewer]);
+  const creatorSession = (await resolveCurrentSessionUser(creator, 0))!;
+  const reviewerSession = (await resolveCurrentSessionUser(reviewer, 0))!;
+  const action = await createSecurityAction({ actionType: "allow_ip", targetType: "ip", targetValue: "192.0.2.162/32", reason: "合成审计故障演练", ttlSeconds: 60, createdBy: creator });
+  const timestamps = (await pool.query("SELECT expires_at = created_at + ttl_seconds * interval '1 second' AS exact_ttl, updated_at = created_at AS same_snapshot FROM security_actions WHERE id=$1", [action.id])).rows[0];
+  assert.equal(timestamps.exact_ttl, true, "expiry and creation must use the same clock snapshot");
+  assert.equal(timestamps.same_snapshot, true);
+  await assert.rejects(applySecurityAction({ id: action.id, operation: "execute", actor: creatorSession }), (error: unknown) => error instanceof SecurityActionExecutionError && error.status === 403);
+  const trigger = async () => {
+    await pool.query("CREATE FUNCTION issue162_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic mandatory audit failure'; END $$");
+    await pool.query(`CREATE TRIGGER issue162_receipt_failure BEFORE INSERT ON security_action_receipts FOR EACH ROW WHEN (NEW.action_id = '${action.id}') EXECUTE FUNCTION issue162_receipt_failure()`);
+  };
+  const clearTrigger = async () => {
+    await pool.query("DROP TRIGGER IF EXISTS issue162_receipt_failure ON security_action_receipts");
+    await pool.query("DROP FUNCTION IF EXISTS issue162_receipt_failure()");
+  };
+  try {
+    await trigger();
+    await assert.rejects(applySecurityAction({ id: action.id, operation: "execute", actor: reviewerSession }));
+    assert.equal((await pool.query("SELECT status FROM security_actions WHERE id=$1", [action.id])).rows[0].status, "pending");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM ip_whitelist WHERE ip_cidr=$1", [action.targetValue])).rows[0].n, 0);
+    await clearTrigger();
+    const results = await Promise.allSettled([1, 2].map(() => applySecurityAction({ id: action.id, operation: "execute", actor: reviewerSession })));
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+    const rejected = results.find(result => result.status === "rejected") as PromiseRejectedResult;
+    assert.ok(rejected.reason instanceof SecurityActionExecutionError && rejected.reason.status === 409);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM security_action_receipts WHERE action_id=$1", [action.id])).rows[0].n, 1);
+    assert.equal(await checkIpWhitelisted("192.0.2.162"), true);
+    await trigger();
+    await assert.rejects(applySecurityAction({ id: action.id, operation: "rollback", actor: reviewerSession }));
+    assert.equal((await pool.query("SELECT status FROM security_actions WHERE id=$1", [action.id])).rows[0].status, "success");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM ip_whitelist WHERE ip_cidr=$1", [action.targetValue])).rows[0].n, 1);
+    await clearTrigger();
+    const rolledBack = await applySecurityAction({ id: action.id, operation: "rollback", actor: creatorSession });
+    assert.equal(rolledBack.action.status, "rolled_back");
+    assert.equal(await checkIpWhitelisted("192.0.2.162"), false);
+    assert.deepEqual((await pool.query("SELECT status FROM security_action_receipts WHERE action_id=$1 ORDER BY status", [action.id])).rows.map(row => row.status), ["rolled_back", "success"]);
+    await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [reviewer]);
+    const pending = await createSecurityAction({ actionType: "allow_ip", targetType: "ip", targetValue: "192.0.2.163/32", reason: "合成撤权演练", ttlSeconds: 60, createdBy: creator });
+    await assert.rejects(applySecurityAction({ id: pending.id, operation: "execute", actor: reviewerSession }), (error: unknown) => error instanceof SecurityActionExecutionError && error.status === 403);
+  } finally { await clearTrigger(); }
+});
+
+test("whitelist cache never extends an entry beyond its own expiry", async () => {
+  const now = new Date(), expiresAt = new Date(now.getTime() + 5000);
+  await pool.query("INSERT INTO ip_whitelist(ip_cidr,expires_at) VALUES('192.0.2.164/32',$1)", [expiresAt]);
+  invalidateIpWhitelistCache();
+  assert.equal(await checkIpWhitelisted("192.0.2.164", now), true);
+  assert.equal(await checkIpWhitelisted("192.0.2.164", expiresAt), false);
+  await pool.query("INSERT INTO ip_whitelist(ip_cidr,expires_at) VALUES('192.0.2.167/32',$1)", [expiresAt]);
+  invalidateIpWhitelistCache();
+  assert.equal(await checkIpWhitelisted("192.0.2.167", now), true);
+  await pool.query("DELETE FROM ip_whitelist WHERE ip_cidr='192.0.2.167/32'");
+  assert.equal(await checkIpWhitelisted("192.0.2.167", now), false, "another replica's rollback cannot be bypassed by this process's positive cache");
+});
+
+test("security configuration and whitelist removal roll back when mandatory audit fails", async () => {
+  const id = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'合成配置管理员\',$2)', [id, `${id}@example.invalid`]);
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'security_admin','global')", [id]);
+  const actor = (await resolveCurrentSessionUser(id, 0))!;
+  const before = await getAccessPolicy();
+  const entry = await createIpWhitelistEntry({ ipCidr: "192.0.2.165/32", createdBy: id });
+  await pool.query("CREATE FUNCTION issue162_event_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic security audit failure'; END $$");
+  await pool.query("CREATE TRIGGER issue162_event_failure BEFORE INSERT ON security_events FOR EACH ROW WHEN (NEW.event_type IN ('security.access_policy.updated','security.ip_whitelist.deleted')) EXECUTE FUNCTION issue162_event_failure()");
+  try {
+    await assert.rejects(updateAccessPolicy({ enabled: !before.enabled, actor }));
+    assert.equal((await pool.query("SELECT enabled FROM access_policy WHERE id=$1", [before.id])).rows[0].enabled, before.enabled);
+    await assert.rejects(deleteIpWhitelistEntry(entry.id, actor));
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM ip_whitelist WHERE id=$1", [entry.id])).rows[0].n, 1);
+  } finally {
+    await pool.query("DROP TRIGGER issue162_event_failure ON security_events");
+    await pool.query("DROP FUNCTION issue162_event_failure()");
+  }
+  assert.equal((await updateAccessPolicy({ enabled: before.enabled, actor })).enabled, before.enabled);
+  assert.equal(await deleteIpWhitelistEntry(entry.id, actor), true);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM security_events WHERE user_id=$1 AND event_type IN ('security.access_policy.updated','security.ip_whitelist.deleted')", [id])).rows[0].n, 2);
+});
 before(async () => {
   await setup.query(`CREATE DATABASE "${name}"`); created = true;
   process.env.DATABASE_URL = url.toString(); process.env.PG_SSL = "false";

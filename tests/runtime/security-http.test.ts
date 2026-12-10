@@ -1,9 +1,9 @@
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,6 +33,9 @@ const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
 if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
+const sampleDirectory = process.env.TEST_PUBLIC_READ_SAMPLE_DIRECTORY;
+if (sampleDirectory && !path.isAbsolute(sampleDirectory)) throw new Error("Absolute synthetic resource output required");
+const sampleArgs = sampleDirectory ? ["--import", pathToFileURL(path.join(process.cwd(), "scripts/performance-sampler.mjs")).href] : [];
 if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DIRECTORY must be an absolute built Web checkout");
 const origin = webDirectory ? `http://127.0.0.1:${port+1}` : apiOrigin;
 const previewOrigin = `http://127.0.0.1:${port+2}`;
@@ -47,6 +50,40 @@ let databaseCreated = false;
 let storageRoot: string | undefined;
 let serverOutput = "";
 let collectedPoolTimings: string[] | undefined;
+
+const faultFile = process.env.TEST_PUBLIC_READ_FAULT_FILE;
+const suppliedRuntime = process.env.TEST_PUBLIC_READ_API_RUNTIME;
+if (faultFile && (!browserDoneFile || !webDirectory || !suppliedRuntime || port > 64990) || suppliedRuntime && !faultFile) throw new Error("Frozen runtime requires an owned synthetic browser fault fixture");
+let faultRuntimeManifest: { sha: string; payloadSha256: string } | undefined;
+if ([faultFile, suppliedRuntime].some(value => value && !path.isAbsolute(value))) throw new Error("Absolute synthetic diagnostic paths required");
+const faultEvents: Record<string, unknown>[] = [];
+let faultEventsTruncated = false, fixtureStopping = false, restartFor = -1;
+let pendingRestart: Promise<void> | undefined;
+const faultEvent = (record: Record<string, unknown>) => { if (faultEvents.length < 10000) faultEvents.push({ at: new Date().toISOString(), ...record }); else faultEventsTruncated = true; };
+async function readFaultControl() {
+  if (!faultFile) return { mode: "healthy", id: 0 };
+  const info = await stat(faultFile); if (!info.isFile() || info.size > 1024) throw new Error("Finite synthetic fault control required");
+  const value = JSON.parse(await readFile(faultFile, "utf8")) as { mode?: unknown; id?: unknown };
+  const allowed = ["healthy", "gate403", "gate502", "gate503", "gate504", "gateTimeout", "data502", "data503", "data504", "dataTimeout", "notices503", "asset503", "storage503", "noticeStorage503", "offline", "restart"];
+  if (typeof value.mode !== "string" || !allowed.includes(value.mode) || typeof value.id !== "number" || !Number.isSafeInteger(value.id) || value.id < 0 || value.id > 10000) throw new Error("Unknown synthetic fault");
+  return { mode: value.mode, id: value.id };
+}
+function collectDiagnosticOutput(handle: ChildProcess, role: string) {
+  handle.on("error", () => { if (faultFile) faultEvent({ event: "process-error", role }); });
+  for (const stream of [handle.stdout, handle.stderr]) {
+    let pendingLine = "";
+    stream?.on("data", data => {
+      serverOutput = (serverOutput + String(data)).slice(-12000);
+      const lines = (pendingLine + String(data)).split(/\r?\n/); pendingLine = lines.pop()!;
+      for (const line of lines) {
+        if (role === "api" && line.includes('[api:awards:public:timing]') && collectedPoolTimings && collectedPoolTimings.length < 1000) collectedPoolTimings.push(line);
+        const match = /^(\[api:public-read:timing\]|\[web:public-read\]|\[db:pool:acquire\]) (\{.*\})$/.exec(line);
+        if (faultFile && match) try { faultEvent({ event: "timing", role, record: JSON.parse(match[2]) }); } catch { faultEvent({ event: "invalid-timing", role }); }
+      }
+    });
+  }
+}
+
 let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
@@ -103,6 +140,18 @@ const localRateRedis = createServer(async (incoming, response) => {
 before(async () => {
   // Build explicitly first. Never invoke the migration-running application start script.
   await readFile(path.join(runtimeDirectory, ".next", "BUILD_ID"));
+
+  let apiServer = path.join(runtimeDirectory, ".next/standalone/build/api/server.js");
+  if (suppliedRuntime) {
+    const manifest = JSON.parse(await readFile(path.join(suppliedRuntime, "runtime-manifest.json"), "utf8"));
+    if (manifest.unit !== "api" || manifest.repository !== "gduf-community/competition-Q-A-website" || !/^[a-f0-9]{40}$/.test(manifest.sha) || manifest.server !== "build/api/server.js" ||
+        createHash("sha256").update(await readFile(path.join(suppliedRuntime, "runtime.tar.gz"))).digest("hex") !== manifest.payloadSha256) throw new Error("Frozen synthetic runtime identity differs");
+    if (manifest.sha !== process.env.TEST_PUBLIC_READ_API_SHA) throw new Error("Expected frozen synthetic source differs");
+    faultRuntimeManifest = manifest;
+    apiServer = path.join(suppliedRuntime, manifest.server);
+    await readFile(path.join(path.dirname(apiServer), ".next/BUILD_ID"));
+    if (faultFile) faultEvent({ event: "runtime", source: manifest.sha, archiveSha256: manifest.payloadSha256 });
+  }
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
   process.env.DATABASE_URL = dbUrl.toString();
@@ -154,26 +203,89 @@ before(async () => {
   const localRateAddress = localRateRedis.address();
   if (!localRateAddress || typeof localRateAddress === "string") throw new Error("Local Redis fixture did not start");
   const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
-  const serverArgs = [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
-  child = spawn(process.execPath, serverArgs, {
-    windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+
+  let diagnosticStorage: Record<string, string> = {};
+  if (faultFile) {
+    const objectServer = createServer(async (incoming, response) => {
+      try {
+        if (!["GET", "HEAD"].includes(incoming.method ?? "")) { response.writeHead(405).end(); return; }
+        const key = decodeURIComponent(new URL(incoming.url ?? "/", "http://127.0.0.1").pathname).replace(/^\/synthetic\//, "");
+        if (!/^uploads\/(?:public|private)\/(?:award|avatar|club|rich_text)\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(key)) { response.writeHead(404).end(); return; }
+        const control = await readFaultControl();
+        if ((control.mode === "storage503" && key.endsWith(".png")) || (control.mode === "noticeStorage503" && key.endsWith(".html"))) {
+          faultEvent({ event: "storage-failure", id: control.id, mode: control.mode, method: incoming.method, status: 503 });
+          response.writeHead(503, { "content-type": "application/xml" }).end("<Error><Code>ServiceUnavailable</Code></Error>"); return;
+        }
+        const file = path.resolve(storageRoot!, key.slice("uploads/".length));
+        if (!file.startsWith(path.resolve(storageRoot!) + path.sep)) throw new Error("Synthetic object path escaped");
+        let info;
+        try { info = await stat(file); } catch { response.writeHead(404, { "content-type": "application/xml" }).end("<Error><Code>NoSuchKey</Code></Error>"); return; }
+        if (!info.isFile() || info.size > 1024 * 1024) throw new Error("Synthetic object byte cap");
+        const body = await readFile(file);
+        faultEvent({ event: "storage-read", id: control.id, mode: control.mode, method: incoming.method, bytes: body.length, html: key.endsWith(".html") });
+        response.writeHead(200, { "content-type": key.endsWith(".html") ? "text/html; charset=utf-8" : "image/png", "content-length": body.length, etag: '"' + createHash("sha256").update(body).digest("hex") + '"', "last-modified": info.mtime.toUTCString() });
+        response.end(incoming.method === "HEAD" ? undefined : body);
+      } catch { if (!response.headersSent) response.writeHead(503); response.end(); }
+    });
+    await new Promise<void>((resolve, reject) => { objectServer.once("error", reject); objectServer.listen(port + 6, "127.0.0.1", resolve); }); webIngresses.push(objectServer);
+    diagnosticStorage = { UPLOAD_STORAGE_DRIVER: "s3", S3_PROVIDER: "s3", S3_ENDPOINT: "http://127.0.0.1:" + (port + 6), S3_FORCE_PATH_STYLE: "true", S3_REGION: "us-east-1", S3_BUCKET: "synthetic", S3_ACCESS_KEY_ID: "synthetic", S3_SECRET_ACCESS_KEY: "synthetic", AWS_MAX_ATTEMPTS: "1", S3_OBJECT_PREFIX: "uploads" };
+  }
+  const serverArgs = [...sampleArgs, apiServer];
+  const apiSpawnOptions = {
+    windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
+    env: { ...inheritedEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
-      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, OFFICIAL_AWARDS_ENCRYPTION_KEY: "a".repeat(64), NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled) },
-  });
+      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, UPLOAD_MAX_FILE_MB: "20", OFFICIAL_AWARDS_ENCRYPTION_KEY: "a".repeat(64), NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled), ...diagnosticStorage },
+  };
+  child = spawn(process.execPath, serverArgs, apiSpawnOptions);
+
+  let diagnosticApiOrigin = apiOrigin;
+  if (faultFile) {
+    const apiProxy = createServer(async (incoming, response) => {
+      try {
+        const control = await readFaultControl(), route = new URL(incoming.url ?? "/", apiOrigin).pathname;
+        const gate = route === "/api/web/access", data = /^\/api\/awards(?:\/|$)/.test(route);
+        const targeted = control.mode.startsWith("gate") && gate || control.mode.startsWith("data") && data || control.mode === "notices503" && route === "/api/notices/published" || control.mode === "asset503" && route === "/api/portal/assets";
+        if (control.mode === "restart" && gate && restartFor !== control.id) {
+          restartFor = control.id;
+          const previous = child!;
+          const stopped = previous.exitCode === null ? new Promise<void>(resolve => previous.once("exit", () => resolve())) : Promise.resolve();
+          if (previous.exitCode === null) previous.kill(); await stopped;
+          faultEvent({ event: "api-stopped", id: control.id, pid: previous.pid, exitCode: previous.exitCode, signal: previous.signalCode });
+          pendingRestart = (async () => { await delay(2000); if (!fixtureStopping) { child = spawn(process.execPath, serverArgs, apiSpawnOptions); collectDiagnosticOutput(child, "api"); faultEvent({ event: "api-restarted", id: control.id, pid: child.pid }); } })();
+        }
+        if (control.mode === "offline" && gate) { faultEvent({ event: "disconnected", id: control.id }); incoming.socket.destroy(); return; }
+        if (targeted) {
+          if (control.mode.endsWith("Timeout")) {
+            faultEvent({ event: "upstream-delay", id: control.id, mode: control.mode });
+            await new Promise<void>(resolve => { const timer = setTimeout(resolve, gate ? 11000 : 16000); response.once("close", () => { clearTimeout(timer); resolve(); }); });
+          }
+          if (!response.destroyed) { const code = Number(/(403|502|503|504)$/.exec(control.mode)?.[1] ?? 504); faultEvent({ event: "upstream-response", id: control.id, mode: control.mode, status: code }); response.writeHead(code, { "content-type": "application/json", "cache-control": "private, no-store" }).end(JSON.stringify({ message: "Synthetic upstream fault." })); }
+          return;
+        }
+        const upstream = httpRequest({ hostname: "127.0.0.1", port, path: incoming.url, method: incoming.method, headers: { ...incoming.headers, host: new URL(apiOrigin).host } }, result => {
+          if (result.statusCode && result.statusCode >= 400) faultEvent({ event: "real-api-error", id: control.id, status: result.statusCode, requestId: result.headers["x-request-id"] ?? null });
+          response.writeHead(result.statusCode ?? 502, result.headers); result.pipe(response);
+        });
+        upstream.on("error", () => { faultEvent({ event: "upstream-unreachable", id: control.id }); if (!response.headersSent) response.writeHead(502); response.end(); });
+        incoming.on("aborted", () => upstream.destroy()); response.on("close", () => { if (!response.writableEnded) upstream.destroy(); }); incoming.pipe(upstream);
+      } catch { if (!response.headersSent) response.writeHead(503); response.end(); }
+    });
+    await new Promise<void>((resolve, reject) => { apiProxy.once("error", reject); apiProxy.listen(port + 5, "127.0.0.1", resolve); }); webIngresses.push(apiProxy); diagnosticApiOrigin = "http://127.0.0.1:" + (port + 5);
+  }
   if (webDirectory) {
     await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
     // Web starts without any database, authentication or storage management credentials.
     const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
     for (const [release, ingressPort, webPort] of [["trusted", port+1, port+3], ["public", port+2, port+4]] as const) {
-      const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
+      const processHandle = spawn(process.execPath, [...sampleArgs, path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
+        env: {...webEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "web-"+release } : {}), NODE_ENV: "production", API_ORIGIN: diagnosticApiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, HALL_OF_FAME_HIERARCHY_ENABLED: process.env.HALL_OF_FAME_LEVELS_ENABLED, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
       });
       webChildren.push(processHandle);
-      for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
+      collectDiagnosticOutput(processHandle, "web-" + release);
       // Test-only ingress: an explicit synthetic test header selects fixture IPs; browsers use loopback.
       // This loopback fixture is not a third production runtime or proof of Zeabur header behavior.
       const ingress=createServer((incoming,response)=>{
@@ -190,15 +302,7 @@ before(async () => {
       await new Promise<void>((resolve,reject)=>{ingress.once("error",reject);ingress.listen(ingressPort,"127.0.0.1",resolve);}); webIngresses.push(ingress);
     }
   }
-  for (const stream of [child.stdout, child.stderr]) {
-    let pendingLine = "";
-    stream?.on("data", data => {
-      serverOutput = (serverOutput + String(data)).slice(-6000);
-      const lines = (pendingLine + String(data)).split(/\r?\n/);
-      pendingLine = lines.pop()!;
-      for (const line of lines) if (line.includes('[api:awards:public:timing]') && collectedPoolTimings && collectedPoolTimings.length < 1000) collectedPoolTimings.push(line);
-    });
-  }
+  collectDiagnosticOutput(child, "api");
   let spawnError: Error | undefined;
   child.on("error", error => { spawnError = error; });
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -219,6 +323,8 @@ after(async () => {
     }
     if (!complete) console.error("Browser verification window expired; cleaning synthetic data.");
   }
+  fixtureStopping = true;
+  await pendingRestart;
   for (const ingress of webIngresses) {ingress.closeAllConnections();await new Promise<void>((resolve,reject)=>ingress.close(error=>error?reject(error):resolve()));}
   for (const webChild of webChildren) if (webChild.exitCode === null && webChild.signalCode === null) {
     const stopped = new Promise<void>(resolve => webChild.once("exit", () => resolve()));
@@ -231,6 +337,7 @@ after(async () => {
   }
   if (localRateRedis.listening) await new Promise<void>((resolve, reject) => localRateRedis.close(error => error ? reject(error) : resolve()));
   if (syntheticRedis.listening) await new Promise<void>((resolve, reject) => syntheticRedis.close(error => error ? reject(error) : resolve()));
+  if (faultFile) await writeFile(faultFile + ".events.json", JSON.stringify({ events: faultEvents, truncated: faultEventsTruncated }));
   const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
   await globals.__competitionPool?.end(); delete globals.__competitionPool; delete globals.__competitionDb;
   await pool.end();
@@ -548,6 +655,7 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   const edit = {
     expectedRevision: 1, displayName: "合成维护成员", memberStatus: "honorary",
     status: "active", displayOrder: 50, tag: "合成标签", bio: "合成简介",
+    honorTitle: " 合成老师称号 ", awardProject: "合成代表奖项",
   };
   assert.equal((await call(path, adminCookie, "PUT", { ...edit, level: 2 })).status, 400);
   assert.equal((await call(path, supervisor.cookie, "PUT", edit)).status, 403);
@@ -558,6 +666,11 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   assert.equal(active.revision, 2);
   assert.equal(active.level, 1);
   assert.equal(active.memberStatus, "honorary");
+  assert.equal(active.honorTitle, "合成老师称号");
+  assert.equal(active.awardProject, "合成代表奖项");
+  assert.equal((await call("/api/me/hall-of-fame", member.cookie, "PUT", {
+    tag: "合成标签", expectedRevision: 2, honorTitle: "越权修改",
+  })).status, 400);
   assert.equal(active.milestones?.length, 1);
   const list = await call("/api/admin/hall-of-fame?level=1&memberStatus=honorary&status=active", supervisor.cookie);
   const filtered = adminHallOfFameListResponseSchema.parse(await list.json());
@@ -637,10 +750,26 @@ test("hall of fame 193 directory keeps three full groups and revalidates public 
   const { rows: [{ id }] } = await pool.query("SELECT id FROM hall_of_fame_entry WHERE user_id=$1", [member]);
   await pool.query(`INSERT INTO hall_of_fame_milestone(entry_id,event_type,from_level,to_level,achievement_year,event_year,reason)
     VALUES($1,'inducted',NULL,1,2023,2024,'合成履历一'),($1,'promoted',1,2,2024,2025,'合成历史晋级')`, [id]);
+  await pool.query("UPDATE hall_of_fame_entry SET honor_title='合成公开称号',award_project='合成公开项目' WHERE id=$1", [id]);
   const profilePath = `/api/profiles/${member}`;
   const profile = schemas.publicProfileResponseSchema.parse(await (await apiRequest(profilePath)).json()).profile;
   assert.equal(profile.college, "合成展示学院");
   assert.equal(profile.hallOfFame.milestones?.length, 2);
+  assert.equal(profile.hallOfFame.honorTitle, "合成公开称号");
+  const publicCard = (await level()).members.find(item => item.userId === member);
+  assert.equal(publicCard?.honorTitle, "合成公开称号");
+  assert.equal(publicCard?.awardProject, "合成公开项目");
+  if (webDirectory) {
+    const wall = await request("/hall-of-fame");
+    assert.equal(wall.status, 200);
+    const wallHtml = await wall.text();
+    assert.match(wallHtml, /地英/);
+    assert.match(wallHtml, /合成公开称号/);
+    assert.match(wallHtml, /合成公开项目/);
+    const detail = await request(`/hall-of-fame/people/${member}`);
+    assert.equal(detail.status, 200);
+    assert.match(await detail.text(), /合成公开项目/);
+  }
   const defaultEntry = schemas.hallOfFameEntriesResponseSchema.parse(await (await apiRequest(path)).json())
     .entries.find(item => item.userId === member);
   assert.equal(defaultEntry?.userName, profile.name);
@@ -653,10 +782,14 @@ test("hall of fame 193 directory keeps three full groups and revalidates public 
   const privateProfile = schemas.publicProfileResponseSchema.parse(await (await apiRequest(profilePath)).json()).profile;
   assert.equal(privateProfile.college, null);
   assert.equal(privateProfile.hallOfFame.tag, "");
+  assert.equal(privateProfile.hallOfFame.honorTitle, null);
   assert.equal((await level()).members.find(m => m.userId === member)?.displayCollege, null);
   await pool.query("UPDATE hall_of_fame_entry SET status='hidden' WHERE id=$1", [id]);
   assert.equal((await apiRequest(profilePath)).status, 404);
   assert.equal((await names()).levels[1].totalCount, 22);
+  if (webDirectory) {
+    assert.equal((await request(`/hall-of-fame/people/${member}`)).status, 404);
+  }
   const legacy = await piiOperator([]);
   await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'旧成员','active')", [legacy.id]);
   assert.equal((await apiRequest(namesPath)).status, 503);
@@ -1437,6 +1570,19 @@ test("actual club and experience adapters retain ownership, conflict status and 
 
 test("security reads, writes and actions retain authorization, TTL, receipt and rollback", async () => {
   const adminHeaders = { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const reviewer = await piiOperator([{ role: "security_admin" }]);
+  const reviewerHeaders = { ...adminHeaders, cookie: reviewer.cookie };
+  for (const [route, method] of [["actions", "POST"], ["ip-whitelist", "POST"], ["access-policy", "PATCH"]] as const) {
+    const response = await apiRequest("/api/admin/security/" + route, { method, headers: adminHeaders, body: " ".repeat(1024 * 1024 + 1) });
+    assert.equal(response.status, 413, route); assertSecurity(response, true);
+  }
+  const indefinite = await request("/api/admin/security/actions", { method: "POST", headers: adminHeaders, body: JSON.stringify({ actionType: "allow_ip", targetType: "ip", targetValue: "192.0.2.168/32", reason: "合成无期限放行", ttlSeconds: 0 }) });
+  assert.equal(indefinite.status, 400);
+  const proposed = await request("/api/admin/security/ip-whitelist", { method: "POST", headers: adminHeaders, body: JSON.stringify({ ipCidr: "192.0.2.166/32", remark: "合成兼容入口申请" }) });
+  assert.equal(proposed.status, 201);
+  const proposal = await proposed.json();
+  assert.equal(proposal.pendingApproval, true); assert.equal(proposal.action.status, "pending"); assert.equal(proposal.item, undefined);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM ip_whitelist WHERE ip_cidr='192.0.2.166/32'")).rows[0].n, 0);
   const studentHeaders = { ...adminHeaders, cookie: studentCookie };
   for (const route of ["situation/overview", "situation/map", "situation/events", "access-policy", "ip-whitelist", "actions", "events", "alerts"]) {
     const denied = await request("/api/admin/security/" + route, { headers: studentHeaders });
@@ -1459,8 +1605,10 @@ test("security reads, writes and actions retain authorization, TTL, receipt and 
     const denied = await request(actionPath + "/" + operation, { method: "POST", headers: studentHeaders, body: "{}" });
     assert.equal(denied.status, 403); assertSecurity(denied, true);
   }
-  const executed = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: JSON.stringify({detail:"合成执行"}) });
-  assert.equal(executed.status, 200); assertSecurity(executed, true);
+  const selfApproved = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: "{}" });
+  assert.equal(selfApproved.status, 403); assertSecurity(selfApproved, true);
+  const executed = await request(actionPath + "/execute", { method: "POST", headers: reviewerHeaders, body: JSON.stringify({detail:"合成执行"}) });
+  assert.equal(executed.status, 200, await executed.clone().text()); assertSecurity(executed, true);
   const execution = await executed.json();
   assert.equal(execution.action.status, "success"); assert.equal(execution.receipt.status, "success");
   const whitelistId = execution.action.metadata.whitelist_entry_id;
@@ -1630,6 +1778,372 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
 
 
 
+test("public competition attachment links only expose existing public files", async () => {
+  assert.ok(storageRoot);
+  const competitionId = randomUUID();
+  const draftId = randomUUID();
+  const publicId = randomUUID();
+  const adminOnlyId = randomUUID();
+  const missingId = randomUUID();
+  const storageKey = `uploads/public/competition/${competitionId}/${publicId}.txt`;
+  const filePath = path.join(storageRoot, "public", "competition", competitionId, `${publicId}.txt`);
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, "public attachment body", "utf8");
+
+  await pool.query(
+    "INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP附件比赛','数学','registration_open','摘要','学院','individual',1)",
+    [competitionId],
+  );
+  await pool.query(
+    "INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP附件草稿','数学','draft','摘要','学院','individual',1)",
+    [draftId],
+  );
+  for (const [id, visibility, name, key] of [
+    [publicId, "public", "公开附件.txt", storageKey],
+    [adminOnlyId, "admin_only", "内部附件.txt", `uploads/public/competition/${competitionId}/${adminOnlyId}.txt`],
+  ] as const) {
+    await pool.query(
+      "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,$3,$4,'text/plain',21,$5)",
+      [id, competitionId, name, key, visibility],
+    );
+  }
+  await pool.query(
+    "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'草稿附件.txt',$3,'text/plain',1,'public')",
+    [missingId, draftId, `uploads/public/competition/${draftId}/${missingId}.txt`],
+  );
+
+  const untracked = await apiRequest(
+    `/api/portal/competitions/${competitionId}?trackView=0`,
+  );
+  assert.equal(untracked.status, 200);
+  const [{ count: initialViewEvents }] = (
+    await pool.query(
+      "SELECT count(*)::int AS count FROM event_log WHERE event_type='view_competition_detail' AND target_id=$1",
+      [competitionId],
+    )
+  ).rows;
+  assert.equal(initialViewEvents, 0);
+
+  const detail = await apiRequest(`/api/portal/competitions/${competitionId}`);
+  assert.equal(detail.status, 200);
+  const body = await detail.json();
+  assert.equal(body.competition.attachments.length, 1);
+  assert.equal(body.competition.attachments[0], "公开附件.txt");
+  assert.equal(body.competition.attachmentLinks[0].id, publicId);
+  assert.equal(body.competition.attachmentLinks[0].name, "公开附件.txt");
+  assert.match(body.competition.attachmentLinks[0].href, new RegExp(`/attachments/${publicId}$`));
+  assert.equal("storageKey" in body.competition.attachmentLinks[0], false);
+  assert.equal(JSON.stringify(body).includes("admin_only"), false);
+  assert.equal(JSON.stringify(body).includes("内部附件.txt"), false);
+  const normal = await apiRequest(`/api/competitions/${competitionId}`, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(normal.status, 200);
+  const normalBody = await normal.json();
+  assert.deepEqual(normalBody.competition.attachments, ["公开附件.txt"]);
+  assert.equal(JSON.stringify(normalBody).includes("内部附件.txt"), false);
+
+  const downloaded = await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${publicId}`);
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get("content-type") ?? "", /text\/plain/);
+  assert.match(downloaded.headers.get("content-disposition") ?? "", /^attachment;/);
+  assert.match(downloaded.headers.get("cache-control") ?? "", /no-store/);
+  assert.equal(await downloaded.text(), "public attachment body");
+  // The database's original size must not authorize a larger stored object.
+  await truncate(filePath, 20 * 1024 * 1024 + 1);
+  const oversized = await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${publicId}`);
+  assert.equal(oversized.status, 503);
+  assertSecurity(oversized, true);
+  await writeFile(filePath, "public attachment body", "utf8");
+  const recovered = await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${publicId}`);
+  assert.equal(recovered.status, 200);
+  assert.equal(await recovered.text(), "public attachment body");
+  const head = await apiRequest(
+    `/api/portal/competitions/${competitionId}/attachments/${publicId}`,
+    { method: "HEAD" },
+  );
+  assert.equal(head.status, 200, await head.clone().text());
+
+  for (const id of [adminOnlyId, missingId, randomUUID()]) {
+    assert.equal(
+      (await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${id}`)).status,
+      404,
+      id,
+    );
+  }
+  assert.equal(
+    (await apiRequest(`/api/portal/competitions/${draftId}/attachments/${missingId}`)).status,
+    404,
+  );
+});
+
+test("admin competition edits preserve same-name attachment identities and legacy visibility", async () => {
+  const competitionId = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'附件身份回归','数学','registration_open','摘要','学院','individual',1)", [competitionId]);
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const legacyKey = `competition/${competitionId}/legacy.pdf`;
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key,visibility) VALUES($1,$4,'同名.pdf',$5,'public'),($2,$4,'同名.pdf',$6,'admin_only'),($3,$4,'历史.pdf',$7,'admin_only')", [
+    ...ids, competitionId, `uploads/public/competition/${competitionId}/first.pdf`, `uploads/public/competition/${competitionId}/second.pdf`, legacyKey,
+  ]);
+  const stored = async () => (await pool.query("SELECT id,name,storage_key,visibility,mime_type,size_bytes,created_at FROM competition_attachment WHERE competition_id=$1 ORDER BY id", [competitionId])).rows;
+  const before = await stored();
+  const detail = await request(`/api/admin/competitions/${competitionId}`, { headers: { cookie: adminCookie } });
+  assert.equal(detail.status, 200);
+  const attachments = (await detail.json()).competition.attachments;
+  assert.equal(attachments.length, 3);
+  assert.ok(attachments.every((value: string) => value.includes("|||id:")));
+  for (const values of [[...attachments, attachments[0]], attachments.map((value: string) => value.startsWith("历史.pdf|||") ? `历史.pdf|||${legacyKey}` : value)]) {
+    const edited = await request(`/api/admin/competitions/${competitionId}`, {
+      method: "PATCH", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" },
+      body: JSON.stringify({ title: "仅修改标题", attachments: values }),
+    });
+    assert.equal(edited.status, 200, await edited.clone().text());
+    assert.deepEqual(await stored(), before);
+  }
+  const aliasId = randomUUID();
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key,visibility) VALUES($1,$2,'历史别名.pdf',$3,'public')", [aliasId, competitionId, `uploads/${legacyKey}`]);
+  const aliasesBefore = await stored();
+  const legacyValues = aliasesBefore.map(row => `${row.name}|||${row.storage_key}`);
+  const save = (values: string[], title: string) => request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" },
+    body: JSON.stringify({ title, attachments: values }),
+  });
+  const legacySave = await save(legacyValues, "历史表单保存");
+  assert.equal(legacySave.status, 200, await legacySave.clone().text());
+  assert.deepEqual(await stored(), aliasesBefore);
+  const ambiguous = legacyValues.map(value => value.startsWith("历史.pdf|||") ? `历史.pdf|||${legacyKey.replaceAll("/", "\\")}` : value);
+  assert.equal((await save(ambiguous, "不能提交的标题")).status, 400);
+  assert.deepEqual(await stored(), aliasesBefore);
+  assert.equal((await pool.query("SELECT title FROM competition WHERE id=$1", [competitionId])).rows[0].title, "历史表单保存");
+  await pool.query("INSERT INTO competition_attachment(competition_id,name,storage_key,visibility) VALUES($1,'重复引用.pdf',$2,'admin_only')", [competitionId, `uploads/${legacyKey}`]);
+  const duplicateBefore = await stored();
+  const stableDetail = await request(`/api/admin/competitions/${competitionId}`, { headers: { cookie: adminCookie } });
+  const stableValues = (await stableDetail.json()).competition.attachments;
+  assert.equal((await save(stableValues, "稳定ID保存")).status, 200);
+  assert.deepEqual(await stored(), duplicateBefore);
+  assert.equal((await save(duplicateBefore.map(row => `${row.name}|||${row.storage_key}`), "不能提交的旧键标题")).status, 400);
+  assert.deepEqual(await stored(), duplicateBefore);
+  assert.equal((await pool.query("SELECT title FROM competition WHERE id=$1", [competitionId])).rows[0].title, "稳定ID保存");
+
+  const seedId = randomUUID();
+  const seedKey = "seed/programming-contest-2026/校赛题单.pdf";
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key,visibility) VALUES($1,$2,'种子附件.pdf',$3,'admin_only')", [seedId, competitionId, seedKey]);
+  const seededDetail = await request(`/api/admin/competitions/${competitionId}`, { headers: { cookie: adminCookie } });
+  const seededValues = (await seededDetail.json()).competition.attachments.map((value: string) => value.startsWith("种子附件.pdf|||") ? `种子附件改名.pdf|||${seedKey}` : value);
+  assert.equal((await save(seededValues, "旧种子表单重命名")).status, 200);
+  const seeded = (await stored()).find(row => row.id === seedId);
+  assert.ok(seeded);
+  assert.equal(seeded.name, "种子附件改名.pdf");
+  assert.equal(seeded.storage_key, seedKey);
+  assert.equal(seeded.visibility, "admin_only");
+  assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${seedId}`)).status, 404);
+
+});
+
+test("admin upload writes the competition attachment key used by the public download", async () => {
+  const competitionId = randomUUID();
+  await pool.query(
+    "INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP上传附件比赛','数学','registration_open','摘要','学院','individual',1)",
+    [competitionId],
+  );
+  const upload = new FormData();
+  upload.set("scope", "competition");
+  upload.set("competitionId", competitionId);
+  upload.append(
+    "files",
+    new File(["%PDF-1.4\nsynthetic upload\n%%EOF"], "upload-attachment.pdf", {
+      type: "application/pdf",
+    }),
+  );
+  const uploaded = await request("/api/uploads", {
+    method: "POST",
+    headers: { origin, cookie: adminCookie, "x-csrf-token": csrf },
+    body: upload,
+  });
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const uploadedFile = (await uploaded.json()).files[0];
+  assert.match(uploadedFile.storageKey, /^uploads\/public\/competition\//);
+  assert.equal(uploadedFile.mimeType, "application/pdf");
+  const placeholderId = randomUUID();
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key) VALUES($1,$2,'上传附件.pdf','')", [placeholderId, competitionId]);
+  const adminOnlyAttachmentId = randomUUID();
+  await pool.query(
+    "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'内部旧附件.txt',$3,'text/plain',1,'admin_only')",
+    [
+      adminOnlyAttachmentId,
+      competitionId,
+      `uploads/public/competition/${competitionId}/${adminOnlyAttachmentId}.txt`,
+    ],
+  );
+
+  const updated = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [`上传附件.pdf|||id:${placeholderId}`, `上传附件.pdf|||${uploadedFile.storageKey}`, "内部旧附件.txt"],
+    }),
+  });
+  assert.equal(updated.status, 200, await updated.clone().text());
+  const [{ visibility }] = (
+    await pool.query(
+      "SELECT visibility FROM competition_attachment WHERE id=$1::uuid",
+      [adminOnlyAttachmentId],
+    )
+  ).rows;
+  assert.equal(visibility, "admin_only");
+  assert.equal(
+    (await apiRequest(
+      `/api/portal/competitions/${competitionId}/attachments/${adminOnlyAttachmentId}`,
+    )).status,
+    404,
+  );
+  const adminDetail = await request(`/api/admin/competitions/${competitionId}`, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(adminDetail.status, 200);
+  const adminAttachments = (await adminDetail.json()).competition.attachments;
+  const encodedAdminOnly = adminAttachments.find((value: string) =>
+    value.startsWith("内部旧附件.txt|||"),
+  );
+  assert.ok(encodedAdminOnly);
+  const renamed = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        encodedAdminOnly.replace("内部旧附件.txt", "内部改名附件.txt"),
+      ],
+    }),
+  });
+  assert.equal(renamed.status, 200, await renamed.clone().text());
+  const [{ id: renamedId, visibility: renamedVisibility }] = (
+    await pool.query(
+      "SELECT id,visibility FROM competition_attachment WHERE id=$1::uuid",
+      [adminOnlyAttachmentId],
+    )
+  ).rows;
+  assert.equal(renamedId, adminOnlyAttachmentId);
+  assert.equal(renamedVisibility, "admin_only");
+
+  const legacyAdminOnlyId = randomUUID();
+  await pool.query(
+    "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'旧版空key附件.txt','','text/plain',1,'admin_only')",
+    [legacyAdminOnlyId, competitionId],
+  );
+  const legacyDetail = await request(`/api/admin/competitions/${competitionId}`, {
+    headers: { cookie: adminCookie },
+  });
+  const legacyAttachments = (await legacyDetail.json()).competition.attachments;
+  const encodedLegacy = legacyAttachments.find((value: string) =>
+    value.startsWith("旧版空key附件.txt|||id:"),
+  );
+  assert.ok(encodedLegacy);
+  const renamedLegacy = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        "内部改名附件.txt",
+        encodedLegacy.replace("旧版空key附件.txt", "旧版空key附件-改名.txt"),
+      ],
+    }),
+  });
+  assert.equal(renamedLegacy.status, 200, await renamedLegacy.clone().text());
+  const [{ id: legacyIdAfter, visibility: legacyVisibility }] = (
+    await pool.query(
+      "SELECT id,visibility FROM competition_attachment WHERE id=$1::uuid",
+      [legacyAdminOnlyId],
+    )
+  ).rows;
+  assert.equal(legacyIdAfter, legacyAdminOnlyId);
+  assert.equal(legacyVisibility, "admin_only");
+
+  const collision = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        `同名对象.txt|||${uploadedFile.storageKey}`,
+      ],
+    }),
+  });
+  assert.equal(collision.status, 200, await collision.clone().text());
+
+  const detail = await apiRequest(`/api/portal/competitions/${competitionId}`);
+  assert.equal(detail.status, 200);
+  const attachment = (await detail.json()).competition.attachmentLinks.find(
+    (item: { name: string }) => item.name === "上传附件.pdf",
+  );
+  assert.ok(attachment);
+  assert.match(attachment.href, /\/attachments\/[0-9a-f-]+$/);
+  assert.equal(JSON.stringify(attachment).includes(uploadedFile.storageKey), false);
+
+  const downloaded = await apiRequest(attachment.href);
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get("content-type") ?? "", /application\/pdf/);
+  assert.match(await downloaded.text(), /synthetic upload/);
+});
+
+test("published notices expose stable limit and offset pagination", async () => {
+  const ids = Array.from({ length: 5 }, () => randomUUID()).sort();
+  const expected = [...ids].reverse();
+  for (let index = 0; index < ids.length; index++) {
+    await pool.query(
+      "INSERT INTO competition_notice(id,title,content,status,priority,delivery_scope,allow_popup,published_at,updated_at) VALUES($1::uuid,$2,'paginated notice','published','normal','global',false,now(),$3::timestamptz)",
+      [ids[index], `HTTP 分页通知 ${index + 1}`, "2026-12-10T00:00:00.000Z"],
+    );
+  }
+  const page = await apiRequest("/api/notices/published?limit=2&offset=2");
+  assert.equal(page.status, 200);
+  const body = await page.json();
+  assert.equal(body.total, 5);
+  assert.equal(body.limit, 2);
+  assert.equal(body.offset, 2);
+  assert.equal(body.notices.length, 2);
+  assert.equal(body.hasMore, true);
+  assert.deepEqual(body.notices.map((notice: { id: string }) => notice.id), expected.slice(2, 4));
+  const last = await apiRequest("/api/notices/published?limit=2&offset=4");
+  assert.equal(last.status, 200);
+  const lastBody = await last.json();
+  assert.equal(lastBody.notices.length, 1);
+  assert.equal(lastBody.hasMore, false);
+  const first = await apiRequest("/api/notices/published?limit=2&offset=0");
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  const paginated = [...firstBody.notices, ...body.notices, ...lastBody.notices].map((notice: { id: string }) => notice.id);
+  assert.deepEqual(paginated, expected);
+  assert.equal(new Set(paginated).size, ids.length);
+  const invalid = await apiRequest("/api/notices/published?limit=0&offset=-3");
+  assert.equal(invalid.status, 200);
+  const invalidBody = await invalid.json();
+  assert.equal(invalidBody.limit, 20);
+  assert.equal(invalidBody.offset, 0);
+  assert.equal(invalidBody.notices.length, 5);
+});
+
 test("split gateway preserves Auth.js login/logout multi-cookie and multipart upload", {skip: !webDirectory}, async () => {
   const {hash} = await import("bcryptjs");
   const userId=randomUUID(), email=userId+"@example.invalid", password="synthetic-http-password-81";
@@ -1776,15 +2290,22 @@ test("split management Web preserves all existing page routes and API-owned capa
 });
 
 
-test("public image DTOs normalize legacy origins, serve source bytes and reject stale versions", async () => {
+test("public image DTOs normalize legacy origins, serve source bytes and reject stale versions", async (t) => {
   const user=randomUUID(), competition=randomUUID(), award=randomUUID(), content=randomUUID();
+  // The browser harness keeps this fixture until the disposable database is dropped.
+  // Normal suite execution must not leak its explicit year into later aggregate checks.
+  if (!browserDoneFile) t.after(async () => {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [award]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competition]);
+  });
   const club=clubsData[0].id;
+  const thumbKey=`uploads/public/award/${competition}/thumb.png`, largeKey=`uploads/public/award/${competition}/large.png`;
   const awardKey=`uploads/public/award/${competition}/legacy.png`, replacementKey=`uploads/public/award/${competition}/replacement.png`;
   const clubKey=`uploads/public/club/${club}/consumer-${content}.png`, brokenKey=`uploads/public/club/${club}/missing-${content}.png`, badKey=`uploads/public/club/${club}/invalid-${content}.png`;
   const avatar=`uploads/private/avatar/user-${user}/avatar.png`;
   const {default:sharp}=await import("sharp");
   const bytes=await sharp({create:{width:64,height:32,channels:3,background:"#2860a0"}}).png().toBuffer();
-  for(const key of [awardKey,replacementKey,clubKey,avatar,badKey]) {
+  for(const key of [awardKey,thumbKey,largeKey,replacementKey,clubKey,avatar,badKey]) {
     const file=path.join(storageRoot!,key.slice("uploads/".length)); await mkdir(path.dirname(file),{recursive:true});
     await writeFile(file,key===badKey?Buffer.from("synthetic invalid image bytes"):bytes);
   }
@@ -1792,29 +2313,48 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   await pool.query('INSERT INTO "user"(id,name,email,image) VALUES($1,$2,$3,$4)',[user,"图片合成人物",user+"@example.invalid",legacy(avatar)]);
   await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status) VALUES($1,'素材公开人物','active')",[user]);
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'图片合成比赛','合成','摘要','学院','upcoming')",[competition]);
-  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES($1,$2,$3,'旧证书图片消费',$4,'approved',true)",[award,user,competition,legacy(awardKey)]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage,image_thumb_url,image_large_url,award_year) VALUES($1,$2,$3,'旧证书图片消费',$4,'approved',true,$5,$6,2030)",[award,user,competition,legacy(awardKey),legacy(thumbKey),legacy(largeKey)]);
   await pool.query("INSERT INTO club_content(id,club_slug,author_id,content_type,title,content,cover_image,cover_images_json,status) VALUES($1,$2,$3,'activity','图片消费合成社团',$4,$5,$6,'published')",[content,club,user,`<p>合法历史正文图片</p><img src="${legacy(clubKey)}" alt="正文素材"/>`,brokenKey,JSON.stringify([clubKey,badKey])]);
   const detail=await (await apiRequest("/api/awards/"+award)).json();
   const image=detail.award.imageUrl; assert.ok(image.startsWith("/api/portal/assets?")); assert.ok(!image.includes("retired.example.invalid"));
+  const sourceURLs=detail.award.imageSources.map((source:{maxDimension:number;imageUrl:string})=>source.imageUrl);
+  assert.deepEqual(detail.award.imageSources.map((source:{maxDimension:number})=>source.maxDimension),[320,960,1920]);
+  assert.ok(sourceURLs.every((url:string)=>url.startsWith("/api/portal/assets?")&&!url.includes("retired.example.invalid")));
+  const candidates=(await (await apiRequest(`/api/awards/years/2030/${competition}?page=1`)).json()).awards.find((row:{id:string})=>row.id===award).imageSources;
+  assert.deepEqual(candidates,detail.award.imageSources);
   const hall=await (await apiRequest("/api/hall-of-fame")).json(); assert.ok(hall.entries.find((row:{userId:string})=>row.userId===user).userImage.startsWith("/api/portal/assets?"));
   const profile=await (await apiRequest("/api/profiles/"+user)).json(); assert.ok(profile.profile.image.startsWith("/api/portal/assets?"));
   const clubData=(await (await apiRequest(`/api/clubs/${club}/contents/${content}`)).json()).data;
   assert.match(clubData.content, /src="\/api\/portal\/assets\?/); assert.ok(!clubData.content.includes("retired.example.invalid"));
-  for(const url of [image,clubData.coverImages[0],profile.profile.image]) {
+  for(const url of [...sourceURLs,clubData.coverImages[0],profile.profile.image]) {
     const response=await request(url); assert.equal(response.status,200); assertSecurity(response);
     assert.equal(response.headers.get("content-type"),"image/png"); assert.equal(response.headers.get("cache-control"),"public, max-age=0, must-revalidate");
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+    const tag = response.headers.get("etag"); assert.ok(tag);
+    const cached = await request(url, { headers: { "if-none-match": `"other,opaque", ${tag}` } });
+    assert.equal(cached.status, 304); assert.equal((await cached.arrayBuffer()).byteLength, 0);
+    assert.equal(cached.headers.get("etag"), tag);
+    assert.equal(cached.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+    const timing = cached.headers.get("server-timing") ?? "";
+    if (webDirectory) assert.match(timing, /, bff;dur=\d+(?:\.\d+)?$/);
+    const apiTiming = webDirectory ? timing.replace(/, bff;dur=\d+(?:\.\d+)?$/, "") : timing;
+    assert.match(apiTiming, /^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*$/);
+    const invalid = await request(url, { headers: { "if-none-match": `*, ${tag}` } });
+    assert.equal(invalid.status, 200); assert.deepEqual(Buffer.from(await invalid.arrayBuffer()), bytes);
     if(webDirectory) { const preview=await fetch(previewOrigin+url,{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(preview.status,200); assert.equal(preview.headers.get("set-cookie"),null); assert.deepEqual(Buffer.from(await preview.arrayBuffer()),bytes); }
   }
   assert.equal((await request(clubData.coverImage)).status,404);
   assert.equal((await request(clubData.coverImages[1])).status,415);
   await pool.query("UPDATE award_certificate SET image_url=$2,updated_at=now() WHERE id=$1",[award,legacy(replacementKey)]);
-  const replaced=(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl; assert.notEqual(replaced,image);
+  const replacement=(await (await apiRequest("/api/awards/"+award)).json()).award;
+  const replaced=replacement.imageUrl; assert.notEqual(replaced,image);
+  for(const url of sourceURLs)assert.equal((await request(url)).status,404);
   assert.equal((await request(image)).status,404); assert.equal((await request(replaced)).status,200);
   await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[award]);
+  for(const source of replacement.imageSources)assert.equal((await request(source.imageUrl)).status,404);
   assert.equal((await request(replaced)).status,404); assert.equal((await apiRequest("/api/awards/"+award)).status,404);
   await pool.query("UPDATE award_certificate SET status='approved',updated_at=now() WHERE id=$1",[award]);
-  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
+  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,storageRoot,runtime:faultRuntimeManifest??null,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage,serverPids:{api:child?.pid,web:webChildren.map(processHandle=>processHandle.pid)}}));
 });
 
 test("award member endpoints enforce object-level authorization and strict member validation", async () => {
@@ -2135,6 +2675,143 @@ test("award gallery excludes metadata when withdrawal commits between certificat
   }
 });
 
+test("public asset byte reads reject stored objects above the upload budget and recover without changing eligibility", async () => {
+  assert.ok(storageRoot);
+  const competition = randomUUID(), id = randomUUID();
+  const storageKey = `uploads/public/award/${competition}/bounded.png`;
+  const parent = path.join(storageRoot, "public", "award", competition);
+  const file = path.join(parent, "bounded.png");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  await mkdir(parent, { recursive: true }); await writeFile(file, png);
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'字节上限合成比赛','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,image_url) VALUES($1,$2,$3,'字节上限合成比赛','approved',$4)", [id, studentId, competition, storageKey]);
+  try {
+    const detail = await apiRequest("/api/awards/" + id); assert.equal(detail.status, 200);
+    const asset = (await detail.json()).award.imageUrl;
+    await truncate(file, 20 * 1024 * 1024 + 1);
+    const oversized = await apiRequest(asset);
+    assert.equal(oversized.status, 503);
+    assert.deepEqual(await oversized.json(), { code: "UNAVAILABLE" });
+    assertSecurity(oversized, true);
+    await writeFile(file, png);
+    const recovered = await apiRequest(asset);
+    assert.equal(recovered.status, 200);
+    assert.deepEqual(Buffer.from(await recovered.arrayBuffer()), png);
+    const tag = recovered.headers.get("etag"); assert.ok(tag);
+    const conditional = () => request(asset, { headers: { "if-none-match": tag } });
+    assert.equal((await conditional()).status, 304);
+    await pool.query("ALTER TABLE award_certificate RENAME COLUMN updated_at TO unavailable_conditional_version");
+    try { assert.equal((await conditional()).status, 503, "a cached representation cannot hide DB failure"); }
+    finally { await pool.query("ALTER TABLE award_certificate RENAME COLUMN unavailable_conditional_version TO updated_at"); }
+    assert.equal((await conditional()).status, 304);
+    await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+    assert.equal((await apiRequest(asset)).status, 404);
+    assert.equal((await conditional()).status, 404);
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competition]);
+  }
+});
+
+test("award homepage and detail distinguish empty or missing data from database, member and asset failures", async () => {
+  const competition = randomUUID(), id = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'故障语义合成比赛','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,show_on_homepage,image_url) VALUES($1,$2,$3,'故障语义合成比赛','approved',true,$4)",
+    [id, studentId, competition, `uploads/public/award/${competition}/error-fixture.png`]);
+  const succeeds = async () => {
+    const home = await apiRequest("/api/homepage");
+    assert.equal(home.status, 200);
+    assert.ok((await home.json()).awardShowcaseEntries.some((award: { id: string }) => award.id === id));
+    const detail = await apiRequest("/api/awards/" + id);
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).award.id, id);
+  };
+  try {
+    await succeeds();
+    const faults = [
+      ["ALTER TABLE award_certificate RENAME TO unavailable_award_http_fixture", "ALTER TABLE unavailable_award_http_fixture RENAME TO award_certificate", "data", "query"],
+      ["ALTER TABLE award_certificate_member RENAME TO unavailable_member_http_fixture", "ALTER TABLE unavailable_member_http_fixture RENAME TO award_certificate_member", "data", "query"],
+      ["ALTER TABLE award_certificate RENAME COLUMN updated_at TO unavailable_asset_version_fixture", "ALTER TABLE award_certificate RENAME COLUMN unavailable_asset_version_fixture TO updated_at", "assets", "assets"],
+    ];
+    for (const [breakSql, restoreSql, homePhase, detailPhase] of faults) {
+      // Invalidate the successful homepage generation before injecting a failure;
+      // recovery then exercises the very same failed generation, not a fresh key.
+      await pool.query("UPDATE award_certificate SET updated_at=clock_timestamp() WHERE id=$1", [id]);
+      await pool.query(breakSql);
+      try {
+        for (const [route, phase] of [["/api/homepage", homePhase], ["/api/awards/" + id, detailPhase]]) {
+          const failed = await apiRequest(route);
+          assert.equal(failed.status, 500, route);
+          assertSecurity(failed, true);
+          assert.deepEqual(await failed.json(), { message: "Internal server error." });
+          assert.ok(failed.headers.get("server-timing")?.includes(phase + ";dur="));
+          const requestId = failed.headers.get("x-request-id");
+          assert.match(requestId ?? "", /^[a-f0-9-]{36}$/);
+          assert.equal((await pool.query("SELECT request_id FROM api_error_log WHERE request_id=$1", [requestId])).rowCount, 1);
+        }
+      } finally { await pool.query(restoreSql); }
+      await succeeds();
+    }
+    assert.equal((await apiRequest("/api/awards/" + randomUUID())).status, 404);
+    await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+    assert.equal((await apiRequest("/api/awards/" + id)).status, 404);
+    const home = await apiRequest("/api/homepage");
+    assert.equal(home.status, 200);
+    assert.ok(!(await home.json()).awardShowcaseEntries.some((award: { id: string }) => award.id === id));
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competition]);
+  }
+});
+
+test("public read timing correlates real HTTP success, authentication denial and invalid assets", async () => {
+  for (const [route, status] of [["/api/web/access", 204], ["/api/notices/published", 200], ["/api/awards", 200],
+    ["/api/awards/years", 200], ["/api/awards/years/9997", 404],
+    ["/api/homepage", 200], ["/api/me/session", 401], ["/api/portal/assets?key=invalid", 400]] as const) {
+    const response = await apiRequest(route, { headers: { "x-request-id": "untrusted-secret" } });
+    assert.equal(response.status, status, route);
+    assertSecurity(response);
+    const id = response.headers.get("x-request-id");
+    assert.match(id ?? "", /^[a-f0-9-]{36}$/);
+    assert.match(response.headers.get("server-timing") ?? "", /^api;dur=\d+\.\d(?:, (?:data|query|assets|eligibility|storage);dur=\d+\.\d)*$/);
+    await response.arrayBuffer();
+    for (let attempt = 0; !serverOutput.includes(`"requestId":"${id}"`) && attempt < 100; attempt++) await delay(10);
+    assert.ok(serverOutput.includes(`"requestId":"${id}"`), "response ID must resolve to the safe timing log");
+  }
+});
+
+test("Web public read timings resolve gate, SSR and BFF to real API response records", { skip: !webDirectory }, async (t) => {
+  const records = () => serverOutput.split(/\r?\n/).filter(line => line.includes("[web:public-read] ")).flatMap(line => {
+    try { return [JSON.parse(line.slice(line.indexOf("{"))) as { phase: string; apiRequestId: string | null; upstreamStatus: number; headersMs: number; totalMs: number; failed: boolean }]; }
+    catch { return []; } // The rolling buffer can start in a partial line.
+  });
+  const previous = new Set(records().map(row => row.apiRequestId));
+  const page = await request("/awards", { headers: { "x-request-id": "synthetic-caller-id" } });
+  assert.equal(page.status, 200); await page.arrayBuffer();
+  let pageRecords = records().filter(row => !previous.has(row.apiRequestId));
+  for (let attempt = 0; attempt < 100 && !["gate", "ssr"].every(phase => pageRecords.some(row => row.phase === phase)); attempt++) {
+    await delay(10); pageRecords = records().filter(row => !previous.has(row.apiRequestId));
+  }
+  t.diagnostic(JSON.stringify({ evidence: "paired-web-page-records", records: pageRecords }));
+  for (const phase of ["gate", "ssr"]) {
+    const record = pageRecords.find(row => row.phase === phase); assert.ok(record, phase);
+    assert.match(record.apiRequestId ?? "", /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    assert.ok(serverOutput.includes(`"requestId":"${record.apiRequestId}"`), "Web ID must resolve to an actual API log");
+    assert.equal(record.upstreamStatus, phase === "gate" ? 204 : 200); assert.equal(record.failed, false);
+    assert.ok(Number.isFinite(record.totalMs) && record.totalMs >= record.headersMs);
+  }
+  const asset = await request("/api/portal/assets?key=invalid", { headers: { "x-request-id": "synthetic-caller-id" } });
+  assert.equal(asset.status, 400); assertSecurity(asset); await asset.arrayBuffer();
+  assert.match(asset.headers.get("server-timing") ?? "", /^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*, bff;dur=\d+(?:\.\d+)?$/);
+  const id = asset.headers.get("x-request-id");
+  for (let attempt = 0; attempt < 100 && !records().some(row => row.phase === "bff" && row.apiRequestId === id); attempt++) await delay(10);
+  const bff = records().find(row => row.phase === "bff" && row.apiRequestId === id); assert.ok(bff);
+  assert.equal(bff.upstreamStatus, 400); assert.equal(bff.failed, false);
+  assert.ok(serverOutput.includes(`"requestId":"${id}"`));
+  assert.doesNotMatch(JSON.stringify([...pageRecords, bff]), /synthetic-caller-id|Bearer|cookie|127\.0\.0\.1|\/api\//i);
+  t.diagnostic(JSON.stringify({ evidence: "paired-web-public-read", pagePhases: pageRecords, asset: bff }));
+});
+
 test("awards bulk HTTP stays available under concurrent reads and reports database failures", async (t) => {
   const competition = randomUUID();
   await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'批量奖状HTTP','合成','摘要','学院','upcoming')", [competition]);
@@ -2181,6 +2858,11 @@ test("awards bulk HTTP stays available under concurrent reads and reports databa
       assert.equal(failed.status, 500);
       assertSecurity(failed, true);
       assert.deepEqual(await failed.json(), { message: 'Internal server error.' });
+      const id = failed.headers.get("x-request-id");
+      assert.match(id ?? "", /^[a-f0-9-]{36}$/);
+      assert.match(failed.headers.get("server-timing") ?? "", /query;dur=/);
+      const errors = await pool.query("SELECT request_id FROM api_error_log WHERE request_id=$1", [id]);
+      assert.equal(errors.rowCount, 1, "response and persisted API error must share the generated ID");
     } finally { await pool.query('ALTER TABLE unavailable_gallery_fixture RENAME TO award_certificate'); }
     assert.equal((await apiRequest('/api/awards')).status, 200);
   } finally {
@@ -2189,6 +2871,126 @@ test("awards bulk HTTP stays available under concurrent reads and reports databa
     await pool.query('DELETE FROM competition WHERE id=$1', [competition]);
   }
 });
+
+test("layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web", async (t) => {
+  const competitions = [randomUUID(), randomUUID(), randomUUID()];
+  const [x, y, bulk] = competitions;
+  const title = "合成同名赛事" + "长中文名称".repeat(12);
+  for (const id of competitions) {
+    await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year) VALUES($1::uuid,$1::text,$2,'合成','摘要','学院','upcoming',$3)", [id, title, id === bulk ? 2048 : 2030]);
+    await mkdir(path.join(storageRoot!, "public", "award", id), { recursive: true });
+    await writeFile(path.join(storageRoot!, "public", "award", id, "certificate.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=", "base64"));
+  }
+  const web = webDirectory ? await import(pathToFileURL(path.join(webDirectory, "src/lib/award-gallery.ts")).href) : null;
+  const read = async (route: string, schema?: { parse: (value: unknown) => unknown }) => {
+    const response = await apiRequest(route);
+    assert.equal(response.status, 200, route);
+    assertSecurity(response, true);
+    const data = await response.json();
+    if (schema) schema.parse(data);
+    assert.doesNotMatch(JSON.stringify(data), /studentNo|reviewComment|@example\.invalid/);
+    return data;
+  };
+  try {
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,award_level,image_url)
+      SELECT $1,$2,'历史证书标题','approved',CASE WHEN n<=2 THEN 2029 WHEN n=3 THEN NULL ELSE 2030 END,
+        CASE WHEN n IN (2,5) THEN E' \\t ' ELSE '一等奖' END,$3 FROM generate_series(1,5) n`, [studentId, x, `uploads/public/award/${x}/certificate.png`]);
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,award_level,image_url)
+      SELECT $1,$2,'历史证书标题','approved',2030,CASE WHEN n=25 THEN '二等奖' ELSE '一等奖' END,$3 FROM generate_series(1,25) n`, [studentId, y, `uploads/public/award/${y}/certificate.png`]);
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,image_url)
+      VALUES($1,$2,'私有待审标记','pending',2030,$3),($1,$2,'私有驳回标记','rejected',2030,$3)`, [studentId, y, `uploads/public/award/${y}/certificate.png`]);
+    for (const invalidOrMissingId of ["not-a-uuid", "0000", randomUUID()]) {
+      const missing = await apiRequest("/api/awards/" + invalidOrMissingId);
+      assert.equal(missing.status, 404); assertSecurity(missing, true);
+    }
+    const overview = await read("/api/awards/years", web?.awardYearSummariesSchema);
+    const ownYears = overview.years.filter((row: { year: number }) => [2029, 2030].includes(row.year));
+    assert.equal(ownYears.length, 2);
+    assert.equal(ownYears.find((row: { year: number }) => row.year === 2029).certificateCount, 2);
+    const currentYear = ownYears.find((row: { year: number }) => row.year === 2030);
+    assert.equal(currentYear.competitionCount, 2); assert.equal(currentYear.certificateCount, 28);
+    assert.deepEqual(new Set(currentYear.competitions.map((row: { competitionId: string }) => row.competitionId)), new Set([x, y]));
+    const year = await read("/api/awards/years/2030", web?.awardYearCompetitionsSchema);
+    assert.equal(year.certificateCount, 28); assert.equal(year.competitionCount, 2);
+    assert.ok(year.competitions.every((row: { levels: Array<{ certificateCount: number }>; certificateCount: number }) => row.levels.reduce((sum, item) => sum + item.certificateCount, 0) === row.certificateCount));
+    assert.doesNotMatch(JSON.stringify([overview, year]), /imageUrl|awards|私有待审标记|私有驳回标记/);
+    const base = `/api/awards/years/2030/${y}`;
+    const first = await read(base + "?page=1", web?.awardCompetitionCertificatesSchema);
+    const second = await read(base + "?page=2", web?.awardCompetitionCertificatesSchema);
+    assert.equal(first.certificateCount, 25); assert.equal(first.awards.length, 24);
+    assert.equal(second.awards.length, 1); assert.equal(second.page.pageCount, 2);
+    assert.equal(new Set([...first.awards, ...second.awards].map(row => row.id)).size, 25);
+    const cursorPage = await read(base + "?cursor=" + first.page.nextCursor, web?.awardCompetitionCertificatesSchema);
+    assert.deepEqual(cursorPage.awards.map((row: { id: string }) => row.id), second.awards.map((row: { id: string }) => row.id));
+    const selected = await read(base + "?page=1&levels=" + encodeURIComponent("一等奖"), web?.awardCompetitionCertificatesSchema);
+    const excluded = await read(base + "?page=1&excludeLevels=" + encodeURIComponent("一等奖"), web?.awardCompetitionCertificatesSchema);
+    assert.equal(selected.awards.length, 24); assert.equal(selected.page.pageCount, 1);
+    assert.equal(excluded.awards.length, 1); assert.equal(excluded.awards[0].level, "二等奖");
+    assert.deepEqual(selected.levels, first.levels); assert.deepEqual(excluded.levels, first.levels);
+    const zero = await read(base + "?page=1&levels=" + encodeURIComponent("不存在等级"), web?.awardCompetitionCertificatesSchema);
+    assert.equal(zero.awards.length, 0); assert.equal(zero.certificateCount, 25);
+    assert.equal((await read(`/api/awards/years/2030/${x}?page=1`)).certificateCount, 3);
+    assert.equal((await read(`/api/awards/years/2029/${x}?page=1`)).certificateCount, 2);
+    for (const suffix of ["?page=0", "?page=10001", "?page=1&page=2", "?page=1&cursor=x", "?limit=25", "?cursor=broken", "?unknown=1", "?levels=", "?levels=a&excludeLevels=b"]) {
+      const response = await apiRequest(base + suffix);
+      assert.equal(response.status, 400, suffix); assert.equal((await response.json()).code, "INVALID_AWARD_PAGE");
+    }
+    assert.equal((await apiRequest(base + "?page=3")).status, 404);
+    assert.equal((await apiRequest(`/api/awards/years/2029/${y}`)).status, 404);
+    assert.equal((await apiRequest(`/api/awards/years/2030/${x}?cursor=${first.page.nextCursor}`)).status, 400);
+    const imageUrl = first.awards[0].imageUrl;
+    assert.match(imageUrl, /^\/api\/portal\/assets\?/);
+    const image = await request(imageUrl);
+    assert.equal(image.status, 200); assert.equal(image.headers.get("content-type"), "image/png");
+    assert.ok((await image.arrayBuffer()).byteLength > 0);
+    if (webDirectory) {
+      for (const cookie of ["", studentCookie]) {
+        for (const route of ["/awards", "/awards/year/2030"]) {
+          const response = await request(route, { headers: cookie ? { cookie } : {} });
+          assert.equal(response.status, 200);
+          const html = await response.text();
+          const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+          assert.ok(main.includes(title)); assert.doesNotMatch(main, /<img\b/);
+        }
+      }
+      for (const route of ["/api/awards/years", "/api/awards/years/2030", base]) assert.equal((await request(route)).status, 404, "SSR access must not grant browser JSON capabilities");
+      assert.equal((await fetch(previewOrigin + imageUrl)).status, 200);
+    }
+    const sizes = [0, 10, 50, 200, 1000];
+    for (const size of sizes) {
+      await pool.query("DELETE FROM award_certificate WHERE competition_id=$1", [bulk]);
+      await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,image_url)
+        SELECT $1,$2,'批量分层证书','approved','一等奖',$3 FROM generate_series(1,$4::integer)`, [studentId, bulk, `uploads/public/award/${bulk}/certificate.png`, size]);
+      const summary = await read("/api/awards/years", web?.awardYearSummariesSchema);
+      assert.equal(summary.years.find((row: { year: number }) => row.year === 2048)?.certificateCount ?? 0, size);
+      const bulkRoute = `/api/awards/years/2048/${bulk}`;
+      if (!size) {
+        assert.equal((await apiRequest("/api/awards/years/2048")).status, 404);
+        assert.equal((await apiRequest(bulkRoute)).status, 404);
+      } else {
+        const data = await read(bulkRoute + "?page=1", web?.awardCompetitionCertificatesSchema);
+        assert.equal(data.certificateCount, size); assert.equal(data.awards.length, Math.min(size, 24));
+        const last = await read(bulkRoute + "?page=" + Math.ceil(size / 24), web?.awardCompetitionCertificatesSchema);
+        assert.equal(last.awards.length, size % 24 || 24);
+      }
+    }
+    await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE competition_id=$1", [y]);
+    assert.equal((await apiRequest(base)).status, 404); assert.equal((await request(imageUrl)).status, 404);
+    assert.equal((await read("/api/awards/years/2030")).certificateCount, 3);
+    await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_layered_awards');
+    try {
+      for (const route of ["/api/awards/years", "/api/awards/years/2030", `/api/awards/years/2030/${x}`, "/api/awards/" + first.awards[0].id]) {
+        const response = await apiRequest(route); assert.equal(response.status, 500);
+        assert.deepEqual(await response.json(), { message: "Internal server error." });
+      }
+    } finally { await pool.query('ALTER TABLE unavailable_layered_awards RENAME TO award_certificate'); }
+    t.diagnostic(JSON.stringify({ evidence: "layered-awards-http", sizes, pairedWeb: Boolean(webDirectory), storage: "local synthetic PNG, not OSS", frozenFixture: { years: 2, distinctCompetitions: 2, certificates: 30 } }));
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE competition_id=ANY($1::text[])", [competitions]);
+    await pool.query("DELETE FROM competition WHERE id=ANY($1::uuid[])", [competitions]);
+  }
+});
+
 
 async function registrationPIIFixture() {
   const owner = randomUUID();

@@ -45,6 +45,7 @@ function toAdminEntry(
     level: toLevel(entry.level), memberStatus: entry.memberStatus,
     displayName: entry.displayName, displayGrade: entry.displayGrade,
     displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
+    honorTitle: entry.honorTitle, awardProject: entry.awardProject,
     tag: entry.tag, bio: entry.bio, adminBio: entry.adminBio, displayOrder: entry.displayOrder,
     photoStatus: entry.portraitKey ? "published" : entry.pendingPortraitKey ? "pending" : "unsubmitted",
     photoReviewStatus: toPhotoReviewStatus(entry, photoReview?.latest),
@@ -140,6 +141,16 @@ export async function editHallOfFameAdmin(id: string, actorId: string, input: Ed
     tag: input.tag === undefined ? undefined : sanitizePlainText(input.tag, { allowNewline: false }).trim(),
     bio: input.bio === undefined ? undefined : sanitizePlainText(input.bio),
     adminBio: input.adminBio == null ? input.adminBio : sanitizePlainText(input.adminBio),
+    honorTitle: input.honorTitle === undefined
+      ? undefined
+      : input.honorTitle == null
+        ? null
+        : sanitizePlainText(input.honorTitle, { allowNewline: false }).trim() || null,
+    awardProject: input.awardProject === undefined
+      ? undefined
+      : input.awardProject == null
+        ? null
+        : sanitizePlainText(input.awardProject, { allowNewline: false }).trim() || null,
     displayOrder: input.displayOrder,
   };
   if (edits.displayName === "") throw new HallEnrollmentError("INVALID_INPUT", "请填写有效的展示姓名。");

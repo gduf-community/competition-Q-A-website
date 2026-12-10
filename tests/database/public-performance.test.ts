@@ -10,6 +10,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { getPublicPortalGeneration } from "@/server/services/public-portal-service";
+import { listVisibleAwards, getVisibleAwardById } from "@/server/repositories/award-showcase-repository";
 import { getNoticeById } from "@/server/repositories/notice-repository";
 import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { storeRichTextContent, indexRichTextAssets } from "@/lib/storage/rich-text";
@@ -126,6 +127,23 @@ test("notice primary-key metadata and asset indexes skip unrelated bodies; legac
     afterHead = async () => { await pool.query("UPDATE competition_notice SET status='withdrawn' WHERE id=$1", [id]); };
     assert.equal((await assetGET(request("GET", tag))).status, 404); assert.equal(reads, 2);
     await pool.query("UPDATE competition_notice SET status='published' WHERE id=$1", [id]); afterHead = async () => {};
+    const current = await assetGET(request()); assert.equal(current.status, 200);
+    const currentTag = current.headers.get("etag")!;
+    for (const condition of [currentTag.replace(/^W\//, ""), `"other,opaque", ${currentTag}`, `, ${currentTag}, ,`, "*"]) {
+      const bodyReads: number = reads;
+      const cached = await assetGET(request("GET", condition));
+      assert.equal(cached.status, 304, condition);
+      assert.equal((await cached.arrayBuffer()).byteLength, 0);
+      assert.equal(cached.headers.get("etag"), currentTag);
+      assert.equal(reads, bodyReads, "valid304 must not read the OSS body");
+    }
+    for (const condition of [`*, ${currentTag}`, `"unclosed, ${currentTag}`, `${currentTag} garbage`, `w/${currentTag.replace(/^W\//, "")}`, `"bad tag", ${currentTag}`, `${currentTag}, invalid`]) {
+      const bodyReads: number = reads;
+      const fresh = await assetGET(request("GET", condition));
+      assert.equal(fresh.status, 200, "invalid conditional list: " + condition);
+      assert.deepEqual(Buffer.from(await fresh.arrayBuffer()), png);
+      assert.equal(reads, bodyReads + 1);
+    }
     // Exclude unrelated draft body from this legacy per-request grouping check.
     await pool.query("DELETE FROM competition_notice WHERE title='unrelated'");
     await pool.query("DELETE FROM rich_text_asset_projection WHERE content_storage_key=$1", [stored.storageKey]);
@@ -160,4 +178,71 @@ test("normalized indexed candidates preserve exact/fuzzy rows and ranking on 100
     console.log(JSON.stringify({ evidence: "indexed-public-search", mode, fixtureRows: 10000, resultRows: 1, oldPlan, newPlan }));
     assert.ok(JSON.stringify(newPlan).includes(`competition_search_title_${mode}_idx`));
   }
+});
+
+test("public award homepage and detail reject database, member and conversion failures instead of empty or missing results", async t => {
+  assert.deepEqual(await listVisibleAwards(), []);
+  assert.equal(await getVisibleAwardById(randomUUID()), null);
+  const competitionId = await competition(), owner = randomUUID(), id = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'fault-fixture\',$2)', [owner, owner + "@invalid.test"]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES($1,$2,$3,'fault-fixture',$4,'approved',true)",
+    [id, owner, competitionId, `uploads/public/award/${competitionId}/fixture.png`]);
+  try {
+    assert.equal((await listVisibleAwards()).length, 1);
+    assert.equal((await getVisibleAwardById(id))?.id, id);
+    for (const table of ["award_certificate", "award_certificate_member"]) {
+      await pool.query(`ALTER TABLE ${table} RENAME TO unavailable_public_award_fixture`);
+      try {
+        await assert.rejects(listVisibleAwards());
+        await assert.rejects(getVisibleAwardById(id));
+      } finally { await pool.query(`ALTER TABLE unavailable_public_award_fixture RENAME TO ${table}`); }
+      assert.equal((await getVisibleAwardById(id))?.id, id);
+    }
+    const failure = new Error("synthetic DTO conversion failure");
+    const dates = t.mock.method(Date.prototype, "toISOString", () => { throw failure; });
+    try { await assert.rejects(getVisibleAwardById(id), error => error === failure); }
+    finally { dates.mock.restore(); }
+    assert.equal((await getVisibleAwardById(id))?.id, id);
+    await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+    assert.deepEqual(await listVisibleAwards(), []);
+    assert.equal(await getVisibleAwardById(id), null);
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
+    await pool.query('DELETE FROM "user" WHERE id=$1', [owner]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competitionId]);
+  }
+});
+
+test("single award key plans retain shared references while bounding returned candidates", async t => {
+  const competitionId = await competition(), userId = randomUUID(), db = getDb();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'synthetic\',$2)', [userId, userId + "@example.invalid"]);
+  const key = `uploads/public/award/${competitionId}/target.png`;
+  for (const count of [0, 10, 50, 200, 1000]) {
+    await pool.query("DELETE FROM award_certificate WHERE competition_id=$1", [competitionId]);
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
+      SELECT $1::uuid,$2::text,'synthetic','approved',CASE WHEN n<=2 THEN $3::text
+      ELSE 'uploads/public/award/'||$2::text||'/other-'||n||'.png' END FROM generate_series(1,$4::int)n`, [userId, competitionId, key, count]);
+    await pool.query("ANALYZE award_certificate");
+    const captured: Parameters<typeof db.execute>[0][] = [], original = db.execute.bind(db);
+    const mock = t.mock.method(db, "execute", (query: Parameters<typeof db.execute>[0]) => { captured.push(query); return original(query); });
+    let references;
+    try { references = await getAssetReferences(key); } finally { mock.mock.restore(); }
+    assert.equal(captured.length, 1); assert.equal(references.length, count ? 2 : 0);
+    const candidate = captured[0];
+    assert.ok(typeof candidate !== "string");
+    const control = sql`SELECT id::text,user_id::text AS owner,competition_id AS bucket,updated_at::text AS version,
+      status='approved' AS eligible,ARRAY[image_url,image_thumb_url,image_large_url] AS images
+      FROM award_certificate WHERE competition_id=${competitionId}`;
+    const all = (await db.execute(control)).rows;
+    assert.equal(all.length, count);
+    const sourcePlan = (await db.execute(sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${candidate}`)).rows;
+    const controlPlan = (await db.execute(sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${control}`)).rows;
+    console.log(JSON.stringify({ evidence: "single-award-key-plan", awards: count, returnedCandidates: references.length,
+      controlReturnedRows: all.length, control: "reconstructed all-in-competition projection; no claim of a new query rewrite", sourcePlan, controlPlan }));
+  }
+  const shared = await getPublicAssetVersion(key); assert.ok(shared);
+  await pool.query("DELETE FROM award_certificate WHERE id=(SELECT id FROM award_certificate WHERE competition_id=$1 AND image_url=$2 LIMIT 1)", [competitionId, key]);
+  assert.ok(await getPublicAssetVersion(key)); assert.notEqual(await getPublicAssetVersion(key), shared);
+  await pool.query("UPDATE award_certificate SET status='pending' WHERE competition_id=$1 AND image_url=$2", [competitionId, key]);
+  assert.equal(await getPublicAssetVersion(key), null);
 });

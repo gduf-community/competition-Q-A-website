@@ -230,6 +230,10 @@ test("me entry, first submission, active update and update response parse", () =
   assert.equal(contract.meHallOfFameActiveUpdateSchema.safeParse(active).success, true);
   assertRejected(contract.meHallOfFameActiveUpdateSchema, { ...active, displayName: "王现役" }, "active cannot edit snapshot");
   assertRejected(contract.meHallOfFameActiveUpdateSchema, { ...active, level: 2 }, "active cannot edit level");
+  for (const field of ["honorTitle", "awardProject"]) {
+    assertRejected(contract.meHallOfFameFirstSubmissionSchema, { ...first, [field]: "本人试填" }, field);
+    assertRejected(contract.meHallOfFameActiveUpdateSchema, { ...active, [field]: "本人试改" }, field);
+  }
 
   assert.equal(contract.meHallOfFameUpdateRequestSchema.safeParse(first).success, true);
   assert.equal(contract.meHallOfFameUpdateRequestSchema.safeParse(active).success, true);

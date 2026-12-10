@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { getDb } from "@/lib/db/client";
+import * as schema from "@/lib/db/schema";
 import { listAwardYearSummaries, listAwardCompetitionsByYear, listAwardsByCompetition, finalizeAwardCompetitionPage } from "@/server/repositories/award-gallery-repository";
 import {
   addAwardMembers,
@@ -91,6 +94,61 @@ async function createCompetition() {
     [id, id]);
   return id;
 }
+
+test("layered awards explain the actual repository queries for concentrated and distributed fixtures", async (t) => {
+  const owner = await createUser("合成查询计划上传者", "合成学院");
+  const competitions = [await createCompetition(), await createCompetition()];
+  await query("UPDATE competition SET competition_year=2047 WHERE id=ANY($1::uuid[])", [competitions]);
+  const savedDb = getDb();
+  const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
+  const statements: Array<{ text: string; values: unknown[] }> = [];
+  const plans: unknown[] = [];
+  globals.__competitionDb = drizzle(globals.__competitionPool!, { schema, logger: {
+    logQuery(text, values) { statements.push({ text, values }); },
+  } });
+  try {
+    for (const distribution of ["concentrated", "distributed"]) {
+      for (const size of [0, 10, 50, 200, 1000]) {
+        await query("DELETE FROM award_certificate WHERE user_id=$1", [owner]);
+        await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,image_url)
+          SELECT $1,CASE WHEN $4::boolean AND n%2=0 THEN $3::text ELSE $2::text END,
+            '合成查询计划证书','approved',CASE WHEN n%2=0 THEN '一等奖' ELSE '二等奖' END,'/synthetic.png'
+          FROM generate_series(1,$5::integer) n`, [owner, competitions[0], competitions[1], distribution === "distributed", size]);
+        await query("ANALYZE award_certificate");
+        for (const operation of ["A", "B", "C"]) {
+          statements.length = 0;
+          if (operation === "A") {
+            const result = await listAwardYearSummaries();
+            assert.equal(result.years.find(row => row.year === 2047)?.certificateCount ?? 0, size);
+          } else if (operation === "B") {
+            assert.equal((await listAwardCompetitionsByYear(2047))?.certificateCount ?? 0, size);
+          } else {
+            const result = await listAwardsByCompetition({ year: 2047, competitionId: competitions[0], page: "1" });
+            assert.ok((result?.awards.length ?? 0) <= 24);
+          }
+          // These SQL strings and bound values come from Drizzle's real execution,
+          // not a separate handwritten approximation of the production queries.
+          const actual = [...statements];
+          assert.ok(actual.length > 0);
+          for (const [index, statement] of actual.entries()) {
+            const result = await query("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement.text, statement.values);
+            const plan = result.rows[0]["QUERY PLAN"];
+            plans.push({ operation, distribution, certificates: size, queryIndex: index, plan });
+            t.diagnostic(JSON.stringify({ evidence: "layered-awards-query-plan", operation, distribution, certificates: size, queryIndex: index,
+              executionMs: plan[0]["Execution Time"], planningMs: plan[0]["Planning Time"], root: plan[0].Plan["Node Type"], returned: plan[0].Plan["Actual Rows"] }));
+          }
+        }
+      }
+    }
+  } finally {
+    globals.__competitionDb = savedDb;
+    await query("DELETE FROM award_certificate WHERE user_id=$1", [owner]);
+    await query("DELETE FROM competition WHERE id=ANY($1::uuid[])", [competitions]);
+    await query('DELETE FROM "user" WHERE id=$1', [owner]);
+    if (process.env.TEST_AWARD_QUERY_PLAN_FILE) await writeFile(process.env.TEST_AWARD_QUERY_PLAN_FILE, JSON.stringify(plans, null, 2));
+  }
+});
+
 
 test("gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows", async () => {
   const owner = await createUser("合成分页上传者", "合成学院");
@@ -520,4 +578,35 @@ test("listAwardMembersForUser exposes the roster only to owner, verified members
   assert.equal((await listAwardMembersForUser(id, memberIds[0], false))?.length, 3);
   assert.equal(await listAwardMembersForUser(id, strangerId, false), null);
   assert.equal((await listAwardMembersForUser(id, strangerId, true))?.length, 3);
+});
+
+test("public image candidates stay on selected records and preserve single-image history", async () => {
+  const fixture = await awardFixture(0);
+  const keys = ["thumb", "medium", "large"].map(size => `uploads/public/award/${fixture.competitionId}/${fixture.id}-${size}.webp`);
+  await query("UPDATE award_certificate SET image_thumb_url=$2,image_url=$3,image_large_url=$4,show_on_homepage=true WHERE id=$1", [fixture.id, ...keys]);
+  await reviewAward(fixture.id, "approve", await createReviewer(), "合成尺寸验证");
+  const page = await listAwardsByCompetition({ year: 2025, competitionId: fixture.competitionId, page: "1" });
+  const award = page!.awards.find(row => row.id === fixture.id)!;
+  assert.deepEqual(award.imageSources?.map(source => source.maxDimension), [320, 960, 1920]);
+  assert.ok(award.imageSources?.every(source => source.imageUrl.includes(fixture.id)));
+  assert.deepEqual((await getVisibleAwardById(fixture.id))?.imageSources, award.imageSources);
+  assert.deepEqual((await listVisibleAwards()).find(row => row.id === fixture.id)?.imageSources, award.imageSources);
+  assert.doesNotMatch(JSON.stringify(await listAwardCompetitionsByYear(2025)), /imageSources|imageUrl/);
+  await query("UPDATE award_certificate SET image_thumb_url=NULL,image_large_url=NULL WHERE id=$1", [fixture.id]);
+  assert.deepEqual((await getVisibleAwardById(fixture.id))?.imageSources?.map(source => source.maxDimension), [960]);
+  await query("UPDATE award_certificate SET status='pending' WHERE id=$1", [fixture.id]);
+  assert.equal(await getVisibleAwardById(fixture.id), null);
+  assert.equal(await listAwardsByCompetition({ year: 2025, competitionId: fixture.competitionId, page: "1" }), null);
+});
+
+test("public detail separates invalid or absent records from a real database failure", async () => {
+  assert.equal(await getVisibleAwardById("not-a-uuid"), null);
+  assert.equal(await getVisibleAwardById(randomUUID()), null);
+  await query("ALTER TABLE award_certificate RENAME TO unavailable_detail_award");
+  try {
+    assert.equal(await getVisibleAwardById("invalid"), null);
+    await assert.rejects(getVisibleAwardById(randomUUID()));
+  } finally {
+    await query("ALTER TABLE unavailable_detail_award RENAME TO award_certificate");
+  }
 });

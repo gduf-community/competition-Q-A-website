@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
-import { getCompetitionById } from "@/server/repositories/competition-repository";
+import {
+  getCompetitionById,
+  listPublicCompetitionAttachments,
+} from "@/server/repositories/competition-repository";
 
 function toCompetitionDetailPayload(
   competition: NonNullable<Awaited<ReturnType<typeof getCompetitionById>>>,
+  attachmentNames: string[],
 ) {
   return {
     id: competition.id,
@@ -31,7 +35,7 @@ function toCompetitionDetailPayload(
     highlights: competition.highlights,
     timeline: competition.timeline,
     faqs: competition.faqs,
-    attachments: competition.attachments,
+    attachments: attachmentNames,
     relatedQuestions: competition.relatedQuestions,
     officialUrl: competition.officialUrl,
     wechatArticleUrl: competition.wechatArticleUrl,
@@ -55,6 +59,9 @@ export async function GET(
     if (!competition || competition.status === "draft") {
       return NextResponse.json({ message: "比赛不存在。" }, { status: 404 });
     }
+    const publicAttachmentNames = (
+      await listPublicCompetitionAttachments(competition.id)
+    ).map((attachment) => attachment.name);
 
     await reportEvent({
       userId: sessionUser.id,
@@ -70,7 +77,7 @@ export async function GET(
     });
 
     return NextResponse.json({
-      competition: toCompetitionDetailPayload(competition),
+      competition: toCompetitionDetailPayload(competition, publicAttachmentNames),
     });
   } catch (error) {
     await reportApiError(error, {

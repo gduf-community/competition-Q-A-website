@@ -12,6 +12,7 @@ type FileSignatureKind =
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",

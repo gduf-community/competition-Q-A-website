@@ -32,6 +32,7 @@
     "tests/database/public-performance.test.ts",
     "tests/database/policy-leases.test.ts",
     "tests/database/security-performance.test.ts",
+    "tests/unit/personal-data.test.ts",
     "tests/database/award-members.test.ts",
     "tests/database/migrations.test.ts",
     "tests/database/hall-of-fame.test.ts",
@@ -85,8 +86,12 @@
         "tests/ci/resend-email.test.mjs",
         "tests/ci/email-channel-router.test.mjs",
         "tests/unit/s3-config.test.ts",
+        "tests/unit/storage-s3-exists.test.ts",
         "tests/unit/multipart-upload.test.ts",
-        "tests/unit/upload-authorization.test.ts"
+        "tests/unit/upload-authorization.test.ts",
+        "tests/unit/public-read-timing.test.ts",
+        "tests/ci/public-read-diagnostics.test.mjs",
+        "tests/unit/storage-read-budget.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [
@@ -191,7 +196,11 @@
           "listPublicCompetitionSummaries",
           "countPublicCompetitions",
           "listPublicCompetitionYears",
-          "searchPublicCompetitions"
+          "searchPublicCompetitions",
+          "listPublicCompetitionAttachments",
+          "getPublicCompetitionAttachment",
+          "listAdminCompetitionAttachments",
+          "PublicCompetitionAttachmentRow"
         ]
       }
     },
@@ -314,6 +323,7 @@
       "unitTests": [
         "tests/unit/award-gallery.test.ts",
         "tests/unit/award-level.test.ts",
+        "tests/unit/award-images.test.ts",
         "tests/unit/hall-of-fame-contract.test.ts",
         "tests/unit/hall-of-fame-portrait.test.ts"
       ],
@@ -396,7 +406,8 @@
       "publicSymbols": {
         "src/server/repositories/notice-repository.ts": [
           "listNotices",
-          "listPublishedNotices"
+          "listPublishedNotices",
+          "countPublishedNotices"
         ]
       }
     },

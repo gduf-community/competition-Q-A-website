@@ -3165,9 +3165,18 @@ test("admin performance: a known aborted transaction is excluded from counts and
   const db = getDb(), transact = db.transaction.bind(db); let injected = false;
   t.mock.method(db, 'transaction', async (work: Parameters<typeof db.transaction>[0], config: Parameters<typeof db.transaction>[1]) => {
     if (injected) return transact(work, config);
-    injected = true;
-    return transact(async tx => { await work(tx); throw Object.assign(new Error('synthetic serialization abort'), { code: '40001' }); }, config);
+    return transact(async tx => {
+      const result = await work(tx);
+      const changed = await tx.execute(sql`SELECT 1 FROM registration WHERE competition_id=${f.competitionId}::uuid AND status='approved' LIMIT 1`);
+      if (changed.rows.length) {
+        injected = true;
+        throw Object.assign(new Error('synthetic serialization abort'), { code: '40001' });
+      }
+      return result;
+    }, config);
   });
+  const unrelated = await db.transaction(tx => tx.execute(sql`SELECT 1::int AS ok`));
+  assert.equal(unrelated.rows[0].ok, 1);
   const result = await bulkReviewApplicationsService({ ids, action: 'approve', comment: '回滚计数', operator: reviewInput(f, ids[0], 'approve').operator });
   assert.deepEqual(result, { updated: 1 });
   const statuses = await query('SELECT status,count(*)::int AS n FROM registration WHERE registration_no=ANY($1::text[]) GROUP BY status', [ids]);

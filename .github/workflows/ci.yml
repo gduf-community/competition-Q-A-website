@@ -16,7 +16,7 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用本阶段固定的配套提交"
         required: true
         type: string
-        default: "41e726e73ba5120ab86c337d5844727a4b44166f"
+        default: "9ed49beea20c7282d790641cb7337398cf788645"
 
 permissions:
   contents: read
@@ -227,7 +227,7 @@ jobs:
         env:
           # GITHUB_SHA is the workflow event SHA (PR merge ref on reviews), not the checked-out candidate.
           CI_CANDIDATE_SHA: ${{ needs.plan.outputs.head_sha }}
-          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '41e726e73ba5120ab86c337d5844727a4b44166f' }}
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '9ed49beea20c7282d790641cb7337398cf788645' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -293,7 +293,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: ${{ inputs.companion_web_sha || '41e726e73ba5120ab86c337d5844727a4b44166f' }}
+          ref: ${{ inputs.companion_web_sha || '9ed49beea20c7282d790641cb7337398cf788645' }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials
@@ -409,7 +409,12 @@ jobs:
           else
             range="$SECURITY_BASE_SHA..HEAD"
           fi
-          "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner
+          scan_status=0
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="$range" --redact --no-banner --report-format json --report-path "$RUNNER_TEMP/gitleaks-findings.json" || scan_status=$?
+          if test -f "$RUNNER_TEMP/gitleaks-findings.json"; then
+            node --input-type=module -e 'import fs from "node:fs"; const groups=new Map(); for(const f of JSON.parse(fs.readFileSync(process.argv[1],"utf8"))){const key=JSON.stringify([f.RuleID,f.File,f.Commit]); const group=groups.get(key)??{rule:f.RuleID,file:f.File,commit:f.Commit,lines:[]}; group.lines.push(f.StartLine); groups.set(key,group);} for(const group of groups.values())console.log(JSON.stringify({...group,count:group.lines.length}));' "$RUNNER_TEMP/gitleaks-findings.json"
+          fi
+          exit "$scan_status"
 
   sast:
     name: Security / CodeQL
