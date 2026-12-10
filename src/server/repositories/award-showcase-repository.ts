@@ -202,7 +202,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
 export async function getVisibleAwardById(
   id: string,
 ): Promise<PublicAwardDetail | null> {
-  if (isDemoDataEnabled()) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || isDemoDataEnabled()) {
     return null;
   }
 

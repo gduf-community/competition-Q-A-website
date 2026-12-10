@@ -598,3 +598,15 @@ test("public image candidates stay on selected records and preserve single-image
   assert.equal(await getVisibleAwardById(fixture.id), null);
   assert.equal(await listAwardsByCompetition({ year: 2025, competitionId: fixture.competitionId, page: "1" }), null);
 });
+
+test("public detail separates invalid or absent records from a real database failure", async () => {
+  assert.equal(await getVisibleAwardById("not-a-uuid"), null);
+  assert.equal(await getVisibleAwardById(randomUUID()), null);
+  await query("ALTER TABLE award_certificate RENAME TO unavailable_detail_award");
+  try {
+    assert.equal(await getVisibleAwardById("invalid"), null);
+    await assert.rejects(getVisibleAwardById(randomUUID()));
+  } finally {
+    await query("ALTER TABLE unavailable_detail_award RENAME TO award_certificate");
+  }
+});

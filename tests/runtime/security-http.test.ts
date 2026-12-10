@@ -2707,6 +2707,10 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
       SELECT $1,$2,'历史证书标题','approved',2030,CASE WHEN n=25 THEN '二等奖' ELSE '一等奖' END,$3 FROM generate_series(1,25) n`, [studentId, y, `uploads/public/award/${y}/certificate.png`]);
     await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,image_url)
       VALUES($1,$2,'私有待审标记','pending',2030,$3),($1,$2,'私有驳回标记','rejected',2030,$3)`, [studentId, y, `uploads/public/award/${y}/certificate.png`]);
+    for (const invalidOrMissingId of ["not-a-uuid", "0000", randomUUID()]) {
+      const missing = await apiRequest("/api/awards/" + invalidOrMissingId);
+      assert.equal(missing.status, 404); assertSecurity(missing, true);
+    }
     const overview = await read("/api/awards/years", web?.awardYearSummariesSchema);
     const ownYears = overview.years.filter((row: { year: number }) => [2029, 2030].includes(row.year));
     assert.equal(ownYears.length, 2);
@@ -2783,7 +2787,7 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
     assert.equal((await read("/api/awards/years/2030")).certificateCount, 3);
     await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_layered_awards');
     try {
-      for (const route of ["/api/awards/years", "/api/awards/years/2030", `/api/awards/years/2030/${x}`]) {
+      for (const route of ["/api/awards/years", "/api/awards/years/2030", `/api/awards/years/2030/${x}`, "/api/awards/" + first.awards[0].id]) {
         const response = await apiRequest(route); assert.equal(response.status, 500);
         assert.deepEqual(await response.json(), { message: "Internal server error." });
       }
