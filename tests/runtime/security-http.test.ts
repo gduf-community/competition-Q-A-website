@@ -1900,6 +1900,31 @@ test("admin competition edits preserve same-name attachment identities and legac
     assert.equal(edited.status, 200, await edited.clone().text());
     assert.deepEqual(await stored(), before);
   }
+  const aliasId = randomUUID();
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key,visibility) VALUES($1,$2,'历史别名.pdf',$3,'public')", [aliasId, competitionId, `uploads/${legacyKey}`]);
+  const aliasesBefore = await stored();
+  const legacyValues = aliasesBefore.map(row => `${row.name}|||${row.storage_key}`);
+  const save = (values: string[], title: string) => request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH", headers: { origin, cookie: adminCookie, "x-csrf-token": csrf, "content-type": "application/json" },
+    body: JSON.stringify({ title, attachments: values }),
+  });
+  const legacySave = await save(legacyValues, "历史表单保存");
+  assert.equal(legacySave.status, 200, await legacySave.clone().text());
+  assert.deepEqual(await stored(), aliasesBefore);
+  const ambiguous = legacyValues.map(value => value.startsWith("历史.pdf|||") ? `历史.pdf|||${legacyKey.replaceAll("/", "\\")}` : value);
+  assert.equal((await save(ambiguous, "不能提交的标题")).status, 400);
+  assert.deepEqual(await stored(), aliasesBefore);
+  assert.equal((await pool.query("SELECT title FROM competition WHERE id=$1", [competitionId])).rows[0].title, "历史表单保存");
+  await pool.query("INSERT INTO competition_attachment(competition_id,name,storage_key,visibility) VALUES($1,'重复引用.pdf',$2,'admin_only')", [competitionId, `uploads/${legacyKey}`]);
+  const duplicateBefore = await stored();
+  const stableDetail = await request(`/api/admin/competitions/${competitionId}`, { headers: { cookie: adminCookie } });
+  const stableValues = (await stableDetail.json()).competition.attachments;
+  assert.equal((await save(stableValues, "稳定ID保存")).status, 200);
+  assert.deepEqual(await stored(), duplicateBefore);
+  assert.equal((await save(duplicateBefore.map(row => `${row.name}|||${row.storage_key}`), "不能提交的旧键标题")).status, 400);
+  assert.deepEqual(await stored(), duplicateBefore);
+  assert.equal((await pool.query("SELECT title FROM competition WHERE id=$1", [competitionId])).rows[0].title, "稳定ID保存");
+
 });
 
 test("admin upload writes the competition attachment key used by the public download", async () => {

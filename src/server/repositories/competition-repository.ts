@@ -70,6 +70,7 @@ function parseAttachmentInput(value: string, competitionId: string) {
     : null;
   return {
     name,
+    rawStorageKey: rawKey,
     storageKey: storageKey ?? "",
     ...(attachmentId ? { attachmentId } : {}),
   };
@@ -879,11 +880,6 @@ export async function updateCompetitionInTransaction(
       const existingByName = new Map(
         existingRows.map((row) => [row.name, row]),
       );
-      const existingByStorageKey = new Map(
-        existingRows
-          .filter((row) => row.storageKey.length > 0)
-          .map((row) => [normalizePublicAttachmentStorageKey(row.storageKey, id) ?? row.storageKey, row]),
-      );
       const existingById = new Map(
         existingRows.map((row) => [row.id, row]),
       );
@@ -892,11 +888,19 @@ export async function updateCompetitionInTransaction(
         .map((value) => parseAttachmentInput(value, id))
         .filter((attachment) => attachment.name.length > 0)
         .map((attachment) => {
+          let referencedRows = attachment.storageKey
+            ? existingRows.filter((row) => row.storageKey === attachment.rawStorageKey)
+            : [];
+          if (attachment.storageKey && referencedRows.length === 0) {
+            referencedRows = existingRows.filter((row) =>
+              normalizePublicAttachmentStorageKey(row.storageKey, id) === attachment.storageKey);
+          }
+          if (referencedRows.length > 1) {
+            throw new Error("附件引用格式不合法，请刷新比赛后重试。");
+          }
           const explicitExisting = attachment.attachmentId
             ? existingById.get(attachment.attachmentId)
-            : attachment.storageKey
-              ? existingByStorageKey.get(attachment.storageKey)
-              : undefined;
+            : referencedRows[0];
           const existing =
             explicitExisting ??
             (attachment.attachmentId || attachment.storageKey
