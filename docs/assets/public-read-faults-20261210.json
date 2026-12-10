@@ -1,5 +1,374 @@
 {
-  "collectedAtUtc": "2026-12-10T12:13:44.961Z",
+  "byteCounterCalibration": {
+    "scope": "Separate8context check after future CLI counter changed from UTF8-reencoded text to received ArrayBuffer length; does not replace original360 observations.",
+    "runs": [
+      {
+        "mode": "storage503",
+        "report": {
+          "revisions": {
+            "tool": "227099ff19f409a55078890be7c6a9be6a7f9f9a",
+            "backendCheckout": "227099ff19f409a55078890be7c6a9be6a7f9f9a",
+            "backendPackagedSource": "3fc83b710cdcb05e4075fafd190893410f07242f",
+            "web": "3f72148b3a22b0dc09b2e66b8fc6e30ac6cff0ba"
+          },
+          "buildIds": {
+            "backend": "IJS0zo6LP8eSBnjYlAgje",
+            "web": "9tZ83Wx1GMVX-_gldP30-"
+          },
+          "backendRuntime": {
+            "version": 1,
+            "unit": "api",
+            "repository": "gduf-community/competition-Q-A-website",
+            "sha": "3fc83b710cdcb05e4075fafd190893410f07242f",
+            "companionSha": "3f72148b3a22b0dc09b2e66b8fc6e30ac6cff0ba",
+            "lockSha256": "a7f932eb2af032e59435f8f03a5eb3e33864d2a6262333a80c32095cf35f5166",
+            "payloadSha256": "b70bd67f9cae840dda95935a3d6603cde00d2f324661217bc465cfd5cc08616d",
+            "server": "build/api/server.js",
+            "node": "v22.23.5",
+            "platform": "win32",
+            "arch": "x64"
+          },
+          "mode": "storage503",
+          "repetitions": 1,
+          "chrome": "159.0.8154.58",
+          "scope": "Fixed synthetic loopback fixture and real Web/API/PG plus loopback S3 SDK. Two viewports, anonymous/real synthetic login; faults hold all other data constant. Proxy injections have no API-generated error ID. Locks and table rename affect only the fresh owned DB. Existing current permissions, quotas and fail-closed gate run unchanged. Timing includes laboratory overhead and is not a stable-tail, real OSS/host budget or production claim.",
+          "rows": [
+            {
+              "mode": "storage503",
+              "viewport": {
+                "width": 390,
+                "height": 844
+              },
+              "loggedIn": false,
+              "repeat": 0,
+              "id": 1,
+              "startedAt": "2026-12-10T12:15:10.272Z",
+              "finishedAt": "2026-12-10T12:15:10.942Z",
+              "identity": 401,
+              "recoveredIdentity": 401,
+              "failure": {
+                "status": 503,
+                "correlationUuid": "223c672d-f889-432f-b441-6f0f46363abd",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 18.199999999254942,
+                "bytes": 22
+              },
+              "recoveryPhaseMs": 108.35999999999967,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "6e7f2d73-f71d-4eae-aad6-b35a5ccd3077",
+                  "cacheControl": "public, max-age=0, must-revalidate",
+                  "ms": 15.799999999813735,
+                  "bytes": 174
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            },
+            {
+              "mode": "storage503",
+              "viewport": {
+                "width": 390,
+                "height": 844
+              },
+              "loggedIn": true,
+              "repeat": 0,
+              "id": 2,
+              "startedAt": "2026-12-10T12:15:10.951Z",
+              "finishedAt": "2026-12-10T12:15:11.676Z",
+              "identity": 200,
+              "recoveredIdentity": 200,
+              "failure": {
+                "status": 503,
+                "correlationUuid": "bf2793ce-1926-43cd-88de-48be90857494",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 18.09999999962747,
+                "bytes": 22
+              },
+              "recoveryPhaseMs": 125.8746999999994,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "43565cd1-841b-424b-857e-972f0d3fdecf",
+                  "cacheControl": "public, max-age=0, must-revalidate",
+                  "ms": 17.700000000186265,
+                  "bytes": 174
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            },
+            {
+              "mode": "storage503",
+              "viewport": {
+                "width": 1440,
+                "height": 900
+              },
+              "loggedIn": false,
+              "repeat": 0,
+              "id": 3,
+              "startedAt": "2026-12-10T12:15:11.685Z",
+              "finishedAt": "2026-12-10T12:15:12.328Z",
+              "identity": 401,
+              "recoveredIdentity": 401,
+              "failure": {
+                "status": 503,
+                "correlationUuid": "3d6dda57-0424-4992-be5f-1518fa3a220d",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 25.200000000186265,
+                "bytes": 22
+              },
+              "recoveryPhaseMs": 139.59310000000005,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "d6114e52-34a5-4c22-8767-6eff0c1e177d",
+                  "cacheControl": "public, max-age=0, must-revalidate",
+                  "ms": 24.90000000037253,
+                  "bytes": 174
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            },
+            {
+              "mode": "storage503",
+              "viewport": {
+                "width": 1440,
+                "height": 900
+              },
+              "loggedIn": true,
+              "repeat": 0,
+              "id": 4,
+              "startedAt": "2026-12-10T12:15:12.338Z",
+              "finishedAt": "2026-12-10T12:15:13.193Z",
+              "identity": 200,
+              "recoveredIdentity": 200,
+              "failure": {
+                "status": 503,
+                "correlationUuid": "505ee270-05ac-423b-829b-9eb77ee69c4f",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 31.5,
+                "bytes": 22
+              },
+              "recoveryPhaseMs": 150.33080000000064,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "a6765781-10cf-4568-8fe6-db76880df9cc",
+                  "cacheControl": "public, max-age=0, must-revalidate",
+                  "ms": 22.200000000186265,
+                  "bytes": 174
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            }
+          ]
+        }
+      },
+      {
+        "mode": "noticeStorage503",
+        "report": {
+          "revisions": {
+            "tool": "227099ff19f409a55078890be7c6a9be6a7f9f9a",
+            "backendCheckout": "227099ff19f409a55078890be7c6a9be6a7f9f9a",
+            "backendPackagedSource": "3fc83b710cdcb05e4075fafd190893410f07242f",
+            "web": "3f72148b3a22b0dc09b2e66b8fc6e30ac6cff0ba"
+          },
+          "buildIds": {
+            "backend": "IJS0zo6LP8eSBnjYlAgje",
+            "web": "9tZ83Wx1GMVX-_gldP30-"
+          },
+          "backendRuntime": {
+            "version": 1,
+            "unit": "api",
+            "repository": "gduf-community/competition-Q-A-website",
+            "sha": "3fc83b710cdcb05e4075fafd190893410f07242f",
+            "companionSha": "3f72148b3a22b0dc09b2e66b8fc6e30ac6cff0ba",
+            "lockSha256": "a7f932eb2af032e59435f8f03a5eb3e33864d2a6262333a80c32095cf35f5166",
+            "payloadSha256": "b70bd67f9cae840dda95935a3d6603cde00d2f324661217bc465cfd5cc08616d",
+            "server": "build/api/server.js",
+            "node": "v22.23.5",
+            "platform": "win32",
+            "arch": "x64"
+          },
+          "mode": "noticeStorage503",
+          "repetitions": 1,
+          "chrome": "159.0.8154.58",
+          "scope": "Fixed synthetic loopback fixture and real Web/API/PG plus loopback S3 SDK. Two viewports, anonymous/real synthetic login; faults hold all other data constant. Proxy injections have no API-generated error ID. Locks and table rename affect only the fresh owned DB. Existing current permissions, quotas and fail-closed gate run unchanged. Timing includes laboratory overhead and is not a stable-tail, real OSS/host budget or production claim.",
+          "rows": [
+            {
+              "mode": "noticeStorage503",
+              "viewport": {
+                "width": 390,
+                "height": 844
+              },
+              "loggedIn": false,
+              "repeat": 0,
+              "id": 1,
+              "startedAt": "2026-12-10T12:15:24.024Z",
+              "finishedAt": "2026-12-10T12:15:24.645Z",
+              "identity": 401,
+              "recoveredIdentity": 401,
+              "failure": {
+                "status": 200,
+                "correlationUuid": "2017f87d-c56a-42d6-ac58-e17733ce44af",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 19,
+                "bytes": 343,
+                "sameNotice": true,
+                "fallbackPlainText": true
+              },
+              "recoveryPhaseMs": 101.84670000000006,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "8161a3d8-aee1-4c63-9283-7105490cfb4d",
+                  "cacheControl": "private, no-store, max-age=0",
+                  "ms": 14,
+                  "bytes": 356,
+                  "sameNotice": true,
+                  "richContentRestored": true
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            },
+            {
+              "mode": "noticeStorage503",
+              "viewport": {
+                "width": 390,
+                "height": 844
+              },
+              "loggedIn": true,
+              "repeat": 0,
+              "id": 2,
+              "startedAt": "2026-12-10T12:15:24.654Z",
+              "finishedAt": "2026-12-10T12:15:25.349Z",
+              "identity": 200,
+              "recoveredIdentity": 200,
+              "failure": {
+                "status": 200,
+                "correlationUuid": "0bd26792-7089-4f3b-bf6a-09bb85cbda56",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 17.09999999962747,
+                "bytes": 343,
+                "sameNotice": true,
+                "fallbackPlainText": true
+              },
+              "recoveryPhaseMs": 128.79860000000008,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "c847994a-79f4-4915-97fa-6c9c336c802b",
+                  "cacheControl": "private, no-store, max-age=0",
+                  "ms": 17.5,
+                  "bytes": 356,
+                  "sameNotice": true,
+                  "richContentRestored": true
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            },
+            {
+              "mode": "noticeStorage503",
+              "viewport": {
+                "width": 1440,
+                "height": 900
+              },
+              "loggedIn": false,
+              "repeat": 0,
+              "id": 3,
+              "startedAt": "2026-12-10T12:15:25.357Z",
+              "finishedAt": "2026-12-10T12:15:26.042Z",
+              "identity": 401,
+              "recoveredIdentity": 401,
+              "failure": {
+                "status": 200,
+                "correlationUuid": "f1409afb-36e2-475e-b577-2b124c009c16",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 26,
+                "bytes": 343,
+                "sameNotice": true,
+                "fallbackPlainText": true
+              },
+              "recoveryPhaseMs": 135.9459999999999,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "d6f7e943-1e41-46a3-a63c-0b6c67da2323",
+                  "cacheControl": "private, no-store, max-age=0",
+                  "ms": 30.200000000186265,
+                  "bytes": 356,
+                  "sameNotice": true,
+                  "richContentRestored": true
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            },
+            {
+              "mode": "noticeStorage503",
+              "viewport": {
+                "width": 1440,
+                "height": 900
+              },
+              "loggedIn": true,
+              "repeat": 0,
+              "id": 4,
+              "startedAt": "2026-12-10T12:15:26.054Z",
+              "finishedAt": "2026-12-10T12:15:26.942Z",
+              "identity": 200,
+              "recoveredIdentity": 200,
+              "failure": {
+                "status": 200,
+                "correlationUuid": "3511a57b-db54-40df-97f4-a2c41b543e40",
+                "cacheControl": "private, no-store, max-age=0",
+                "ms": 37.59999999962747,
+                "bytes": 343,
+                "sameNotice": true,
+                "fallbackPlainText": true
+              },
+              "recoveryPhaseMs": 187.64899999999943,
+              "recoveryAction": "reload",
+              "probes": [
+                {
+                  "status": 200,
+                  "correlationUuid": "defe3584-b29e-4d53-8f48-97e9a0c995b1",
+                  "cacheControl": "private, no-store, max-age=0",
+                  "ms": 32,
+                  "bytes": 356,
+                  "sameNotice": true,
+                  "richContentRestored": true
+                }
+              ],
+              "blockedState": null,
+              "storedErrorIds": [],
+              "errors": []
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "collectedAtUtc": "2026-12-10T12:16:31.481Z",
   "verdict": "VERIFIED for enumerated finite failure visibility, fail-closed behavior, actual retry/reload and identity recovery; INCONCLUSIVE for stable-tail/performance improvement, real OSS/current production budget or global capacity",
   "status": {
     "state": "complete",
