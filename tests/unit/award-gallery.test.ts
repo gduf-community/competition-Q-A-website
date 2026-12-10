@@ -7,6 +7,7 @@ import ts from "typescript";
 import { PgDialect } from "drizzle-orm/pg-core";
 import * as contracts from "@/lib/contracts/award-gallery";
 import * as cursors from "@/server/repositories/award-gallery-cursor";
+import { buildAwardImageSources } from "@/server/repositories/award-showcase-repository";
 
 const require = createRequire(import.meta.url);
 const dialect = new PgDialect();
@@ -32,7 +33,7 @@ function repository(batches: object[][], demo = false) {
     "@/lib/storage/public-url": { normalizeUploadPublicUrl: (value: string) => value },
     "@/lib/contracts/award-gallery": contracts,
     "./award-gallery-cursor": cursors,
-    "./award-showcase-repository": { listMemberNamesByAwardIds: async (ids: string[], options: { onlyVerified: boolean }) => {
+    "./award-showcase-repository": { buildAwardImageSources, listMemberNamesByAwardIds: async (ids: string[], options: { onlyVerified: boolean }) => {
       assert.equal(options.onlyVerified, true); memberReads.push(ids); return new Map(ids.map(id => [id, ["合成获奖成员"]]));
     } },
   }) as typeof import("@/server/repositories/award-gallery-repository");

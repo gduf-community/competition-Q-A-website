@@ -7,7 +7,7 @@ import {
   awardLevelRanks, awardScopeRank, compareAwardLevels,
   type AwardYearSummaries, type AwardYearCompetitions, type AwardCompetitionCertificates, type AwardUserCertificates,
 } from "@/lib/contracts/award-gallery";
-import { listMemberNamesByAwardIds } from "./award-showcase-repository";
+import { buildAwardImageSources, listMemberNamesByAwardIds } from "./award-showcase-repository";
 import { encodeAwardCursor, parseAwardPage, type AwardCursor } from "./award-gallery-cursor";
 
 function database() {
@@ -146,7 +146,7 @@ function cursorCondition(cursor: AwardCursor | null) {
     OR (${fields} = ${boundary} AND (a.created_at ${time} ${cursor.createdAt}::timestamptz
       OR (a.created_at = ${cursor.createdAt}::timestamptz AND a.id ${order} ${cursor.id}::uuid))))`;
 }
-type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; awardScope: string | null; level: string; imageUrl: string; displayOrder: number; createdAt: string };
+type PageRow = { id: string; userName: string | null; competitionTitle: string; awardLevel: string | null; awardScope: string | null; level: string; imageUrl: string; imageThumbUrl: string | null; imageMediumUrl: string | null; imageLargeUrl: string | null; displayOrder: number; createdAt: string };
 export async function listAwardsByCompetition(input: Scope & { limit?: string; cursor?: string; page?: string }): Promise<AwardCompetitionCertificates | null> {
   const { limit, cursor, page } = parseAwardPage(input);
   const summary = await getAwardCompetitionSummary(input);
@@ -163,6 +163,7 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
     SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
       a.award_level AS "awardLevel", a.award_scope AS "awardScope",
       coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
+      a.image_thumb_url AS "imageThumbUrl", a.image_url AS "imageMediumUrl", a.image_large_url AS "imageLargeUrl",
       normalized.level,
       a.display_order AS "displayOrder", to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
@@ -188,7 +189,8 @@ export async function listAwardsByCompetition(input: Scope & { limit?: string; c
   const hasPrevious = backwards ? rows.length > limit : page !== null ? page > 1 : cursor !== null;
   const hasNext = backwards ? cursor !== null : page !== null ? page < pageCount! : rows.length > limit;
   return { ...summary, awards: selected.map(row => ({ id: row.id, userName: row.userName ?? "匿名", memberNames: members.get(row.id) ?? [],
-    competitionTitle: row.competitionTitle, awardLevel: row.awardLevel, level: row.level, imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl })),
+    competitionTitle: row.competitionTitle, awardLevel: row.awardLevel, level: row.level, imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl,
+    imageSources: buildAwardImageSources({ imageThumbUrl: row.imageThumbUrl, imageUrl: row.imageMediumUrl, imageLargeUrl: row.imageLargeUrl }) })),
     page: { limit, pageNumber: page, pageCount,
       previousCursor: selected.length && hasPrevious ? makeCursor(selected[0], "before") : null,
       nextCursor: selected.length && hasNext ? makeCursor(selected[selected.length - 1], "after") : null,
@@ -242,6 +244,7 @@ export async function listAwardsByUser(input: UserScope): Promise<AwardUserCerti
     SELECT a.id::text AS id, u.name AS "userName", a.competition_title AS "competitionTitle",
       a.award_level AS "awardLevel", a.award_scope AS "awardScope",
       coalesce(a.image_thumb_url, a.image_url) AS "imageUrl",
+      a.image_thumb_url AS "imageThumbUrl", a.image_url AS "imageMediumUrl", a.image_large_url AS "imageLargeUrl",
       normalized.level,
       a.display_order AS "displayOrder", to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
     FROM award_certificate a JOIN "user" u ON u.id = a.user_id
@@ -268,6 +271,7 @@ export async function listAwardsByUser(input: UserScope): Promise<AwardUserCerti
       competitionTitle: row.competitionTitle,
       awardLevel: row.awardLevel, level: row.level,
       imageUrl: normalizeUploadPublicUrl(row.imageUrl) ?? row.imageUrl,
+      imageSources: buildAwardImageSources({ imageThumbUrl: row.imageThumbUrl, imageUrl: row.imageMediumUrl, imageLargeUrl: row.imageLargeUrl }),
     })),
     page: { limit, pageNumber: page, pageCount },
   };
