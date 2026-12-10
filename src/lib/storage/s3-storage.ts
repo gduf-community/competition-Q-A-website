@@ -19,6 +19,70 @@ import { resolveMimeTypeFromBytes } from "./file-security";
 
 let cachedClient: S3Client | null = null;
 
+function isMissingS3Object(error: unknown) {
+  const value = error as {
+    name?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  return (
+    value?.$metadata?.httpStatusCode === 404 ||
+    value?.name === "NoSuchKey" ||
+    value?.name === "NotFound"
+  );
+}
+
+function storageKeyCandidates(key: { storageKey: string; isLegacy: boolean }) {
+  const candidates = [key.storageKey];
+  // Older S3 deployments may have stored the DB legacy key without the
+  // `uploads/` namespace. Keep that path as a read-only fallback.
+  if (key.isLegacy && key.storageKey.startsWith("uploads/competition/")) {
+    candidates.push(key.storageKey.slice("uploads/".length));
+  }
+  return [...new Set(candidates)];
+}
+
+async function getS3Object(
+  client: S3Client,
+  bucket: string,
+  keys: string[],
+  signal?: AbortSignal,
+) {
+  let lastError: unknown;
+  for (const key of keys) {
+    try {
+      return await client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+        { abortSignal: signal },
+      );
+    } catch (error) {
+      if (!isMissingS3Object(error)) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error("S3 object not found.");
+}
+
+async function headS3Object(
+  client: S3Client,
+  bucket: string,
+  keys: string[],
+  signal?: AbortSignal,
+) {
+  let lastError: unknown;
+  for (const key of keys) {
+    try {
+      return await client.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+        { abortSignal: signal },
+      );
+    } catch (error) {
+      if (!isMissingS3Object(error)) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error("S3 object not found.");
+}
+
 export function getS3Config() {
   return { ...resolveS3Config(), objectPrefix: getS3ObjectPrefix() };
 }
@@ -46,12 +110,11 @@ export async function readS3FileWithMetadata(storageKey: string, signal?: AbortS
 
   const config = getS3Config();
   const client = getS3Client();
-  const response = await client.send(
-    new GetObjectCommand({
-      Bucket: config.bucket,
-      Key: parsedStorageKey.storageKey,
-    }),
-    { abortSignal: signal },
+  const response = await getS3Object(
+    client,
+    config.bucket,
+    storageKeyCandidates(parsedStorageKey),
+    signal,
   );
   if (!response.Body) {
     throw new Error("S3 object body is empty.");
@@ -72,9 +135,12 @@ export async function readS3FileWithMetadata(storageKey: string, signal?: AbortS
 export async function headS3File(storageKey: string, signal?: AbortSignal) {
   const key = parseUploadStorageKey(storageKey);
   if (!key) throw new Error("Invalid S3 storage key.");
-  const metadata = await getS3Client().send(new HeadObjectCommand({
-    Bucket: getS3Config().bucket, Key: key.storageKey,
-  }), { abortSignal: signal });
+  const metadata = await headS3Object(
+    getS3Client(),
+    getS3Config().bucket,
+    storageKeyCandidates(key),
+    signal,
+  );
   if (!Number.isSafeInteger(metadata.ContentLength) || metadata.ContentLength! < 0 || !metadata.ETag || !metadata.LastModified) {
     throw new Error("Stored file metadata unavailable.");
   }

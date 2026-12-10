@@ -17,7 +17,7 @@ function copyDirectory(source, destination) {
     else throw new Error("Unexpected link in runtime assets: " + from);
   }
 }
-export function packageRuntime(root, unit, sha, repository, companion = "") {
+export async function packageRuntime(root, unit, sha, repository, companion = "") {
   root = fs.realpathSync(root);
   if (!["web", "api"].includes(unit) || !/^[a-f0-9]{40}$/.test(sha) || repository !== "gduf-community/" + (unit === "web" ? "ai-data-competitions-ui" : "competition-Q-A-website") || companion && !/^[a-f0-9]{40}$/.test(companion)) throw new Error("Invalid runtime identity");
   const next = path.join(root, unit === "web" ? ".next" : "build/api/.next");
@@ -70,9 +70,9 @@ export function packageRuntime(root, unit, sha, repository, companion = "") {
   const linkTargets = new Map(links.filter(file => fs.lstatSync(file).isSymbolicLink()).map(file => [path.relative(standalone,file).replaceAll(path.sep,"/"),path.relative(path.dirname(file),fs.realpathSync(file)).replaceAll(path.sep,"/")]));
   const intermediate = path.join(output,"runtime-source.tar");
   try {
-    // Use the explicitly locked tar dependency. Preserve pnpm's graph; dereferencing changes Node resolution.
-    tar.createSync({file:intermediate,cwd:standalone,portable:true},["."]);
-    tar.createSync({file:payload,gzip:true,portable:true,filter:(name,entry)=>{
+    // tar 7+ exposes async create/extract only. Preserve pnpm's graph; dereferencing changes Node resolution.
+    await tar.c({file:intermediate,cwd:standalone,portable:true},["."]);
+    await tar.c({file:payload,gzip:true,portable:true,filter:(name,entry)=>{
       if (entry.type === "SymbolicLink") {
         const target = linkTargets.get(name.replace(/^\.\//,""));
         if (!target) throw new Error("Unknown runtime link: " + name);
@@ -91,7 +91,7 @@ async function verifyRuntime(root, manifest) {
   let child;
   try {
     const links = [];
-    tar.extractSync({file:path.join(root,"build/release/runtime.tar.gz"),cwd:temporary,filter:(name,entry)=>{
+    await tar.x({file:path.join(root,"build/release/runtime.tar.gz"),cwd:temporary,filter:(name,entry)=>{
       if (process.platform === "win32" && entry.type === "SymbolicLink") {links.push({name,target:entry.linkpath});return false;}
       return true;
     }});
@@ -135,6 +135,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const files = changed.status === 0 ? changed.stdout.trim().split("\n").filter(Boolean).slice(0, 20).join(", ") : "(unable to list changed files)";
     throw new Error(`Runtime source has modified tracked files after build (git diff exit ${clean.status}): ${files || "(none listed)"}`);
   }
-  const manifest = packageRuntime(process.cwd(), process.argv[2], candidateSha, process.env.GITHUB_REPOSITORY, process.env.COMPANION_WEB_SHA);
+  const manifest = await packageRuntime(process.cwd(), process.argv[2], candidateSha, process.env.GITHUB_REPOSITORY, process.env.COMPANION_WEB_SHA);
   await verifyRuntime(process.cwd(), manifest);
 }

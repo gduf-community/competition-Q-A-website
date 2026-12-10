@@ -1630,6 +1630,290 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
 
 
 
+test("public competition attachment links only expose existing public files", async () => {
+  assert.ok(storageRoot);
+  const competitionId = randomUUID();
+  const draftId = randomUUID();
+  const publicId = randomUUID();
+  const adminOnlyId = randomUUID();
+  const missingId = randomUUID();
+  const storageKey = `uploads/public/competition/${competitionId}/${publicId}.txt`;
+  const filePath = path.join(storageRoot, "public", "competition", competitionId, `${publicId}.txt`);
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, "public attachment body", "utf8");
+
+  await pool.query(
+    "INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP附件比赛','数学','registration_open','摘要','学院','individual',1)",
+    [competitionId],
+  );
+  await pool.query(
+    "INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP附件草稿','数学','draft','摘要','学院','individual',1)",
+    [draftId],
+  );
+  for (const [id, visibility, name, key] of [
+    [publicId, "public", "公开附件.txt", storageKey],
+    [adminOnlyId, "admin_only", "内部附件.txt", `uploads/public/competition/${competitionId}/${adminOnlyId}.txt`],
+  ] as const) {
+    await pool.query(
+      "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,$3,$4,'text/plain',21,$5)",
+      [id, competitionId, name, key, visibility],
+    );
+  }
+  await pool.query(
+    "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'草稿附件.txt',$3,'text/plain',1,'public')",
+    [missingId, draftId, `uploads/public/competition/${draftId}/${missingId}.txt`],
+  );
+
+  const untracked = await apiRequest(
+    `/api/portal/competitions/${competitionId}?trackView=0`,
+  );
+  assert.equal(untracked.status, 200);
+  const [{ count: initialViewEvents }] = (
+    await pool.query(
+      "SELECT count(*)::int AS count FROM event_log WHERE event_type='view_competition_detail' AND target_id=$1",
+      [competitionId],
+    )
+  ).rows;
+  assert.equal(initialViewEvents, 0);
+
+  const detail = await apiRequest(`/api/portal/competitions/${competitionId}`);
+  assert.equal(detail.status, 200);
+  const body = await detail.json();
+  assert.equal(body.competition.attachments.length, 1);
+  assert.equal(body.competition.attachments[0], "公开附件.txt");
+  assert.equal(body.competition.attachmentLinks[0].id, publicId);
+  assert.equal(body.competition.attachmentLinks[0].name, "公开附件.txt");
+  assert.match(body.competition.attachmentLinks[0].href, new RegExp(`/attachments/${publicId}$`));
+  assert.equal("storageKey" in body.competition.attachmentLinks[0], false);
+  assert.equal(JSON.stringify(body).includes("admin_only"), false);
+  assert.equal(JSON.stringify(body).includes("内部附件.txt"), false);
+  const normal = await apiRequest(`/api/competitions/${competitionId}`, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(normal.status, 200);
+  const normalBody = await normal.json();
+  assert.deepEqual(normalBody.competition.attachments, ["公开附件.txt"]);
+  assert.equal(JSON.stringify(normalBody).includes("内部附件.txt"), false);
+
+  const downloaded = await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${publicId}`);
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get("content-type") ?? "", /text\/plain/);
+  assert.match(downloaded.headers.get("content-disposition") ?? "", /^attachment;/);
+  assert.match(downloaded.headers.get("cache-control") ?? "", /no-store/);
+  assert.equal(await downloaded.text(), "public attachment body");
+  const head = await apiRequest(
+    `/api/portal/competitions/${competitionId}/attachments/${publicId}`,
+    { method: "HEAD" },
+  );
+  assert.equal(head.status, 200, await head.clone().text());
+
+  for (const id of [adminOnlyId, missingId, randomUUID()]) {
+    assert.equal(
+      (await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${id}`)).status,
+      404,
+      id,
+    );
+  }
+  assert.equal(
+    (await apiRequest(`/api/portal/competitions/${draftId}/attachments/${missingId}`)).status,
+    404,
+  );
+});
+
+test("admin upload writes the competition attachment key used by the public download", async () => {
+  const competitionId = randomUUID();
+  await pool.query(
+    "INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'HTTP上传附件比赛','数学','registration_open','摘要','学院','individual',1)",
+    [competitionId],
+  );
+  const upload = new FormData();
+  upload.set("scope", "competition");
+  upload.set("competitionId", competitionId);
+  upload.append(
+    "files",
+    new File(["%PDF-1.4\nsynthetic upload\n%%EOF"], "upload-attachment.pdf", {
+      type: "application/pdf",
+    }),
+  );
+  const uploaded = await request("/api/uploads", {
+    method: "POST",
+    headers: { origin, cookie: adminCookie, "x-csrf-token": csrf },
+    body: upload,
+  });
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const uploadedFile = (await uploaded.json()).files[0];
+  assert.match(uploadedFile.storageKey, /^uploads\/public\/competition\//);
+  assert.equal(uploadedFile.mimeType, "application/pdf");
+  const adminOnlyAttachmentId = randomUUID();
+  await pool.query(
+    "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'内部旧附件.txt',$3,'text/plain',1,'admin_only')",
+    [
+      adminOnlyAttachmentId,
+      competitionId,
+      `uploads/public/competition/${competitionId}/${adminOnlyAttachmentId}.txt`,
+    ],
+  );
+
+  const updated = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [`上传附件.pdf|||${uploadedFile.storageKey}`, "内部旧附件.txt"],
+    }),
+  });
+  assert.equal(updated.status, 200, await updated.clone().text());
+  const [{ visibility }] = (
+    await pool.query(
+      "SELECT visibility FROM competition_attachment WHERE id=$1::uuid",
+      [adminOnlyAttachmentId],
+    )
+  ).rows;
+  assert.equal(visibility, "admin_only");
+  assert.equal(
+    (await apiRequest(
+      `/api/portal/competitions/${competitionId}/attachments/${adminOnlyAttachmentId}`,
+    )).status,
+    404,
+  );
+  const adminDetail = await request(`/api/admin/competitions/${competitionId}`, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(adminDetail.status, 200);
+  const adminAttachments = (await adminDetail.json()).competition.attachments;
+  const encodedAdminOnly = adminAttachments.find((value: string) =>
+    value.startsWith("内部旧附件.txt|||"),
+  );
+  assert.ok(encodedAdminOnly);
+  const renamed = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        encodedAdminOnly.replace("内部旧附件.txt", "内部改名附件.txt"),
+      ],
+    }),
+  });
+  assert.equal(renamed.status, 200, await renamed.clone().text());
+  const [{ id: renamedId, visibility: renamedVisibility }] = (
+    await pool.query(
+      "SELECT id,visibility FROM competition_attachment WHERE id=$1::uuid",
+      [adminOnlyAttachmentId],
+    )
+  ).rows;
+  assert.equal(renamedId, adminOnlyAttachmentId);
+  assert.equal(renamedVisibility, "admin_only");
+
+  const legacyAdminOnlyId = randomUUID();
+  await pool.query(
+    "INSERT INTO competition_attachment(id,competition_id,name,storage_key,mime_type,size_bytes,visibility) VALUES($1::uuid,$2::uuid,'旧版空key附件.txt','','text/plain',1,'admin_only')",
+    [legacyAdminOnlyId, competitionId],
+  );
+  const legacyDetail = await request(`/api/admin/competitions/${competitionId}`, {
+    headers: { cookie: adminCookie },
+  });
+  const legacyAttachments = (await legacyDetail.json()).competition.attachments;
+  const encodedLegacy = legacyAttachments.find((value: string) =>
+    value.startsWith("旧版空key附件.txt|||id:"),
+  );
+  assert.ok(encodedLegacy);
+  const renamedLegacy = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        "内部改名附件.txt",
+        encodedLegacy.replace("旧版空key附件.txt", "旧版空key附件-改名.txt"),
+      ],
+    }),
+  });
+  assert.equal(renamedLegacy.status, 200, await renamedLegacy.clone().text());
+  const [{ id: legacyIdAfter, visibility: legacyVisibility }] = (
+    await pool.query(
+      "SELECT id,visibility FROM competition_attachment WHERE id=$1::uuid",
+      [legacyAdminOnlyId],
+    )
+  ).rows;
+  assert.equal(legacyIdAfter, legacyAdminOnlyId);
+  assert.equal(legacyVisibility, "admin_only");
+
+  const collision = await request(`/api/admin/competitions/${competitionId}`, {
+    method: "PATCH",
+    headers: {
+      origin,
+      cookie: adminCookie,
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      attachments: [
+        `上传附件.pdf|||${uploadedFile.storageKey}`,
+        `同名对象.txt|||${uploadedFile.storageKey}`,
+      ],
+    }),
+  });
+  assert.equal(collision.status, 200, await collision.clone().text());
+
+  const detail = await apiRequest(`/api/portal/competitions/${competitionId}`);
+  assert.equal(detail.status, 200);
+  const attachment = (await detail.json()).competition.attachmentLinks.find(
+    (item: { name: string }) => item.name === "上传附件.pdf",
+  );
+  assert.ok(attachment);
+  assert.match(attachment.href, /\/attachments\/[0-9a-f-]+$/);
+  assert.equal(JSON.stringify(attachment).includes(uploadedFile.storageKey), false);
+
+  const downloaded = await apiRequest(attachment.href);
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get("content-type") ?? "", /application\/pdf/);
+  assert.match(await downloaded.text(), /synthetic upload/);
+});
+
+test("published notices expose stable limit and offset pagination", async () => {
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  for (let index = 0; index < ids.length; index++) {
+    await pool.query(
+      "INSERT INTO competition_notice(id,title,content,status,priority,delivery_scope,allow_popup,published_at,updated_at) VALUES($1::uuid,$2,'paginated notice','published','normal','global',false,now(),now() - ($3::int * interval '1 minute'))",
+      [ids[index], `HTTP 分页通知 ${index + 1}`, index],
+    );
+  }
+  const page = await apiRequest("/api/notices/published?limit=2&offset=2");
+  assert.equal(page.status, 200);
+  const body = await page.json();
+  assert.equal(body.total, 5);
+  assert.equal(body.limit, 2);
+  assert.equal(body.offset, 2);
+  assert.equal(body.notices.length, 2);
+  assert.equal(body.hasMore, true);
+  const last = await apiRequest("/api/notices/published?limit=2&offset=4");
+  assert.equal(last.status, 200);
+  const lastBody = await last.json();
+  assert.equal(lastBody.notices.length, 1);
+  assert.equal(lastBody.hasMore, false);
+  const invalid = await apiRequest("/api/notices/published?limit=0&offset=-3");
+  assert.equal(invalid.status, 200);
+  const invalidBody = await invalid.json();
+  assert.equal(invalidBody.limit, 20);
+  assert.equal(invalidBody.offset, 0);
+  assert.equal(invalidBody.notices.length, 5);
+});
+
 test("split gateway preserves Auth.js login/logout multi-cookie and multipart upload", {skip: !webDirectory}, async () => {
   const {hash} = await import("bcryptjs");
   const userId=randomUUID(), email=userId+"@example.invalid", password="synthetic-http-password-81";

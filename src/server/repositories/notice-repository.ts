@@ -99,7 +99,7 @@ export async function listNoticeSummaries(competitionIds: string[] | null) {
   return rows.map(row => ({ ...row, publishedAt: toIso(row.publishedAt), expiresAt: row.expiresAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString() }));
 }
 
-export async function listPublishedNotices(limit = 4) {
+export async function listPublishedNotices(limit = 4, offset = 0) {
   if (isDemoDataEnabled()) {
     return mockNotices
       .map(mapMockNotice)
@@ -108,7 +108,7 @@ export async function listPublishedNotices(limit = 4) {
           item.status === "published" &&
           (!item.expiresAt || new Date(item.expiresAt).getTime() > Date.now()),
       )
-      .slice(0, limit)
+      .slice(offset, offset + limit)
       .map<PublishedNoticeRecord>((item) => ({
         id: item.id,
         competitionId: item.competitionId,
@@ -152,7 +152,8 @@ export async function listPublishedNotices(limit = 4) {
       ),
     )
     .orderBy(desc(competitionNotices.updatedAt))
-    .limit(limit);
+    .limit(limit)
+    .offset(offset);
 
   const hydrated = await Promise.all(rows.map((row) => hydrateNoticeContent(row)));
 
@@ -169,6 +170,31 @@ export async function listPublishedNotices(limit = 4) {
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     updatedAt: row.updatedAt.toISOString(),
   }));
+}
+
+export async function countPublishedNotices(): Promise<number> {
+  if (isDemoDataEnabled()) {
+    return mockNotices
+      .map(mapMockNotice)
+      .filter(
+        (item) =>
+          item.status === "published" &&
+          (!item.expiresAt || new Date(item.expiresAt).getTime() > Date.now()),
+      ).length;
+  }
+  const [row] = await getDb()
+    .select({ total: sql<number>`count(*)::int` })
+    .from(competitionNotices)
+    .where(
+      and(
+        eq(competitionNotices.status, "published"),
+        or(
+          isNull(competitionNotices.expiresAt),
+          gt(competitionNotices.expiresAt, new Date()),
+        ),
+      ),
+    );
+  return row?.total ?? 0;
 }
 
 export async function getNoticeById(id: string, options: { summary?: boolean } = {}) {

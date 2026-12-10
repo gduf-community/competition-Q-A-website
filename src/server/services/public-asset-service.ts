@@ -169,6 +169,8 @@ export async function getPublicAssetUrl(value: string | null | undefined, contex
 export async function resolvePublicAssetUrls<T>(data: T): Promise<T> {
   const urls = new Map<string, string | null>();
   function visit(value: unknown, imageUrl: (value: string) => string, field = ""): unknown {
+    // Attachment DTOs are opaque metadata/links, not storage keys or image URLs.
+    if (field === "attachments" || field === "attachmentLinks") return value;
     if (typeof value === "string") {
       if (["imageUrl", "imageLargeUrl", "userImage", "image", "coverImage", "coverImages", "portraitUrl", "portraitThumbUrl"].includes(field)) return imageUrl(value);
       if (["description", "content"].includes(field)) {

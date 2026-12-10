@@ -16,6 +16,9 @@ import {
 } from "@/lib/db/schema";
 import type { CompetitionRecognition } from "@/lib/types";
 import {
+  normalizePublicAttachmentStorageKey,
+} from "@/lib/contracts/public-attachment";
+import {
   resolveRichTextContent,
   type StoredRichTextContent,
 } from "@/lib/storage/rich-text";
@@ -57,13 +60,23 @@ function slugify(input: string) {
     .replace(/^-|-$/g, "");
 }
 
-function sanitizeFileSegment(input: string) {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+function parseAttachmentInput(value: string, competitionId: string) {
+  const [rawName, rawStorageKey] = value.split("|||");
+  const name = rawName.trim();
+  const rawKey = rawKeyValue(rawStorageKey);
+  const attachmentId = rawKey.startsWith("id:") ? rawKey.slice(3) : undefined;
+  const storageKey = rawKey && !attachmentId
+    ? normalizePublicAttachmentStorageKey(rawKey, competitionId)
+    : null;
+  return {
+    name,
+    storageKey: storageKey ?? "",
+    ...(attachmentId ? { attachmentId } : {}),
+  };
+}
+
+function rawKeyValue(value: string | undefined) {
+  return value?.trim() ?? "";
 }
 
 function normalizeMaxTeamSize(value: number) {
@@ -183,6 +196,96 @@ async function listAttachmentRows(db: Database, competitionId: string) {
     .from(competitionAttachments)
     .where(eq(competitionAttachments.competitionId, competitionId))
     .orderBy(desc(competitionAttachments.createdAt));
+}
+
+/** Admin editor needs stable identity and visibility; never expose this on public routes. */
+export async function listAdminCompetitionAttachments(competitionId: string) {
+  if (isDemoDataEnabled() || !UUID_PATTERN.test(competitionId.trim())) return [];
+  return getDb()
+    .select({
+      id: competitionAttachments.id,
+      name: competitionAttachments.name,
+      storageKey: competitionAttachments.storageKey,
+      visibility: competitionAttachments.visibility,
+    })
+    .from(competitionAttachments)
+    .where(eq(competitionAttachments.competitionId, competitionId))
+    .orderBy(desc(competitionAttachments.createdAt));
+}
+
+export interface PublicCompetitionAttachmentRow {
+  id: string;
+  name: string;
+  storageKey: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+}
+
+/** Public metadata only; storageKey stays server-side and is never put in the DTO. */
+export async function listPublicCompetitionAttachments(
+  competitionId: string,
+): Promise<PublicCompetitionAttachmentRow[]> {
+  if (isDemoDataEnabled() || !UUID_PATTERN.test(competitionId.trim())) return [];
+  const rows = await getDb()
+    .select({
+      id: competitionAttachments.id,
+      name: competitionAttachments.name,
+      storageKey: competitionAttachments.storageKey,
+      mimeType: competitionAttachments.mimeType,
+      sizeBytes: competitionAttachments.sizeBytes,
+    })
+    .from(competitionAttachments)
+    .where(
+      and(
+        eq(competitionAttachments.competitionId, competitionId),
+        eq(competitionAttachments.visibility, "public"),
+      ),
+    )
+    .orderBy(desc(competitionAttachments.createdAt));
+
+  return rows.flatMap((row) => {
+    const storageKey = normalizePublicAttachmentStorageKey(row.storageKey, competitionId);
+    return storageKey ? [{ ...row, storageKey }] : [];
+  });
+}
+
+export async function getPublicCompetitionAttachment(
+  competitionId: string,
+  attachmentId: string,
+): Promise<PublicCompetitionAttachmentRow | null> {
+  if (
+    isDemoDataEnabled() ||
+    !UUID_PATTERN.test(competitionId.trim()) ||
+    !UUID_PATTERN.test(attachmentId.trim())
+  ) {
+    return null;
+  }
+  const rows = await getDb()
+    .select({
+      id: competitionAttachments.id,
+      name: competitionAttachments.name,
+      storageKey: competitionAttachments.storageKey,
+      mimeType: competitionAttachments.mimeType,
+      sizeBytes: competitionAttachments.sizeBytes,
+    })
+    .from(competitionAttachments)
+    .innerJoin(
+      competitionsTable,
+      eq(competitionsTable.id, competitionAttachments.competitionId),
+    )
+    .where(
+      and(
+        eq(competitionAttachments.id, attachmentId),
+        eq(competitionAttachments.competitionId, competitionId),
+        eq(competitionAttachments.visibility, "public"),
+        notInArray(competitionsTable.status, ["draft", "archived"]),
+      ),
+    )
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  const storageKey = normalizePublicAttachmentStorageKey(row.storageKey, competitionId);
+  return storageKey ? { ...row, storageKey } : null;
 }
 
 async function resolveCompetitionDescription(row: CompetitionRow) {
@@ -591,13 +694,22 @@ export async function createCompetitionRecord(id: string, input: StoredCompetiti
     }
 
     if (input.attachments && input.attachments.length > 0) {
-      await db.insert(competitionAttachments).values(
-        input.attachments.map((name, index) => ({
-          competitionId: created.id,
-          name,
-          storageKey: `competition/${created.id}/${index + 1}-${sanitizeFileSegment(name)}`,
-        })),
-      );
+      const attachments = input.attachments
+        .map((value) => parseAttachmentInput(value, created.id))
+        .filter((attachment) => attachment.name.length > 0)
+        .filter(
+          (attachment, index, all) =>
+            all.findIndex((item) => item.name === attachment.name) === index,
+        );
+      if (attachments.length > 0) {
+        await db.insert(competitionAttachments).values(
+          attachments.map((attachment) => ({
+            competitionId: created.id,
+            name: attachment.name,
+            storageKey: attachment.storageKey,
+          })),
+        );
+      }
     }
 
     await db
@@ -756,17 +868,74 @@ export async function updateCompetitionInTransaction(
 
   if (input.attachments !== undefined) {
     {
+      const existingRows = await tx
+        .select({
+          id: competitionAttachments.id,
+          name: competitionAttachments.name,
+          storageKey: competitionAttachments.storageKey,
+          visibility: competitionAttachments.visibility,
+          mimeType: competitionAttachments.mimeType,
+          sizeBytes: competitionAttachments.sizeBytes,
+          createdAt: competitionAttachments.createdAt,
+        })
+        .from(competitionAttachments)
+        .where(eq(competitionAttachments.competitionId, id));
+      const existingByName = new Map(
+        existingRows.map((row) => [row.name, row]),
+      );
+      const existingByStorageKey = new Map(
+        existingRows
+          .filter((row) => row.storageKey.length > 0)
+          .map((row) => [row.storageKey, row]),
+      );
+      const existingById = new Map(
+        existingRows.map((row) => [row.id, row]),
+      );
+      const usedExistingIds = new Set<string>();
+      const attachments = input.attachments
+        .map((value) => parseAttachmentInput(value, id))
+        .filter((attachment) => attachment.name.length > 0)
+        .filter(
+          (attachment, index, all) =>
+            all.findIndex((item) => item.name === attachment.name) === index,
+        )
+        .map((attachment) => {
+          const explicitExisting = attachment.attachmentId
+            ? existingById.get(attachment.attachmentId)
+            : attachment.storageKey
+              ? existingByStorageKey.get(attachment.storageKey)
+              : undefined;
+          const existing =
+            explicitExisting ??
+            (attachment.attachmentId || attachment.storageKey
+              ? undefined
+              : existingByName.get(attachment.name));
+          const reusable = existing && !usedExistingIds.has(existing.id)
+            ? existing
+            : undefined;
+          if (reusable) usedExistingIds.add(reusable.id);
+          return {
+            ...(reusable
+              ? {
+                  id: reusable.id,
+                  visibility: reusable.visibility,
+                  mimeType: reusable.mimeType,
+                  sizeBytes: reusable.sizeBytes,
+                  createdAt: reusable.createdAt,
+                }
+              : {}),
+            competitionId: id,
+            name: attachment.name,
+            storageKey:
+              attachment.storageKey || reusable?.storageKey || "",
+          };
+        });
+
       await tx
         .delete(competitionAttachments)
         .where(eq(competitionAttachments.competitionId, id));
-      if (input.attachments && input.attachments.length > 0) {
-        await tx.insert(competitionAttachments).values(
-          input.attachments.map((name, index) => ({
-            competitionId: id,
-            name,
-            storageKey: `competition/${id}/${index + 1}-${sanitizeFileSegment(name)}`,
-          })),
-        );
+      if (attachments.length > 0) {
+        await tx.insert(competitionAttachments).values(attachments);
       }
     }
   }

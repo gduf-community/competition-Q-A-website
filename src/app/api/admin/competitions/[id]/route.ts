@@ -11,6 +11,7 @@ import { assertCanManageCompetitions } from "@/server/permissions/competition-pe
 import {
   deleteCompetition,
   getCompetitionById,
+  listAdminCompetitionAttachments,
 } from "@/server/repositories/competition-repository";
 import { CompetitionStatusConflictError, updateCompetitionService } from "@/server/services/competition-status-service";
 
@@ -79,7 +80,20 @@ export async function GET(
     }
 
     assertCanManageCompetitions(sessionUser, id);
-    return jsonWithPrivateNoStore({ competition });
+    const attachmentRecords = await listAdminCompetitionAttachments(id);
+    return jsonWithPrivateNoStore({
+      competition: {
+        ...competition,
+        // Only the admin editor receives storage keys; the public detail route
+        // never returns them. This lets a rename keep the existing row identity
+        // and visibility instead of recreating an admin-only row as public.
+        attachments: attachmentRecords.map((item) =>
+          item.storageKey
+            ? `${item.name}|||${item.storageKey}`
+            : `${item.name}|||id:${item.id}`,
+        ),
+      },
+    });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("当前角色")) {
       return NextResponse.json({ message: error.message }, { status: 403 });

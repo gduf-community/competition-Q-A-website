@@ -49,7 +49,7 @@ test("runtime CLI rejects missing, malformed and mismatched candidate SHA before
   assert.match(stale.stderr, /checked out/);
 });
 
-test("runtime packaging produces verifiable payload and refuses environment contamination or external links", t => {
+test("runtime packaging produces verifiable payload and refuses environment contamination or external links", async t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),"competition-runtime-package-"));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   fs.mkdirSync(path.join(root,"deploy/ecs"),{recursive:true});
@@ -66,30 +66,30 @@ test("runtime packaging produces verifiable payload and refuses environment cont
     fs.mkdirSync(path.join(next,"static"),{recursive:true});fs.writeFileSync(path.join(next,"static/fixture.js"),"synthetic");
     fs.writeFileSync(path.join(root,"pnpm-lock.yaml"),"synthetic lock");
     const repo="gduf-community/"+(role==="web"?"ai-data-competitions-ui":"competition-Q-A-website");
-    const manifest=packageRuntime(root,role,candidate,repo);
+    const manifest=await packageRuntime(root,role,candidate,repo);
     const bytes=fs.readFileSync(path.join(root,"build/release/runtime.tar.gz"));
     assert.equal(manifest.payloadSha256,createHash("sha256").update(bytes).digest("hex"));
-    const listed=[];tar.listSync({file:path.join(root,"build/release/runtime.tar.gz"),onentry:entry=>listed.push(entry.path)});
+    const listed=[];await tar.list({file:path.join(root,"build/release/runtime.tar.gz"),onentry:entry=>listed.push(entry.path)});
     assert.ok(listed.some(name=>name.endsWith("/server.js")));
     assert.ok(listed.some(name=>name.endsWith("/ecs-start.mjs")));
     if (role === "api") assert.ok(listed.some(name=>name.endsWith("/oss-probe.mjs")));
-    assert.throws(()=>packageRuntime(root,role,"bad",repo),/identity/);
+    await assert.rejects(()=>packageRuntime(root,role,"bad",repo),/identity/);
     fs.writeFileSync(path.join(server,".env.local"),"synthetic contamination");
-    assert.throws(()=>packageRuntime(root,role,candidate,repo),/Environment file/);
+    await assert.rejects(()=>packageRuntime(root,role,candidate,repo),/Environment file/);
     fs.rmSync(path.join(server,".env.local"));
     // Reproduce Next's source junction/partial pnpm link without carrying source paths into the tar.
     const installed=path.join(root,"node_modules/.pnpm/synthetic@1/node_modules/synthetic-package");fs.mkdirSync(installed,{recursive:true});
     fs.writeFileSync(path.join(installed,"package.json"),'{"name":"synthetic-package"}');fs.writeFileSync(path.join(installed,"index.js"),"synthetic");
     const traced=path.join(standalone,"node_modules/synthetic-package");fs.mkdirSync(path.dirname(traced),{recursive:true});
     fs.symlinkSync(installed,traced,process.platform==="win32"?"junction":"dir");
-    packageRuntime(root,role,candidate,repo);
-    const portable=[];tar.listSync({file:path.join(root,"build/release/runtime.tar.gz"),onentry:entry=>portable.push(entry.path)});
+    await packageRuntime(root,role,candidate,repo);
+    const portable=[];await tar.list({file:path.join(root,"build/release/runtime.tar.gz"),onentry:entry=>portable.push(entry.path)});
     assert.ok(portable.some(name=>name.endsWith("/synthetic-package/index.js")));
-    const entries=[];tar.listSync({file:path.join(root,"build/release/runtime.tar.gz"),onentry:entry=>{if(entry.type==="SymbolicLink")entries.push({name:entry.path,target:entry.linkpath});}});
+    const entries=[];await tar.list({file:path.join(root,"build/release/runtime.tar.gz"),onentry:entry=>{if(entry.type==="SymbolicLink")entries.push({name:entry.path,target:entry.linkpath});}});
     assert.ok(entries.some(entry=>entry.name.endsWith("/node_modules/synthetic-package")&&entry.target.startsWith(".pnpm/")));
     assert.ok(entries.every(entry=>!path.isAbsolute(entry.target)&&!entry.target.includes(root)));
     const external=path.join(root,"outside");fs.mkdirSync(external,{recursive:true});
     const link=path.join(standalone,"outside-link");fs.symlinkSync(external,link,process.platform==="win32"?"junction":"dir");
-    assert.throws(()=>packageRuntime(root,role,candidate,repo),/External runtime/);fs.unlinkSync(link);
+    await assert.rejects(()=>packageRuntime(root,role,candidate,repo),/External runtime/);fs.unlinkSync(link);
   }
 });
