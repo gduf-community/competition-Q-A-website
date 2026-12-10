@@ -44,7 +44,7 @@ export async function processUploadedImage(
   }
 
   const [thumb, medium, large] = await Promise.all([
-    processSize(input, COMPRESSION_SIZES.thumb, { fit: "cover", quality: 72 }),
+    processSize(input, COMPRESSION_SIZES.thumb, { fit: "inside", quality: 72 }),
     processSize(input, COMPRESSION_SIZES.medium, {
       fit: "inside",
       quality: 78,
