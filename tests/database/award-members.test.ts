@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { getDb } from "@/lib/db/client";
+import * as schema from "@/lib/db/schema";
 import { listAwardYearSummaries, listAwardCompetitionsByYear, listAwardsByCompetition, finalizeAwardCompetitionPage } from "@/server/repositories/award-gallery-repository";
 import {
   addAwardMembers,
@@ -91,6 +94,61 @@ async function createCompetition() {
     [id, id]);
   return id;
 }
+
+test("layered awards explain the actual repository queries for concentrated and distributed fixtures", async (t) => {
+  const owner = await createUser("合成查询计划上传者", "合成学院");
+  const competitions = [await createCompetition(), await createCompetition()];
+  await query("UPDATE competition SET competition_year=2047 WHERE id=ANY($1::uuid[])", [competitions]);
+  const savedDb = getDb();
+  const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
+  const statements: Array<{ text: string; values: unknown[] }> = [];
+  const plans: unknown[] = [];
+  globals.__competitionDb = drizzle(globals.__competitionPool!, { schema, logger: {
+    logQuery(text, values) { statements.push({ text, values }); },
+  } });
+  try {
+    for (const distribution of ["concentrated", "distributed"]) {
+      for (const size of [0, 10, 50, 200, 1000]) {
+        await query("DELETE FROM award_certificate WHERE user_id=$1", [owner]);
+        await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,image_url)
+          SELECT $1,CASE WHEN $4::boolean AND n%2=0 THEN $3::text ELSE $2::text END,
+            '合成查询计划证书','approved',CASE WHEN n%2=0 THEN '一等奖' ELSE '二等奖' END,'/synthetic.png'
+          FROM generate_series(1,$5::integer) n`, [owner, competitions[0], competitions[1], distribution === "distributed", size]);
+        await query("ANALYZE award_certificate");
+        for (const operation of ["A", "B", "C"]) {
+          statements.length = 0;
+          if (operation === "A") {
+            const result = await listAwardYearSummaries();
+            assert.equal(result.years.find(row => row.year === 2047)?.certificateCount ?? 0, size);
+          } else if (operation === "B") {
+            assert.equal((await listAwardCompetitionsByYear(2047))?.certificateCount ?? 0, size);
+          } else {
+            const result = await listAwardsByCompetition({ year: 2047, competitionId: competitions[0], page: "1" });
+            assert.ok((result?.awards.length ?? 0) <= 24);
+          }
+          // These SQL strings and bound values come from Drizzle's real execution,
+          // not a separate handwritten approximation of the production queries.
+          const actual = [...statements];
+          assert.ok(actual.length > 0);
+          for (const [index, statement] of actual.entries()) {
+            const result = await query("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement.text, statement.values);
+            const plan = result.rows[0]["QUERY PLAN"];
+            plans.push({ operation, distribution, certificates: size, queryIndex: index, plan });
+            t.diagnostic(JSON.stringify({ evidence: "layered-awards-query-plan", operation, distribution, certificates: size, queryIndex: index,
+              executionMs: plan[0]["Execution Time"], planningMs: plan[0]["Planning Time"], root: plan[0].Plan["Node Type"], returned: plan[0].Plan["Actual Rows"] }));
+          }
+        }
+      }
+    }
+  } finally {
+    globals.__competitionDb = savedDb;
+    await query("DELETE FROM award_certificate WHERE user_id=$1", [owner]);
+    await query("DELETE FROM competition WHERE id=ANY($1::uuid[])", [competitions]);
+    await query('DELETE FROM "user" WHERE id=$1', [owner]);
+    if (process.env.TEST_AWARD_QUERY_PLAN_FILE) await writeFile(process.env.TEST_AWARD_QUERY_PLAN_FILE, JSON.stringify(plans, null, 2));
+  }
+});
+
 
 test("gallery aggregates and keyset pages cover 0/10/24/25/50/200/1000 public certificates without leaking private rows", async () => {
   const owner = await createUser("合成分页上传者", "合成学院");

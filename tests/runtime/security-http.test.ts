@@ -2553,6 +2553,122 @@ test("awards bulk HTTP stays available under concurrent reads and reports databa
   }
 });
 
+test("layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web", async (t) => {
+  const competitions = [randomUUID(), randomUUID(), randomUUID()];
+  const [x, y, bulk] = competitions;
+  const title = "合成同名赛事" + "长中文名称".repeat(12);
+  for (const id of competitions) {
+    await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status,competition_year) VALUES($1::uuid,$1::text,$2,'合成','摘要','学院','upcoming',$3)", [id, title, id === bulk ? 2048 : 2030]);
+    await mkdir(path.join(storageRoot!, "public", "award", id), { recursive: true });
+    await writeFile(path.join(storageRoot!, "public", "award", id, "certificate.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=", "base64"));
+  }
+  const web = webDirectory ? await import(pathToFileURL(path.join(webDirectory, "src/lib/award-gallery.ts")).href) : null;
+  const read = async (route: string, schema?: { parse: (value: unknown) => unknown }) => {
+    const response = await apiRequest(route);
+    assert.equal(response.status, 200, route);
+    assertSecurity(response, true);
+    const data = await response.json();
+    if (schema) schema.parse(data);
+    assert.doesNotMatch(JSON.stringify(data), /studentNo|reviewComment|@example\.invalid/);
+    return data;
+  };
+  try {
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,award_level,image_url)
+      SELECT $1,$2,'历史证书标题','approved',CASE WHEN n<=2 THEN 2029 WHEN n=3 THEN NULL ELSE 2030 END,
+        CASE WHEN n IN (2,5) THEN E' \\t ' ELSE '一等奖' END,$3 FROM generate_series(1,5) n`, [studentId, x, `uploads/public/award/${x}/certificate.png`]);
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,award_level,image_url)
+      SELECT $1,$2,'历史证书标题','approved',2030,CASE WHEN n=25 THEN '二等奖' ELSE '一等奖' END,$3 FROM generate_series(1,25) n`, [studentId, y, `uploads/public/award/${y}/certificate.png`]);
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,image_url)
+      VALUES($1,$2,'私有待审标记','pending',2030,$3),($1,$2,'私有驳回标记','rejected',2030,$3)`, [studentId, y, `uploads/public/award/${y}/certificate.png`]);
+    const overview = await read("/api/awards/years", web?.awardYearSummariesSchema);
+    const ownYears = overview.years.filter((row: { year: number }) => [2029, 2030].includes(row.year));
+    assert.equal(ownYears.length, 2);
+    assert.equal(ownYears.find((row: { year: number }) => row.year === 2029).certificateCount, 2);
+    const currentYear = ownYears.find((row: { year: number }) => row.year === 2030);
+    assert.equal(currentYear.competitionCount, 2); assert.equal(currentYear.certificateCount, 28);
+    assert.deepEqual(new Set(currentYear.competitions.map((row: { competitionId: string }) => row.competitionId)), new Set([x, y]));
+    const year = await read("/api/awards/years/2030", web?.awardYearCompetitionsSchema);
+    assert.equal(year.certificateCount, 28); assert.equal(year.competitionCount, 2);
+    assert.ok(year.competitions.every((row: { levels: Array<{ certificateCount: number }>; certificateCount: number }) => row.levels.reduce((sum, item) => sum + item.certificateCount, 0) === row.certificateCount));
+    assert.doesNotMatch(JSON.stringify([overview, year]), /imageUrl|awards|私有待审标记|私有驳回标记/);
+    const base = `/api/awards/years/2030/${y}`;
+    const first = await read(base + "?page=1", web?.awardCompetitionCertificatesSchema);
+    const second = await read(base + "?page=2", web?.awardCompetitionCertificatesSchema);
+    assert.equal(first.certificateCount, 25); assert.equal(first.awards.length, 24);
+    assert.equal(second.awards.length, 1); assert.equal(second.page.pageCount, 2);
+    assert.equal(new Set([...first.awards, ...second.awards].map(row => row.id)).size, 25);
+    const cursorPage = await read(base + "?cursor=" + first.page.nextCursor, web?.awardCompetitionCertificatesSchema);
+    assert.deepEqual(cursorPage.awards.map((row: { id: string }) => row.id), second.awards.map((row: { id: string }) => row.id));
+    const selected = await read(base + "?page=1&levels=" + encodeURIComponent("一等奖"), web?.awardCompetitionCertificatesSchema);
+    const excluded = await read(base + "?page=1&excludeLevels=" + encodeURIComponent("一等奖"), web?.awardCompetitionCertificatesSchema);
+    assert.equal(selected.awards.length, 24); assert.equal(selected.page.pageCount, 1);
+    assert.equal(excluded.awards.length, 1); assert.equal(excluded.awards[0].level, "二等奖");
+    assert.deepEqual(selected.levels, first.levels); assert.deepEqual(excluded.levels, first.levels);
+    const zero = await read(base + "?page=1&levels=" + encodeURIComponent("不存在等级"), web?.awardCompetitionCertificatesSchema);
+    assert.equal(zero.awards.length, 0); assert.equal(zero.certificateCount, 25);
+    assert.equal((await read(`/api/awards/years/2030/${x}?page=1`)).certificateCount, 3);
+    assert.equal((await read(`/api/awards/years/2029/${x}?page=1`)).certificateCount, 2);
+    for (const suffix of ["?page=0", "?page=10001", "?page=1&page=2", "?page=1&cursor=x", "?limit=25", "?cursor=broken", "?unknown=1", "?levels=", "?levels=a&excludeLevels=b"]) {
+      const response = await apiRequest(base + suffix);
+      assert.equal(response.status, 400, suffix); assert.equal((await response.json()).code, "INVALID_AWARD_PAGE");
+    }
+    assert.equal((await apiRequest(base + "?page=3")).status, 404);
+    assert.equal((await apiRequest(`/api/awards/years/2029/${y}`)).status, 404);
+    assert.equal((await apiRequest(`/api/awards/years/2030/${x}?cursor=${first.page.nextCursor}`)).status, 400);
+    const imageUrl = first.awards[0].imageUrl;
+    assert.match(imageUrl, /^\/api\/portal\/assets\?/);
+    const image = await request(imageUrl);
+    assert.equal(image.status, 200); assert.equal(image.headers.get("content-type"), "image/png");
+    assert.ok((await image.arrayBuffer()).byteLength > 0);
+    if (webDirectory) {
+      for (const cookie of ["", studentCookie]) {
+        for (const route of ["/awards", "/awards/year/2030"]) {
+          const response = await request(route, { headers: cookie ? { cookie } : {} });
+          assert.equal(response.status, 200);
+          const html = await response.text();
+          const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+          assert.ok(main.includes(title)); assert.doesNotMatch(main, /<img\b/);
+        }
+      }
+      for (const route of ["/api/awards/years", "/api/awards/years/2030", base]) assert.equal((await request(route)).status, 404, "SSR access must not grant browser JSON capabilities");
+      assert.equal((await fetch(previewOrigin + imageUrl)).status, 200);
+    }
+    const sizes = [0, 10, 50, 200, 1000];
+    for (const size of sizes) {
+      await pool.query("DELETE FROM award_certificate WHERE competition_id=$1", [bulk]);
+      await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,image_url)
+        SELECT $1,$2,'批量分层证书','approved','一等奖',$3 FROM generate_series(1,$4::integer)`, [studentId, bulk, `uploads/public/award/${bulk}/certificate.png`, size]);
+      const summary = await read("/api/awards/years", web?.awardYearSummariesSchema);
+      assert.equal(summary.years.find((row: { year: number }) => row.year === 2048)?.certificateCount ?? 0, size);
+      const bulkRoute = `/api/awards/years/2048/${bulk}`;
+      if (!size) {
+        assert.equal((await apiRequest("/api/awards/years/2048")).status, 404);
+        assert.equal((await apiRequest(bulkRoute)).status, 404);
+      } else {
+        const data = await read(bulkRoute + "?page=1", web?.awardCompetitionCertificatesSchema);
+        assert.equal(data.certificateCount, size); assert.equal(data.awards.length, Math.min(size, 24));
+        const last = await read(bulkRoute + "?page=" + Math.ceil(size / 24), web?.awardCompetitionCertificatesSchema);
+        assert.equal(last.awards.length, size % 24 || 24);
+      }
+    }
+    await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE competition_id=$1", [y]);
+    assert.equal((await apiRequest(base)).status, 404); assert.equal((await request(imageUrl)).status, 404);
+    assert.equal((await read("/api/awards/years/2030")).certificateCount, 3);
+    await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_layered_awards');
+    try {
+      for (const route of ["/api/awards/years", "/api/awards/years/2030", `/api/awards/years/2030/${x}`]) {
+        const response = await apiRequest(route); assert.equal(response.status, 500);
+        assert.deepEqual(await response.json(), { message: "Internal server error." });
+      }
+    } finally { await pool.query('ALTER TABLE unavailable_layered_awards RENAME TO award_certificate'); }
+    t.diagnostic(JSON.stringify({ evidence: "layered-awards-http", sizes, pairedWeb: Boolean(webDirectory), storage: "local synthetic PNG, not OSS", frozenFixture: { years: 2, distinctCompetitions: 2, certificates: 30 } }));
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE competition_id=ANY($1::text[])", [competitions]);
+    await pool.query("DELETE FROM competition WHERE id=ANY($1::uuid[])", [competitions]);
+  }
+});
+
+
 async function registrationPIIFixture() {
   const owner = randomUUID();
   const a = randomUUID(), b = randomUUID();
