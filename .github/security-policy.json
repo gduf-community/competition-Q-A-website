@@ -8983,7 +8983,7 @@
     },
     {
       "entry": "scripts/verify-public-read-browser.mjs",
-      "sha256": "6faab100f2d07925d4e5ec13956493aff6fa4d150fca9f8c325f1e4e6f5c0079",
+      "sha256": "7a9414a701f5e49303e8d949a46e425bfa49b280adaf081f69d3f53966938055",
       "scope": "API #148 reproducible browser/controlled shared-IP evidence. Reviewed the real HTTP fixture, synthetic login, finite40-context flow, conditional requests, withdrawal, windowed observed CLS and local trace output. Remote/non-test inputs fail before output or services; no production acceptance or independent approval. API #148 scale extension: reviewed optional0/10/50/200/1000rows concentrated/distributed owned fixture,1..5repeats,empty overview vs<=24Cpage assertion, per-context synthetic ingress IP and optional actual-runtime sampling. Existing default/rate modes and publication/session checks remain. No production/field/performance-success or independent approval claim. API #148 finite fault/concurrency extension: reviewed frozen API/archive/source binding, strictly owned DB table rename/transaction lock, local read-only <=1MiB S3 fixture, bounded Web forwarding failures/delays/disconnect and same-config process restart. Uses actual retry button, current session, existing API guard and quota. Caller-reported local evidence, not independent approval or production acceptance.",
       "controls": {
         "authentication": "not-applicable: Operator-run local CLI has no business HTTP entry. Actual browser login uses only the fixed synthetic account in a new disposable database; auth state remains in memory and is not written to reports.",

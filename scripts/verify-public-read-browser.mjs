@@ -104,7 +104,7 @@ async function runFaultProbe(data){
       const id=rows.length+1,startedAt=new Date().toISOString(),context=await browser.newContext({viewport,deviceScaleFactor:1,...(loggedIn?{storageState:authenticated}:{}),extraHTTPHeaders:{'x-test-client-ip':'127.2.0.'+id}}),page=await context.newPage();page.setDefaultTimeout(30000);
       const errors=[];page.on('pageerror',error=>errors.push(error.name));
       let held=null,releaseTimer=null,blocker=null,renamed=false;const probes=[];let blockedState=null;
-      const browserRead=route=>page.evaluate(async route=>{const started=performance.now(),r=await fetch(route,{cache:'no-store'});const body=await r.text();let json=null;try{json=JSON.parse(body);}catch{}return {status:r.status,requestId:r.headers.get('x-request-id'),cacheControl:r.headers.get('cache-control'),bytes:new TextEncoder().encode(body).byteLength,ms:performance.now()-started,json};},route);
+      const browserRead=route=>page.evaluate(async route=>{const started=performance.now(),r=await fetch(route,{cache:'no-store'});const body=await r.arrayBuffer();let json=null;if(r.headers.get('content-type')?.includes('json'))try{json=JSON.parse(new TextDecoder().decode(body));}catch{}return {status:r.status,requestId:r.headers.get('x-request-id'),cacheControl:r.headers.get('cache-control'),bytes:body.byteLength,ms:performance.now()-started,json};},route);
       const tidy=row=>({status:row.status,requestId:safeId(row.requestId),cacheControl:row.cacheControl,ms:row.ms,...(row.bytes!==undefined?{bytes:row.bytes}:{})});
       try{
         await control('healthy',id);assert.equal((await page.goto(origin+'/awards')).status(),200);await page.locator('main a[href^="/awards/year/"]').first().waitFor();
