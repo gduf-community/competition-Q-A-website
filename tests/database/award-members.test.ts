@@ -579,3 +579,22 @@ test("listAwardMembersForUser exposes the roster only to owner, verified members
   assert.equal(await listAwardMembersForUser(id, strangerId, false), null);
   assert.equal((await listAwardMembersForUser(id, strangerId, true))?.length, 3);
 });
+
+test("public image candidates stay on selected records and preserve single-image history", async () => {
+  const fixture = await awardFixture(0);
+  const keys = ["thumb", "medium", "large"].map(size => `uploads/public/award/${fixture.competitionId}/${fixture.id}-${size}.webp`);
+  await query("UPDATE award_certificate SET image_thumb_url=$2,image_url=$3,image_large_url=$4,show_on_homepage=true WHERE id=$1", [fixture.id, ...keys]);
+  await reviewAward(fixture.id, "approve", await createReviewer(), "合成尺寸验证");
+  const page = await listAwardsByCompetition({ year: 2025, competitionId: fixture.competitionId, page: "1" });
+  const award = page!.awards.find(row => row.id === fixture.id)!;
+  assert.deepEqual(award.imageSources?.map(source => source.maxDimension), [320, 960, 1920]);
+  assert.ok(award.imageSources?.every(source => source.imageUrl.includes(fixture.id)));
+  assert.deepEqual((await getVisibleAwardById(fixture.id))?.imageSources, award.imageSources);
+  assert.deepEqual((await listVisibleAwards()).find(row => row.id === fixture.id)?.imageSources, award.imageSources);
+  assert.doesNotMatch(JSON.stringify(await listAwardCompetitionsByYear(2025)), /imageSources|imageUrl/);
+  await query("UPDATE award_certificate SET image_thumb_url=NULL,image_large_url=NULL WHERE id=$1", [fixture.id]);
+  assert.deepEqual((await getVisibleAwardById(fixture.id))?.imageSources?.map(source => source.maxDimension), [960]);
+  await query("UPDATE award_certificate SET status='pending' WHERE id=$1", [fixture.id]);
+  assert.equal(await getVisibleAwardById(fixture.id), null);
+  assert.equal(await listAwardsByCompetition({ year: 2025, competitionId: fixture.competitionId, page: "1" }), null);
+});

@@ -8,6 +8,9 @@ export const MAX_AWARD_YEAR = 2100;
 
 export type AwardStatus = "pending" | "approved" | "rejected";
 
+/** Existing generated tiers; maxDimension is a cap, not the intrinsic image width. */
+export interface AwardImageSource { maxDimension: 320 | 960 | 1920; imageUrl: string }
+
 export interface AwardShowcaseRow {
   id: string;
   userId: string;
@@ -20,6 +23,7 @@ export interface AwardShowcaseRow {
   awardLevelText: string | null;
   awardYear: number | null;
   imageUrl: string;
+  imageSources?: AwardImageSource[];
 }
 
 export interface PublicAwardDetail {
@@ -34,6 +38,7 @@ export interface PublicAwardDetail {
   awardLevelText: string | null;
   awardYear: number | null;
   imageUrl: string;
+  imageSources?: AwardImageSource[];
   imageLargeUrl: string | null;
   createdAt: string;
 }

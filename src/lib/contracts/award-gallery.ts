@@ -1,3 +1,5 @@
+import type { AwardImageSource } from "./profiles";
+
 /** Public, read-only contracts shared with the Web consumer. No identity or review fields. */
 export interface AwardCompetitionSummary {
   competitionId: string;
@@ -26,6 +28,7 @@ export interface PublicGalleryCertificate {
   awardLevel: string | null;
   level: string;
   imageUrl: string;
+  imageSources?: AwardImageSource[];
 }
 export interface AwardCompetitionCertificates extends AwardCompetitionSummary {
   year: number;
