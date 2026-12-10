@@ -1,7 +1,7 @@
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,6 +33,9 @@ const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
 if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
+const sampleDirectory = process.env.TEST_PUBLIC_READ_SAMPLE_DIRECTORY;
+if (sampleDirectory && !path.isAbsolute(sampleDirectory)) throw new Error("Absolute synthetic resource output required");
+const sampleArgs = sampleDirectory ? ["--import", pathToFileURL(path.join(process.cwd(), "scripts/performance-sampler.mjs")).href] : [];
 if (webDirectory && !path.isAbsolute(webDirectory)) throw new Error("TEST_WEB_DIRECTORY must be an absolute built Web checkout");
 const origin = webDirectory ? `http://127.0.0.1:${port+1}` : apiOrigin;
 const previewOrigin = `http://127.0.0.1:${port+2}`;
@@ -47,6 +50,40 @@ let databaseCreated = false;
 let storageRoot: string | undefined;
 let serverOutput = "";
 let collectedPoolTimings: string[] | undefined;
+
+const faultFile = process.env.TEST_PUBLIC_READ_FAULT_FILE;
+const suppliedRuntime = process.env.TEST_PUBLIC_READ_API_RUNTIME;
+if (faultFile && (!browserDoneFile || !webDirectory || !suppliedRuntime || port > 64990) || suppliedRuntime && !faultFile) throw new Error("Frozen runtime requires an owned synthetic browser fault fixture");
+let faultRuntimeManifest: { sha: string; payloadSha256: string } | undefined;
+if ([faultFile, suppliedRuntime].some(value => value && !path.isAbsolute(value))) throw new Error("Absolute synthetic diagnostic paths required");
+const faultEvents: Record<string, unknown>[] = [];
+let faultEventsTruncated = false, fixtureStopping = false, restartFor = -1;
+let pendingRestart: Promise<void> | undefined;
+const faultEvent = (record: Record<string, unknown>) => { if (faultEvents.length < 10000) faultEvents.push({ at: new Date().toISOString(), ...record }); else faultEventsTruncated = true; };
+async function readFaultControl() {
+  if (!faultFile) return { mode: "healthy", id: 0 };
+  const info = await stat(faultFile); if (!info.isFile() || info.size > 1024) throw new Error("Finite synthetic fault control required");
+  const value = JSON.parse(await readFile(faultFile, "utf8")) as { mode?: unknown; id?: unknown };
+  const allowed = ["healthy", "gate403", "gate502", "gate503", "gate504", "gateTimeout", "data502", "data503", "data504", "dataTimeout", "notices503", "asset503", "storage503", "noticeStorage503", "offline", "restart"];
+  if (typeof value.mode !== "string" || !allowed.includes(value.mode) || typeof value.id !== "number" || !Number.isSafeInteger(value.id) || value.id < 0 || value.id > 10000) throw new Error("Unknown synthetic fault");
+  return { mode: value.mode, id: value.id };
+}
+function collectDiagnosticOutput(handle: ChildProcess, role: string) {
+  handle.on("error", () => { if (faultFile) faultEvent({ event: "process-error", role }); });
+  for (const stream of [handle.stdout, handle.stderr]) {
+    let pendingLine = "";
+    stream?.on("data", data => {
+      serverOutput = (serverOutput + String(data)).slice(-12000);
+      const lines = (pendingLine + String(data)).split(/\r?\n/); pendingLine = lines.pop()!;
+      for (const line of lines) {
+        if (role === "api" && line.includes('[api:awards:public:timing]') && collectedPoolTimings && collectedPoolTimings.length < 1000) collectedPoolTimings.push(line);
+        const match = /^(\[api:public-read:timing\]|\[web:public-read\]|\[db:pool:acquire\]) (\{.*\})$/.exec(line);
+        if (faultFile && match) try { faultEvent({ event: "timing", role, record: JSON.parse(match[2]) }); } catch { faultEvent({ event: "invalid-timing", role }); }
+      }
+    });
+  }
+}
+
 let adminCookie = "";
 let studentCookie = "";
 let avatarKey = "";
@@ -103,6 +140,18 @@ const localRateRedis = createServer(async (incoming, response) => {
 before(async () => {
   // Build explicitly first. Never invoke the migration-running application start script.
   await readFile(path.join(runtimeDirectory, ".next", "BUILD_ID"));
+
+  let apiServer = path.join(runtimeDirectory, ".next/standalone/build/api/server.js");
+  if (suppliedRuntime) {
+    const manifest = JSON.parse(await readFile(path.join(suppliedRuntime, "runtime-manifest.json"), "utf8"));
+    if (manifest.unit !== "api" || manifest.repository !== "gduf-community/competition-Q-A-website" || !/^[a-f0-9]{40}$/.test(manifest.sha) || manifest.server !== "build/api/server.js" ||
+        createHash("sha256").update(await readFile(path.join(suppliedRuntime, "runtime.tar.gz"))).digest("hex") !== manifest.payloadSha256) throw new Error("Frozen synthetic runtime identity differs");
+    if (manifest.sha !== process.env.TEST_PUBLIC_READ_API_SHA) throw new Error("Expected frozen synthetic source differs");
+    faultRuntimeManifest = manifest;
+    apiServer = path.join(suppliedRuntime, manifest.server);
+    await readFile(path.join(path.dirname(apiServer), ".next/BUILD_ID"));
+    if (faultFile) faultEvent({ event: "runtime", source: manifest.sha, archiveSha256: manifest.payloadSha256 });
+  }
   await setupPool.query(`CREATE DATABASE "${databaseName}"`);
   databaseCreated = true;
   process.env.DATABASE_URL = dbUrl.toString();
@@ -154,26 +203,89 @@ before(async () => {
   const localRateAddress = localRateRedis.address();
   if (!localRateAddress || typeof localRateAddress === "string") throw new Error("Local Redis fixture did not start");
   const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
-  const serverArgs = [path.join(runtimeDirectory, ".next/standalone/build/api/server.js")];
-  child = spawn(process.execPath, serverArgs, {
-    windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+
+  let diagnosticStorage: Record<string, string> = {};
+  if (faultFile) {
+    const objectServer = createServer(async (incoming, response) => {
+      try {
+        if (!["GET", "HEAD"].includes(incoming.method ?? "")) { response.writeHead(405).end(); return; }
+        const key = decodeURIComponent(new URL(incoming.url ?? "/", "http://127.0.0.1").pathname).replace(/^\/synthetic\//, "");
+        if (!/^uploads\/(?:public|private)\/(?:award|avatar|club|rich_text)\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(key)) { response.writeHead(404).end(); return; }
+        const control = await readFaultControl();
+        if ((control.mode === "storage503" && key.endsWith(".png")) || (control.mode === "noticeStorage503" && key.endsWith(".html"))) {
+          faultEvent({ event: "storage-failure", id: control.id, mode: control.mode, method: incoming.method, status: 503 });
+          response.writeHead(503, { "content-type": "application/xml" }).end("<Error><Code>ServiceUnavailable</Code></Error>"); return;
+        }
+        const file = path.resolve(storageRoot!, key.slice("uploads/".length));
+        if (!file.startsWith(path.resolve(storageRoot!) + path.sep)) throw new Error("Synthetic object path escaped");
+        let info;
+        try { info = await stat(file); } catch { response.writeHead(404, { "content-type": "application/xml" }).end("<Error><Code>NoSuchKey</Code></Error>"); return; }
+        if (!info.isFile() || info.size > 1024 * 1024) throw new Error("Synthetic object byte cap");
+        const body = await readFile(file);
+        faultEvent({ event: "storage-read", id: control.id, mode: control.mode, method: incoming.method, bytes: body.length, html: key.endsWith(".html") });
+        response.writeHead(200, { "content-type": key.endsWith(".html") ? "text/html; charset=utf-8" : "image/png", "content-length": body.length, etag: '"' + createHash("sha256").update(body).digest("hex") + '"', "last-modified": info.mtime.toUTCString() });
+        response.end(incoming.method === "HEAD" ? undefined : body);
+      } catch { if (!response.headersSent) response.writeHead(503); response.end(); }
+    });
+    await new Promise<void>((resolve, reject) => { objectServer.once("error", reject); objectServer.listen(port + 6, "127.0.0.1", resolve); }); webIngresses.push(objectServer);
+    diagnosticStorage = { UPLOAD_STORAGE_DRIVER: "s3", S3_PROVIDER: "s3", S3_ENDPOINT: "http://127.0.0.1:" + (port + 6), S3_FORCE_PATH_STYLE: "true", S3_REGION: "us-east-1", S3_BUCKET: "synthetic", S3_ACCESS_KEY_ID: "synthetic", S3_SECRET_ACCESS_KEY: "synthetic", AWS_MAX_ATTEMPTS: "1", S3_OBJECT_PREFIX: "uploads" };
+  }
+  const serverArgs = [...sampleArgs, apiServer];
+  const apiSpawnOptions = {
+    windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
+    env: { ...inheritedEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
-      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, UPLOAD_MAX_FILE_MB: "20", OFFICIAL_AWARDS_ENCRYPTION_KEY: "a".repeat(64), NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled) },
-  });
+      UPLOAD_STORAGE_DRIVER: "local", UPLOAD_LOCAL_DIR: storageRoot, UPLOAD_MAX_FILE_MB: "20", OFFICIAL_AWARDS_ENCRYPTION_KEY: "a".repeat(64), NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled), ...diagnosticStorage },
+  };
+  child = spawn(process.execPath, serverArgs, apiSpawnOptions);
+
+  let diagnosticApiOrigin = apiOrigin;
+  if (faultFile) {
+    const apiProxy = createServer(async (incoming, response) => {
+      try {
+        const control = await readFaultControl(), route = new URL(incoming.url ?? "/", apiOrigin).pathname;
+        const gate = route === "/api/web/access", data = /^\/api\/awards(?:\/|$)/.test(route);
+        const targeted = control.mode.startsWith("gate") && gate || control.mode.startsWith("data") && data || control.mode === "notices503" && route === "/api/notices/published" || control.mode === "asset503" && route === "/api/portal/assets";
+        if (control.mode === "restart" && gate && restartFor !== control.id) {
+          restartFor = control.id;
+          const previous = child!;
+          const stopped = previous.exitCode === null ? new Promise<void>(resolve => previous.once("exit", () => resolve())) : Promise.resolve();
+          if (previous.exitCode === null) previous.kill(); await stopped;
+          faultEvent({ event: "api-stopped", id: control.id, pid: previous.pid, exitCode: previous.exitCode, signal: previous.signalCode });
+          pendingRestart = (async () => { await delay(2000); if (!fixtureStopping) { child = spawn(process.execPath, serverArgs, apiSpawnOptions); collectDiagnosticOutput(child, "api"); faultEvent({ event: "api-restarted", id: control.id, pid: child.pid }); } })();
+        }
+        if (control.mode === "offline" && gate) { faultEvent({ event: "disconnected", id: control.id }); incoming.socket.destroy(); return; }
+        if (targeted) {
+          if (control.mode.endsWith("Timeout")) {
+            faultEvent({ event: "upstream-delay", id: control.id, mode: control.mode });
+            await new Promise<void>(resolve => { const timer = setTimeout(resolve, gate ? 11000 : 16000); response.once("close", () => { clearTimeout(timer); resolve(); }); });
+          }
+          if (!response.destroyed) { const code = Number(/(403|502|503|504)$/.exec(control.mode)?.[1] ?? 504); faultEvent({ event: "upstream-response", id: control.id, mode: control.mode, status: code }); response.writeHead(code, { "content-type": "application/json", "cache-control": "private, no-store" }).end(JSON.stringify({ message: "Synthetic upstream fault." })); }
+          return;
+        }
+        const upstream = httpRequest({ hostname: "127.0.0.1", port, path: incoming.url, method: incoming.method, headers: { ...incoming.headers, host: new URL(apiOrigin).host } }, result => {
+          if (result.statusCode && result.statusCode >= 400) faultEvent({ event: "real-api-error", id: control.id, status: result.statusCode, requestId: result.headers["x-request-id"] ?? null });
+          response.writeHead(result.statusCode ?? 502, result.headers); result.pipe(response);
+        });
+        upstream.on("error", () => { faultEvent({ event: "upstream-unreachable", id: control.id }); if (!response.headersSent) response.writeHead(502); response.end(); });
+        incoming.on("aborted", () => upstream.destroy()); response.on("close", () => { if (!response.writableEnded) upstream.destroy(); }); incoming.pipe(upstream);
+      } catch { if (!response.headersSent) response.writeHead(503); response.end(); }
+    });
+    await new Promise<void>((resolve, reject) => { apiProxy.once("error", reject); apiProxy.listen(port + 5, "127.0.0.1", resolve); }); webIngresses.push(apiProxy); diagnosticApiOrigin = "http://127.0.0.1:" + (port + 5);
+  }
   if (webDirectory) {
     await readFile(path.join(webDirectory, ".next", "BUILD_ID"));
     // Web starts without any database, authentication or storage management credentials.
     const webEnv = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "USERPROFILE"].filter(name => process.env[name]).map(name => [name, process.env[name]!]));
     for (const [release, ingressPort, webPort] of [["trusted", port+1, port+3], ["public", port+2, port+4]] as const) {
-      const processHandle = spawn(process.execPath, [path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
+      const processHandle = spawn(process.execPath, [...sampleArgs, path.join(webDirectory, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(webPort)], {
         cwd: webDirectory, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        env: {...webEnv, NODE_ENV: "production", API_ORIGIN: apiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
+        env: {...webEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "web-"+release } : {}), NODE_ENV: "production", API_ORIGIN: diagnosticApiOrigin, API_SERVICE_TOKEN: serviceToken, WEB_TRUSTED_ORIGIN: origin, WEB_RELEASE_MODE: release, WEB_CLIENT_IP_HEADER: "x-real-ip", NEXT_TELEMETRY_DISABLED: "1", SEARCH_REGEX_ENABLED: String(testRegexEnabled)},
       });
       webChildren.push(processHandle);
-      for (const stream of [processHandle.stdout, processHandle.stderr]) stream?.on("data", data => {serverOutput = (serverOutput + String(data)).slice(-12000);});
+      collectDiagnosticOutput(processHandle, "web-" + release);
       // Test-only ingress: an explicit synthetic test header selects fixture IPs; browsers use loopback.
       // This loopback fixture is not a third production runtime or proof of Zeabur header behavior.
       const ingress=createServer((incoming,response)=>{
@@ -190,15 +302,7 @@ before(async () => {
       await new Promise<void>((resolve,reject)=>{ingress.once("error",reject);ingress.listen(ingressPort,"127.0.0.1",resolve);}); webIngresses.push(ingress);
     }
   }
-  for (const stream of [child.stdout, child.stderr]) {
-    let pendingLine = "";
-    stream?.on("data", data => {
-      serverOutput = (serverOutput + String(data)).slice(-6000);
-      const lines = (pendingLine + String(data)).split(/\r?\n/);
-      pendingLine = lines.pop()!;
-      for (const line of lines) if (line.includes('[api:awards:public:timing]') && collectedPoolTimings && collectedPoolTimings.length < 1000) collectedPoolTimings.push(line);
-    });
-  }
+  collectDiagnosticOutput(child, "api");
   let spawnError: Error | undefined;
   child.on("error", error => { spawnError = error; });
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -219,6 +323,8 @@ after(async () => {
     }
     if (!complete) console.error("Browser verification window expired; cleaning synthetic data.");
   }
+  fixtureStopping = true;
+  await pendingRestart;
   for (const ingress of webIngresses) {ingress.closeAllConnections();await new Promise<void>((resolve,reject)=>ingress.close(error=>error?reject(error):resolve()));}
   for (const webChild of webChildren) if (webChild.exitCode === null && webChild.signalCode === null) {
     const stopped = new Promise<void>(resolve => webChild.once("exit", () => resolve()));
@@ -231,6 +337,7 @@ after(async () => {
   }
   if (localRateRedis.listening) await new Promise<void>((resolve, reject) => localRateRedis.close(error => error ? reject(error) : resolve()));
   if (syntheticRedis.listening) await new Promise<void>((resolve, reject) => syntheticRedis.close(error => error ? reject(error) : resolve()));
+  if (faultFile) await writeFile(faultFile + ".events.json", JSON.stringify({ events: faultEvents, truncated: faultEventsTruncated }));
   const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
   await globals.__competitionPool?.end(); delete globals.__competitionPool; delete globals.__competitionDb;
   await pool.end();
@@ -1824,7 +1931,7 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
   await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE id=$1",[award]);
   assert.equal((await request(replaced)).status,404); assert.equal((await apiRequest("/api/awards/"+award)).status,404);
   await pool.query("UPDATE award_certificate SET status='approved',updated_at=now() WHERE id=$1",[award]);
-  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
+  if(process.env.TEST_BROWSER_FIXTURE_FILE) await writeFile(process.env.TEST_BROWSER_FIXTURE_FILE,JSON.stringify({databaseName,award,club,content,storageRoot,runtime:faultRuntimeManifest??null,assetUrl:(await (await apiRequest("/api/awards/"+award)).json()).award.imageUrl,brokenUrl:clubData.coverImage}));
 });
 
 test("award member endpoints enforce object-level authorization and strict member validation", async () => {
