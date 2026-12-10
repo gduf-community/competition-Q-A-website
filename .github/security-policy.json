@@ -8980,6 +8980,31 @@
           "name": "performance preload records finite CPU counters without persisting inherited private values"
         }
       ]
+    },
+    {
+      "entry": "scripts/verify-public-read-browser.mjs",
+      "sha256": "72635e774589b189b625356386e9aa5c3256782b0b0423f5f2411d496e44caf4",
+      "scope": "API #148 reproducible browser/controlled shared-IP evidence. Reviewed the real HTTP fixture, synthetic login, finite40-context flow, conditional requests, withdrawal, windowed observed CLS and local trace output. Remote/non-test inputs fail before output or services; no production acceptance or independent approval.",
+      "controls": {
+        "authentication": "not-applicable: Operator-run local CLI has no business HTTP entry. Actual browser login uses only the fixed synthetic account in a new disposable database; auth state remains in memory and is not written to reports.",
+        "authorization": "not-applicable: No production grant or object is addressed. The existing harness creates a random http_*_test database; withdrawal updates one parameterized synthetic award only after checking that exact generated database name.",
+        "currentPermissions": "not-applicable: The CLI adds no grant cache or authorization rule. Existing API current-session and public-qualification checks run for every real HTTP request, including withdrawal and conditional reads.",
+        "origin": "not-applicable: Native requests and browser navigation target constructed loopback Web/API/ingress ports. Companion/browser paths are explicit operator-selected absolute local paths; no new public Origin predicate or transport capability exists.",
+        "rateLimit": "not-applicable: Browser work is fixed40contexts with at least3seconds between case starts. The optional shared fixture identity makes130 sequential requests and one recovery, with Retry-After wait bounded60seconds; existing120/min quota is asserted, not changed.",
+        "schema": "not-applicable: No business payload is accepted. Explicit loopback *_test PostgreSQL, absolute paths, port1024..64990 and strict boolean flags are checked before creating evidence or starting services.",
+        "bodyLimit": "not-applicable: It uploads no HTTP body. The existing fixture generates one small synthetic PNG and fixed database rows. Parent HTTP operations retain10second fetch and30second browser budgets; application byte controls remain unchanged.",
+        "responseLimit": "not-applicable: No public response or export exists. Reports cover finite contexts/requests; four local traces and child logs have diagnostic overhead and are not a process memory ceiling. Fresh output directories reject overwrite.",
+        "cache": "not-applicable: No cache policy is added. Browser cold/warm, real200/304, upstream private failures and withdrawal404 are observed through existing endpoints; failed scenarios are retained rather than rewritten as success.",
+        "sensitiveData": "not-applicable: Reports retain synthetic timings, status, API-generated IDs, element tags and numeric events without auth state or API credentials. Failure metadata omits bodies/headers beyond the fixed diagnostic subset; raw traces remain local operator artifacts.",
+        "audit": "not-applicable: These are caller-produced laboratory artifacts, separate from business audit. Checkout, build IDs and optional original packaging identity are recorded separately before services; browser version and failures are saved even before final report completion.",
+        "stateMachine": "not-applicable: Production configuration, resource limits, user grants and schema are untouched. The owned test process and browser are closed in finally and the existing fixture drops its own random database; test-cluster lifecycle is separate."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/public-read-diagnostics.test.mjs",
+          "name": "public read browser verification rejects remote or unbounded configuration before creating evidence or services"
+        }
+      ]
     }
   ],
   "auditExceptions": [],
