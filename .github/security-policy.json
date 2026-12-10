@@ -618,7 +618,7 @@
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "290ee85490b9212c0346b15e4f113343cc7122b3e84e4861626db91d88e31ead",
+      "sha256": "59b1af929706cc121ac713523cd6fd01e9cbbe29722e75f3505fd000104f5ba7",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -676,7 +676,7 @@
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "5f12f9a3a8aa3833f8dd4e78d96ee1dd3bbeaa2f3310b4a8686cc4122e51190a",
+      "sha256": "e4efc3918c7c283fb1c43ea7ec90d42c6e3f6852959d04e90ca9d69313cab8c8",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -1058,7 +1058,7 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "746230f1867a5362a6ebf991413675b731cf338ef303122a1f27d20af6cbf1bc",
+      "sha256": "2e81ed473c343586de28faaf22ed1f9ae0e1a9f7e05126942d34ece0ac8ad597",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -1410,7 +1410,7 @@
     },
     {
       "entry": "src/app/api/notices/published/route.ts",
-      "sha256": "8a277855c81657613bac23b88e86d131f7da41baacb8abbb07ce87dd3281f486",
+      "sha256": "16fa8968eb6ff829492620256fcb7090d7b808600274c743464ae3403eeb24ed",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -1460,7 +1460,7 @@
     },
     {
       "entry": "src/app/api/portal/assets/route.ts",
-      "sha256": "632f9c66a36026ba247a3859aa5379b723ac8229f626acc913899ee9c3bb7df5",
+      "sha256": "8d7fe0767450efbcc3d7897a99d95cd026606c24e4f523fcccb070d34d6fb4a6",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -1936,7 +1936,7 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "7ad2b7728b6940458f9103324a54b98d073d58244199e7acf6a453636fd2dd7c",
+      "sha256": "ae121bc8c749620afcae741fb5dd2760d8c02081bec8fcb368df76f5b1bdc499",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -1997,8 +1997,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/route.ts",
-      "sha256": "ff36d94ecf2571e02148af7cc010d2603cbf120e2997eada8246a360cda5b5b7",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/years/[year]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "621298fbd28c73bb87ccd02155290bafc5aa964f2a453fe2639341d56f5fb568",
+      "scope": "API #148, 2026-12-10: the real Web A-page exposed a missing response ID. The existing public timing wrapper now encloses the unchanged API guard and repository call for A/B summaries; only fixed resource labels, numeric query timing and generated response IDs are added. Existing publication, account, grant, origin, quota, error and no-store rules remain in their original handlers. Source and executable regression evidence, not independent approval or deployment.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2037,13 +2037,21 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ]
     },
     {
       "entry": "src/app/api/awards/years/route.ts",
-      "sha256": "7b72029362eeac5fe4162a94f1a7ae72ca596a2db1048fa0a43047ecbe64d72b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/years/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "153e6eee39b406f2ec74db1f5f002bd684d8e7ad284964c039ed44c88058dacd",
+      "scope": "API #148, 2026-12-10: the real Web A-page exposed a missing response ID. The existing public timing wrapper now encloses the unchanged API guard and repository call for A/B summaries; only fixed resource labels, numeric query timing and generated response IDs are added. Existing publication, account, grant, origin, quota, error and no-store rules remain in their original handlers. Source and executable regression evidence, not independent approval or deployment.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2082,6 +2090,14 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/public-read-timing.test.ts",
+          "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
         }
       ]
     },
@@ -7773,7 +7789,7 @@
     },
     {
       "entry": "src/app/api/me/session/route.ts",
-      "sha256": "3bd8617408bc4bb855d7af4fd200ed64eed241a10489e18053a51db443c5c909",
+      "sha256": "f5d352ab02f8cd9eb371cef1e2abea7843e1daf58dc22b323395b46a2975ec20",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -8023,7 +8039,7 @@
     },
     {
       "entry": "src/app/api/web/access/route.ts",
-      "sha256": "68004902b1fe16e97aba1c418f91cfeff5fbf5aecc391d8dd43c7ebf4fb01f28",
+      "sha256": "eace05adb74f35c82f85fe96e95bb05d77e2b1bd4b576c78d4314f7379717ed8",
       "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
       "handlers": {
         "GET": {
@@ -8818,7 +8834,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "2bec0abf3bcbedb6e2cae4c74814c0d3b3c71045fbf7e1821c15438cfc41b1f8"
+          "sha256": "a6578505531601d436498c67358da1075e25bc9cca5d841b6df280da9ced8f50"
         },
         {
           "file": "tests/database/public-performance.test.ts",
@@ -8937,6 +8953,31 @@
         {
           "file": "tests/ci/api-runtime.test.mjs",
           "name": "frozen Web measurement refuses missing source binding and a changed runtime archive before DB access"
+        }
+      ]
+    },
+    {
+      "entry": "scripts/performance-sampler.mjs",
+      "sha256": "04d79dbf54caad8e73b8783bd2a7a55983193d251fa6c7afb3908a28c02de26b",
+      "scope": "API #148, 2026-12-10: reviewed existing test-only preload and added numeric process.cpuUsage snapshots for matched local overhead evidence. No application source or production instrumentation is loaded by this entry; finite synthetic harness processes own its lifetime.",
+      "controls": {
+        "authentication": "not-applicable: A local test preload has no HTTP entry, session validation or service identity. It is enabled only by an explicit PERF_SAMPLE_DIR on the operator-created test child.",
+        "authorization": "not-applicable: This preload cannot grant object access or mutate production business data. It observes counters in the explicitly selected synthetic child process and writes local metrics.",
+        "currentPermissions": "not-applicable: It does not cache or change account, grant or publication state. Existing application authorization still runs before its normal responses.",
+        "origin": "not-applicable: It accepts no browser request, Origin or forwarded identity. It is imported into a locally selected Node process by the bounded test harness.",
+        "rateLimit": "not-applicable: It exposes no public request loop or quota. Samples occur at start, once per second and normal exit; the existing finite parent workload bounds the process lifetime.",
+        "schema": "not-applicable: There is no business payload to parse. The new output contains only native numeric user/system CPU microsecond counters, verified by an actual isolated child process.",
+        "bodyLimit": "not-applicable: The preload does not read or retain HTTP bodies. Existing fs/pg wrappers count sizes and row counts without adding body buffering or object authorization.",
+        "responseLimit": "not-applicable: It emits local JSON lines of fixed native metrics, numeric counters and table names; no public response or export exists. This is diagnostic overhead, not a global memory guarantee.",
+        "cache": "not-applicable: No business result or identity cache is introduced. Source counters remain scoped to the one process and are never reused as authorization evidence.",
+        "sensitiveData": "not-applicable: New CPU fields are native numbers. The existing record excludes request URL, SQL text, cookie and credential values; the subprocess regression proves inherited synthetic private values are absent.",
+        "audit": "not-applicable: These laboratory snapshots do not mutate or replace the durable business audit. The parent records source and runtime identities separately; samples are not independent review or production evidence.",
+        "stateMachine": "not-applicable: No business transition, resource limit or production configuration changes. A temporary test output directory is owned and checked by the caller before cleanup."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/public-read-diagnostics.test.mjs",
+          "name": "performance preload records finite CPU counters without persisting inherited private values"
         }
       ]
     }

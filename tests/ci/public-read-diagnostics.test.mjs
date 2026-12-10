@@ -3,11 +3,32 @@ import { test } from "node:test";
 import { parseDiagnosticOptions, readSafeTimings, runDiagnostics } from "../../scripts/public-read-diagnostics.mjs";
 
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const args = ["--api-origin", "http://127.0.0.1:3001", "--web-origin", "http://127.0.0.1:3000", "--web-sha", "a".repeat(40)];
+
+test("performance preload records finite CPU counters without persisting inherited private values", async () => {
+  const output = await mkdtemp(path.join(tmpdir(), "public-read-cpu-"));
+  try {
+    const child = spawnSync(process.execPath, ["--import", new URL("../../scripts/performance-sampler.mjs", import.meta.url).href, "--input-type=module", "-e", "const end=performance.now()+50; while(performance.now()<end){}"], {
+      windowsHide: true, encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024,
+      env: { ...process.env, PERF_SAMPLE_DIR: output, PERF_ROLE: "cpu", DIAGNOSTIC_PRIVATE_VALUE: "synthetic-sensitive-value" },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const [name] = await readdir(output); assert.match(name, /^cpu-\d+\.jsonl$/);
+    const text = await readFile(path.join(output, name), "utf8"), rows = text.trim().split("\n").map(row => JSON.parse(row));
+    assert.equal(rows[0].phase, "start"); assert.equal(rows.at(-1).phase, "exit");
+    for (const row of rows) for (const field of ["user", "system"]) assert.ok(Number.isFinite(row.cpuMicros[field]) && row.cpuMicros[field] >= 0);
+    assert.ok(rows.at(-1).cpuMicros.user >= rows[0].cpuMicros.user);
+    assert.doesNotMatch(text, /synthetic-sensitive|DIAGNOSTIC_PRIVATE_VALUE|Bearer/);
+  } finally {
+    assert.equal(path.dirname(output), path.resolve(tmpdir())); assert.ok(path.basename(output).startsWith("public-read-cpu-"));
+    await rm(output, { recursive: true, force: true });
+  }
+});
 test("public-read sampler rejects remote targets, credential URLs and unbounded work", () => {
   assert.equal(parseDiagnosticOptions(args).samples, 20);
   for (const origin of ["https://example.com", "http://localhost", "http://127.0.0.1.example.com", "http://user:pass@127.0.0.1", "http://127.0.0.1/api", "http://127.0.0.1?token=secret"]) {
