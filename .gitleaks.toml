@@ -9,6 +9,16 @@ regexTarget = "line"
 regexes = ['''^\s*"(?:src|scripts|deploy)/[A-Za-z0-9_./\[\]-]+\.(?:[cm]?[jt]sx?|sh|ps1)": "[a-f0-9]{64}",?$''']
 
 [[allowlists]]
+description = "API #178 browser evidence contains a verified source commit and a Next build identifier, not credentials"
+condition = "AND"
+paths = ['''^docs/assets/public-asset-cache-20261210\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"apiSha": "cbb5d85fbc1c23aa8689752fc14fc0b61d06d350",$''',
+  '''^\s*"apiBuildId": "-MMOg-k1kCgDdGNAjyyRT",$''',
+]
+
+[[allowlists]]
 description = "API #148 fixed laboratory source revisions and Next build identifier, verified against archived runtimes"
 condition = "AND"
 paths = ['''^docs/assets/public-read-matrix-20261210\.json$''']

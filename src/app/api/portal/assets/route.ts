@@ -21,6 +21,31 @@ function assetHeaders(version: string, metadata: UploadedFileHead, fileName: str
     'X-Public-Asset-Version': version, 'ETag': `W/"${tag}"`,
     'Last-Modified': metadata.lastModified.toUTCString(), 'Cache-Control': 'public, max-age=0, must-revalidate' };
 }
+// If-None-Match uses weak comparison; commas inside quoted opaque tags are data.
+function matchesIfNoneMatch(value: string | null, current: string) {
+  if (value === null) return false;
+  const input = value.replace(/^[ \t]+|[ \t]+$/g, "");
+  if (input === "*") return true;
+  let offset = 0, matched = false;
+  const expected = current.replace(/^W\//, "");
+  while (offset < input.length) {
+    while (/[ \t,]/.test(input[offset] ?? "") && offset < input.length) offset++;
+    if (offset === input.length) break;
+    const start = offset;
+    if (input.startsWith("W/", offset)) offset += 2;
+    if (input[offset++] !== '\"') return false;
+    while (offset < input.length && input[offset] !== '\"') {
+      const code = input.charCodeAt(offset++);
+      if (!(code === 0x21 || code >= 0x23 && code <= 0x7e || code >= 0x80 && code <= 0xff)) return false;
+    }
+    if (offset === input.length) return false;
+    offset++;
+    matched ||= input.slice(start, offset).replace(/^W\//, "") === expected;
+    while (offset < input.length && /[ \t]/.test(input[offset])) offset++;
+    if (offset < input.length && input[offset++] !== ",") return false;
+  }
+  return matched;
+}
 export async function GET(request:Request) {
   return withPublicReadTiming(request, "asset", async (request, measure) => {
     const input=schema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
@@ -36,7 +61,7 @@ export async function GET(request:Request) {
         const metadata = await measure("storage", () => headUploadedFile(key.storageKey, request.signal));
         if (version !== await measure("eligibility", () => getPublicAssetVersion(key.storageKey))) return error(404,'NOT_FOUND');
         const headers = assetHeaders(version, metadata, key.fileName);
-        const match = request.headers.get('if-none-match')?.split(',').some(tag => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === headers.ETag.replace(/^W\//, ''));
+        const match = matchesIfNoneMatch(request.headers.get('if-none-match'), headers.ETag);
         if (match) return secureResponse(new NextResponse(null, { status: 304, headers }));
         if (request.method === 'HEAD') return secureResponse(new NextResponse(null, { headers }));
       }
