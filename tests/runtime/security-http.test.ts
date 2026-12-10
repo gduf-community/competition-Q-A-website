@@ -1776,8 +1776,14 @@ test("split management Web preserves all existing page routes and API-owned capa
 });
 
 
-test("public image DTOs normalize legacy origins, serve source bytes and reject stale versions", async () => {
+test("public image DTOs normalize legacy origins, serve source bytes and reject stale versions", async (t) => {
   const user=randomUUID(), competition=randomUUID(), award=randomUUID(), content=randomUUID();
+  // The browser harness keeps this fixture until the disposable database is dropped.
+  // Normal suite execution must not leak its explicit year into later aggregate checks.
+  if (!browserDoneFile) t.after(async () => {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [award]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competition]);
+  });
   const club=clubsData[0].id;
   const thumbKey=`uploads/public/award/${competition}/thumb.png`, largeKey=`uploads/public/award/${competition}/large.png`;
   const awardKey=`uploads/public/award/${competition}/legacy.png`, replacementKey=`uploads/public/award/${competition}/replacement.png`;
