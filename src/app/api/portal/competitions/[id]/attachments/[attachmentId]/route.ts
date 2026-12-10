@@ -8,7 +8,8 @@ import {
 } from "@/lib/security/rate-limit";
 import { withSecurityHeaders } from "@/lib/security/response-headers";
 import { resolveMimeTypeFromBytes } from "@/lib/storage/file-security";
-import { readUploadedFile } from "@/lib/storage/storage-driver";
+import { readUploadedFileWithMetadata } from "@/lib/storage/storage-driver";
+import { MAX_SINGLE_FILE_SIZE_BYTES } from "@/lib/storage/upload-policy";
 import { getPublicCompetitionAttachment } from "@/server/repositories/competition-repository";
 
 function notFound() {
@@ -57,7 +58,9 @@ export async function GET(
         );
         if (!attachment) return notFound();
 
-        const file = await readUploadedFile(attachment.storageKey);
+        const { file } = await readUploadedFileWithMetadata(
+          attachment.storageKey, request.signal, MAX_SINGLE_FILE_SIZE_BYTES,
+        );
         // Re-check after reading so an offline/admin-only change cannot be
         // bypassed by a request that started while the attachment was public.
         if (!(await getPublicCompetitionAttachment(id, attachmentId))) {
@@ -66,9 +69,9 @@ export async function GET(
 
         const mimeType = resolveMimeTypeFromBytes(
           attachment.name,
-          new Uint8Array(file),
+          file,
         );
-        return new NextResponse(new Uint8Array(file), {
+        return new NextResponse(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), {
           status: 200,
           ...withSecurityHeaders(
             {

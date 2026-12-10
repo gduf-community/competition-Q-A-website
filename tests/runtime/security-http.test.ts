@@ -1742,6 +1742,15 @@ test("public competition attachment links only expose existing public files", as
   assert.match(downloaded.headers.get("content-disposition") ?? "", /^attachment;/);
   assert.match(downloaded.headers.get("cache-control") ?? "", /no-store/);
   assert.equal(await downloaded.text(), "public attachment body");
+  // The database's original size must not authorize a larger stored object.
+  await truncate(filePath, 20 * 1024 * 1024 + 1);
+  const oversized = await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${publicId}`);
+  assert.equal(oversized.status, 503);
+  assertSecurity(oversized, true);
+  await writeFile(filePath, "public attachment body", "utf8");
+  const recovered = await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${publicId}`);
+  assert.equal(recovered.status, 200);
+  assert.equal(await recovered.text(), "public attachment body");
   const head = await apiRequest(
     `/api/portal/competitions/${competitionId}/attachments/${publicId}`,
     { method: "HEAD" },
