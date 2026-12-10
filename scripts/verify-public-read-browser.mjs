@@ -133,7 +133,15 @@ try{
     if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
     const coldMetrics=await capture(page),cut=responses.length;
     const pageCertificateCount=await page.locator('main a[href^="/awards/"]:not([href*="/year/"])').count();
-    if(matrixMode)assert.equal(pageCertificateCount,awardCount===0?0:Math.min(24,fixtureProfile.targetBucketAwards));
+    if(matrixMode){
+      const expected=awardCount===0?0:Math.min(24,fixtureProfile.targetBucketAwards);
+      if(pageCertificateCount!==expected){
+        const nodes=()=>page.locator('main a[href^="/awards/"]:not([href*="/year/"])').evaluateAll(elements=>elements.map(element=>({href:element.getAttribute('href'),text:element.textContent?.slice(0,80),width:element.getBoundingClientRect().width,height:element.getBoundingClientRect().height,hiddenAncestor:element.closest('[hidden]')?.id??null,mainId:element.closest('main')?.id??null})));
+        const initial=await nodes();await page.screenshot({path:path.join(output,'unexpected-cards.png'),fullPage:true});await delay(2000);const later=await nodes();
+        await writeFile(path.join(output,'unexpected-cards.json'),JSON.stringify({expected,initial,later},null,2));
+      }
+      assert.equal(pageCertificateCount,expected);
+    }
     if(repeat===0)await page.screenshot({path:path.join(output,`${viewport.width}-${loggedIn?'member':'anonymous'}-${throttled?'4g':'normal'}-cold.png`),fullPage:true});
     assert.equal((await page.reload()).status(),200);if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
     const warmMetrics=await capture(page);
