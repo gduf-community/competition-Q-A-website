@@ -14,7 +14,7 @@ import { readSafeTimings } from "./public-read-diagnostics.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const option = (key, fallback) => { const index = args.indexOf(key); return index < 0 ? fallback : args[index + 1]; };
-const flags = new Set(["--geo", "--no-sampling", "--public-read-stages"]), values = new Set(["--label", "--geo-module", "--api-directory", "--api-source", "--web-directory", "--port", "--hold-seconds", "--awards", "--distribution", "--concurrency", "--requests", "--page"]), seen = new Set();
+const flags = new Set(["--geo", "--no-sampling", "--public-read-stages"]), values = new Set(["--label", "--geo-module", "--api-directory", "--api-source", "--web-directory", "--web-source", "--port", "--hold-seconds", "--awards", "--distribution", "--concurrency", "--requests", "--page"]), seen = new Set();
 for (let i = 0; i < args.length; i++) {
   const key = args[i];
   if (seen.has(key) || !flags.has(key) && !values.has(key)) throw new Error("Unknown or duplicate measurement option");
@@ -80,6 +80,15 @@ const apiServer = path.join(apiDirectory,runtimeManifest ? runtimeManifest.serve
 const apiBuildDirectory = runtimeManifest ? path.dirname(apiServer) : apiDirectory;
 const webDirectory = path.resolve(option("--web-directory", ""));
 if (!args.includes("--web-directory")) throw new Error("A built current Web checkout is required; API/403 requests cannot substitute for GET /");
+const webSource = path.resolve(option("--web-source", webDirectory));
+let webRuntimeManifest;
+try { webRuntimeManifest = JSON.parse(await readFile(path.join(webDirectory,"runtime-manifest.json"),"utf8")); }
+catch(error) { if(error.code!=="ENOENT") throw error; }
+if(webRuntimeManifest) {
+  if(!args.includes("--web-source")||webRuntimeManifest.unit!=="web"||webRuntimeManifest.repository!=="gduf-community/ai-data-competitions-ui"||!/^[a-f0-9]{40}$/.test(webRuntimeManifest.sha)||webRuntimeManifest.server!=="server.js")throw new Error("Invalid frozen Web runtime identity or missing source checkout");
+  const archiveHash=createHash("sha256").update(await readFile(path.join(webDirectory,"runtime.tar.gz"))).digest("hex");
+  if(archiveHash!==webRuntimeManifest.payloadSha256)throw new Error("Frozen Web runtime archive digest differs");
+}
 const port = Number(option("--port", "56583"));
 const holdSeconds = Number(option("--hold-seconds", "1800"));
 if (!Number.isInteger(port) || port < 1024 || port > 65000 || !Number.isFinite(holdSeconds) || holdSeconds < 0 || holdSeconds > 1800) throw new Error("Invalid port or hold interval");
@@ -165,7 +174,7 @@ try {
   start("api",[apiServer],apiBuildDirectory,{...common,PORT:String(port),DATABASE_URL:databaseUrl.toString(),PG_SSL:"false",PG_POOL_MAX:"10",
     AUTH_SECRET:"performance-synthetic-secret-32-characters",AUTH_URL:webOrigin,NEXT_PUBLIC_APP_URL:webOrigin,PERSONAL_DATA_ENCRYPTION_KEY:"performance-synthetic-key",MVP_ALLOW_ENV_SESSION_FALLBACK:"false",UPLOAD_STORAGE_DRIVER:"local",UPLOAD_LOCAL_DIR:storage});
   const webEnv=Object.fromEntries(["PATH","SystemRoot","ComSpec","TEMP","TMP","USERPROFILE"].filter(key=>process.env[key]).map(key=>[key,process.env[key]]));
-  start("web",[path.join(webDirectory,"node_modules/next/dist/bin/next"),"start","--hostname","127.0.0.1","--port",String(port+1)],webDirectory,{...webEnv,NODE_ENV:"production",NEXT_TELEMETRY_DISABLED:"1",API_ORIGIN:apiOrigin,API_SERVICE_TOKEN:"c".repeat(64),WEB_RELEASE_MODE:"public",WEB_TRUSTED_ORIGIN:webOrigin,WEB_CLIENT_IP_HEADER:"x-real-ip"});
+  start("web",webRuntimeManifest?[path.join(webDirectory,webRuntimeManifest.server)]:[path.join(webDirectory,"node_modules/next/dist/bin/next"),"start","--hostname","127.0.0.1","--port",String(port+1)],webDirectory,{...webEnv,NODE_ENV:"production",PORT:String(port+1),HOSTNAME:"127.0.0.1",NEXT_TELEMETRY_DISABLED:"1",API_ORIGIN:apiOrigin,API_SERVICE_TOKEN:"c".repeat(64),WEB_RELEASE_MODE:"public",WEB_TRUSTED_ORIGIN:webOrigin,WEB_CLIENT_IP_HEADER:"x-real-ip"});
   ingress=createServer((incoming,response)=>{
     const upstream=httpRequest({hostname:"127.0.0.1",port:port+1,path:incoming.url,method:incoming.method,headers:{...incoming.headers,host:`127.0.0.1:${port+2}`,"x-real-ip":"127.0.0.1"}},result=>{response.writeHead(result.statusCode,result.headers);result.pipe(response);});
     upstream.on("error",()=>response.writeHead(502).end());incoming.pipe(upstream);
@@ -177,9 +186,9 @@ try {
     await delay(500);
   }
   const checkoutSha=git(apiSource,"rev-parse","HEAD");
-  const manifest={label,apiSha:runtimeManifest?.sha ?? null,apiCheckoutSha:checkoutSha,apiDirty:git(apiSource,"status","--porcelain"),runtime:runtimeManifest ?? null,webSha:git(webDirectory,"rev-parse","HEAD"),webDirty:git(webDirectory,"status","--porcelain"),apiBuildId,webBuildId,node:process.version,next:JSON.parse(await readFile(path.join(apiSource,"package.json"),"utf8")).dependencies.next,webNext:JSON.parse(await readFile(path.join(webDirectory,"package.json"),"utf8")).dependencies.next,
+  const manifest={label,apiSha:runtimeManifest?.sha ?? null,apiCheckoutSha:checkoutSha,apiDirty:git(apiSource,"status","--porcelain"),runtime:runtimeManifest ?? null,webSha:webRuntimeManifest?.sha??git(webSource,"rev-parse","HEAD"),webCheckoutSha:git(webSource,"rev-parse","HEAD"),webDirty:git(webSource,"status","--porcelain"),webRuntime:webRuntimeManifest??null,apiBuildId,webBuildId,node:process.version,next:JSON.parse(await readFile(path.join(apiSource,"package.json"),"utf8")).dependencies.next,webNext:JSON.parse(await readFile(path.join(webSource,"package.json"),"utf8")).dependencies.next,
     fixtureHash:createHash("sha256").update(JSON.stringify(fixtures)).digest("hex"),fixture:{competitions:12,activePeople:120,awards:awardCount,distribution,actualRows,imageBytes:image.length,imageDimensions:[160,100]},units:"bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
-    processes:children.map(child=>child.pid),machine:{cpu:cpus()[0].model,logicalCpus:cpus().length,totalMemory:totalmem()},poolMax:10,storage:"local synthetic",arrival:`${workers} workers, ${requestCount} requests per burst, no imposed pacing`,page,identity:"anonymous; loopback geo",originalTraceAvailable:false,sampling:!args.includes("--no-sampling"),holdSeconds,cachePhases:"cold is the first mixed burst in fresh processes; warm is the subsequent burst, not independent cold samples",runtimeIdentity:runtimeManifest?"archive digest verified":"checkout is reported; build source identity unverified",resourceBoundary:"local process metrics; no cgroup/MemoryHigh/PSI or production quota claim",objectCounterCoverage:"preload counts fs.readFile/readFileSync only; FileHandle, ReadStream and S3 body reads are not counted"};
+    processes:children.map(child=>child.pid),machine:{cpu:cpus()[0].model,logicalCpus:cpus().length,totalMemory:totalmem()},poolMax:10,storage:"local synthetic",arrival:`${workers} workers, ${requestCount} requests per burst, no imposed pacing`,page,identity:"anonymous; loopback geo",originalTraceAvailable:false,sampling:!args.includes("--no-sampling"),holdSeconds,cachePhases:"cold is the first mixed burst in fresh processes; warm is the subsequent burst, not independent cold samples",runtimeIdentity:{api:runtimeManifest?"archive digest verified":"checkout reported; build source unverified",web:webRuntimeManifest?"archive digest verified":"checkout reported; build source unverified"},resourceBoundary:"local process metrics; no cgroup/MemoryHigh/PSI or production quota claim",objectCounterCoverage:"preload counts fs.readFile/readFileSync only; FileHandle, ReadStream and S3 body reads are not counted"};
   await writeFile(path.join(output,"manifest.json"),JSON.stringify(manifest,null,2));
   await delay(1100);
   const phases=[{phase:"before",at:new Date().toISOString()},await burst("cold")];
