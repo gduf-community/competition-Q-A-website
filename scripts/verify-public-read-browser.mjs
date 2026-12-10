@@ -64,7 +64,7 @@ async function runFaultProbe(data){
   const notice=randomUUID(),noticeKey='uploads/private/rich_text/notice-'+notice+'/content.html';
   await mkdir(path.dirname(path.join(data.storageRoot,noticeKey.slice(8))),{recursive:true});await writeFile(path.join(data.storageRoot,noticeKey.slice(8)),'<p><strong>synthetic-rich-notice</strong></p>');
   await pool.query("INSERT INTO competition_notice(id,title,content,content_storage_key,status,delivery_scope,published_at) VALUES($1,'synthetic-fault-notice','synthetic-fallback-notice',$2,'published','global',now())",[notice,noticeKey]);
-  const control=async(mode,id)=>{await writeFile(faultFile+'.next',JSON.stringify({mode,id}));await rename(faultFile+'.next',faultFile);};
+  const control=async(mode,id)=>{await writeFile(faultFile+'.next',JSON.stringify({mode,id}));for(let attempt=0;;attempt++){try{await rename(faultFile+'.next',faultFile);break;}catch(error){if(!['EPERM','EBUSY'].includes(error.code)||attempt>=49)throw error;await delay(10);}}};
   const safeId=value=>/^[a-f0-9-]{36}$/.test(value??'')?value:null;
   const apiHeaders={authorization:'Bearer '+'c'.repeat(64),'x-forwarded-host':new URL(origin).host,'x-forwarded-proto':'http','x-forwarded-for':'127.0.0.1'};
   const apiRead=async(route)=>{const start=performance.now(),r=await fetch('http://127.0.0.1:'+port+route,{headers:apiHeaders,signal:AbortSignal.timeout(25000)});const body=await r.text();assert.ok(Buffer.byteLength(body)<=16*1024*1024);return {status:r.status,requestId:safeId(r.headers.get('x-request-id')),cacheControl:r.headers.get('cache-control'),ms:performance.now()-start,json:r.headers.get('content-type')?.includes('json')?JSON.parse(body):null};};
