@@ -132,15 +132,17 @@ try{
     const response=await page.goto(origin+competitionHref);assert.equal(response.status(),200);
     if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
     const coldMetrics=await capture(page),cut=responses.length;
-    const pageCertificateCount=await page.locator('main a[href^="/awards/"]:not([href*="/year/"])').count();
+    const certificateNodes=await page.locator('main a[href^="/awards/"]:not([href*="/year/"])').evaluateAll(elements=>elements.map(element=>({href:element.getAttribute('href'),laidOut:element.getBoundingClientRect().width>0&&element.getBoundingClientRect().height>0,hiddenAncestor:element.closest('[hidden]')?.id??null})));
+    const pageCertificateCount=new Set(certificateNodes.map(node=>node.href)).size;
+    const certificateDom={totalLinks:certificateNodes.length,distinctCertificates:pageCertificateCount,laidOutLinks:certificateNodes.filter(node=>node.laidOut).length,hiddenLinks:certificateNodes.filter(node=>node.hiddenAncestor).length};
     if(matrixMode){
       const expected=awardCount===0?0:Math.min(24,fixtureProfile.targetBucketAwards);
-      if(pageCertificateCount!==expected){
+      if(pageCertificateCount!==expected||certificateDom.laidOutLinks!==expected){
         const nodes=()=>page.locator('main a[href^="/awards/"]:not([href*="/year/"])').evaluateAll(elements=>elements.map(element=>({href:element.getAttribute('href'),text:element.textContent?.slice(0,80),width:element.getBoundingClientRect().width,height:element.getBoundingClientRect().height,hiddenAncestor:element.closest('[hidden]')?.id??null,mainId:element.closest('main')?.id??null})));
         const initial=await nodes();await page.screenshot({path:path.join(output,'unexpected-cards.png'),fullPage:true});await delay(2000);const later=await nodes();
         await writeFile(path.join(output,'unexpected-cards.json'),JSON.stringify({expected,initial,later},null,2));
       }
-      assert.equal(pageCertificateCount,expected);
+      assert.equal(pageCertificateCount,expected);assert.equal(certificateDom.laidOutLinks,expected);
     }
     if(repeat===0)await page.screenshot({path:path.join(output,`${viewport.width}-${loggedIn?'member':'anonymous'}-${throttled?'4g':'normal'}-cold.png`),fullPage:true});
     assert.equal((await page.reload()).status(),200);if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
@@ -157,7 +159,7 @@ try{
     let trace=null;
     if(tracing){const complete=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));await cdp.send('Tracing.end');const {stream}=await complete;const chunks=[];while(true){const chunk=await cdp.send('IO.read',{handle:stream});chunks.push(Buffer.from(chunk.data,chunk.base64Encoded?'base64':'utf8'));if(chunk.eof)break;}await cdp.send('IO.close',{handle:stream});trace=`trace-${viewport.width}-${throttled?'4g':'normal'}.json`;await writeFile(path.join(output,trace),Buffer.concat(chunks));}
     const safe=rows=>rows.map(({id,...row})=>({...row,conditional:conditional.has(id)}));
-    results.push({startedAt:caseStartedAt,finishedAt:new Date().toISOString(),viewport,dpr:1,loggedIn,throttled,repeat,trace,identity,pageCertificateCount,cold:coldMetrics,warm:warmMetrics,coldProtocol:safe(cold),warmProtocol:safe(warm),browserFetch:fetched,interaction,errors});
+    results.push({startedAt:caseStartedAt,finishedAt:new Date().toISOString(),viewport,dpr:1,loggedIn,throttled,repeat,trace,identity,pageCertificateCount,certificateDom,cold:coldMetrics,warm:warmMetrics,coldProtocol:safe(cold),warmProtocol:safe(warm),browserFetch:fetched,interaction,errors});
     await writeFile(path.join(output,'progress.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({completed:results.length,viewport,loggedIn,throttled,repeat,cold: cold.map(r=>r.status),warm:warm.map(r=>r.status)}));
     if(lastContext)await lastContext.close();lastContext=context;lastPage=page;
   }
