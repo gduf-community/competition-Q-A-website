@@ -516,17 +516,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award mutations reject oversized JSON and multipart without changing certificate or roster",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/award-members.test.ts",
@@ -562,12 +562,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
@@ -614,17 +614,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award mutations reject oversized JSON and multipart without changing certificate or roster",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/award-members.test.ts",
@@ -660,12 +660,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
@@ -696,17 +696,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award review list and private downloads reject anonymous, foreign and revoked sessions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/award-members.test.ts",
@@ -742,12 +742,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
@@ -778,12 +778,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -793,12 +793,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -842,12 +842,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
@@ -878,17 +878,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award gallery excludes metadata when withdrawal commits between certificate and member reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -903,12 +903,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -952,12 +952,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
@@ -989,12 +989,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -1004,12 +1004,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/public-pagination.test.ts",
@@ -1054,12 +1054,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -1069,12 +1069,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/public-pagination.test.ts",
@@ -1129,7 +1129,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -1139,12 +1139,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/public-pagination.test.ts",
@@ -1188,22 +1188,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1235,7 +1235,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "public competition showcase, published experiences and public honors, preserving hidden-competition denial"
@@ -1266,22 +1266,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
@@ -1344,22 +1344,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1400,7 +1400,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
@@ -1431,22 +1431,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1499,12 +1499,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
@@ -1535,12 +1535,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1571,12 +1571,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts"
@@ -1623,17 +1623,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award mutations reject oversized JSON and multipart without changing certificate or roster",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1664,12 +1664,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts"
@@ -1716,17 +1716,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "owner award corrections keep no-op approval and re-review only changed facts over HTTP",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1757,12 +1757,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
@@ -1793,12 +1793,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -1829,12 +1829,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "Current signed-in users may exact-match active-account email/student-number hashes; input is trimmed and capped at 120 chars, results at ten, self excluded and identifiers masked; no roster mutation or fuzzy/private-field projection."
@@ -1881,32 +1881,32 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award member endpoints enforce object-level authorization and strict member validation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "changing an approved roster reverts the certificate to review and hides it publicly",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award mutations reject oversized JSON and multipart without changing certificate or roster",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award upload validates members transactionally and leaves no orphan certificate",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/award-level.test.ts",
@@ -1957,12 +1957,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
@@ -1993,22 +1993,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/public-read-timing.test.ts",
@@ -2026,7 +2026,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "published, non-expired notice feed with existing parsed limit capped at 100; draft content excluded"
@@ -2073,12 +2073,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -2088,12 +2088,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
@@ -2103,7 +2103,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
+          "sha256": "3eedfd815954a4a93d8c1ca87ee0696ba2ceb22b4181e01e5672b57b80791f42"
         },
         {
           "file": "tests/unit/public-read-timing.test.ts",
@@ -2151,22 +2151,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -2224,22 +2224,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -2271,7 +2271,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "one published experience belonging to the requested public profile; current cover/rich-text asset qualification"
@@ -2302,22 +2302,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -2353,7 +2353,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "active public person and published experiences with avatar/college/title privacy switches retained"
@@ -2480,7 +2480,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/upload-transport.test.ts",
@@ -2490,7 +2490,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award review list and private downloads reject anonymous, foreign and revoked sessions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -2535,12 +2535,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -2582,7 +2582,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"
@@ -2712,12 +2712,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -2757,12 +2757,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -2841,12 +2841,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -2925,12 +2925,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -2977,7 +2977,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "publication revisions are transactional, cover privacy and deadlines, and use indexed boundary lookups",
-          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
+          "sha256": "3eedfd815954a4a93d8c1ca87ee0696ba2ceb22b4181e01e5672b57b80791f42"
         },
         {
           "file": "tests/database/policy-leases.test.ts",
@@ -3104,12 +3104,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3203,12 +3203,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3271,7 +3271,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/bounded-json.test.ts",
@@ -3396,17 +3396,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "user update commands are atomic on invalid assignments and audit failures",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -3509,12 +3509,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3607,12 +3607,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3705,12 +3705,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3837,12 +3837,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3962,12 +3962,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4060,12 +4060,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4158,12 +4158,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4236,12 +4236,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4309,17 +4309,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4412,12 +4412,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4510,12 +4510,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4642,12 +4642,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4720,12 +4720,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4798,12 +4798,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -4923,12 +4923,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5080,12 +5080,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual guard origin, token, authentication, permission and handler failures retain headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/hall-of-fame.test.ts",
@@ -5095,12 +5095,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5137,7 +5137,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged"
@@ -5200,12 +5200,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual guard origin, token, authentication, permission and handler failures retain headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/hall-of-fame.test.ts",
@@ -5215,12 +5215,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5261,7 +5261,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
@@ -5340,12 +5340,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual guard origin, token, authentication, permission and handler failures retain headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/hall-of-fame.test.ts",
@@ -5355,12 +5355,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5401,7 +5401,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
@@ -5450,12 +5450,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -5514,7 +5514,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -5582,22 +5582,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5629,7 +5629,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -5659,22 +5659,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5706,7 +5706,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -5736,22 +5736,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5783,7 +5783,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -5829,22 +5829,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5876,7 +5876,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -5922,22 +5922,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5969,7 +5969,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -5999,17 +5999,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6041,7 +6041,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6103,17 +6103,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6145,7 +6145,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6175,17 +6175,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6217,7 +6217,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6247,17 +6247,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6289,7 +6289,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6335,17 +6335,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6377,7 +6377,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6423,12 +6423,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "phase one: registration and optional profile student numbers enforce nine ASCII alphanumerics",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6455,7 +6455,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6501,17 +6501,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6543,7 +6543,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6569,7 +6569,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -6595,7 +6595,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/personal-data.test.ts",
@@ -6625,7 +6625,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "admin search HTTP: strict aliases, scoped exact filters, current roles, masks and parallel routes",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
@@ -6783,7 +6783,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "phase one: analytics scopes do not inherit global access from a separate security role and concurrent timeouts fail closed",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6845,12 +6845,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/application-contracts.test.ts",
@@ -6943,12 +6943,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7006,22 +7006,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "export parameters, empty results and rate-limit responses retain no-store and a persisted outcome",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "CSV permits 500 final rows and rejects 501 with no exported body",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/upload-transport.test.ts",
@@ -7105,12 +7105,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "registration PII HTTP matrix constrains list, detail, CSV, XLSX and referenced attachments",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "PII revocation, expiry, disabled accounts and authorization/audit outages fail closed on the next request",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/application-contracts.test.ts",
@@ -7120,7 +7120,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "authorized single and bulk review responses retain business behavior within the PII grant",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -7260,12 +7260,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7338,12 +7338,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7405,7 +7405,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 192 concurrent edits and withdrawal preserve current records and history",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7442,7 +7442,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -7472,7 +7472,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 189 HTTP enforces current permission, bounds invites and prevents direct activation",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7499,7 +7499,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -7529,7 +7529,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7566,7 +7566,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -7596,7 +7596,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7633,7 +7633,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -7663,7 +7663,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7700,7 +7700,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -7730,7 +7730,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7782,7 +7782,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7834,7 +7834,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7886,7 +7886,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7938,7 +7938,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7990,7 +7990,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8042,7 +8042,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8094,7 +8094,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8146,7 +8146,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8203,7 +8203,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8255,7 +8255,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8307,7 +8307,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8359,7 +8359,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "admin search HTTP: strict aliases, scoped exact filters, current roles, masks and parallel routes",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8427,7 +8427,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8484,7 +8484,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8541,7 +8541,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8598,7 +8598,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8666,7 +8666,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8718,12 +8718,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "alert commands persist their own status and audit the authorized actor",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8775,12 +8775,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "alert commands persist their own status and audit the authorized actor",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8832,12 +8832,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "alert commands persist their own status and audit the authorized actor",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8889,7 +8889,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8941,7 +8941,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -8998,7 +8998,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9050,7 +9050,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9102,7 +9102,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9175,7 +9175,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9232,7 +9232,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9289,7 +9289,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9351,7 +9351,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9408,7 +9408,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9465,7 +9465,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9547,7 +9547,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "submission and resubmission return actionable 400s for competition policy errors",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/security-boundaries.test.ts",
@@ -9822,7 +9822,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9874,7 +9874,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9926,7 +9926,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9978,7 +9978,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10030,7 +10030,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10082,7 +10082,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10134,7 +10134,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
@@ -10186,7 +10186,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10243,7 +10243,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "infrastructure health exposes only status and private no-store responses",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -10430,7 +10430,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual authenticated download preserves private no-store caching and MIME",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10487,7 +10487,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual club and experience adapters retain ownership, conflict status and shared security headers",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10539,7 +10539,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10596,7 +10596,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10633,7 +10633,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -10679,7 +10679,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10716,7 +10716,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -10762,7 +10762,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual content routes create, update and read the stored competition and notice bodies",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10819,7 +10819,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10871,7 +10871,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "official award commands HTTP: every method rejects missing service/user, foreign scope, expired/revoked and non-PII roles",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10923,7 +10923,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10983,7 +10983,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual question HTTP and legacy ask share identity, scope, state and fresh visibility",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11045,7 +11045,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual question HTTP and legacy ask share identity, scope, state and fresh visibility",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11118,7 +11118,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual question HTTP and legacy ask share identity, scope, state and fresh visibility",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11175,7 +11175,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11227,7 +11227,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "security reads, writes and actions retain authorization, TTL, receipt and rollback",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11279,7 +11279,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11339,7 +11339,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -11396,17 +11396,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "published assets, legacy URLs and derivatives fail closed after withdrawal or reference loss",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "award gallery excludes metadata when withdrawal commits between certificate and member reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -11447,12 +11447,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -11903,7 +11903,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public DTOs keep privacy switches, hidden competitions and club review fields out of Web reads",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -12176,7 +12176,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
+          "sha256": "3eedfd815954a4a93d8c1ca87ee0696ba2ceb22b4181e01e5672b57b80791f42"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -12188,12 +12188,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         },
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
+          "sha256": "3eedfd815954a4a93d8c1ca87ee0696ba2ceb22b4181e01e5672b57b80791f42"
         }
       ],
       "sha256": "a37868095b01ee5aa0f84c6ef80604502013807280686f575c2f2c9041b71ad8",
@@ -12243,7 +12243,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "2557d392bf18b52168599e60c6423c6a4e7e68a98c4c713dd0e2624da12bf064"
+          "sha256": "3eedfd815954a4a93d8c1ca87ee0696ba2ceb22b4181e01e5672b57b80791f42"
         },
         {
           "file": "tests/ci/security.test.mjs",
@@ -12285,7 +12285,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public competition attachment links only expose existing public files",
-          "sha256": "ac048561ec2182360af1aa921e019a3972e9fdcde9381bc4d8983606f4958884"
+          "sha256": "c893ab64aae2672f42e66d0e54c7f40826c8f826c5887112044751c93ef3b7e3"
         }
       ]
     },
@@ -12411,8 +12411,8 @@
     },
     {
       "entry": "scripts/asset-read-performance.mjs",
-      "sha256": "57366dd93f15cd53d9121b194f4dd2365416edf41ae8de017c2e6dfd55b97a23",
-      "scope": "API #157, 2026-12-10: inspected additive frozen production HTTP mode as well as original component mode. Real loopback PG, S3 SDK, BFF and slow-client 60-case evidence is separate from source review. No production access, deployed acceptance, process-wide memory ceiling or independent approval claim.",
+      "sha256": "aa08a870e1a8b1decb7c351a1bc48f122eb53bd85c523c103e18b61224537108",
+      "scope": "API #157, 2026-12-10: inspected additive frozen production HTTP mode as well as original component mode. Real loopback PG, S3 SDK, BFF and slow-client 60-case evidence is separate from source review. No production access, deployed acceptance, process-wide memory ceiling or independent approval claim.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
       "controls": {
         "authentication": "not-applicable: Operator diagnostic CLI has no business HTTP endpoint. Children receive only a system environment allowlist and explicit synthetic service, auth and S3 fixture credentials; no dotenv or production credential fallback.",
         "authorization": "not-applicable: Original component mode retains clean absolute source checks. HTTP mode requires three absolute frozen runtimes with expected unit/repository/SHA/server and matching archive digest, explicit loopback *_test PG and a fresh absolute output. It creates and drops only its own random fixture database, not an existing schema.",
