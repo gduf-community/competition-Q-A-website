@@ -2163,7 +2163,10 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
     assert.equal(cached.status, 304); assert.equal((await cached.arrayBuffer()).byteLength, 0);
     assert.equal(cached.headers.get("etag"), tag);
     assert.equal(cached.headers.get("cache-control"), "public, max-age=0, must-revalidate");
-    assert.match(cached.headers.get("server-timing") ?? "", /^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*$/);
+    const timing = cached.headers.get("server-timing") ?? "";
+    if (webDirectory) assert.match(timing, /, bff;dur=\d+(?:\.\d+)?$/);
+    const apiTiming = webDirectory ? timing.replace(/, bff;dur=\d+(?:\.\d+)?$/, "") : timing;
+    assert.match(apiTiming, /^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*$/);
     const invalid = await request(url, { headers: { "if-none-match": `*, ${tag}` } });
     assert.equal(invalid.status, 200); assert.deepEqual(Buffer.from(await invalid.arrayBuffer()), bytes);
     if(webDirectory) { const preview=await fetch(previewOrigin+url,{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(preview.status,200); assert.equal(preview.headers.get("set-cookie"),null); assert.deepEqual(Buffer.from(await preview.arrayBuffer()),bytes); }
