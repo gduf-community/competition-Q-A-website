@@ -888,7 +888,7 @@ export async function updateCompetitionInTransaction(
         .map((value) => parseAttachmentInput(value, id))
         .filter((attachment) => attachment.name.length > 0)
         .map((attachment) => {
-          let referencedRows = attachment.storageKey
+          let referencedRows = attachment.rawStorageKey && !attachment.attachmentId
             ? existingRows.filter((row) => row.storageKey === attachment.rawStorageKey)
             : [];
           if (attachment.storageKey && referencedRows.length === 0) {

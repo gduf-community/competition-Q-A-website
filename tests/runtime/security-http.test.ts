@@ -1925,6 +1925,19 @@ test("admin competition edits preserve same-name attachment identities and legac
   assert.deepEqual(await stored(), duplicateBefore);
   assert.equal((await pool.query("SELECT title FROM competition WHERE id=$1", [competitionId])).rows[0].title, "稳定ID保存");
 
+  const seedId = randomUUID();
+  const seedKey = "seed/programming-contest-2026/校赛题单.pdf";
+  await pool.query("INSERT INTO competition_attachment(id,competition_id,name,storage_key,visibility) VALUES($1,$2,'种子附件.pdf',$3,'admin_only')", [seedId, competitionId, seedKey]);
+  const seededDetail = await request(`/api/admin/competitions/${competitionId}`, { headers: { cookie: adminCookie } });
+  const seededValues = (await seededDetail.json()).competition.attachments.map((value: string) => value.startsWith("种子附件.pdf|||") ? `种子附件改名.pdf|||${seedKey}` : value);
+  assert.equal((await save(seededValues, "旧种子表单重命名")).status, 200);
+  const seeded = (await stored()).find(row => row.id === seedId);
+  assert.ok(seeded);
+  assert.equal(seeded.name, "种子附件改名.pdf");
+  assert.equal(seeded.storage_key, seedKey);
+  assert.equal(seeded.visibility, "admin_only");
+  assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}/attachments/${seedId}`)).status, 404);
+
 });
 
 test("admin upload writes the competition attachment key used by the public download", async () => {
