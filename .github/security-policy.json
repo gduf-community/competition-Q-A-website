@@ -1308,8 +1308,8 @@
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "30e95f4b16fdc3892826f5e63dee7f9c54c66a76bd3b90965d0bfc3ca398b483",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4496cab3a8823d709390d055d7f6aca0a8fd459e5a48b35c91b68b9b888f3076",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1384,6 +1384,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
@@ -1652,8 +1657,8 @@
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "1706a7bc3ba80b5aa01a662a0b2fffce3d001f538df1898f516c3edc26110e37",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/uploads/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "e5e498b5746884d6b4ae6bc993f94e6bf6458d4c4fab9a0de0c612f892298769",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1832,6 +1837,11 @@
         {
           "file": "tests/database/policy-leases.test.ts",
           "name": "only the approved live lease can serve during DB failure; expired loads fail closed and recover"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"
@@ -3595,8 +3605,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
-      "sha256": "038c48f88a0cf491ba7fd93f5784633847c27275012f3b94b0e7623677429572",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4202e3cffa4e53c23ef941addd39d3d38869b39b9e4b1ba56ed01a8286b42413",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3659,14 +3669,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "reviewNotes": "admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged"
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
-      "sha256": "41811a3a171045a45d32bc7633e83bd2a1d17d58b0bd782d9d7423428722e110",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "d7d89d8beaaab4c661aff1ca987ce4ee6122cb974f91bc209bafef2aadb6b568",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3745,14 +3760,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
     },
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
-      "sha256": "efec663223931041ca1b2972d6b13063abc4c4c3901cc00e03d88206b101b2c1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5fb4b24954dee341647b3f224f98fbd73912691dc8c432a71b840616cf9a9f67",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3847,6 +3867,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
@@ -3882,8 +3907,8 @@
     },
     {
       "entry": "scripts/backfill-award-images.ts",
-      "sha256": "00c60458f64e8b5810c80ba26d2b8e813b8b1317b5cccffa331e757d67c9cbf7",
-      "scope": "2026-12-04 PR integration against main 3f377131: scripts/backfill-award-images.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "fec19c33c524245ad761310f6882fffaec4806bd157f1ac0704bbc600a00fcea",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "negativeTests": [
         {
           "file": "tests/unit/award-level.test.ts",
@@ -3896,6 +3921,11 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "controls": {
@@ -5257,8 +5287,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/milestones/route.ts",
-      "sha256": "f654810ad483eefe8a1528566b602a6b80b990ed79d18dfd4d983fecab1ca395",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/[id]/milestones/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "631c7b6980a0ca638052b8d7c9a34f7558d046c30b40d1888120bdfbd35e51ae",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5289,6 +5319,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
@@ -5331,8 +5366,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
-      "sha256": "862a5eed3a6fd640a493360d774358ec3be2a0ee36815803dc476c629657ad9d",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c0adba12afae0093977307719c8e71ec1eca33ae93a3738d965b48e78b8e6914",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5363,13 +5398,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
-      "sha256": "fca6a4ea69f9ce3e320013018f6904ec88d6c2a6c37560bfebd5bd8b980c338d",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "70981dbf87188f08afaf33d8270881b40ec205f2b5695eb3e52c9cc63679eed0",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5400,13 +5440,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
-      "sha256": "aa5f09d5df7416c65e17e892211a1b21c04154504d4820ab3ed17b0574776025",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/photo-requests/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "6dd486ea594e08c58110ebc7eaa00523c38e0804cb389d0ff12830bb208650f4",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5437,6 +5482,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
@@ -7512,8 +7562,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
-      "sha256": "e487ff89470ca89a7c982cd9a53d7d88c441e1b3c80507daeadbedff11388bd5",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "45a9ce11560a1af3b4b7026f6988865ab271a6aed719c48fa2e1fa82ad85afcc",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -7544,13 +7594,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/route.ts",
-      "sha256": "798e53df12022be3c8af66e77c6592d8465c625585ff65585b559cf904be6b22",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/hall-of-fame/photo-requests/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0ff8d5aa4ba2056b49d8ab7bd11043218960ce064eb83b6c7772b5cef90e21ec",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7597,6 +7652,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
@@ -8629,8 +8689,8 @@
     },
     {
       "entry": "shared-security:private-upload",
-      "sha256": "9dd2088c48886084c4091d936859a4601d8a57e2b8034e645860005d5c43361f",
-      "scope": "2026-12-04 PR integration against main 3f377131: shared-security:private-upload. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3d517aec97f072fd6b48d63488159918c0e6b3119a97ff29ff0b7701208d249f",
+      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
       "consumerImpact": "All listed upload consumers retain one canonical key/scope parser, current version/expiry and owner/reference checks before and after I/O. HEAD and conditional reads inspect metadata only after authorization; shared auth reads and public-reference changes do not grant a private scope.",
       "affectedRoutes": [
         "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
@@ -8666,6 +8726,11 @@
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies",
           "sha256": "1a5051f4a4faf997cedf18a19135876afd832bdc9ad3a24c7ef7d78d0f8c0f19"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ],
       "consumerTests": [
@@ -8678,6 +8743,11 @@
           "file": "tests/unit/upload-authorization.test.ts",
           "name": "uploads reject expired session timestamps and fail closed on post-parse authorization failure",
           "sha256": "e0b4217727fee574cbf578da962643811ec594c269e404781b729a526439e889"
+        },
+        {
+          "file": "tests/unit/award-images.test.ts",
+          "name": "award variant writes clean up landed siblings after a partial storage failure and can retry",
+          "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
         }
       ]
     },
