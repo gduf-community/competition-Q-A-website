@@ -103,7 +103,7 @@ try{
   yearHref=await scout.locator('main a[href^="/awards/year/"]').first().getAttribute('href');assert.ok(yearHref);
   assert.equal((await scout.goto(origin+yearHref)).status(),200);
   competitionHref=await scout.locator(matrixMode?'main a[href="'+yearHref+'/'+fixtureProfile.targetCompetition+'"]':'main a[href^="'+yearHref+'/" ]').first().getAttribute('href');assert.ok(competitionHref);
-  }else{assert.ok((await scout.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));assert.equal(await scout.locator('main a[href^="/awards/year/"]').count(),0);competitionHref='/awards';}
+  }else{assert.ok((await scout.locator('main:visible').innerText()).includes('暂无已通过审核的获奖证书'));assert.equal(await scout.locator('main a[href^="/awards/year/"]').count(),0);competitionHref='/awards';}
   assert.equal(new URL(competitionHref,origin).origin,origin);await scoutContext.close();
   console.log(JSON.stringify({scouted:['/awards',yearHref,competitionHref],syntheticAward:data.award}));
   let lastContext,lastPage,nextCaseAt=0;
@@ -121,17 +121,18 @@ try{
     const page=await context.newPage();page.setDefaultTimeout(30000);
     const cdp=await context.newCDPSession(page);await cdp.send('Network.enable');await cdp.send('Emulation.setCPUThrottlingRate',{rate:throttled?4:1});
     if(throttled)await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:500000,uploadThroughput:93750,connectionType:'cellular4g'});
-    const urls=new Map(),responses=[],conditional=new Set(),errors=[];
+    const urls=new Map(),loaders=new Map(),navigationLoaders=[],responses=[],conditional=new Set(),errors=[],assetFailures=[];
     activeCase={viewport,loggedIn,throttled,repeat,responses,urls,conditional};
-    cdp.on('Network.requestWillBeSent',e=>urls.set(e.requestId,e.request.url));
+    cdp.on('Network.requestWillBeSent',e=>{urls.set(e.requestId,e.request.url);loaders.set(e.requestId,e.loaderId);if(e.type==='Document')navigationLoaders.push(e.loaderId);});
+    cdp.on('Network.loadingFailed',e=>{if(urls.get(e.requestId)?.includes('/api/portal/assets?'))assetFailures.push({navigation:loaders.get(e.requestId)===navigationLoaders[0]?'cold':loaders.get(e.requestId)===navigationLoaders[1]?'warm':'other',canceled:e.canceled===true,error:e.errorText});});
     cdp.on('Network.requestWillBeSentExtraInfo',e=>{if(header(e.headers,'if-none-match'))conditional.add(e.requestId);});
     cdp.on('Network.responseReceivedExtraInfo',e=>responses.push({id:e.requestId,status:e.statusCode,cacheControl:header(e.headers,'cache-control'),timing:header(e.headers,'server-timing'),requestId:header(e.headers,'x-request-id')}));
     page.on('pageerror',error=>errors.push(error.message));
     const tracing=repeat===0&&!loggedIn&&(!matrixMode||awardCount===1000);
     if(tracing)await cdp.send('Tracing.start',{categories:'devtools.timeline,blink.user_timing,v8.execute,disabled-by-default-v8.cpu_profiler',transferMode:'ReturnAsStream'});
     const response=await page.goto(origin+competitionHref);assert.equal(response.status(),200);
-    if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
-    const coldMetrics=await capture(page),cut=responses.length;
+    if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main:visible').innerText()).includes('暂无已通过审核的获奖证书'));
+    const coldMetrics=await capture(page);
     const certificateNodes=await page.locator('main a[href^="/awards/"]:not([href*="/year/"])').evaluateAll(elements=>elements.map(element=>({href:element.getAttribute('href'),laidOut:element.getBoundingClientRect().width>0&&element.getBoundingClientRect().height>0,hiddenAncestor:element.closest('[hidden]')?.id??null})));
     const pageCertificateCount=new Set(certificateNodes.map(node=>node.href)).size;
     const certificateDom={totalLinks:certificateNodes.length,distinctCertificates:pageCertificateCount,laidOutLinks:certificateNodes.filter(node=>node.laidOut).length,hiddenLinks:certificateNodes.filter(node=>node.hiddenAncestor).length};
@@ -145,10 +146,11 @@ try{
       assert.equal(pageCertificateCount,expected);assert.equal(certificateDom.laidOutLinks,expected);
     }
     if(repeat===0)await page.screenshot({path:path.join(output,`${viewport.width}-${loggedIn?'member':'anonymous'}-${throttled?'4g':'normal'}-cold.png`),fullPage:true});
-    assert.equal((await page.reload()).status(),200);if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main').innerText()).includes('暂无已通过审核的获奖证书'));
+    assert.equal((await page.reload()).status(),200);if(awardCount!==0)await page.waitForFunction(()=>{const img=document.querySelector('main img');return img?.complete&&img.naturalWidth>0;});else assert.ok((await page.locator('main:visible').innerText()).includes('暂无已通过审核的获奖证书'));
     const warmMetrics=await capture(page);
     const fetched=awardCount===0?null:await page.evaluate(async asset=>{const r=await fetch(asset,{cache:'no-cache'});return {status:r.status,decodedBytes:(await r.arrayBuffer()).byteLength};},data.assetUrl);await delay(50);
-    const cold=responses.slice(0,cut).filter(r=>urls.get(r.id)?.includes('/api/portal/assets?')),warm=responses.slice(cut).filter(r=>urls.get(r.id)?.includes('/api/portal/assets?'));
+    assert.ok(navigationLoaders[0]&&navigationLoaders[1]&&navigationLoaders[0]!==navigationLoaders[1]);
+    const cold=responses.filter(r=>urls.get(r.id)?.includes('/api/portal/assets?')&&loaders.get(r.id)===navigationLoaders[0]),warm=responses.filter(r=>urls.get(r.id)?.includes('/api/portal/assets?')&&loaders.get(r.id)===navigationLoaders[1]);
     if(awardCount===0){assert.deepEqual(cold,[]);assert.deepEqual(warm,[]);assert.equal(fetched,null);}else{assert.ok(cold.some(r=>r.status===200));assert.ok(warm.some(r=>r.status===304&&conditional.has(r.id)));assert.equal(fetched.status,200);assert.ok(fetched.decodedBytes>0);}
     for(const r of [...cold,...warm]){assert.equal(r.cacheControl,'public, max-age=0, must-revalidate');assert.match(r.timing??'',expectBff?/^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*, bff;dur=\d+(?:\.\d+)?$/:/^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*$/);}
     const identity=await page.evaluate(async()=>(await fetch('/api/me/session',{cache:'no-store'})).status);assert.equal(identity,loggedIn?200:401);
@@ -159,7 +161,7 @@ try{
     let trace=null;
     if(tracing){const complete=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));await cdp.send('Tracing.end');const {stream}=await complete;const chunks=[];while(true){const chunk=await cdp.send('IO.read',{handle:stream});chunks.push(Buffer.from(chunk.data,chunk.base64Encoded?'base64':'utf8'));if(chunk.eof)break;}await cdp.send('IO.close',{handle:stream});trace=`trace-${viewport.width}-${throttled?'4g':'normal'}.json`;await writeFile(path.join(output,trace),Buffer.concat(chunks));}
     const safe=rows=>rows.map(({id,...row})=>({...row,conditional:conditional.has(id)}));
-    results.push({startedAt:caseStartedAt,finishedAt:new Date().toISOString(),viewport,dpr:1,loggedIn,throttled,repeat,trace,identity,pageCertificateCount,certificateDom,cold:coldMetrics,warm:warmMetrics,coldProtocol:safe(cold),warmProtocol:safe(warm),browserFetch:fetched,interaction,errors});
+    results.push({startedAt:caseStartedAt,finishedAt:new Date().toISOString(),viewport,dpr:1,loggedIn,throttled,repeat,trace,identity,pageCertificateCount,certificateDom,cold:coldMetrics,warm:warmMetrics,coldProtocol:safe(cold),warmProtocol:safe(warm),browserFetch:fetched,interaction,assetFailures,errors});
     await writeFile(path.join(output,'progress.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({completed:results.length,viewport,loggedIn,throttled,repeat,cold: cold.map(r=>r.status),warm:warm.map(r=>r.status)}));
     if(lastContext)await lastContext.close();lastContext=context;lastPage=page;
   }
