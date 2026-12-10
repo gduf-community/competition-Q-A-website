@@ -1,0 +1,1635 @@
+{
+  "baseline": {
+    "phase": "baseline",
+    "node": "v22.23.5",
+    "sharp": {
+      "aom": "3.15.1",
+      "archive": "3.8.9",
+      "cairo": "1.18.6",
+      "cgif": "0.5.4",
+      "exif": "0.6.26",
+      "expat": "2.8.5",
+      "ffi": "3.8.0",
+      "fontconfig": "2.18.3",
+      "freetype": "2.14.3",
+      "fribidi": "1.0.17",
+      "glib": "2.90.0",
+      "harfbuzz": "14.5.0",
+      "heif": "1.23.5",
+      "highway": "1.4.0",
+      "imagequant": "2.4.1",
+      "lcms": "2.19.1",
+      "mozjpeg": "0826579",
+      "pango": "1.58.2",
+      "pixman": "0.46.4",
+      "png": "1.6.58",
+      "proxy-libintl": "0.5",
+      "rsvg": "2.63.2",
+      "tiff": "4.7.2",
+      "uhdr": "2.0.2",
+      "vips": "8.18.7",
+      "webp": "1.6.0",
+      "xml2": "2.15.4",
+      "zlib-ng": "2.3.3",
+      "sharp": "0.35.5"
+    },
+    "sourceHash": "246ef3fc4496f8a60e5b9087cdaa46557b163a4c3b113824d4cf68738c9f14f6",
+    "samples": [
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 1,
+        "ms": 128.42809999999997,
+        "cpu": {
+          "user": 219000,
+          "system": 125000
+        },
+        "rssBefore": 94253056,
+        "rssAfter": 95821824,
+        "rssSampledPeak": 154480640,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 1916
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 2,
+        "ms": 125.72360000000003,
+        "cpu": {
+          "user": 281000,
+          "system": 109000
+        },
+        "rssBefore": 95821824,
+        "rssAfter": 96972800,
+        "rssSampledPeak": 159154176,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 1916
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 3,
+        "ms": 119.8072000000002,
+        "cpu": {
+          "user": 203000,
+          "system": 172000
+        },
+        "rssBefore": 96972800,
+        "rssAfter": 97247232,
+        "rssSampledPeak": 147443712,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 1916
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 4,
+        "ms": 125.05649999999991,
+        "cpu": {
+          "user": 266000,
+          "system": 157000
+        },
+        "rssBefore": 97247232,
+        "rssAfter": 97583104,
+        "rssSampledPeak": 154869760,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 1916
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 5,
+        "ms": 118.66219999999998,
+        "cpu": {
+          "user": 375000,
+          "system": 125000
+        },
+        "rssBefore": 97583104,
+        "rssAfter": 97984512,
+        "rssSampledPeak": 157425664,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 1916
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 1,
+        "ms": 114.77690000000007,
+        "cpu": {
+          "user": 187000,
+          "system": 140000
+        },
+        "rssBefore": 98816000,
+        "rssAfter": 99717120,
+        "rssSampledPeak": 144941056,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 2118
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 2,
+        "ms": 115.52430000000004,
+        "cpu": {
+          "user": 172000,
+          "system": 125000
+        },
+        "rssBefore": 99717120,
+        "rssAfter": 99819520,
+        "rssSampledPeak": 141316096,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 2118
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 3,
+        "ms": 108.09709999999995,
+        "cpu": {
+          "user": 141000,
+          "system": 203000
+        },
+        "rssBefore": 99819520,
+        "rssAfter": 100593664,
+        "rssSampledPeak": 139726848,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 2118
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 4,
+        "ms": 109.4715000000001,
+        "cpu": {
+          "user": 156000,
+          "system": 47000
+        },
+        "rssBefore": 100593664,
+        "rssAfter": 100085760,
+        "rssSampledPeak": 139833344,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 2118
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 5,
+        "ms": 109.59850000000006,
+        "cpu": {
+          "user": 203000,
+          "system": 125000
+        },
+        "rssBefore": 100085760,
+        "rssAfter": 100524032,
+        "rssSampledPeak": 138915840,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 320,
+            "bytes": 2118
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 1,
+        "ms": 44.21479999999974,
+        "cpu": {
+          "user": 47000,
+          "system": 63000
+        },
+        "rssBefore": 101281792,
+        "rssAfter": 102043648,
+        "rssSampledPeak": 142348288,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 160,
+            "bytes": 1014
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 2,
+        "ms": 46.170300000000225,
+        "cpu": {
+          "user": 110000,
+          "system": 31000
+        },
+        "rssBefore": 102043648,
+        "rssAfter": 102977536,
+        "rssSampledPeak": 141574144,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 160,
+            "bytes": 1014
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 3,
+        "ms": 40.12890000000016,
+        "cpu": {
+          "user": 31000,
+          "system": 31000
+        },
+        "rssBefore": 102977536,
+        "rssAfter": 104136704,
+        "rssSampledPeak": 144007168,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 160,
+            "bytes": 1014
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 4,
+        "ms": 42.67430000000013,
+        "cpu": {
+          "user": 62000,
+          "system": 31000
+        },
+        "rssBefore": 104136704,
+        "rssAfter": 104329216,
+        "rssSampledPeak": 149508096,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 160,
+            "bytes": 1014
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 5,
+        "ms": 43.865499999999884,
+        "cpu": {
+          "user": 125000,
+          "system": 63000
+        },
+        "rssBefore": 104329216,
+        "rssAfter": 104382464,
+        "rssSampledPeak": 150413312,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 160,
+            "bytes": 1014
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 1,
+        "ms": 39.99369999999999,
+        "cpu": {
+          "user": 78000,
+          "system": 47000
+        },
+        "rssBefore": 106962944,
+        "rssAfter": 109576192,
+        "rssSampledPeak": 116953088,
+        "variants": {
+          "thumb": {
+            "width": 160,
+            "height": 320,
+            "bytes": 966
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 2,
+        "ms": 40.79860000000008,
+        "cpu": {
+          "user": 32000,
+          "system": 47000
+        },
+        "rssBefore": 109576192,
+        "rssAfter": 108302336,
+        "rssSampledPeak": 117452800,
+        "variants": {
+          "thumb": {
+            "width": 160,
+            "height": 320,
+            "bytes": 966
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 3,
+        "ms": 37.95620000000008,
+        "cpu": {
+          "user": 47000,
+          "system": 47000
+        },
+        "rssBefore": 108302336,
+        "rssAfter": 118902784,
+        "rssSampledPeak": 118124544,
+        "variants": {
+          "thumb": {
+            "width": 160,
+            "height": 320,
+            "bytes": 966
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 4,
+        "ms": 36.0971999999997,
+        "cpu": {
+          "user": 93000,
+          "system": 78000
+        },
+        "rssBefore": 118902784,
+        "rssAfter": 110931968,
+        "rssSampledPeak": 119136256,
+        "variants": {
+          "thumb": {
+            "width": 160,
+            "height": 320,
+            "bytes": 966
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 5,
+        "ms": 34.0953999999997,
+        "cpu": {
+          "user": 32000,
+          "system": 31000
+        },
+        "rssBefore": 110931968,
+        "rssAfter": 119980032,
+        "rssSampledPeak": 119980032,
+        "variants": {
+          "thumb": {
+            "width": 160,
+            "height": 320,
+            "bytes": 966
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 1,
+        "ms": 4.896200000000135,
+        "cpu": {
+          "user": 0,
+          "system": 0
+        },
+        "rssBefore": 120455168,
+        "rssAfter": 120737792,
+        "rssSampledPeak": 120614912,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 2,
+        "ms": 4.445499999999811,
+        "cpu": {
+          "user": 0,
+          "system": 0
+        },
+        "rssBefore": 120737792,
+        "rssAfter": 120889344,
+        "rssSampledPeak": 120872960,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 3,
+        "ms": 4.251600000000053,
+        "cpu": {
+          "user": 31000,
+          "system": 16000
+        },
+        "rssBefore": 120889344,
+        "rssAfter": 121151488,
+        "rssSampledPeak": 121065472,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 4,
+        "ms": 4.576900000000023,
+        "cpu": {
+          "user": 0,
+          "system": 0
+        },
+        "rssBefore": 121151488,
+        "rssAfter": 120610816,
+        "rssSampledPeak": 121151488,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 5,
+        "ms": 4.789600000000064,
+        "cpu": {
+          "user": 16000,
+          "system": 0
+        },
+        "rssBefore": 120610816,
+        "rssAfter": 120815616,
+        "rssSampledPeak": 120741888,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      }
+    ],
+    "revision": "281e1b4d34839e6aac9b5fb81eec71d957599093"
+  },
+  "treatment": {
+    "phase": "treatment",
+    "node": "v22.23.5",
+    "sharp": {
+      "aom": "3.15.1",
+      "archive": "3.8.9",
+      "cairo": "1.18.6",
+      "cgif": "0.5.4",
+      "exif": "0.6.26",
+      "expat": "2.8.5",
+      "ffi": "3.8.0",
+      "fontconfig": "2.18.3",
+      "freetype": "2.14.3",
+      "fribidi": "1.0.17",
+      "glib": "2.90.0",
+      "harfbuzz": "14.5.0",
+      "heif": "1.23.5",
+      "highway": "1.4.0",
+      "imagequant": "2.4.1",
+      "lcms": "2.19.1",
+      "mozjpeg": "0826579",
+      "pango": "1.58.2",
+      "pixman": "0.46.4",
+      "png": "1.6.58",
+      "proxy-libintl": "0.5",
+      "rsvg": "2.63.2",
+      "tiff": "4.7.2",
+      "uhdr": "2.0.2",
+      "vips": "8.18.7",
+      "webp": "1.6.0",
+      "xml2": "2.15.4",
+      "zlib-ng": "2.3.3",
+      "sharp": "0.35.5"
+    },
+    "sourceHash": "4bea2e0913b1c9a8c360d5764e5aec4925d450a0ed919a8fba379745004bf0af",
+    "samples": [
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 1,
+        "ms": 122.33249999999998,
+        "cpu": {
+          "user": 218000,
+          "system": 78000
+        },
+        "rssBefore": 90038272,
+        "rssAfter": 91668480,
+        "rssSampledPeak": 137277440,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 180,
+            "bytes": 1504
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 2,
+        "ms": 119.84289999999999,
+        "cpu": {
+          "user": 219000,
+          "system": 47000
+        },
+        "rssBefore": 91668480,
+        "rssAfter": 92717056,
+        "rssSampledPeak": 144109568,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 180,
+            "bytes": 1504
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 3,
+        "ms": 121.81660000000011,
+        "cpu": {
+          "user": 250000,
+          "system": 109000
+        },
+        "rssBefore": 92717056,
+        "rssAfter": 93876224,
+        "rssSampledPeak": 140693504,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 180,
+            "bytes": 1504
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 4,
+        "ms": 113.28850000000011,
+        "cpu": {
+          "user": 94000,
+          "system": 187000
+        },
+        "rssBefore": 93876224,
+        "rssAfter": 93818880,
+        "rssSampledPeak": 147439616,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 180,
+            "bytes": 1504
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "landscape",
+        "width": 1600,
+        "height": 900,
+        "repeat": 5,
+        "ms": 109.88260000000014,
+        "cpu": {
+          "user": 125000,
+          "system": 141000
+        },
+        "rssBefore": 93818880,
+        "rssAfter": 93483008,
+        "rssSampledPeak": 144629760,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 180,
+            "bytes": 1504
+          },
+          "medium": {
+            "width": 960,
+            "height": 540,
+            "bytes": 5350
+          },
+          "large": {
+            "width": 1600,
+            "height": 900,
+            "bytes": 9506
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 1,
+        "ms": 109.08960000000002,
+        "cpu": {
+          "user": 219000,
+          "system": 79000
+        },
+        "rssBefore": 94908416,
+        "rssAfter": 95305728,
+        "rssSampledPeak": 137736192,
+        "variants": {
+          "thumb": {
+            "width": 180,
+            "height": 320,
+            "bytes": 1286
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 2,
+        "ms": 111.26459999999997,
+        "cpu": {
+          "user": 187000,
+          "system": 93000
+        },
+        "rssBefore": 95305728,
+        "rssAfter": 95776768,
+        "rssSampledPeak": 140587008,
+        "variants": {
+          "thumb": {
+            "width": 180,
+            "height": 320,
+            "bytes": 1286
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 3,
+        "ms": 116.42910000000006,
+        "cpu": {
+          "user": 188000,
+          "system": 78000
+        },
+        "rssBefore": 95776768,
+        "rssAfter": 96215040,
+        "rssSampledPeak": 140779520,
+        "variants": {
+          "thumb": {
+            "width": 180,
+            "height": 320,
+            "bytes": 1286
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 4,
+        "ms": 121.68849999999998,
+        "cpu": {
+          "user": 187000,
+          "system": 94000
+        },
+        "rssBefore": 96215040,
+        "rssAfter": 96280576,
+        "rssSampledPeak": 131764224,
+        "variants": {
+          "thumb": {
+            "width": 180,
+            "height": 320,
+            "bytes": 1286
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "portrait",
+        "width": 900,
+        "height": 1600,
+        "repeat": 5,
+        "ms": 107.7330999999997,
+        "cpu": {
+          "user": 235000,
+          "system": 78000
+        },
+        "rssBefore": 96280576,
+        "rssAfter": 96501760,
+        "rssSampledPeak": 141959168,
+        "variants": {
+          "thumb": {
+            "width": 180,
+            "height": 320,
+            "bytes": 1286
+          },
+          "medium": {
+            "width": 540,
+            "height": 960,
+            "bytes": 4798
+          },
+          "large": {
+            "width": 900,
+            "height": 1600,
+            "bytes": 9322
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 1,
+        "ms": 45.35269999999991,
+        "cpu": {
+          "user": 78000,
+          "system": 94000
+        },
+        "rssBefore": 96968704,
+        "rssAfter": 98127872,
+        "rssSampledPeak": 146948096,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 16,
+            "bytes": 282
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 2,
+        "ms": 54.96210000000019,
+        "cpu": {
+          "user": 47000,
+          "system": 63000
+        },
+        "rssBefore": 98127872,
+        "rssAfter": 99311616,
+        "rssSampledPeak": 135110656,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 16,
+            "bytes": 282
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 3,
+        "ms": 58.833100000000286,
+        "cpu": {
+          "user": 78000,
+          "system": 47000
+        },
+        "rssBefore": 99311616,
+        "rssAfter": 99282944,
+        "rssSampledPeak": 148979712,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 16,
+            "bytes": 282
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 4,
+        "ms": 40.39260000000013,
+        "cpu": {
+          "user": 63000,
+          "system": 15000
+        },
+        "rssBefore": 99282944,
+        "rssAfter": 99332096,
+        "rssSampledPeak": 149602304,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 16,
+            "bytes": 282
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "wide",
+        "width": 3200,
+        "height": 160,
+        "repeat": 5,
+        "ms": 39.57729999999992,
+        "cpu": {
+          "user": 31000,
+          "system": 47000
+        },
+        "rssBefore": 99332096,
+        "rssAfter": 99610624,
+        "rssSampledPeak": 150437888,
+        "variants": {
+          "thumb": {
+            "width": 320,
+            "height": 16,
+            "bytes": 282
+          },
+          "medium": {
+            "width": 960,
+            "height": 48,
+            "bytes": 762
+          },
+          "large": {
+            "width": 1920,
+            "height": 96,
+            "bytes": 1522
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 1,
+        "ms": 38.23919999999998,
+        "cpu": {
+          "user": 32000,
+          "system": 31000
+        },
+        "rssBefore": 100618240,
+        "rssAfter": 101969920,
+        "rssSampledPeak": 110612480,
+        "variants": {
+          "thumb": {
+            "width": 16,
+            "height": 320,
+            "bytes": 196
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 2,
+        "ms": 36.21309999999994,
+        "cpu": {
+          "user": 31000,
+          "system": 78000
+        },
+        "rssBefore": 101969920,
+        "rssAfter": 102985728,
+        "rssSampledPeak": 110116864,
+        "variants": {
+          "thumb": {
+            "width": 16,
+            "height": 320,
+            "bytes": 196
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 3,
+        "ms": 37.50559999999996,
+        "cpu": {
+          "user": 31000,
+          "system": 32000
+        },
+        "rssBefore": 102985728,
+        "rssAfter": 113971200,
+        "rssSampledPeak": 113938432,
+        "variants": {
+          "thumb": {
+            "width": 16,
+            "height": 320,
+            "bytes": 196
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 4,
+        "ms": 37.353399999999965,
+        "cpu": {
+          "user": 78000,
+          "system": 15000
+        },
+        "rssBefore": 113971200,
+        "rssAfter": 105725952,
+        "rssSampledPeak": 116400128,
+        "variants": {
+          "thumb": {
+            "width": 16,
+            "height": 320,
+            "bytes": 196
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "tall",
+        "width": 160,
+        "height": 3200,
+        "repeat": 5,
+        "ms": 37.24510000000009,
+        "cpu": {
+          "user": 32000,
+          "system": 47000
+        },
+        "rssBefore": 105725952,
+        "rssAfter": 106893312,
+        "rssSampledPeak": 115425280,
+        "variants": {
+          "thumb": {
+            "width": 16,
+            "height": 320,
+            "bytes": 196
+          },
+          "medium": {
+            "width": 48,
+            "height": 960,
+            "bytes": 594
+          },
+          "large": {
+            "width": 96,
+            "height": 1920,
+            "bytes": 1126
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 1,
+        "ms": 3.8026999999997315,
+        "cpu": {
+          "user": 16000,
+          "system": 0
+        },
+        "rssBefore": 108658688,
+        "rssAfter": 109043712,
+        "rssSampledPeak": 108912640,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 2,
+        "ms": 4.109100000000126,
+        "cpu": {
+          "user": 0,
+          "system": 0
+        },
+        "rssBefore": 109043712,
+        "rssAfter": 109850624,
+        "rssSampledPeak": 109834240,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 3,
+        "ms": 4.597000000000207,
+        "cpu": {
+          "user": 0,
+          "system": 0
+        },
+        "rssBefore": 109850624,
+        "rssAfter": 110264320,
+        "rssSampledPeak": 110198784,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 4,
+        "ms": 3.73720000000003,
+        "cpu": {
+          "user": 31000,
+          "system": 16000
+        },
+        "rssBefore": 110264320,
+        "rssAfter": 110714880,
+        "rssSampledPeak": 110641152,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      },
+      {
+        "name": "small",
+        "width": 80,
+        "height": 40,
+        "repeat": 5,
+        "ms": 4.505099999999857,
+        "cpu": {
+          "user": 0,
+          "system": 0
+        },
+        "rssBefore": 110714880,
+        "rssAfter": 111501312,
+        "rssSampledPeak": 111427584,
+        "variants": {
+          "thumb": {
+            "width": 80,
+            "height": 40,
+            "bytes": 226
+          },
+          "medium": {
+            "width": 80,
+            "height": 40,
+            "bytes": 238
+          },
+          "large": {
+            "width": 80,
+            "height": 40,
+            "bytes": 236
+          }
+        }
+      }
+    ],
+    "revision": "281e1b4d34839e6aac9b5fb81eec71d957599093"
+  },
+  "mediumLargeIdentical": true,
+  "browserVersion": "159.0.8154.58",
+  "webBuild": "3Nczc1gshBc8kSj5mRR6X",
+  "webCodeRevision": "798f8d9838f5203da9ba3f0a5fc1196f2d9a584f",
+  "sampling": "5 repeats per shape after one warmup; same process within each phase; 2ms RSS sampling; no enforced cgroup"
+}
