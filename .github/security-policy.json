@@ -452,8 +452,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
-      "sha256": "514746b68aa11c5b785a1710ef2983d26e80c8b3cb89fab5eba9021533f92030",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/award-certificates/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a88e5fc7bc2da07590aa5d39ff4546f68ddc7464bd985417603256d95c1a6f36",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -496,14 +496,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
-      "sha256": "fec566ddbc0b6ab2321fa4a3564b005a5d2832c72b5aefc7835c5d7b703e5df1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/award-certificates/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "fa3aeba1924be5f2572e3913834d6b831e1722c2afbde818a87b01d32d9629f4",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -562,14 +567,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "0d7eaaca2ce3a50c17a95e6965f8f854fa2cb874dcc3015462a7510220297473",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/award-certificates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2e035df0d819e4a289c539b5e99779940f00c7f0e61b1af0ea1a75f4e0219fbb",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -612,14 +622,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "e473dc499110ae47eda608a53d6189ecb33756d9360cdb60c7628c125b5e81d1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3cfc9bdda1efc61246b5e50f1a3235b586b77afcf4fd5c1f4a469020cd1e5d94",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -666,14 +681,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "2a4e44f895419f939b05460ea134685e1b550868dc2528233e30e3374db2b5ad",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "3dd86fec3b48ba56b5585d840db2e60fffb6816a8511cee57bd6039d578ec77f",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -728,6 +748,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
@@ -888,8 +913,8 @@
     },
     {
       "entry": "src/app/api/competitions/[id]/showcase/route.ts",
-      "sha256": "025cfafdf02ae5df1d74db193e6585814ae39e2a9334c576398316e9d9d57c9e",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/competitions/[id]/showcase/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "cd04daab1d489149a293c7442ed3a230d872b9a470dec509f6f109f5d90030b2",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -932,6 +957,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "public competition showcase, published experiences and public honors, preserving hidden-competition denial"
@@ -992,8 +1022,8 @@
     },
     {
       "entry": "src/app/api/hall-of-fame/route.ts",
-      "sha256": "d47fb4a148a666f0a70b0ab03fd4e69acb59ff1fdeb223046c5524183f4b48c1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/hall-of-fame/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "b15b41d59290dc40b38ce532aac5b73d2193146a15d8144602b263da24f7fd7f",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1040,14 +1070,19 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "a4ccccfb4ee45995e844c46a191580b6768f4442fb50ac4f6630149c0ab72262",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/homepage/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance. Public DTO cache keys use a server-only SHA-256 namespace of the resolved database configuration, preventing independent databases with matching publication counters from sharing DTOs; raw connection values are not cache key parts or logs.",
+      "sha256": "98a6c635747bc28ced4aa41835333813f4637a5f03333bd8b83b2bec1064714a",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1094,14 +1129,19 @@
         {
           "file": "tests/unit/public-pagination.test.ts",
           "name": "public DTO cache isolates database namespaces even when publication counters match"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
-      "sha256": "2be96ae5855c44fddb8994fa3b13a437fb333bb53e0fb3216036b30b85a7abc0",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "73663b25ad9b28a3812a0251d61c5774945d42431211711ae0962bcdf103f785",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1136,14 +1176,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
-      "sha256": "b1cd448476e4b433b8d340231b6496990941d1fe9a695595d399c8e7f744c166",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/[id]/members/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "9e000b12f3392b7f4523ac0e78c73f858a72ffc3424e2000f3b4c22b38089a2f",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1198,14 +1243,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/route.ts",
-      "sha256": "20186dcdc42bed1f53315da1dd1e5ec68cd485150d7bdb5d431ff65a06d91da0",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "eaddcc267fde72ef957fa7e290fa771fa774134f313d25d7ffb1f50d5a6a373f",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1260,14 +1310,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/member-search/route.ts",
-      "sha256": "72483d9397980085e26b4c1c588a17331b809afbaa93ed1dd68eb127c05b8886",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/member-search/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "1c4f12e82079e43fffed4db654f290c114036355e95661a7eb641f9999f80148",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1302,14 +1357,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "Current signed-in users may exact-match active-account email/student-number hashes; input is trimmed and capped at 120 chars, results at ten, self excluded and identifiers masked; no roster mutation or fuzzy/private-field projection."
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "4496cab3a8823d709390d055d7f6aca0a8fd459e5a48b35c91b68b9b888f3076",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "569a75c7c15520a8c271b18f1219706e3e2bf6b87ec62113dff975863ae6bfde",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1389,14 +1449,19 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/notices/published/route.ts",
-      "sha256": "e3f15de529ccb83189d4ce00bb28d1ae4bfb0f048c279a37c4a70ad05d525fcb",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/notices/published/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "38558c6c3a82640f63d1f8ac81e81780a2caadf64b8baa21bd704af971fbd9bc",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1431,6 +1496,11 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "published, non-expired notice feed with existing parsed limit capped at 100; draft content excluded"
@@ -1557,8 +1627,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/experiences/[postId]/route.ts",
-      "sha256": "e53c7d35cc6ad658443c3cd7fe212965541d27c8bd20af3abb35e0edd83f2b53",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/experiences/[postId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "866628d5407996b67af2eebd7a64dd2c38128cf022fd7363ed3696c3f999cc91",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1601,14 +1671,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "one published experience belonging to the requested public profile; current cover/rich-text asset qualification"
     },
     {
       "entry": "src/app/api/profiles/[id]/route.ts",
-      "sha256": "8c6712f7d2be540ab17d43bb0ace3f25a6eefa41ea2bd69ed74b3ee043081177",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "f847a001dca621a299b80687eb84c41783c5550edbf25253c6cdfcd4e96432bf",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1651,14 +1726,19 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "active public person and published experiences with avatar/college/title privacy switches retained"
     },
     {
       "entry": "src/app/api/uploads/route.ts",
-      "sha256": "e5e498b5746884d6b4ae6bc993f94e6bf6458d4c4fab9a0de0c612f892298769",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "2776189893901ad5e8a253ac400ff890372aec22cb600b8120a6548d85571097",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1842,6 +1922,11 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"
@@ -1910,8 +1995,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "7727f6ad8d05d26b97b1476185c242b1e068fdf073a6f808de54f22a5d36ea0c",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/years/[year]/[competitionId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c4af0c1b4a4cb94964741b4cf8e842288f20919bf054a0c62ac43133b364375b",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1962,13 +2047,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/awards/years/[year]/route.ts",
-      "sha256": "ff36d94ecf2571e02148af7cc010d2603cbf120e2997eada8246a360cda5b5b7",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/years/[year]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "20ccaf886e8a68f7e429ce8826181056c7aaa7035b265379c19cbb7422bc8c55",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2007,13 +2097,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/awards/years/route.ts",
-      "sha256": "7b72029362eeac5fe4162a94f1a7ae72ca596a2db1048fa0a43047ecbe64d72b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/awards/years/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "a81e53be4559b22d2bb3a67254d07805c79b4f379886aacd9d753a2930f48389",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2052,6 +2147,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
@@ -3605,8 +3705,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/route.ts",
-      "sha256": "4202e3cffa4e53c23ef941addd39d3d38869b39b9e4b1ba56ed01a8286b42413",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "8537731eb3dde9de1d71ffbc44c115974d26f64738d7797d109990fd5f2f6e84",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3674,14 +3774,19 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged"
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/route.ts",
-      "sha256": "d7d89d8beaaab4c661aff1ca987ce4ee6122cb974f91bc209bafef2aadb6b568",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "5cf8a6111457d83327f00ef2197009825c1361ee34aa54833c6ba1d633bf206c",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3765,14 +3870,19 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
     },
     {
       "entry": "src/app/api/me/hall-of-fame/route.ts",
-      "sha256": "5fb4b24954dee341647b3f224f98fbd73912691dc8c432a71b840616cf9a9f67",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "b5b3c69ac2e20bf2ca6ac4cbd1e911e952f6da9bba6277d6f2f6c7b3ab4b2dc4",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -3872,6 +3982,11 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
@@ -3999,8 +4114,8 @@
     },
     {
       "entry": "src/app/api/admin/experience-posts/[id]/review/route.ts",
-      "sha256": "2507823971d427bb9f092cbc9582d18e781206bc0e8ae290a7c7d2d51ab8c19f",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/experience-posts/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "4cf1fff389eb63dc18ea23faa8cee846f5fd7972e0380740ee38650145eb669f",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4043,13 +4158,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/experience-posts/invite/route.ts",
-      "sha256": "a0882e641cbe694103cbd0973035779b4c0ee6ae01e4447f68c9caddbe9bb4f2",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/experience-posts/invite/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "03ddbf82492b14615f6dae9181a60d81c476a78690832e28dae292fcfd5cdbeb",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4092,13 +4212,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/experience-posts/route.ts",
-      "sha256": "92cc7b7b403d21bab8f8f5fc0bf219a181ae39573b43991c88516862656796ec",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/experience-posts/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "8ee71b8b55159dbee6eb7b15023f5c321101c133c770356ac7d6a30595f4dab2",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4141,13 +4266,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/notices/[id]/route.ts",
-      "sha256": "e2cb47a97810bfc7ff72a9a9eeb1ac7570b8c50a05a750c878a64443788db788",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/notices/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5908051d8654a40beefb4c350c3102ba8a26a08b4a61b11b41e4e1ed8849ac45",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -4206,13 +4336,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/notices/route.ts",
-      "sha256": "35666c2a42692c7c360427f2f1e7a3c4022e59a110aa6ef02009bcc3d316462a",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/notices/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0bd4e8ea5757c6e18cff21da6d9bc2ec9e6f67567b9114e3c17a602ac1f9d5bd",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4271,13 +4406,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/offline/route.ts",
-      "sha256": "468bc9dac80621d9de3e808f4eec690c66bc973cb0ae7250f0179ae75866191b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/offline/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "60567951c80442c8debdbe0bd85736000b41ca654b2548be89a13ab80b7bfb73",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4316,13 +4456,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/route.ts",
-      "sha256": "6d5d2a632d0567206df4eb2774ab1234cc64a0f2e3f7263d667be7df54a4ab4c",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "96df09b006843ecb2d2f62ddf413bb1460a64798913b03f3d9aadcf10b40efad",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4393,13 +4538,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/submit/route.ts",
-      "sha256": "586aaa279a0d992b98dffefe7d971fb2052fd19ed71d82440648bf559233c7b7",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/submit/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "ddf42805a1755355baff8e7c4ae9d2f847bc0dcad3f71426b4835f5d13ac791e",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4438,13 +4588,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/[id]/withdraw/route.ts",
-      "sha256": "39d0cd44e8647840e3f6e16fdede06ddcd6c274f174c7e8c3f1722093d16964f",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/[id]/withdraw/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c2767abe838e06932f01282ab3bd20fdf90e49bb6d27d5b31c0714766875a12b",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -4483,13 +4638,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/experience-posts/route.ts",
-      "sha256": "b36da3e278524b90f10b5d64b18ece9dea11230e4e4db7efc6b7331165f44258",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/experience-posts/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "15420d9f18a7e12330349b1fbd32a1c2d243d1ccfce8477eefa2b9dccdb12bf3",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4544,13 +4704,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/profile/route.ts",
-      "sha256": "205c7b8d1dabf392ba8e100d384ef2822952e0c5073a7ffc9db4880d85b3e772",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/profile/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "fb1c767c1bbe4f6563b4415a86fb293009de8a3ff3864af4bb89de0483f2ae41",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4601,13 +4766,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/notices/[id]/open/route.ts",
-      "sha256": "6a4b76f3805e72b3988d40c42c91a50e9b74cba71c81bf32fbbff71fc04e88dd",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/notices/[id]/open/route.ts. Entry changes are reviewed together with current dependencies and method-specific controls. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "2c9b1d6b65fe0c1764865bb13a83429d9b59ee2edf75818b600970f478de0d1d",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -4662,6 +4832,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
@@ -5287,8 +5462,8 @@
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/[id]/milestones/route.ts",
-      "sha256": "631c7b6980a0ca638052b8d7c9a34f7558d046c30b40d1888120bdfbd35e51ae",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "d9b0eb4f959abe368c05c76100c00e38544e7c3704b81debbe5821e0a3edc222",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5324,13 +5499,18 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/candidates/route.ts",
-      "sha256": "b24cfd7af843ea9fea533a511b4c98138aec4242a6b40982d18453f07f8fa26b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/hall-of-fame/candidates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c37e5dd2a74b99d51727d65a960fee82f15652f3978742a9bb875d074b299b70",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5361,13 +5541,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/preview/route.ts",
-      "sha256": "c0adba12afae0093977307719c8e71ec1eca33ae93a3738d965b48e78b8e6914",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "0c49f09197207f412ee5ab7356453674ecbe80564e8d1dda51c6fee54adf9106",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5403,13 +5588,18 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/[id]/review/route.ts",
-      "sha256": "70981dbf87188f08afaf33d8270881b40ec205f2b5695eb3e52c9cc63679eed0",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "ab41c88e05bc91f64a196f78c2f22ff28d813177e158491569710e6f2d66dec4",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -5445,13 +5635,18 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/admin/hall-of-fame/photo-requests/route.ts",
-      "sha256": "6dd486ea594e08c58110ebc7eaa00523c38e0804cb389d0ff12830bb208650f4",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "aeced8703fce555eca8d60435671c9649b07f863352fe441c9c7c0443958aa33",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -5487,6 +5682,11 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
@@ -7562,8 +7762,8 @@
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/[id]/route.ts",
-      "sha256": "45a9ce11560a1af3b4b7026f6988865ab271a6aed719c48fa2e1fa82ad85afcc",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "ba10476ab4adc5955d8ed9cf44231c87f5fbe849923b951acd72b3629a101db8",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -7599,13 +7799,18 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
     {
       "entry": "src/app/api/me/hall-of-fame/photo-requests/route.ts",
-      "sha256": "0ff8d5aa4ba2056b49d8ab7bd11043218960ce064eb83b6c7772b5cef90e21ec",
-      "scope": "2026-12-10 API #179: reviewed the changed closure from src/lib/image/process.ts. The only processing behavior change is the award 320px thumbnail fit cover -> inside; MIME sniffing, 24M pixel cap, error decoding, orientation, withoutEnlargement, WebP qualities, 960/1920 variants and portrait processing are retained. No route, request policy, grant, publication/reference, version, transaction or storage deletion implementation changed. Existing method-specific controls and authorization regressions remain mandatory; new real-Sharp rejection/edge and partial-write cleanup tests cover the processing change. This is source/test evidence, not independent approval, historical backfill or OSS acceptance.",
+      "sha256": "53758134152b96ece65026104be635077aa7505f527af24373883fa832a0a124",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -7657,6 +7862,11 @@
           "file": "tests/unit/award-images.test.ts",
           "name": "award processing keeps orientation, format rejection and corrupt-file rejection",
           "sha256": "1d1dd117acf08160471182615ca4d84a70f6f6a1886912ea8dbc2fc2865a19c4"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
@@ -8113,8 +8323,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/awards/route.ts",
-      "sha256": "90702f3f75f099067bef3f285fa7703d3ceba1e0fe76d7368beccdbb4608280b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/awards/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "bacdcc1f38e3a641e74062f1f681c8ead7d0d32b2a6c3795edb8abdc405bcdcf",
+      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -8157,6 +8367,11 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         }
       ]
     },
@@ -8832,7 +9047,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "73ebb1e84a7d7ed7af50a8ae706189529244d8e888d2a88a1597c132cd5faa64"
+          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
         },
         {
           "file": "tests/database/public-performance.test.ts",
