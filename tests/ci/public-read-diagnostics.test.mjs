@@ -103,3 +103,29 @@ test("public-read sampler retains HTTP failures and redirects without persisting
     await rm(output, { recursive: true, force: true });
   }
 });
+
+test("asset HTTP profiling rejects remote databases and unbounded configuration before side effects", async () => {
+  const temporary = await mkdtemp(path.join(tmpdir(), "asset-http-preflight-")), output = path.join(temporary, "evidence");
+  try {
+    const base = ["scripts/asset-read-performance.mjs", "--http", "--baseline-runtime", path.join(temporary, "before"), "--candidate-runtime", path.join(temporary, "after"), "--web-runtime", path.join(temporary, "web"), "--output", output];
+    for (const [database, extra] of [
+      ["", []], ["postgresql://synthetic-sensitive-value@remote.example.invalid/test_test", []],
+      ["postgresql://postgres@127.0.0.1/test_test", ["--concurrency", "20"]],
+      ["postgresql://postgres@127.0.0.1/test_test", ["--repetitions", "100"]],
+      ["postgresql://postgres@127.0.0.1/test_test", ["--mode", "unbounded"]],
+      ["postgresql://postgres@127.0.0.1/test_test", ["--port", "0"]],
+    ]) {
+      const child = spawnSync(process.execPath, [...base, ...extra], { windowsHide: true, encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024, env: { ...process.env, TEST_DATABASE_URL: database } });
+      assert.notEqual(child.status, 0); assert.match(child.stderr, /Asset profile failed/);
+      assert.doesNotMatch(child.stderr, /synthetic-sensitive-value/); await assert.rejects(stat(output), { code: "ENOENT" });
+    }
+    const interval = spawnSync(process.execPath, ["--import", new URL("../../scripts/performance-sampler.mjs", import.meta.url).href, "-e", ""], {
+      windowsHide: true, encoding: "utf8", timeout: 5000, env: { ...process.env, PERF_SAMPLE_DIR: output, PERF_SAMPLE_INTERVAL_MS: "1" },
+    });
+    assert.notEqual(interval.status, 0); assert.match(interval.stderr, /Unsupported finite performance sample interval/);
+    await assert.rejects(stat(output), { code: "ENOENT" });
+  } finally {
+    assert.equal(path.dirname(temporary), path.resolve(tmpdir())); assert.ok(path.basename(temporary).startsWith("asset-http-preflight-"));
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
