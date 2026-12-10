@@ -172,3 +172,26 @@ test("asset resource profiler refuses unknown options, remote fixtures and crede
     assert.doesNotMatch(result.stderr, /do-not-print|example.invalid/);
   }
 });
+
+test("public-read performance fixture refuses unknown and unbounded inputs before connecting", () => {
+  for (const args of [["--unknown"], ["--awards", "999999"], ["--distribution", "invalid"], ["--concurrency", "1000"], ["--requests", "1000000"], ["--requests", "5", "--concurrency", "20"], ["--page", "https://example.invalid"], ["--awards", "10", "--awards", "50"]]) {
+    const result = spawnSync(process.execPath, ["scripts/homepage-performance.mjs", ...args], { env: { ...process.env, TEST_DATABASE_URL: "postgresql://synthetic:do-not-print@example.invalid/remote_test" }, encoding: "utf8", windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /measurement option|finite public-read fixture/);
+    assert.doesNotMatch(result.stderr, /do-not-print/);
+  }
+});
+
+test("frozen Web measurement refuses missing source binding and a changed runtime archive before DB access", () => {
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"public-read-frozen-"));
+  try {
+    fs.writeFileSync(path.join(directory,"runtime-manifest.json"),JSON.stringify({unit:"web",repository:"gduf-community/ai-data-competitions-ui",sha:"0".repeat(40),server:"server.js",payloadSha256:"0".repeat(64)}));
+    fs.writeFileSync(path.join(directory,"runtime.tar.gz"),"synthetic changed archive");
+    for(const extra of [[],["--web-source",process.cwd()]]) {
+      const result=spawnSync(process.execPath,["scripts/homepage-performance.mjs","--label","frozen-reject-test","--web-directory",directory,...extra],{env:{...process.env,TEST_DATABASE_URL:"postgresql://postgres@127.0.0.1:1/disposable_test"},encoding:"utf8",windowsHide:true});
+      assert.notEqual(result.status,0);assert.match(result.stderr,/frozen Web runtime/i);assert.doesNotMatch(result.stderr,/ECONNREFUSED/);
+    }
+  } finally {
+    assert.equal(path.dirname(path.resolve(directory)),path.resolve(os.tmpdir()));assert.ok(path.basename(directory).startsWith("public-read-frozen-"));fs.rmSync(directory,{recursive:true,force:true});
+  }
+});

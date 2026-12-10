@@ -17,3 +17,14 @@ regexes = [
   '''^\s*"apiSha": "cbb5d85fbc1c23aa8689752fc14fc0b61d06d350",$''',
   '''^\s*"apiBuildId": "-MMOg-k1kCgDdGNAjyyRT",$''',
 ]
+
+[[allowlists]]
+description = "API #148 fixed laboratory source revisions and Next build identifier, verified against archived runtimes"
+condition = "AND"
+paths = ['''^docs/assets/public-read-matrix-20261210\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"(?:apiRevision|apiSha)": "16779a3d8d2181a888721d0f467789a0f6254c28",$''',
+  '''^\s*"(?:apiSha|apiCheckoutSha)": "8b6378c26e6b1978b6789fc6d2ad85d8bd7579ef",$''',
+  '''^\s*"apiBuildId": "WGSCKlYKmsBvs4vDhktgU",$''',
+]
