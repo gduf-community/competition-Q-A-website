@@ -788,7 +788,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery resolves 1000 certificates in bulk and preserves object versions and revocation",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -893,12 +893,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery final approval check drops all metadata after concurrent withdrawal or deletion",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery resolves 1000 certificates in bulk and preserves object versions and revocation",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -999,7 +999,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "public cache generation changes with publication, visibility and contact updates",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -1064,7 +1064,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "public cache generation changes with publication, visibility and contact updates",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -1124,7 +1124,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club contact collections keep 50 complete rows and reject historical overflow",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -1134,7 +1134,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "public cache generation changes with publication, visibility and contact updates",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -2083,7 +2083,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery resolves 1000 certificates in bulk and preserves object versions and revocation",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -2495,7 +2495,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery resolves 1000 certificates in bulk and preserves object versions and revocation",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/upload-authorization.test.ts",
@@ -2590,7 +2590,7 @@
     {
       "entry": "src/instrumentation.ts",
       "sha256": "c83cf6b8b5414cf0e690d492f5dbb77466862e89c6a55367540d0d9ed572769a",
-      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "controls": {
         "authentication": "not-applicable: Next invokes register during server startup, without a user session or HTTP request; it cannot authorize an endpoint.",
         "authorization": "not-applicable: Startup only creates the existing lazy pool and installs numeric observations; no business data is selected or mutated.",
@@ -2609,7 +2609,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "API startup observes the first non-awards query without opening a connection or double counting",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/data-mode.test.ts",
@@ -2707,7 +2707,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery resolves 1000 certificates in bulk and preserves object versions and revocation",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -2993,7 +2993,7 @@
     {
       "entry": "src/app/api/admin/clubs/[clubSlug]/admins/[userId]/route.ts",
       "sha256": "f36027c3aa2576a2bda21ce1f08537d78a9b0f532ba3aed252589e0c5ab3689a",
-      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -3021,7 +3021,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club assignment commands preserve other grants, compare IDs and refresh current capabilities",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3089,7 +3089,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club administrator collections keep 1000 complete decrypted rows and reject overflow",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/bounded-json.test.ts",
@@ -3099,7 +3099,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club assignment commands preserve other grants, compare IDs and refresh current capabilities",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -3183,7 +3183,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club contact collections keep 50 complete rows and reject historical overflow",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/bounded-json.test.ts",
@@ -3381,7 +3381,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club assignment commands preserve other grants, compare IDs and refresh current capabilities",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/bounded-json.test.ts",
@@ -3411,12 +3411,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "user commands retain their committed bounded snapshot after a concurrent grant",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "user commands recheck authority after a lock wait and serialize the role set",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -3489,22 +3489,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -3587,22 +3587,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -3685,22 +3685,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -3817,22 +3817,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -3917,7 +3917,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club content collections keep 1000 complete rows and reject overflow before body hydration",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/bounded-json.test.ts",
@@ -3942,22 +3942,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club creation command retries return the original record and reject changed input",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4040,22 +4040,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4138,22 +4138,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4231,7 +4231,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4299,12 +4299,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club content collections keep 1000 complete rows and reject overflow before body hydration",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4392,22 +4392,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4490,22 +4490,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4622,22 +4622,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club direct publish, edit, offline and retry share a revision without changing visibility",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4715,7 +4715,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4793,7 +4793,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4878,7 +4878,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club content collections keep 1000 complete rows and reject overflow before body hydration",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/bounded-json.test.ts",
@@ -4903,22 +4903,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club scope and experience ownership are denied before object writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club commit rejects revoked grants after object preparation and preserves published bytes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club audit failure rolls back creation and update while recording unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "club creation command retries return the original record and reject changed input",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -4962,7 +4962,7 @@
     {
       "entry": "scripts/migrate-club-workflow.ts",
       "sha256": "14aff4cc1a7d4bc0477df93c8210229ce31904f71fb7f8c80bf8464f17acb7ae",
-      "scope": "2026-12-08 #19 public read/attachment integration review: scripts/migrate-club-workflow.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\nAPI #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.\n2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: scripts/migrate-club-workflow.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\nAPI #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.\n2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "controls": {
         "authentication": "not-applicable: No HTTP/user session. Caller supplies selected PostgreSQL client or CLUB_MIGRATION_DATABASE_URL and authenticates with database credentials; application session is not operator DB identity.",
         "authorization": "not-applicable: Operator-only maintenance, not application object API. Remote flag plus external release-window approval and least-privilege DB credentials are required; no user role bypass is granted.",
@@ -4981,7 +4981,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "club workflow inventory, apply replay and rollback preserve bodies, grants and history",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -5519,7 +5519,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/ci/security.test.mjs",
@@ -5539,7 +5539,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: dashboard aggregates preserve scoped counts and empty buckets",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/personal-data.test.ts",
@@ -6649,7 +6649,7 @@
     {
       "entry": "scripts/cleanup-official-award-sources.ts",
       "sha256": "9083d7b6567124bf3be890a6c4d7f321966c1fdc85e5bf46fab0cdcf18053482",
-      "scope": "2026-12-08 #19 public read/attachment integration review: scripts/cleanup-official-award-sources.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\nAPI #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.\n2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-08 #19 public read/attachment integration review: scripts/cleanup-official-award-sources.ts. Existing reviewed controls and negative tests retained; changed dependency closure and public-only boundaries rechecked for this candidate.\nAPI #157, 2026-12-09: inspected shared stored-object byte-reader changes. Optional explicit byte budgets, declared/actual S3 length checks, cancellation of stalled sources and local same-handle metadata checks preserve key parsing, publication/ownership and current authorization. Only public asset GET passes the configured upload budget; other callers retain their existing budget convention. Public response construction removes one intermediate full copy. No new authority or process-wide memory/concurrency guarantee; source and regression evidence is not independent approval.\n2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "controls": {
         "authentication": "not-applicable: Existing session and credential checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
         "authorization": "not-applicable: Existing manual role and object/scope checks are unchanged from trusted pre-integration main 46933d828c3a58fbd12b2712e6ad5a60fde2452d; this dependency-only registration grants no additional control guarantee.",
@@ -6668,7 +6668,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "official source cleanup is dry-run by default and deletes only old unreferenced objects",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -6798,7 +6798,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "analytics SQL isolates scopes, aggregates 10001 registrations, excludes PII and enforces lock budgets",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/personal-data.test.ts",
@@ -6860,12 +6860,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "stale caller status cannot reject an already approved registration",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "review resolves actual scope and failed audit preserves the original status",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/security-boundaries.test.ts",
@@ -7125,7 +7125,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "review resolves actual scope and failed audit preserves the original status",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/security-boundaries.test.ts",
@@ -7165,22 +7165,22 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: application SQL pages retain full totals, stable ties and scope",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: bulk preflight rejects the whole selection before any writes",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "bulk review retains per-record savepoints when another record is withdrawn after preflight",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: an uncertain commit stops execution without claiming the committed batch was unwritten",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -7363,7 +7363,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: competition pages preserve the old table's full keyword match set",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -9485,7 +9485,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "admin performance: user pages preserve Unicode, role and masked-email searches before and after backfill",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -9542,12 +9542,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "service identity comes from the session argument even when the payload contains another ID",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "two concurrent resubmissions produce one revision and a complete winning snapshot",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
@@ -9602,7 +9602,7 @@
     {
       "entry": "src/app/api/applications/[id]/withdraw/route.ts",
       "sha256": "5999c59c530d2df0263e5a883694a2a0dd1b40056d33da371d78b4100e26db22",
-      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/application-json.ts, src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/application-json.ts, src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -9635,12 +9635,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "service identity comes from the session argument even when the payload contains another ID",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "withdrawal owns the row lock and a queued review observes withdrawn state",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/security-boundaries.test.ts",
@@ -9690,7 +9690,7 @@
     {
       "entry": "src/app/api/applications/route.ts",
       "sha256": "fbcb84e19764a17bcf1589f4245db250dd870fb46d50d911dbb0ca35e7c13cb1",
-      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/application-json.ts, src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/application-json.ts, src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "handlers": {
         "POST": {
           "controls": {
@@ -9723,7 +9723,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "service identity comes from the session argument even when the payload contains another ID",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/application-contracts.test.ts",
@@ -9733,12 +9733,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "identity mismatch and closed window perform no registration write",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "same-track concurrent submissions have one winner; a different track remains available",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/security-boundaries.test.ts",
@@ -10255,7 +10255,7 @@
     {
       "entry": "src/app/api/me/applications/[id]/route.ts",
       "sha256": "2eaa328546405c24dc27fe80b995ef6c036386305aed2f992d0232f0516378c2",
-      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -10304,17 +10304,17 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "service identity comes from the session argument even when the payload contains another ID",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "submission commits canonical profile, encrypted members, revision and audit together",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10344,7 +10344,7 @@
     {
       "entry": "src/app/api/me/applications/route.ts",
       "sha256": "fc14e248fcc177dcf6f55fceb5bb1a26d869ea2de8cde1d5caa7f6ac3cf695f5",
-      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.",
+      "scope": "2026-12-09 API #162 against 71f812ce8ab1877387a99c94d9f7ba90b250f1b3: dependency-only review; changed closure: src/lib/security/personal-data.ts, src/server/repositories/security-access-policy-repository.ts, src/server/repositories/security-action-repository.ts, src/server/repositories/security-repository.ts. Versioned personal-data AES-GCM preserves legacy readers, hash/shadow identity and existing authorization; malformed or unavailable-key ciphertext now fails closed without values in errors. Security action changes require another current administrator, finite creation-based TTL and atomic effect/state/mandatory receipt; policy writes/removal have transactional audit. Whitelist positive candidates are rechecked against current DB state. Existing handlers and method-specific guarantees are retained except these documented security routes. Negative tests are caller-executed evidence, not independent approval, exhaustive route coverage or production acceptance; production excluded by user.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n2026-12-10 final review repair: same-name attachment row identities and legacy visibility are retained; notification pages respect the existing API offset bound, including empty results; qualified image candidates remain usable when the compatibility URL is empty. Actual before/after and paired verification are separate evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -10372,12 +10372,12 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "old signed JWT loses revoked roles and disabled identity through the actual Auth.js handler",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/applications.test.ts",
           "name": "submission commits canonical profile, encrypted members, revision and audit together",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/unit/upload-transport.test.ts",
@@ -11416,7 +11416,7 @@
         {
           "file": "tests/database/applications.test.ts",
           "name": "award gallery final approval check drops all metadata after concurrent withdrawal or deletion",
-          "sha256": "9d9cb47612ab6f6c607a6f1eaa01448aca2bfcef61b246212ef56c261299e184"
+          "sha256": "9ba935e67d5eebf121fe573db650fd16e81c41b2b7eec804b88d80a6af37802c"
         },
         {
           "file": "tests/database/security-performance.test.ts",
