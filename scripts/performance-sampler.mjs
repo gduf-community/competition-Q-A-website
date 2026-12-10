@@ -5,6 +5,8 @@ import Module, { syncBuiltinESMExports } from "node:module";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 
 if (process.env.PERF_SAMPLE_DIR) {
+  const interval = Number(process.env.PERF_SAMPLE_INTERVAL_MS ?? 1000);
+  if (![20, 1000].includes(interval)) throw new Error("Unsupported finite performance sample interval");
   const directory = path.resolve(process.env.PERF_SAMPLE_DIR);
   fs.mkdirSync(directory, { recursive: true });
   const output = path.join(directory, `${process.env.PERF_ROLE || "probe"}-${process.pid}.jsonl`);
@@ -67,6 +69,6 @@ if (process.env.PERF_SAMPLE_DIR) {
   };
   syncBuiltinESMExports();
   snapshot("start");
-  setInterval(() => snapshot("sample"), 1000).unref();
+  setInterval(() => snapshot("sample"), interval).unref();
   process.on("exit", () => snapshot("exit"));
 }

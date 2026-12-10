@@ -9261,7 +9261,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
+          "sha256": "403afe0ef5634cce6c4dd5132d0937803d1f50d593e2c602c1efaae7f892ae08"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -9278,7 +9278,7 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
+          "sha256": "403afe0ef5634cce6c4dd5132d0937803d1f50d593e2c602c1efaae7f892ae08"
         }
       ],
       "sha256": "3c1fdf9a24fa4b379fe1a66d7477865c68095f862d47c7989486d81489aeff62",
@@ -9373,26 +9373,30 @@
     },
     {
       "entry": "scripts/asset-read-performance.mjs",
-      "sha256": "57366dd93f15cd53d9121b194f4dd2365416edf41ae8de017c2e6dfd55b97a23",
-      "scope": "API #157 fixed local S3/Buffer/NextResponse resource experiment. No production access or capacity guarantee. Real experiment must be reported separately; operator checks and negative startup tests are not independent approval.",
+      "sha256": "aa08a870e1a8b1decb7c351a1bc48f122eb53bd85c523c103e18b61224537108",
+      "scope": "API #157, 2026-12-10: inspected additive frozen production HTTP mode as well as original component mode. Real loopback PG, S3 SDK, BFF and slow-client 60-case evidence is separate from source review. No production access, deployed acceptance, process-wide memory ceiling or independent approval claim.",
       "controls": {
-        "authentication": "not-applicable: No business endpoint or production credential. Explicit operator CLI, isolated synthetic S3 credentials and environment allowlist in child processes; no dotenv loading.",
-        "authorization": "not-applicable: Operator supplies clean absolute local checkouts. Only source imports, Git reads, a loopback synthetic HTTP object server and a fresh diagnostic output are used; no DB or business state mutation.",
-        "currentPermissions": "not-applicable: No user/session grants or public eligibility cache. The experiment profiles only the source S3 reader and source-derived response expression, not authorization or route SQL.",
-        "origin": "not-applicable: Worker origins require literal 127.0.0.1 HTTP without credentials, path/query/fragment. Main creates that server itself; there is no external HTTP endpoint input.",
-        "rateLimit": "not-applicable: Fixed finite 2/4/8 concurrency, five fresh-process repetitions per source, 20MiB object, at most 140 synthetic object requests. Worker deadline120seconds, no retries or production requests.",
-        "schema": "not-applicable: Only baseline-directory, candidate-directory and output options are accepted. Worker concurrency is restricted to2/4/8; source checkouts must be clean and absolute before the loopback server starts.",
-        "bodyLimit": "not-applicable: No HTTP upload body. Fixture object is fixed20MiB; candidate source receives that exact read budget. Baseline code may lack an intrinsic limit, but the controlled fixture is finite; no universal source limit is claimed.",
-        "responseLimit": "not-applicable: Finite worker stdout/stderr128KiB each and fixed30result rows, partial reports survive worker failure. A512MiBV8heap setting is not an external Buffer or RSS ceiling.",
-        "cache": "not-applicable: Fresh workers alternate source order and use no HTTP authorization/public DTO cache. Warm allocator, real OSS caches, API conditional requests and browser cache behavior are not inferred.",
-        "sensitiveData": "not-applicable: Only synthetic object bytes travel on loopback. No object body, credentials, child stderr, business rows or source directory paths enter the report; source revisions, file hashes and aggregate measurements are retained.",
-        "audit": "not-applicable: Explicit diagnostic output records tool digest, exact source revisions, fixture sizes, every result/failure and finite object counts. This does not mutate production audit data or prove a deployed revision.",
-        "stateMachine": "not-applicable: No business state, production resource limit or service configuration is changed. Child processes and synthetic server are closed; response construction is explicitly a source-derived body-path experiment, not full HTTP/API acceptance."
+        "authentication": "not-applicable: Operator diagnostic CLI has no business HTTP endpoint. Children receive only a system environment allowlist and explicit synthetic service, auth and S3 fixture credentials; no dotenv or production credential fallback.",
+        "authorization": "not-applicable: Original component mode retains clean absolute source checks. HTTP mode requires three absolute frozen runtimes with expected unit/repository/SHA/server and matching archive digest, explicit loopback *_test PG and a fresh absolute output. It creates and drops only its own random fixture database, not an existing schema.",
+        "currentPermissions": "not-applicable: The real frozen API and Web execute their existing guard, current publication/version, MIME and cache rules. Measurement does not grant user/object authority, replace authorization or cache a public version.",
+        "origin": "not-applicable: Original worker URL validation is retained. HTTP mode creates its own IP-literal loopback object server and starts fixed local runtime ports; no caller-provided public HTTP origin is followed. Synthetic x-real-ip is confined to this local fixture.",
+        "rateLimit": "not-applicable: HTTP mode admits only concurrency2/4/8, one to five repeats and normal/slow/both, maximum60fresh cases/280GET; requests have30s deadlines. Existing public-assets120/minute remains unchanged, with fresh-process in-memory fallback explicitly reported rather than production Redis/campus acceptance.",
+        "schema": "not-applicable: Unknown, duplicate, missing or unbounded options are rejected before DB/services/output. Port1024..65000, absolute non-existing output and explicit loopback postgres *_test URL without options/fragment are required; negative subprocess tests reject remote/sensitive URIs and invalid modes/counts.",
+        "bodyLimit": "not-applicable: No business upload input is accepted. Source objects are fixed20MiB PNG-plus-padding bytes. Each HTTP client stops above that size and verifies exact length/hash; candidate API retains its actual source-byte budget while baseline may lack it.",
+        "responseLimit": "not-applicable: Finite case/request/repeat counts and bounded per-request body processing; HTTP logs retain the latest1000events locally and sampled resource files have diagnostic overhead. Component worker output caps remain. Neither telemetry nor a per-object cap is a process-wide memory or in-flight response limit.",
+        "cache": "not-applicable: Fresh API/Web processes alternate complete implementations over the same synthetic DB and bytes. Full real route eligibility checks execute before/after source reads. No cached session, production cache changes, bypass or stable percentile claim is introduced.",
+        "sensitiveData": "not-applicable: Reports contain fixture parameters, immutable runtime identities, numeric counters/timing and hashes; no object bodies, cookies, credentials or inherited DB URI are exported. Runtime text logs are local synthetic-fixture diagnostics; preflight errors are generic and setup failure records retain safe SQLSTATE/name only.",
+        "audit": "not-applicable: Fresh output is never overwritten; every case/failure, archive/tool identity and actual object count is retained. Sixty real cases and280body checks are caller-reported local evidence, not production or independent security approval.",
+        "stateMachine": "not-applicable: Only an owned random test database receives fixture migrations/data. Production start/migration runners and deployment are not called. Runtime children, loopback server, pools and owned DB are closed on success/failure; production limits, audit facts and permissions are unchanged."
       },
       "negativeTests": [
         {
           "file": "tests/ci/api-runtime.test.mjs",
           "name": "asset resource profiler refuses unknown options, remote fixtures and credential URLs before I/O"
+        },
+        {
+          "file": "tests/ci/public-read-diagnostics.test.mjs",
+          "name": "asset HTTP profiling rejects remote databases and unbounded configuration before side effects"
         }
       ]
     },
@@ -9427,15 +9431,15 @@
     },
     {
       "entry": "scripts/performance-sampler.mjs",
-      "sha256": "04d79dbf54caad8e73b8783bd2a7a55983193d251fa6c7afb3908a28c02de26b",
-      "scope": "API #148, 2026-12-10: reviewed existing test-only preload and added numeric process.cpuUsage snapshots for matched local overhead evidence. No application source or production instrumentation is loaded by this entry; finite synthetic harness processes own its lifetime.",
+      "sha256": "1e6ec6e3af7928d4ddb29baeecd094d3eee2858254788c50701ce19dcd9f6909",
+      "scope": "API #148, 2026-12-10: reviewed existing test-only preload and added numeric process.cpuUsage snapshots for matched local overhead evidence. No application source or production instrumentation is loaded by this entry; finite synthetic harness processes own its lifetime. API #157: reviewed optional finite20ms sampling for synthetic full-HTTP resource evidence; default1000ms preserved. Invalid interval is rejected before output creation. No added network, SQL/body/identity logging, production entry or hard memory guarantee.",
       "controls": {
         "authentication": "not-applicable: A local test preload has no HTTP entry, session validation or service identity. It is enabled only by an explicit PERF_SAMPLE_DIR on the operator-created test child.",
         "authorization": "not-applicable: This preload cannot grant object access or mutate production business data. It observes counters in the explicitly selected synthetic child process and writes local metrics.",
         "currentPermissions": "not-applicable: It does not cache or change account, grant or publication state. Existing application authorization still runs before its normal responses.",
         "origin": "not-applicable: It accepts no browser request, Origin or forwarded identity. It is imported into a locally selected Node process by the bounded test harness.",
-        "rateLimit": "not-applicable: It exposes no public request loop or quota. Samples occur at start, once per second and normal exit; the existing finite parent workload bounds the process lifetime.",
-        "schema": "not-applicable: There is no business payload to parse. The new output contains only native numeric user/system CPU microsecond counters, verified by an actual isolated child process.",
+        "rateLimit": "not-applicable: No public quota or request loop. Sampling at start/exit and explicit20ms or default1000ms only; finite parent harness controls the synthetic process lifetime. Sampling overhead is reported, not a capacity guarantee.",
+        "schema": "not-applicable: PERF_SAMPLE_INTERVAL_MS admits only20 or1000 and is checked before creating output. Snapshots retain existing fixed numeric CPU/memory/counter schema without inherited environment values.",
         "bodyLimit": "not-applicable: The preload does not read or retain HTTP bodies. Existing fs/pg wrappers count sizes and row counts without adding body buffering or object authorization.",
         "responseLimit": "not-applicable: It emits local JSON lines of fixed native metrics, numeric counters and table names; no public response or export exists. This is diagnostic overhead, not a global memory guarantee.",
         "cache": "not-applicable: No business result or identity cache is introduced. Source counters remain scoped to the one process and are never reused as authorization evidence.",
@@ -9447,6 +9451,10 @@
         {
           "file": "tests/ci/public-read-diagnostics.test.mjs",
           "name": "performance preload records finite CPU counters without persisting inherited private values"
+        },
+        {
+          "file": "tests/ci/public-read-diagnostics.test.mjs",
+          "name": "asset HTTP profiling rejects remote databases and unbounded configuration before side effects"
         }
       ]
     },

@@ -195,3 +195,37 @@ test("public award homepage and detail reject database, member and conversion fa
     await pool.query("DELETE FROM competition WHERE id=$1", [competitionId]);
   }
 });
+
+test("single award key plans retain shared references while bounding returned candidates", async t => {
+  const competitionId = await competition(), userId = randomUUID(), db = getDb();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'synthetic\',$2)', [userId, userId + "@example.invalid"]);
+  const key = `uploads/public/award/${competitionId}/target.png`;
+  for (const count of [0, 10, 50, 200, 1000]) {
+    await pool.query("DELETE FROM award_certificate WHERE competition_id=$1", [competitionId]);
+    await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,image_url)
+      SELECT $1::uuid,$2::text,'synthetic','approved',CASE WHEN n<=2 THEN $3::text
+      ELSE 'uploads/public/award/'||$2::text||'/other-'||n||'.png' END FROM generate_series(1,$4::int)n`, [userId, competitionId, key, count]);
+    await pool.query("ANALYZE award_certificate");
+    const captured: Parameters<typeof db.execute>[0][] = [], original = db.execute.bind(db);
+    const mock = t.mock.method(db, "execute", (query: Parameters<typeof db.execute>[0]) => { captured.push(query); return original(query); });
+    let references;
+    try { references = await getAssetReferences(key); } finally { mock.mock.restore(); }
+    assert.equal(captured.length, 1); assert.equal(references.length, count ? 2 : 0);
+    const candidate = captured[0];
+    assert.ok(typeof candidate !== "string");
+    const control = sql`SELECT id::text,user_id::text AS owner,competition_id AS bucket,updated_at::text AS version,
+      status='approved' AS eligible,ARRAY[image_url,image_thumb_url,image_large_url] AS images
+      FROM award_certificate WHERE competition_id=${competitionId}`;
+    const all = (await db.execute(control)).rows;
+    assert.equal(all.length, count);
+    const sourcePlan = (await db.execute(sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${candidate}`)).rows;
+    const controlPlan = (await db.execute(sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${control}`)).rows;
+    console.log(JSON.stringify({ evidence: "single-award-key-plan", awards: count, returnedCandidates: references.length,
+      controlReturnedRows: all.length, control: "reconstructed all-in-competition projection; no claim of a new query rewrite", sourcePlan, controlPlan }));
+  }
+  const shared = await getPublicAssetVersion(key); assert.ok(shared);
+  await pool.query("DELETE FROM award_certificate WHERE id=(SELECT id FROM award_certificate WHERE competition_id=$1 AND image_url=$2 LIMIT 1)", [competitionId, key]);
+  assert.ok(await getPublicAssetVersion(key)); assert.notEqual(await getPublicAssetVersion(key), shared);
+  await pool.query("UPDATE award_certificate SET status='pending' WHERE competition_id=$1 AND image_url=$2", [competitionId, key]);
+  assert.equal(await getPublicAssetVersion(key), null);
+});
