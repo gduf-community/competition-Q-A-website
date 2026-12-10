@@ -2445,6 +2445,57 @@ test("award gallery excludes metadata when withdrawal commits between certificat
   }
 });
 
+test("award homepage and detail distinguish empty or missing data from database, member and asset failures", async () => {
+  const competition = randomUUID(), id = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department,status) VALUES($1::uuid,$1::text,'故障语义合成比赛','合成','摘要','学院','upcoming')", [competition]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,status,show_on_homepage,image_url) VALUES($1,$2,$3,'故障语义合成比赛','approved',true,$4)",
+    [id, studentId, competition, `uploads/public/award/${competition}/error-fixture.png`]);
+  const succeeds = async () => {
+    const home = await apiRequest("/api/homepage");
+    assert.equal(home.status, 200);
+    assert.ok((await home.json()).awardShowcaseEntries.some((award: { id: string }) => award.id === id));
+    const detail = await apiRequest("/api/awards/" + id);
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).award.id, id);
+  };
+  try {
+    await succeeds();
+    const faults = [
+      ["ALTER TABLE award_certificate RENAME TO unavailable_award_http_fixture", "ALTER TABLE unavailable_award_http_fixture RENAME TO award_certificate", "data", "query"],
+      ["ALTER TABLE award_certificate_member RENAME TO unavailable_member_http_fixture", "ALTER TABLE unavailable_member_http_fixture RENAME TO award_certificate_member", "data", "query"],
+      ["ALTER TABLE award_certificate RENAME COLUMN updated_at TO unavailable_asset_version_fixture", "ALTER TABLE award_certificate RENAME COLUMN unavailable_asset_version_fixture TO updated_at", "assets", "assets"],
+    ];
+    for (const [breakSql, restoreSql, homePhase, detailPhase] of faults) {
+      // Invalidate the successful homepage generation before injecting a failure;
+      // recovery then exercises the very same failed generation, not a fresh key.
+      await pool.query("UPDATE award_certificate SET updated_at=clock_timestamp() WHERE id=$1", [id]);
+      await pool.query(breakSql);
+      try {
+        for (const [route, phase] of [["/api/homepage", homePhase], ["/api/awards/" + id, detailPhase]]) {
+          const failed = await apiRequest(route);
+          assert.equal(failed.status, 500, route);
+          assertSecurity(failed, true);
+          assert.deepEqual(await failed.json(), { message: "Internal server error." });
+          assert.ok(failed.headers.get("server-timing")?.includes(phase + ";dur="));
+          const requestId = failed.headers.get("x-request-id");
+          assert.match(requestId ?? "", /^[a-f0-9-]{36}$/);
+          assert.equal((await pool.query("SELECT request_id FROM api_error_log WHERE request_id=$1", [requestId])).rowCount, 1);
+        }
+      } finally { await pool.query(restoreSql); }
+      await succeeds();
+    }
+    assert.equal((await apiRequest("/api/awards/" + randomUUID())).status, 404);
+    await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+    assert.equal((await apiRequest("/api/awards/" + id)).status, 404);
+    const home = await apiRequest("/api/homepage");
+    assert.equal(home.status, 200);
+    assert.ok(!(await home.json()).awardShowcaseEntries.some((award: { id: string }) => award.id === id));
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competition]);
+  }
+});
+
 test("public read timing correlates real HTTP success, authentication denial and invalid assets", async () => {
   for (const [route, status] of [["/api/web/access", 204], ["/api/notices/published", 200], ["/api/awards", 200],
     ["/api/awards/years", 200], ["/api/awards/years/9997", 404],
