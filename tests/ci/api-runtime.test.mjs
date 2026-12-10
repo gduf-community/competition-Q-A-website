@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -60,5 +61,14 @@ test("API staging rejects imports from another runtime or artifact", () => {
   } finally {
     if (path.dirname(root) !== path.resolve(os.tmpdir()) || !path.basename(root).startsWith("competition-api-boundary-")) throw new Error("Unexpected fixture cleanup target");
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("public-read performance fixture refuses unknown and unbounded inputs before connecting", () => {
+  for (const args of [["--unknown"], ["--awards", "999999"], ["--distribution", "invalid"], ["--concurrency", "1000"], ["--requests", "1000000"], ["--requests", "5", "--concurrency", "20"], ["--page", "https://example.invalid"], ["--awards", "10", "--awards", "50"]]) {
+    const result = spawnSync(process.execPath, ["scripts/homepage-performance.mjs", ...args], { env: { ...process.env, TEST_DATABASE_URL: "postgresql://synthetic:do-not-print@example.invalid/remote_test" }, encoding: "utf8", windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /measurement option|finite public-read fixture/);
+    assert.doesNotMatch(result.stderr, /do-not-print/);
   }
 });

@@ -8,12 +8,29 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
+import sharp from "sharp";
+import { readSafeTimings } from "./public-read-diagnostics.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const option = (key, fallback) => { const index = args.indexOf(key); return index < 0 ? fallback : args[index + 1]; };
+const flags = new Set(["--geo", "--no-sampling", "--public-read-stages"]), values = new Set(["--label", "--geo-module", "--api-directory", "--api-source", "--web-directory", "--port", "--hold-seconds", "--awards", "--distribution", "--concurrency", "--requests", "--page"]), seen = new Set();
+for (let i = 0; i < args.length; i++) {
+  const key = args[i];
+  if (seen.has(key) || !flags.has(key) && !values.has(key)) throw new Error("Unknown or duplicate measurement option");
+  seen.add(key);
+  if (values.has(key) && (!args[++i] || args[i].startsWith("--"))) throw new Error("Missing measurement option value");
+}
+const awardCount = Number(option("--awards", "10"));
+const distribution = option("--distribution", "concentrated");
+const workers = Number(option("--concurrency", "8"));
+const requestCount = Number(option("--requests", "65"));
+const page = option("--page", "legacy-home");
+if (![0, 10, 50, 200, 1000].includes(awardCount) || !["concentrated", "distributed"].includes(distribution) ||
+    ![1, 5, 8, 10, 20].includes(workers) || !Number.isInteger(requestCount) || requestCount < Math.max(5, workers) || requestCount > 100 ||
+    !["legacy-home", "/", "/awards", "/competitions"].includes(page)) throw new Error("Invalid finite public-read fixture or load budget");
 const label = option("--label", "baseline");
-if (!/^[a-z0-9-]+$/.test(label)) throw new Error("Use a simple unique measurement label");
+if (!/^[a-z0-9-]{1,64}$/.test(label)) throw new Error("Use a simple unique measurement label");
 const output = path.join(root, "build", "performance", label);
 try { if ((await readdir(output)).length) throw new Error("Measurement label already exists; use a fresh label"); }
 catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -65,7 +82,7 @@ const webDirectory = path.resolve(option("--web-directory", ""));
 if (!args.includes("--web-directory")) throw new Error("A built current Web checkout is required; API/403 requests cannot substitute for GET /");
 const port = Number(option("--port", "56583"));
 const holdSeconds = Number(option("--hold-seconds", "1800"));
-if (!Number.isInteger(port) || port < 1024 || port > 65000 || !Number.isFinite(holdSeconds) || holdSeconds < 0) throw new Error("Invalid port or hold interval");
+if (!Number.isInteger(port) || port < 1024 || port > 65000 || !Number.isFinite(holdSeconds) || holdSeconds < 0 || holdSeconds > 1800) throw new Error("Invalid port or hold interval");
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webOrigin = `http://127.0.0.1:${port + 2}`;
 const databaseName = `perf_${randomUUID().replaceAll("-", "")}_test`;
@@ -81,7 +98,11 @@ const fixtures = [
   `INSERT INTO "user"(id,name,email,college) SELECT md5('perf-user-'||n)::uuid,'合成人物'||n,'perf-'||n||'@example.invalid','合成学院' FROM generate_series(1,120) n`,
   `INSERT INTO hall_of_fame_entry(user_id,tag,bio,status,display_order) SELECT id,'合成荣誉','合成简介','active',row_number() OVER(ORDER BY id) FROM "user"`,
   `INSERT INTO competition(id,slug,title,category,summary,description,description_storage_key,department,status,competition_year) SELECT md5('perf-competition-'||n)::uuid,'perf-'||n,'合成比赛'||n,'数学','合成摘要',repeat('正文',10000),'uploads/private/rich_text/perf-'||n||'/content.html','合成学院','registration_open',2026 FROM generate_series(1,12) n`,
-  `INSERT INTO award_certificate(user_id,competition_id,competition_title,image_url,status,show_on_homepage) SELECT id,'perf-1','合成比赛1','/synthetic.png','approved',true FROM "user" LIMIT 10`,
+  `INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage,award_year)
+    SELECT md5('perf-award-'||n)::uuid,(SELECT id FROM "user" ORDER BY id LIMIT 1),
+      md5('perf-competition-'||${distribution === "concentrated" ? "1" : "((n-1)%12+1)"})::uuid::text,'合成比赛',
+      '/api/uploads?key=uploads/public/award/'||md5('perf-competition-'||${distribution === "concentrated" ? "1" : "((n-1)%12+1)"})::uuid::text||'/fixture-'||n||'.png','approved',true,2026
+    FROM generate_series(1,${awardCount}) n`,
 ];
 function start(role, arguments_, cwd, environment) {
   const child = spawn(process.execPath, [...(args.includes("--no-sampling")?[]:["--import",preload]), ...arguments_], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
@@ -91,28 +112,37 @@ function start(role, arguments_, cwd, environment) {
   child.stderr.on("data", data => logs.push({role, text:String(data)}));
   return child;
 }
-const percentile = (values, fraction) => values.toSorted((a,b) => a-b)[Math.max(0, Math.ceil(values.length * fraction) - 1)];
-const requests = [];
+const percentile = (values, fraction) => values.length ? values.toSorted((a,b) => a-b)[Math.max(0, Math.ceil(values.length * fraction) - 1)] : null;
+const requests = [], stageEvidence = [];
 async function request(pathname, phase) {
-  const start = performance.now();
-  const response = await fetch(webOrigin + pathname, {headers:{accept:"text/html"}});
-  const body = await response.text();
-  const record = {phase, path:pathname, status:response.status, bytes:Buffer.byteLength(body), ms:performance.now()-start};
-  requests.push(record);
-  assert.equal(response.status,200,`${phase} ${pathname}: ${body.slice(0,200)}`);
-  if (pathname === "/") assert.ok(body.includes("合成比赛") && body.includes("合成人物"), "GET / must actually render the homepage fixture");
+  const start = performance.now(), row = {phase, path:pathname, status:null, headersMs:null, bytes:0, failure:null};
+  try {
+    const response = await fetch(webOrigin + pathname, {headers:{accept:"text/html"}, redirect:"manual", signal:AbortSignal.timeout(15000)});
+    row.status=response.status; row.headersMs=performance.now()-start;
+    const chunks=[];
+    if(response.body) for await(const chunk of response.body) {
+      row.bytes+=chunk.byteLength;
+      if(row.bytes>16*1024*1024) throw new Error("response-limit");
+      chunks.push(chunk);
+    }
+    if(response.status===200 && pathname==="/") {
+      const body=Buffer.concat(chunks).toString("utf8");
+      if(!body.includes("合成比赛")||!body.includes("合成人物")) row.failure="fixture-mismatch";
+    }
+  } catch(error) { row.failure=error.name==="TimeoutError"?"timeout":error.message==="response-limit"?"response-limit":"request-failed"; }
+  row.ms=performance.now()-start; requests.push(row);
 }
 async function burst(phase) {
   // The original 12 non-home paths, order and arrival times are unavailable.
-  // This is a disclosed synthetic trace: 53 / + 12 /competitions, eight workers.
-  const paths = Array.from({length:65},(_,index)=>index<53?"/":"/competitions");
+  // Defaults retain the disclosed 53 / + 12 /competitions trace; explicit page/budget selects an isolated public-read case.
+  const paths = Array.from({length:requestCount},(_,index)=>page === "legacy-home" ? index < Math.ceil(requestCount * 53 / 65) ? "/" : "/competitions" : page);
   let next = 0;
   const startedAt = new Date().toISOString();
-  await Promise.all(Array.from({length:8},async()=>{ while(next<paths.length) await request(paths[next++],phase); }));
+  await Promise.all(Array.from({length:workers},async()=>{ while(next<paths.length) await request(paths[next++],phase); }));
   const rows=requests.filter(row=>row.phase===phase);
   const homes=rows.filter(row=>row.path==="/");
   return {phase,startedAt,completedAt:new Date().toISOString(),count:rows.length,home:rows.filter(row=>row.path==="/").length,
-    p50Ms:percentile(rows.map(row=>row.ms),0.5),p95Ms:percentile(rows.map(row=>row.ms),0.95),homeP50Ms:percentile(homes.map(row=>row.ms),0.5),homeP95Ms:percentile(homes.map(row=>row.ms),0.95),failed:rows.filter(row=>row.status!==200).length};
+    p50Ms:percentile(rows.map(row=>row.ms),0.5),p95Ms:rows.length >= 20 ? percentile(rows.map(row=>row.ms),0.95) : null,homeP50Ms:percentile(homes.map(row=>row.ms),0.5),homeP95Ms:homes.length >= 20 ? percentile(homes.map(row=>row.ms),0.95) : null,failed:rows.filter(row=>row.status!==200||row.failure).length};
 }
 try {
   const apiBuildId=(await readFile(path.join(apiBuildDirectory,".next/BUILD_ID"),"utf8")).trim();
@@ -120,7 +150,16 @@ try {
   await setup.query(`CREATE DATABASE "${databaseName}"`); created=true;
   for (const file of (await readdir(path.join(root,"src/lib/db/migrations"))).filter(name=>name.endsWith(".sql")).sort()) await pool.query(await readFile(path.join(root,"src/lib/db/migrations",file),"utf8"));
   for (const statement of fixtures) await pool.query(statement);
+  const actualRows = (await pool.query("SELECT count(*)::int AS awards,count(DISTINCT competition_id)::int AS buckets FROM award_certificate")).rows[0];
+  assert.equal(actualRows.awards,awardCount);
+  assert.equal(actualRows.buckets,awardCount===0?0:distribution==="concentrated"?1:Math.min(12,awardCount));
   await mkdir(storage,{recursive:true});
+  const image = await sharp({ create: { width: 160, height: 100, channels: 3, background: "#607080" } }).png().toBuffer();
+  for (let n = 1; n <= awardCount; n++) {
+    const bucket = createHash("md5").update("perf-competition-" + (distribution === "concentrated" ? 1 : (n - 1) % 12 + 1)).digest("hex").replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
+    const file = path.join(storage, "public", "award", bucket, `fixture-${n}.png`);
+    await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, image);
+  }
   const common={...process.env,NODE_ENV:"production",NEXT_TELEMETRY_DISABLED:"1",HOSTNAME:"127.0.0.1",WEB_TRUSTED_ORIGIN:webOrigin,
     API_SERVICE_TOKEN:"c".repeat(64),UPSTASH_REDIS_REST_URL:"",UPSTASH_REDIS_REST_TOKEN:""};
   start("api",[apiServer],apiBuildDirectory,{...common,PORT:String(port),DATABASE_URL:databaseUrl.toString(),PG_SSL:"false",PG_POOL_MAX:"10",
@@ -138,15 +177,51 @@ try {
     await delay(500);
   }
   const checkoutSha=git(apiSource,"rev-parse","HEAD");
-  const manifest={label,apiSha:runtimeManifest?.sha ?? checkoutSha,apiCheckoutSha:checkoutSha,apiDirty:git(apiSource,"status","--porcelain"),runtime:runtimeManifest ?? null,webSha:git(webDirectory,"rev-parse","HEAD"),webDirty:git(webDirectory,"status","--porcelain"),apiBuildId,webBuildId,node:process.version,next:"16.1.1",
-    fixtureHash:createHash("sha256").update(JSON.stringify(fixtures)).digest("hex"),fixture:{competitions:12,activePeople:120,awards:10},units:"bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
-    processes:children.map(child=>child.pid),machine:{cpu:cpus()[0].model,logicalCpus:cpus().length,totalMemory:totalmem()},poolMax:10,storage:"local synthetic",arrival:"8 workers, no imposed pacing",identity:"anonymous; loopback geo",originalTraceAvailable:false,sampling:!args.includes("--no-sampling"),holdSeconds};
+  const manifest={label,apiSha:runtimeManifest?.sha ?? null,apiCheckoutSha:checkoutSha,apiDirty:git(apiSource,"status","--porcelain"),runtime:runtimeManifest ?? null,webSha:git(webDirectory,"rev-parse","HEAD"),webDirty:git(webDirectory,"status","--porcelain"),apiBuildId,webBuildId,node:process.version,next:JSON.parse(await readFile(path.join(apiSource,"package.json"),"utf8")).dependencies.next,webNext:JSON.parse(await readFile(path.join(webDirectory,"package.json"),"utf8")).dependencies.next,
+    fixtureHash:createHash("sha256").update(JSON.stringify(fixtures)).digest("hex"),fixture:{competitions:12,activePeople:120,awards:awardCount,distribution,actualRows,imageBytes:image.length,imageDimensions:[160,100]},units:"bytes; MiB=bytes/1048576; external includes arrayBuffers; RSS is independent",
+    processes:children.map(child=>child.pid),machine:{cpu:cpus()[0].model,logicalCpus:cpus().length,totalMemory:totalmem()},poolMax:10,storage:"local synthetic",arrival:`${workers} workers, ${requestCount} requests per burst, no imposed pacing`,page,identity:"anonymous; loopback geo",originalTraceAvailable:false,sampling:!args.includes("--no-sampling"),holdSeconds,cachePhases:"cold is the first mixed burst in fresh processes; warm is the subsequent burst, not independent cold samples",runtimeIdentity:runtimeManifest?"archive digest verified":"checkout is reported; build source identity unverified",resourceBoundary:"local process metrics; no cgroup/MemoryHigh/PSI or production quota claim",objectCounterCoverage:"preload counts fs.readFile/readFileSync only; FileHandle, ReadStream and S3 body reads are not counted"};
   await writeFile(path.join(output,"manifest.json"),JSON.stringify(manifest,null,2));
   await delay(1100);
   const phases=[{phase:"before",at:new Date().toISOString()},await burst("cold")];
   await delay(1100);
   phases.push(await burst("warm"));
   await delay(1100);
+  if(args.includes("--public-read-stages")) {
+    const startedAt=new Date().toISOString(), jsonDirectory=path.join(output,"json");
+    const child=start("json-sampler",[path.join(root,"scripts/public-read-diagnostics.mjs"),"--api-origin",apiOrigin,"--web-origin",webOrigin,"--web-sha",manifest.webSha,"--samples","5","--concurrency","1","--label",label,"--output",jsonDirectory],root,{...webEnv,API_SERVICE_TOKEN:"c".repeat(64)});
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{child.kill();reject(new Error("JSON sampler deadline"));},400000);
+      child.once("error",()=>{clearTimeout(timer);reject(new Error("JSON sampler unavailable"));});
+      child.once("exit",code=>{clearTimeout(timer);if(code===0)resolve();else reject(new Error("JSON sampler failed"));});
+    });
+    const diagnostic=JSON.parse(await readFile(path.join(jsonDirectory,"samples.json"),"utf8"));
+    stageEvidence.push({stage:"api-json",startedAt,completedAt:new Date().toISOString(),samplesFile:"json/samples.json",summary:diagnostic.summary});
+    const dto=await fetch(apiOrigin+"/api/awards",{headers:{authorization:"Bearer "+"c".repeat(64),"x-forwarded-host":new URL(webOrigin).host,"x-forwarded-proto":"http","x-forwarded-for":"127.0.0.1"},signal:AbortSignal.timeout(15000)});
+    if(dto.status!==200) throw new Error("Fixture list unavailable");
+    const data=await dto.json(); assert.equal(data.awards.length,awardCount);
+    const assets=[...new Set(data.awards.map(row=>row.imageUrl))].slice(0,5), rows=[];
+    for(let imageIndex=0;imageIndex<assets.length;imageIndex++) {
+      const url=new URL(assets[imageIndex],webOrigin);
+      if(url.origin!==webOrigin||url.pathname!=="/api/portal/assets") throw new Error("Unexpected fixture asset path");
+      let etag=null;
+      for(let sample=0;sample<5;sample++) {
+        const started=performance.now(), row={imageIndex,sample,status:null,headersMs:null,decodedBodyBytes:0,failure:null};
+        try {
+          const response=await fetch(url,{redirect:"manual",headers:etag?{"if-none-match":etag}:{},signal:AbortSignal.timeout(15000)});
+          row.status=response.status;row.headersMs=performance.now()-started;row.serverTiming=readSafeTimings(response.headers.get("server-timing"));
+          const body=Buffer.from(await response.arrayBuffer());row.decodedBodyBytes=body.length;
+          row.conditional=etag!==null;row.contentVerified=response.status===304?body.length===0:response.status===200&&body.equals(image);
+          etag=response.headers.get("etag");
+          if(!row.contentVerified)row.failure="unexpected-response";
+        }catch{row.failure="request-failed";}
+        row.totalMs=performance.now()-started;rows.push(row);
+      }
+    }
+    stageEvidence.push({stage:"web-image-http",scope:"at most five fixture images, first unconditional then conditional GET; no browser discovery or paint",rows});
+    if(diagnostic.summary.some(row=>row.serverOrTransportFailures)||rows.some(row=>row.failure))process.exitCode=1;
+    await writeFile(path.join(output,"stages.json"),JSON.stringify(stageEvidence,null,2));
+    await delay(1100);
+  }
   const apiSamples = (await readdir(output)).filter(name => /^api-\d+\.jsonl$/.test(name));
   const observed = await Promise.all(apiSamples.map(async name => JSON.parse((await readFile(path.join(output,name),"utf8")).trim().split("\n").at(-1))));
   if (!args.includes("--no-sampling")) assert.ok(observed.some(sample => sample.counters.queries > 0), "SQL instrumentation missed the runtime pg instance; zero is not valid evidence");
@@ -176,9 +251,12 @@ try {
   }
   await writeFile(path.join(output,"result.json"),JSON.stringify({manifest,phases,events,accesses,homepageDiagnostic},null,2));
   console.log("Completed: "+path.join(output,"result.json"));
+  if(requests.some(row=>row.status!==200||row.failure)) process.exitCode=1;
 } finally {
   for(const child of children) { child.kill(); await new Promise(resolve=>{if(child.exitCode!==null) resolve();else {child.once("exit",resolve);setTimeout(resolve,5000).unref();}}); }
   if(ingress) await new Promise(resolve=>ingress.close(resolve));
+  await writeFile(path.join(output,"requests.json"),JSON.stringify(requests,null,2));
+  await writeFile(path.join(output,"stages.json"),JSON.stringify(stageEvidence,null,2));
   await writeFile(path.join(output,"server-logs.json"),JSON.stringify(logs,null,2));
   await pool.end();
   if(created) await setup.query(`DROP DATABASE "${databaseName}" WITH (FORCE)`);
