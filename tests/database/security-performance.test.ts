@@ -33,6 +33,9 @@ test("security actions require a different current administrator and fail closed
   const creatorSession = (await resolveCurrentSessionUser(creator, 0))!;
   const reviewerSession = (await resolveCurrentSessionUser(reviewer, 0))!;
   const action = await createSecurityAction({ actionType: "allow_ip", targetType: "ip", targetValue: "192.0.2.162/32", reason: "合成审计故障演练", ttlSeconds: 60, createdBy: creator });
+  const timestamps = (await pool.query("SELECT expires_at = created_at + ttl_seconds * interval '1 second' AS exact_ttl, updated_at = created_at AS same_snapshot FROM security_actions WHERE id=$1", [action.id])).rows[0];
+  assert.equal(timestamps.exact_ttl, true, "expiry and creation must use the same clock snapshot");
+  assert.equal(timestamps.same_snapshot, true);
   await assert.rejects(applySecurityAction({ id: action.id, operation: "execute", actor: creatorSession }), (error: unknown) => error instanceof SecurityActionExecutionError && error.status === 403);
   const trigger = async () => {
     await pool.query("CREATE FUNCTION issue162_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic mandatory audit failure'; END $$");

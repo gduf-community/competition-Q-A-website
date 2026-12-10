@@ -1501,7 +1501,7 @@ test("security reads, writes and actions retain authorization, TTL, receipt and 
   const selfApproved = await request(actionPath + "/execute", { method: "POST", headers: adminHeaders, body: "{}" });
   assert.equal(selfApproved.status, 403); assertSecurity(selfApproved, true);
   const executed = await request(actionPath + "/execute", { method: "POST", headers: reviewerHeaders, body: JSON.stringify({detail:"合成执行"}) });
-  assert.equal(executed.status, 200); assertSecurity(executed, true);
+  assert.equal(executed.status, 200, await executed.clone().text()); assertSecurity(executed, true);
   const execution = await executed.json();
   assert.equal(execution.action.status, "success"); assert.equal(execution.receipt.status, "success");
   const whitelistId = execution.action.metadata.whitelist_entry_id;

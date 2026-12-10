@@ -176,6 +176,8 @@ export async function createSecurityAction(input: SecurityActionInput) {
       expiresAt,
       createdBy: input.createdBy ?? null,
       metadataJson: input.metadata ?? {},
+      createdAt: now,
+      updatedAt: now,
     })
     .returning();
   return mapSecurityActionRow(row);
