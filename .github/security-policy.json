@@ -8978,6 +8978,35 @@
           "name": "public-read sampler retains HTTP failures and redirects without persisting credentials or bodies"
         }
       ]
+    },
+    {
+      "entry": "scripts/homepage-performance.mjs",
+      "sha256": "b7fd498a286fa5939142f40678007054608dd0aa94a49e769780fb6d6e163cff",
+      "scope": "API #148 bounded fixture and three HTTP-stage measurement extension. Existing runtime controls are preserved. Actual0/1000calibration passed; formal frozen baseline and browser/production resource acceptance remain separate, not independent approval.",
+      "controls": {
+        "authentication": "not-applicable: Explicit operator-run laboratory CLI; no business HTTP entry. Requires explicit loopback *_test database, uses synthetic service credentials and public anonymous fixtures; never loads dotenv itself.",
+        "authorization": "not-applicable: Creates/drops only its own random perf_*_test database and synthetic objects. Operator selects trusted local executable builds; no production deployment or business operation is performed.",
+        "currentPermissions": "not-applicable: No cached session or role grants are added. Anonymous JSON/SSR/image requests traverse existing guards, current publication, version and withdrawal checks; session401 is retained.",
+        "origin": "not-applicable: Only literal constructed loopback HTTP API/Web/ingress origins are used. Fixture images require same Web origin and exact portal asset path; redirects are not followed.",
+        "rateLimit": "not-applicable: Finite award counts0/10/50/200/1000, worker counts1/5/8/10/20,5-100requests per burst, two bursts; optional25API samples and at most25image requests. No quotas are raised or production pressure generated.",
+        "schema": "not-applicable: Known flags/options and duplicates are checked before work. Numeric/distribution/page budgets are finite. Schema migrations and fixed SQL run only in the newly created synthetic database; no caller SQL is accepted.",
+        "bodyLimit": "not-applicable: No public upload body. SSR has15second/16MiB decoded budget. Fixture images are generated547byte PNGs; internal DTOs are bounded by1000 synthetic awards, not a universal untrusted-response size guarantee.",
+        "responseLimit": "not-applicable: Reports persist only finite metadata, statuses, timings and counter samples, with raw page/image bytes kept in memory. Default hold is bounded1800seconds; child logs and instrumentation still have overhead, not a process memory ceiling.",
+        "cache": "not-applicable: Uses existing application cache rules without identity sharing or new cached DTOs. Cold names the first mixed burst in fresh processes, not independently cold samples; image304 remains qualified by API.",
+        "sensitiveData": "not-applicable: Synthetic people, images, database and service identity only; no business bodies or credentials are persisted by new measurements. Server-Timing is filtered by the existing whitelist. Raw child logs stay local ignored artifacts and must be inspected before any publication.",
+        "audit": "not-applicable: Outputs distinguish source checkout/dirty from actual runtime identity. Optional frozen API and Web archives are digest-verified; Web needs explicit source binding before DB access and runs its frozen server. Unfrozen builds remain explicitly unverified; these are laboratory records, not deployed identity or independent approval.",
+        "stateMachine": "not-applicable: Production schema, service configuration and limits are unchanged. Dedicated random DB and child processes are cleaned in finally; test PG cluster lifecycle remains a separate operator responsibility."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "public-read performance fixture refuses unknown and unbounded inputs before connecting"
+        },
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "frozen Web measurement refuses missing source binding and a changed runtime archive before DB access"
+        }
+      ]
     }
   ],
   "auditExceptions": [],
