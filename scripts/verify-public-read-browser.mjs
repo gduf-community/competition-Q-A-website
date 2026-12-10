@@ -128,7 +128,7 @@ async function runFaultProbe(data){
           const navigation=page.goto(origin+'/awards',{timeout:35000,waitUntil:'domcontentloaded'});
           if(held){await delay(350);const state=await pool.query("SELECT wait_event_type,wait_event,state FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid() AND wait_event_type='Lock'",[data.databaseName]);blockedState=state.rows;assert.ok(blockedState.length);}
           const response=await navigation;
-          if(faultMode==='gate403'){await page.waitForURL(url=>url.pathname==='/errors/forbidden');failure={status:response.status(),forbiddenRedirect:true};}
+          if(faultMode==='gate403'){await page.waitForURL(url=>url.pathname==='/errors/forbidden');const redirects=[];for(let request=response.request().redirectedFrom();request;request=request.redirectedFrom())redirects.push((await request.response()).status());assert.ok(redirects.includes(307));failure={status:response.status(),forbiddenRedirect:true,redirectStatuses:redirects};}
           else if(faultMode.startsWith('gate')||['offline','restart','poolWait'].includes(faultMode)){assert.equal(response.status(),503);assert.match(response.headers()['cache-control'],/no-store/);assert.ok((await page.locator('body').innerText()).includes('服务暂不可用'));failure={status:response.status(),privateNoStore:true};}
           else{await page.getByRole('heading',{name:'荣誉数据暂时无法加载',exact:true}).waitFor();assert.equal(await page.locator('main a[href^="/awards/year/"]').count(),0);failure={status:response.status(),errorBoundary:true,falseEmpty:false};}
           failure.ms=performance.now()-started;
@@ -140,13 +140,13 @@ async function runFaultProbe(data){
         if(faultMode==='restart')for(let attempt=0;attempt<100;attempt++){try{if((await apiRead('/api/health')).status===200)break;}catch{}await delay(100);}
         const recoveredAt=performance.now();
         if(['data502','data503','data504','dataTimeout','dbMissing','slowQuery'].includes(faultMode)){await page.getByRole('button',{name:'重新加载',exact:true}).click();await page.locator('main a[href^="/awards/year/"]').first().waitFor();}
-        else{assert.equal((await page.reload()).status(),200);await page.locator('main a[href^="/awards/year/"]').first().waitFor();}
+        else{assert.equal((await (faultMode==='gate403'?page.goto(origin+'/awards'):page.reload())).status(),200);await page.locator('main a[href^="/awards/year/"]').first().waitFor();}
         const recoveredIdentity=(await browserRead('/api/me/session')).status;assert.equal(recoveredIdentity,identity);
         if(['asset503','storage503'].includes(faultMode)){const recovered=await browserRead(data.assetUrl);assert.equal(recovered.status,200);assert.ok(recovered.bytes>0);probes.push(tidy(recovered));}
         if(faultMode==='noticeStorage503'){const recovered=await browserRead('/api/notices/published?limit=4'),item=recovered.json.notices.find(row=>row.id===notice);assert.equal(recovered.status,200);assert.ok(item.content.includes('synthetic-rich-notice'));probes.push({...tidy(recovered),sameNotice:true,richContentRestored:true});}
         const errorIds=probes.filter(row=>row.status===500).map(row=>row.requestId);let stored=[];
         if(errorIds.length){for(let attempt=0;attempt<30;attempt++){stored=(await pool.query('SELECT request_id,status_code FROM api_error_log WHERE request_id=ANY($1::text[])',[errorIds])).rows;if(stored.length===errorIds.length)break;await delay(100);}assert.equal(stored.length,errorIds.length);}
-        const row={mode:faultMode,viewport,loggedIn,repeat,id,startedAt,finishedAt:new Date().toISOString(),identity,recoveredIdentity,failure,recoveryPhaseMs:performance.now()-recoveredAt,recoveryAction:['data502','data503','data504','dataTimeout','dbMissing','slowQuery'].includes(faultMode)?'actual retry button':'reload',probes,blockedState,storedErrorIds:stored,errors};rows.push(row);faultRowsCompleted=rows.length;
+        const row={mode:faultMode,viewport,loggedIn,repeat,id,startedAt,finishedAt:new Date().toISOString(),identity,recoveredIdentity,failure,recoveryPhaseMs:performance.now()-recoveredAt,recoveryAction:['data502','data503','data504','dataTimeout','dbMissing','slowQuery'].includes(faultMode)?'actual retry button':faultMode==='gate403'?'navigate original requested route':'reload',probes,blockedState,storedErrorIds:stored,errors};rows.push(row);faultRowsCompleted=rows.length;
         await writeFile(path.join(output,'fault-progress.json'),JSON.stringify(rows,null,2));console.log(JSON.stringify({faultMode,completed:rows.length,viewport,loggedIn,repeat,status:failure.status,recovered:true}));
       }finally{
         if(releaseTimer)clearTimeout(releaseTimer);if(renamed)await pool.query('ALTER TABLE diagnostic_unavailable_award RENAME TO award_certificate');if(held){await held.query('ROLLBACK');held.release();}if(blocker)await blocker.catch(()=>{});await control('healthy',id);await context.close();
