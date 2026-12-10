@@ -1,3 +1,4 @@
+import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 export const dynamic = "force-dynamic";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { parseAwardYear, parseAwardCompetitionId, parseAwardLevelFilters } from "@/lib/contracts/award-gallery";
@@ -6,7 +7,7 @@ import { InvalidAwardPageError, parseAwardPage } from "@/server/repositories/awa
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 
 export async function GET(request: Request, { params }: { params: Promise<{ year: string; competitionId: string }> }) {
-  return withApiGuard(request, { scope: "api:awards:competition" }, async () => {
+  return withPublicReadTiming(request, "award-page", (timedRequest, measure) => withApiGuard(timedRequest, { scope: "api:awards:competition" }, async () => {
     const input = await params;
     const year = parseAwardYear(input.year);
     const competitionId = parseAwardCompetitionId(input.competitionId);
@@ -27,15 +28,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ year
       if (error instanceof InvalidAwardPageError) return Response.json({ message: error.message, code: "INVALID_AWARD_PAGE" }, { status: 400 });
       throw error;
     }
-    const start = performance.now();
-    const data = await listAwardsByCompetition(selection);
-    const queried = performance.now();
+    const data = await measure("query", () => listAwardsByCompetition(selection));
     if (!data) return missing();
     // A numbered page beyond the last page is missing, not an empty success.
     if (data.page.pageCount !== null && data.page.pageNumber !== null && data.page.pageNumber > data.page.pageCount) return missing();
-    const resolved = await resolvePublicAssetUrls(data);
-    const assets = performance.now();
-    const current = await finalizeAwardCompetitionPage(resolved, { levels: selection.levels, excludeLevels: selection.excludeLevels });
-    return current ? Response.json(current, { headers: { "Cache-Control": "no-store", "Server-Timing": `query;dur=${(queried-start).toFixed(1)}, assets;dur=${(assets-queried).toFixed(1)}, eligibility;dur=${(performance.now()-assets).toFixed(1)}` } }) : missing();
-  });
+    const resolved = await measure("assets", () => resolvePublicAssetUrls(data));
+    const current = await measure("eligibility", () => finalizeAwardCompetitionPage(resolved, { levels: selection.levels, excludeLevels: selection.excludeLevels }));
+    return current ? Response.json(current, { headers: { "Cache-Control": "no-store" } }) : missing();
+  }));
 }

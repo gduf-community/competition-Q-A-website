@@ -1,10 +1,11 @@
+import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 import { NextResponse } from "next/server";
 
 import { withApiGuard } from "@/lib/security/api-guard";
 import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 
 export async function GET(request: Request) {
-  return withApiGuard(request, { scope: "api:me:session", auth: true, requireCurrentAuthorization: true }, async ({ sessionUser }) => NextResponse.json({
+  return withPublicReadTiming(request, "session", (timedRequest) => withApiGuard(timedRequest, { scope: "api:me:session", auth: true, requireCurrentAuthorization: true }, async ({ sessionUser }) => NextResponse.json({
     user: {
       id: sessionUser.id,
       name: sessionUser.name,
@@ -16,5 +17,5 @@ export async function GET(request: Request) {
       scopedClubSlugs: sessionUser.scopedClubSlugs,
       capabilities: getSessionCapabilities(sessionUser),
     },
-  }));
+  })));
 }

@@ -1,3 +1,4 @@
+import { withPublicReadTiming } from "@/lib/server/public-read-timing";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { NextResponse } from "next/server";
 
@@ -30,31 +31,33 @@ function parseOffset(raw: string | null) {
 }
 
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const limit = parseLimit(searchParams.get("limit"));
-    const offset = parseOffset(searchParams.get("offset"));
-    const [notices, total] = await Promise.all([
-      listPublishedNotices(limit, offset),
-      countPublishedNotices(),
-    ]);
-    const resolved = await resolvePublicAssetUrls({ notices });
-    return NextResponse.json({
-      ...resolved,
-      total,
-      limit,
-      offset,
-      hasMore: offset + notices.length < total,
-    });
-  } catch (error) {
-    await reportApiError(error, {
-      scope: "api:notices:published",
-      request,
-      statusCode: 500,
-    });
-    return NextResponse.json(
-      { message: "加载通知失败，请稍后重试。" },
-      { status: 500 },
-    );
-  }
+  return withPublicReadTiming(request, "notices", async (request, measure) => {
+    try {
+      const { searchParams } = new URL(request.url);
+      const limit = parseLimit(searchParams.get("limit"));
+      const offset = parseOffset(searchParams.get("offset"));
+      const [notices, total] = await measure("data", () => Promise.all([
+        listPublishedNotices(limit, offset),
+        countPublishedNotices(),
+      ]));
+      const resolved = await measure("assets", () => resolvePublicAssetUrls({ notices }));
+      return NextResponse.json({
+        ...resolved,
+        total,
+        limit,
+        offset,
+        hasMore: offset + notices.length < total,
+      });
+    } catch (error) {
+      await reportApiError(error, {
+        scope: "api:notices:published",
+        request,
+        statusCode: 500,
+      });
+      return NextResponse.json(
+        { message: "加载通知失败，请稍后重试。" },
+        { status: 500 },
+      );
+    }
+  });
 }
