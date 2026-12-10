@@ -21,7 +21,7 @@ const awardCount=matrixMode?Number(process.env.PUBLIC_READ_AWARD_COUNT):null;
 const distribution=process.env.PUBLIC_READ_DISTRIBUTION??'concentrated',repetitions=Number(process.env.PUBLIC_READ_REPEATS??5);
 if(matrixMode&&(!/^(0|10|50|200|1000)$/.test(process.env.PUBLIC_READ_AWARD_COUNT)||![0,10,50,200,1000].includes(awardCount))||!['concentrated','distributed'].includes(distribution)||!Number.isInteger(repetitions)||repetitions<1||repetitions>5||!matrixMode&&process.env.PUBLIC_READ_DISTRIBUTION!==undefined||matrixMode&&process.env.PUBLIC_READ_RATE_PROBE==='true')throw Error(invalid);
 if(process.argv.length>2||!web||!path.isAbsolute(web)||!executable||!path.isAbsolute(executable)||!['postgres:','postgresql:'].includes(databaseUrl.protocol)||!['127.0.0.1','localhost','[::1]'].includes(databaseUrl.hostname)||!/^\/[a-z0-9_]+_test$/.test(databaseUrl.pathname)||databaseUrl.search||databaseUrl.hash||!Number.isInteger(port)||port<1024||port>64990||[process.env.PUBLIC_READ_EXPECT_BFF,process.env.PUBLIC_READ_RATE_PROBE].some(value=>value!==undefined&&!['true','false'].includes(value)))throw Error(invalid);
-if(faultMode&&(!faultModes.includes(faultMode)||matrixMode||process.env.PUBLIC_READ_RATE_PROBE==='true'||!faultRuntime||!path.isAbsolute(faultRuntime))||!faultMode&&faultRuntime)throw Error(invalid);
+if(faultMode!==null&&(!faultModes.includes(faultMode)||matrixMode||process.env.PUBLIC_READ_RATE_PROBE==='true'||!faultRuntime||!path.isAbsolute(faultRuntime))||!faultMode&&faultRuntime)throw Error(invalid);
 let faultManifest=null;if(faultMode){try{faultManifest=JSON.parse(await readFile(path.join(faultRuntime,'runtime-manifest.json'),'utf8'));if(faultManifest.unit!=='api'||faultManifest.repository!=='gduf-community/competition-Q-A-website'||faultManifest.server!=='build/api/server.js'||!/^[a-f0-9]{40}$/.test(faultManifest.sha)||createHash('sha256').update(await readFile(path.join(faultRuntime,'runtime.tar.gz'))).digest('hex')!==faultManifest.payloadSha256)throw Error(invalid);}catch{throw Error(invalid);}}
 const output=process.env.PUBLIC_READ_OUTPUT??path.join(api,'.verification/public-read-browser',randomUUID());if(!path.isAbsolute(output))throw Error(invalid);
 const expectBff=process.env.PUBLIC_READ_EXPECT_BFF!=='false',rateProbe=process.env.PUBLIC_READ_RATE_PROBE==='true';
@@ -42,7 +42,7 @@ const child=spawn(process.execPath,['--import','tsx','--test','--test-name-patte
 let log='',browser,pool,activeCase=null,fixtureProfile=null;
 for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{log+=chunk;});
 const exited=new Promise(resolve=>{child.once('error',error=>resolve({error:String(error)}));child.once('exit',code=>resolve({code}));});
-const results=[];
+const results=[];let faultRowsCompleted=0;
 const header=(headers,name)=>Object.entries(headers).find(([key])=>key.toLowerCase()===name)?.[1]??null;
 async function capture(page){
   return page.evaluate(async()=>{
@@ -77,7 +77,7 @@ async function runFaultProbe(data){
   const rows=[];
   if(faultMode==='apiConcurrency'){
     const {parseDiagnosticOptions,runDiagnostics,readSafeTimings}=await import('./public-read-diagnostics.mjs');
-    const owner=(await pool.query('SELECT competition_id,coalesce(award_year,2026) AS year FROM award_certificate WHERE id=$1',[data.award])).rows[0];assert.ok(owner);
+    const owner=(await pool.query('SELECT a.competition_id,coalesce(a.award_year,c.competition_year) AS year FROM award_certificate a JOIN competition c ON c.id::text=a.competition_id WHERE a.id=$1',[data.award])).rows[0];assert.ok(owner);
     const oldToken=process.env.API_SERVICE_TOKEN,oldCookie=process.env.DIAGNOSTIC_COOKIE;
     try{
       process.env.API_SERVICE_TOKEN='c'.repeat(64);
@@ -89,13 +89,13 @@ async function runFaultProbe(data){
         const measured=await runDiagnostics(options);assert.ok(measured.rows.every(row=>!row.failure&&row.status===(row.endpoint==='/api/web/access'?204:row.endpoint==='/api/me/session'&&!loggedIn?401:200)));
         rows.push({loggedIn,concurrency,source:'existing-five-endpoint-sampler',rows:measured.rows,summary:measured.summary});
         const extra=[];
-        for(const [endpoint,route] of [['detail','/api/awards/'+data.award],['competition','/api/awards/year/'+owner.year+'/competitions/'+owner.competition_id+'?page=1'],['asset',data.assetUrl]]){
+        for(const [endpoint,route] of [['detail','/api/awards/'+data.award],['competition','/api/awards/years/'+owner.year+'/'+owner.competition_id+'?page=1'],['asset',data.assetUrl]]){
           let next=0;await Promise.all(Array.from({length:concurrency},async()=>{while(next<20){const sample=next++,started=performance.now(),row={endpoint,sample,status:null,headersMs:null,totalMs:null,bytes:0};try{
             const r=await fetch('http://127.0.0.1:'+port+route,{headers:{...apiHeaders,'x-forwarded-for':'127.3.0.'+String(rows.length),...(cookie?{cookie}:{})},signal:AbortSignal.timeout(15000),redirect:'manual'});row.headersMs=performance.now()-started;row.status=r.status;row.requestId=safeId(r.headers.get('x-request-id'));row.serverTiming=readSafeTimings(r.headers.get('server-timing'));
             for await(const chunk of r.body){row.bytes+=chunk.byteLength;if(row.bytes>16*1024*1024)throw Error('response-limit');}
           }catch(error){row.failure=error.name==='TimeoutError'?'timeout':'request-failed';}finally{row.totalMs=performance.now()-started;extra.push(row);}}}));
         }
-        await writeFile(path.join(output,label,'extra-samples.json'),JSON.stringify(extra,null,2));assert.ok(extra.every(row=>!row.failure&&row.status===200));rows.at(-1).extra=extra;
+        await writeFile(path.join(output,label,'extra-samples.json'),JSON.stringify(extra,null,2));assert.ok(extra.every(row=>!row.failure&&row.status===200));rows.at(-1).extra=extra;faultRowsCompleted=rows.length;
         await writeFile(path.join(output,'fault-progress.json'),JSON.stringify(rows,null,2));console.log(JSON.stringify({apiCompleted:label,requests:measured.rows.length+extra.length}));
       }
     }finally{if(oldToken===undefined)delete process.env.API_SERVICE_TOKEN;else process.env.API_SERVICE_TOKEN=oldToken;if(oldCookie===undefined)delete process.env.DIAGNOSTIC_COOKIE;else process.env.DIAGNOSTIC_COOKIE=oldCookie;}
@@ -146,7 +146,7 @@ async function runFaultProbe(data){
         if(faultMode==='noticeStorage503'){const recovered=await browserRead('/api/notices/published?limit=4'),item=recovered.json.notices.find(row=>row.id===notice);assert.equal(recovered.status,200);assert.ok(item.content.includes('synthetic-rich-notice'));probes.push({...tidy(recovered),sameNotice:true,richContentRestored:true});}
         const errorIds=probes.filter(row=>row.status===500).map(row=>row.requestId);let stored=[];
         if(errorIds.length){for(let attempt=0;attempt<30;attempt++){stored=(await pool.query('SELECT request_id,status_code FROM api_error_log WHERE request_id=ANY($1::text[])',[errorIds])).rows;if(stored.length===errorIds.length)break;await delay(100);}assert.equal(stored.length,errorIds.length);}
-        const row={mode:faultMode,viewport,loggedIn,repeat,id,startedAt,finishedAt:new Date().toISOString(),identity,recoveredIdentity,failure,recoveryPhaseMs:performance.now()-recoveredAt,recoveryAction:['data502','data503','data504','dataTimeout','dbMissing','slowQuery'].includes(faultMode)?'actual retry button':'reload',probes,blockedState,storedErrorIds:stored,errors};rows.push(row);
+        const row={mode:faultMode,viewport,loggedIn,repeat,id,startedAt,finishedAt:new Date().toISOString(),identity,recoveredIdentity,failure,recoveryPhaseMs:performance.now()-recoveredAt,recoveryAction:['data502','data503','data504','dataTimeout','dbMissing','slowQuery'].includes(faultMode)?'actual retry button':'reload',probes,blockedState,storedErrorIds:stored,errors};rows.push(row);faultRowsCompleted=rows.length;
         await writeFile(path.join(output,'fault-progress.json'),JSON.stringify(rows,null,2));console.log(JSON.stringify({faultMode,completed:rows.length,viewport,loggedIn,repeat,status:failure.status,recovered:true}));
       }finally{
         if(releaseTimer)clearTimeout(releaseTimer);if(renamed)await pool.query('ALTER TABLE diagnostic_unavailable_award RENAME TO award_certificate');if(held){await held.query('ROLLBACK');held.release();}if(blocker)await blocker.catch(()=>{});await control('healthy',id);await context.close();
@@ -276,10 +276,10 @@ try{
   }
 }catch(error){
   const current=activeCase&&{viewport:activeCase.viewport,loggedIn:activeCase.loggedIn,throttled:activeCase.throttled,repeat:activeCase.repeat,assetResponses:activeCase.responses.filter(row=>activeCase.urls.get(row.id)?.includes('/api/portal/assets?')).map(({id,...row})=>({...row,conditional:activeCase.conditional.has(id)}))};
-  await writeFile(path.join(output,'failure.json'),JSON.stringify({completed:results.length,error:{name:error.name,message:error.message},current},null,2));
+  await writeFile(path.join(output,'failure.json'),JSON.stringify({completed:faultMode?faultRowsCompleted:results.length,error:{name:error.name,message:error.message},current},null,2));
   throw error;
 }finally{
   await pool?.end();await browser?.close();await writeFile(done,'complete');
-  const status=await Promise.race([exited,delay(30000).then(()=>({timeout:true}))]);await writeFile(path.join(output,'http.log'),log);
+  const status=await Promise.race([exited,delay(30000,undefined,{ref:false}).then(()=>({timeout:true}))]);await writeFile(path.join(output,'http.log'),log);
   if(status.timeout){child.kill();throw Error('HTTP fixture failed to clean up');}assert.equal(status.code,0,'Actual paired fixture must also pass');
 }
