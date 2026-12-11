@@ -18,7 +18,7 @@ async function fixture(fn) {
       await writeFile(path.join(dir, 'runtime-manifest.json'), JSON.stringify({ version: 1, unit,
         repository: 'gduf-community/' + (unit === 'api' ? 'competition-Q-A-website' : 'ai-data-competitions-ui'),
         sha: opts[unit + 'Sha'], companionSha: opts[(unit === 'api' ? 'web' : 'api') + 'Sha'],
-        payloadSha256: hash('synthetic-only'), lockSha256: 'c'.repeat(64), node: 'v22.23.5',
+        payloadSha256: hash('synthetic-only'), lockSha256: 'c'.repeat(64), node: 'v22.24.0',
         platform: 'linux', arch: 'x64', server: unit === 'api' ? 'build/api/server.js' : 'server.js' }));
     }
     await fn(opts);

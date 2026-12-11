@@ -31,7 +31,7 @@ export async function plan({ apiDir, webDir, apiSha, webSha, migrationSet, sqlDi
     requireThat(m.version === 1 && m.unit === unit && m.repository === repository && m.server === server,
       'IdentityMismatch');
     requireThat(m.sha === sha && m.companionSha === companion, 'PairMismatch');
-    requireThat(m.node === 'v22.23.5' && m.platform === 'linux' && m.arch === 'x64', 'RuntimeMismatch');
+    requireThat(m.node === 'v22.24.0' && m.platform === 'linux' && m.arch === 'x64', 'RuntimeMismatch');
     requireThat(hex(m.lockSha256, 64) && hex(m.payloadSha256, 64), 'InvalidDigest');
     const payload = await digest(path.join(dir, 'runtime.tar.gz'), 100 * 1024 * 1024);
     requireThat(payload.sha256 === m.payloadSha256, 'PayloadMismatch');

@@ -6,7 +6,7 @@
 
 ## 本地开发
 
-使用 Node.js **22.23.5**、pnpm **10.34.5**；Next.js/eslint-config-next **16.4.6**、React/react-dom **19.2.3**。依赖以 [package.json](./package.json) 与唯一 [pnpm-lock.yaml](./pnpm-lock.yaml) 为准：
+使用 Node.js **22.24.0**、pnpm **10.34.5**；Next.js/eslint-config-next **16.4.6**、React/react-dom **19.2.3**。依赖以 [package.json](./package.json) 与唯一 [pnpm-lock.yaml](./pnpm-lock.yaml) 为准：
 
 ```bash
 pnpm install --frozen-lockfile
