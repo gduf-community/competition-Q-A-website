@@ -9397,6 +9397,39 @@
       ]
     },
     {
+      "entry": "scripts/audit-ingress.mjs",
+      "sha256": "3c78f75ea41aa7888edcd7e58619d33af60e0fbfffe0989186ac6a45322e6f16",
+      "scope": "API #180 operator-run inventory and finite unauthenticated public HTTP observations. No deployment, reload, production credentials or configuration changes. Real loopback transport and secret-omission tests verify the stated boundaries; this is implementation evidence, not independent approval or production configuration acceptance.",
+      "controls": {
+        "authentication": "not-applicable: Explicit operator CLI with no business session. Public mode sends no Cookie or service credential; Linux local mode needs existing permission to invoke nginx -V/-T, without sudo or credential loading.",
+        "authorization": "not-applicable: No business write or privileged API action. The operator selects the origin/output and local configuration permission. No public asset qualification is bypassed or changed.",
+        "currentPermissions": "not-applicable: No application role, cached grant or authenticated business data is used. Protected pages and dynamic awards are outside this unauthenticated observation scope.",
+        "origin": "not-applicable: This is not a browser mutation endpoint. Origins require credential-free HTTPS or literal loopback HTTP, with no path/query/fragment and no redirect following; URLs are validated before I/O.",
+        "rateLimit": "not-applicable: Sequential operator sampling, 1-5 samples per variant, at most four discovered resource categories plus discovery/error GET and one HTTP/2 HEAD. One socket, finite 15-second GET and 10-second HTTP/2 deadlines; no per-user production quota claim.",
+        "schema": "not-applicable: Known CLI options and mode-specific flags are validated, duplicate/unknown options fail. No request JSON, SQL or configuration mutation is accepted.",
+        "bodyLimit": "not-applicable: GET/HEAD have no upload body. Each received body is capped at 4 MiB and gzip/Brotli decoded output is independently capped; child-process output has a 16 MiB budget and 10-second deadline.",
+        "responseLimit": "not-applicable: Report contains at most 42 GET metadata rows, finite headers/hashes and a separate HEAD result, with no page body. Local directive inventory is constrained by child-process output limits; no production memory ceiling is inferred.",
+        "cache": "not-applicable: Observes existing public Cache-Control/Vary and encodings, without changing cache keys or server policy. Candidate filenames do not prove content addressing, and dynamic award caching requires separate current eligibility checks.",
+        "sensitiveData": "not-applicable: Does not persist HTML, cookies, service credentials, raw nginx configuration or header descriptions. Public response headers use a fixed allowlist; local header values, proxy authorization and TLS key paths are omitted. Raw material stays in bounded process memory; no general secret scanner guarantee.",
+        "audit": "not-applicable: Local explicit output records collection time, source digest, status and failures. It is diagnostic evidence, not an application audit mutation or proof of the active nginx master configuration.",
+        "stateMachine": "not-applicable: Does not mutate business state, deployment, nginx configuration, resource limits or service process state. nginx -T tests/prints configuration and may use normal nginx diagnostic logging; no reload is invoked."
+      },
+      "negativeTests": [
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "ingress audit rejects credentials, invalid budgets and unsupported origins before I/O"
+        },
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "ingress probe retains body and decode failures and never follows redirects"
+        },
+        {
+          "file": "tests/ci/api-runtime.test.mjs",
+          "name": "nginx inventory preserves only selected directive metadata and omits configuration secrets"
+        }
+      ]
+    },
+    {
       "entry": "scripts/asset-read-performance.mjs",
       "sha256": "aa08a870e1a8b1decb7c351a1bc48f122eb53bd85c523c103e18b61224537108",
       "scope": "API #157, 2026-12-10: inspected additive frozen production HTTP mode as well as original component mode. Real loopback PG, S3 SDK, BFF and slow-client 60-case evidence is separate from source review. No production access, deployed acceptance, process-wide memory ceiling or independent approval claim.",
