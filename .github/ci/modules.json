@@ -88,7 +88,8 @@
         "tests/unit/multipart-upload.test.ts",
         "tests/unit/upload-authorization.test.ts",
         "tests/unit/public-read-timing.test.ts",
-        "tests/ci/public-read-diagnostics.test.mjs"
+        "tests/ci/public-read-diagnostics.test.mjs",
+        "tests/unit/storage-read-budget.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/user-repository.ts": [

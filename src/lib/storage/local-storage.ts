@@ -1,3 +1,4 @@
+import { readStorageBody } from "@/lib/storage/read-body";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, open, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -92,11 +93,13 @@ export async function headLocalFile(storageKey: string) {
     etag: `${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`, lastModified: new Date(Number(file.mtimeMs)) };
 }
 
-export async function readLocalFileWithMetadata(storageKey: string) {
+export async function readLocalFileWithMetadata(storageKey: string, signal?: AbortSignal, maxBytes?: number) {
+  signal?.throwIfAborted();
   const handle = await open(resolveLocalFilePath(storageKey), "r");
   try {
     const before = await handle.stat({ bigint: true });
-    const file = await handle.readFile();
+    if (!before.isFile() || maxBytes !== undefined && before.size > BigInt(maxBytes)) throw new Error("Stored file exceeds read limit.");
+    const file = await readStorageBody(handle.createReadStream({ autoClose: false, signal }), signal, maxBytes);
     const after = await handle.stat({ bigint: true });
     if (!after.isFile() || before.size !== after.size || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
       throw new Error("Stored object changed during read.");
