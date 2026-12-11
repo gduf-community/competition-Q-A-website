@@ -10,6 +10,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { getPublicPortalGeneration } from "@/server/services/public-portal-service";
+import { listVisibleAwards, getVisibleAwardById } from "@/server/repositories/award-showcase-repository";
 import { getNoticeById } from "@/server/repositories/notice-repository";
 import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { storeRichTextContent, indexRichTextAssets } from "@/lib/storage/rich-text";
@@ -159,5 +160,38 @@ test("normalized indexed candidates preserve exact/fuzzy rows and ranking on 100
     const newPlan = (await getDb().execute(sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${treatment}`)).rows;
     console.log(JSON.stringify({ evidence: "indexed-public-search", mode, fixtureRows: 10000, resultRows: 1, oldPlan, newPlan }));
     assert.ok(JSON.stringify(newPlan).includes(`competition_search_title_${mode}_idx`));
+  }
+});
+
+test("public award homepage and detail reject database, member and conversion failures instead of empty or missing results", async t => {
+  assert.deepEqual(await listVisibleAwards(), []);
+  assert.equal(await getVisibleAwardById(randomUUID()), null);
+  const competitionId = await competition(), owner = randomUUID(), id = randomUUID();
+  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'fault-fixture\',$2)', [owner, owner + "@invalid.test"]);
+  await pool.query("INSERT INTO award_certificate(id,user_id,competition_id,competition_title,image_url,status,show_on_homepage) VALUES($1,$2,$3,'fault-fixture',$4,'approved',true)",
+    [id, owner, competitionId, `uploads/public/award/${competitionId}/fixture.png`]);
+  try {
+    assert.equal((await listVisibleAwards()).length, 1);
+    assert.equal((await getVisibleAwardById(id))?.id, id);
+    for (const table of ["award_certificate", "award_certificate_member"]) {
+      await pool.query(`ALTER TABLE ${table} RENAME TO unavailable_public_award_fixture`);
+      try {
+        await assert.rejects(listVisibleAwards());
+        await assert.rejects(getVisibleAwardById(id));
+      } finally { await pool.query(`ALTER TABLE unavailable_public_award_fixture RENAME TO ${table}`); }
+      assert.equal((await getVisibleAwardById(id))?.id, id);
+    }
+    const failure = new Error("synthetic DTO conversion failure");
+    const dates = t.mock.method(Date.prototype, "toISOString", () => { throw failure; });
+    try { await assert.rejects(getVisibleAwardById(id), error => error === failure); }
+    finally { dates.mock.restore(); }
+    assert.equal((await getVisibleAwardById(id))?.id, id);
+    await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+    assert.deepEqual(await listVisibleAwards(), []);
+    assert.equal(await getVisibleAwardById(id), null);
+  } finally {
+    await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
+    await pool.query('DELETE FROM "user" WHERE id=$1', [owner]);
+    await pool.query("DELETE FROM competition WHERE id=$1", [competitionId]);
   }
 });

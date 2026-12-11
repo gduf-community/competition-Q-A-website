@@ -268,6 +268,8 @@
       }
     ]
   },
+  "auditExceptions": [],
+  "sastExceptions": [],
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
@@ -452,8 +454,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
-      "sha256": "514746b68aa11c5b785a1710ef2983d26e80c8b3cb89fab5eba9021533f92030",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/award-certificates/[id]/review/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "f752a263e69dda476c414acf551ab9274bdfc6314140e3899794417a76900531",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "POST": {
           "controls": {
@@ -496,14 +498,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
-      "sha256": "fec566ddbc0b6ab2321fa4a3564b005a5d2832c72b5aefc7835c5d7b703e5df1",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/award-certificates/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "14c6bf50ea0cb5d7e336a2eb3410f34776070ac0b4ed6e38cb9e786446033f5f",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -562,14 +568,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "0d7eaaca2ce3a50c17a95e6965f8f854fa2cb874dcc3015462a7510220297473",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/admin/award-certificates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "84b70143d08f038ac0fd0e21a4df8ad308c1f18da6f64384505f3b2019a275bd",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "GET": {
           "controls": {
@@ -612,14 +622,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "59b1af929706cc121ac713523cd6fd01e9cbbe29722e75f3505fd000104f5ba7",
-      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
+      "sha256": "f70e492f455ffdf732407465543066a954521db347586906b7221fc7eb99764b",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim. 2026-12-10 normal dependency merge: current digest includes unchanged controls and both regression sets; caller-reported source/test evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -670,14 +684,22 @@
         {
           "file": "tests/unit/public-read-timing.test.ts",
           "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award homepage and detail distinguish empty or missing data from database, member and asset failures"
         }
       ],
       "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "e4efc3918c7c283fb1c43ea7ec90d42c6e3f6852959d04e90ca9d69313cab8c8",
-      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
+      "sha256": "4fc3293b567cd5e950e237e4b41b994bfdc79a7efab600ccd7d37931c1efb138",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim. 2026-12-10 normal dependency merge: current digest includes unchanged controls and both regression sets; caller-reported source/test evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -740,6 +762,10 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
@@ -1058,8 +1084,8 @@
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "2e81ed473c343586de28faaf22ed1f9ae0e1a9f7e05126942d34ece0ac8ad597",
-      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
+      "sha256": "dbc152859f26eb9ce61ecb030896107577a5e601603a5d7d87dd9477d222927b",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim. 2026-12-10 normal dependency merge: current digest includes unchanged controls and both regression sets; caller-reported source/test evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1114,14 +1140,22 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public read timing correlates real HTTP success, authentication denial and invalid assets"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "award homepage and detail distinguish empty or missing data from database, member and asset failures"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
-      "sha256": "2be96ae5855c44fddb8994fa3b13a437fb333bb53e0fb3216036b30b85a7abc0",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "0c751f8056761f9669434b8721f25a5b3dd6a4af8c9d9b779aed9e54d45da619",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1156,14 +1190,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
-      "sha256": "b1cd448476e4b433b8d340231b6496990941d1fe9a695595d399c8e7f744c166",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/[id]/members/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "583567528089bee292acb566ff150a12d95354559f7ea0489c2e667f9af76eb4",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1218,14 +1256,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/route.ts",
-      "sha256": "20186dcdc42bed1f53315da1dd1e5ec68cd485150d7bdb5d431ff65a06d91da0",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/[id]/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "07b55e01d3fdebe0baf23f8a19c176cfe13e79ef82ccf768104948e8dcc3147b",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1280,14 +1322,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/member-search/route.ts",
-      "sha256": "72483d9397980085e26b4c1c588a17331b809afbaa93ed1dd68eb127c05b8886",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/member-search/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "5988977e01b5e1910b24f79ea19a1854a9156ce7023313a55d9d4afdf1230e03",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1322,14 +1368,18 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "Current signed-in users may exact-match active-account email/student-number hashes; input is trimmed and capped at 120 chars, results at ten, self excluded and identifiers masked; no roster mutation or fuzzy/private-field projection."
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "30e95f4b16fdc3892826f5e63dee7f9c54c66a76bd3b90965d0bfc3ca398b483",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/me/award-certificates/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "36e9b872e7a9ff12e8bc176bd327e0dac000f8482ae941226ae913442c354567",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1404,6 +1454,10 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
@@ -1936,8 +1990,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "ae121bc8c749620afcae741fb5dd2760d8c02081bec8fcb368df76f5b1bdc499",
-      "scope": "API #148, 2026-12-09: finite public-read phase durations and a server-generated correlation ID. Inspected the existing handler controls and current-publication checks, which still execute before responses; no added query, cache bypass or body buffering. Generated IDs reach existing error persistence; diagnostic logs omit request URLs, identity, SQL and object keys. Caller-reported source/test evidence, not independent approval or deployment acceptance.",
+      "sha256": "396d1cbc8a4937deb3a88d46256e22232805c1aa3238ff752a15977fc071acaf",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim. 2026-12-10 normal dependency merge: current digest includes unchanged controls and both regression sets; caller-reported source/test evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1992,13 +2046,17 @@
         {
           "file": "tests/unit/public-read-timing.test.ts",
           "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ]
     },
     {
       "entry": "src/app/api/awards/years/[year]/route.ts",
-      "sha256": "621298fbd28c73bb87ccd02155290bafc5aa964f2a453fe2639341d56f5fb568",
-      "scope": "API #148, 2026-12-10: the real Web A-page exposed a missing response ID. The existing public timing wrapper now encloses the unchanged API guard and repository call for A/B summaries; only fixed resource labels, numeric query timing and generated response IDs are added. Existing publication, account, grant, origin, quota, error and no-store rules remain in their original handlers. Source and executable regression evidence, not independent approval or deployment.",
+      "sha256": "4e71cb25879d22d7b9bff3945c8a5328ee1a1fd95afa001536662fb866345695",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim. 2026-12-10 normal dependency merge: current digest includes unchanged controls and both regression sets; caller-reported source/test evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2039,6 +2097,10 @@
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
         },
         {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
+        },
+        {
           "file": "tests/unit/public-read-timing.test.ts",
           "name": "public read diagnostics preserve success, denial, conditional and error responses without disclosing request data"
         },
@@ -2050,8 +2112,8 @@
     },
     {
       "entry": "src/app/api/awards/years/route.ts",
-      "sha256": "153e6eee39b406f2ec74db1f5f002bd684d8e7ad284964c039ed44c88058dacd",
-      "scope": "API #148, 2026-12-10: the real Web A-page exposed a missing response ID. The existing public timing wrapper now encloses the unchanged API guard and repository call for A/B summaries; only fixed resource labels, numeric query timing and generated response IDs are added. Existing publication, account, grant, origin, quota, error and no-store rules remain in their original handlers. Source and executable regression evidence, not independent approval or deployment.",
+      "sha256": "7d9b1426c8b543b348c26c03bde816b379c765c951919d7d9f11c542763c763f",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim. 2026-12-10 normal dependency merge: current digest includes unchanged controls and both regression sets; caller-reported source/test evidence, not independent approval.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2090,6 +2152,10 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         },
         {
           "file": "tests/unit/public-read-timing.test.ts",
@@ -8125,8 +8191,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/awards/route.ts",
-      "sha256": "90702f3f75f099067bef3f285fa7703d3ceba1e0fe76d7368beccdbb4608280b",
-      "scope": "2026-12-04 PR integration against main 3f377131: src/app/api/profiles/[id]/awards/route.ts. Entry source is unchanged; reviewed changed dependencies and retained its method-specific controls and negative tests. The joined current-account/grant snapshot retains active/version/expiry checks; transactional state and object scope remain authoritative. Publication/reference, summary/pagination, bounded JSON, storage metadata and shared processing changes are covered where reachable; the recorded scope is source/negative-test evidence, not independent approval or production acceptance.",
+      "sha256": "c7fd8692299ae8c3ba39581fb7fd5deb099a6b039160cfdaada7a217dc620e22",
+      "scope": "API #156, 2026-12-09: reviewed the shared award repository error propagation change. Public homepage/detail DB, verified-member and DTO conversion failures now reject rather than becoming empty/missing data; public member-table absence also rejects. Existing administrative pre-migration compatibility, guards, object scopes, current publication checks, sorting and DTO projections remain. Additive real PostgreSQL/HTTP fault and recovery evidence; no new grants, schema or deployment, and no independent approval claim.",
       "handlers": {
         "GET": {
           "controls": {
@@ -8169,6 +8235,10 @@
         {
           "file": "tests/unit/rate-limit-batch.test.ts",
           "name": "batch limits reject missing required production configuration and backend/invalid replies"
+        },
+        {
+          "file": "tests/database/public-performance.test.ts",
+          "name": "public award homepage and detail reject database, member and conversion failures instead of empty or missing results"
         }
       ]
     },
@@ -8827,19 +8897,19 @@
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "c77506a9d1bf4ea72100251e27d341b2b3e8330ac2bd2c40562c77aaf6e3e891"
+          "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
         }
       ],
       "consumerTests": [
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "91db939cad61d2eb4ca6edd16744fc7bbfbe3425eaf4d1bc1a4f29ab14354e37"
+          "sha256": "19e88ae9b47e93371cb62cb6fa3fa5a0af073a1a6a09e1e1a4843f2628403510"
         },
         {
           "file": "tests/database/public-performance.test.ts",
           "name": "notice primary-key metadata and asset indexes skip unrelated bodies; legacy multi-image fallback reads each body once",
-          "sha256": "c77506a9d1bf4ea72100251e27d341b2b3e8330ac2bd2c40562c77aaf6e3e891"
+          "sha256": "90724843a2985fe588c34473ec6abc165af04b9f183de7867804943045e06293"
         }
       ],
       "sha256": "059503db009949a3ba7fcaa13b301601424732b23f22e1bc084f58f6fbd34082",
@@ -9006,7 +9076,5 @@
         }
       ]
     }
-  ],
-  "auditExceptions": [],
-  "sastExceptions": []
+  ]
 }

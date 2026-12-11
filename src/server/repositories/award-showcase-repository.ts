@@ -34,7 +34,7 @@ function assertDb() {
 }
 
 /**
- * 按奖状 ID 批量读取获奖成员名字；成员表未迁移时降级为空，不阻断公开展示。
+ * 按奖状 ID 批量读取获奖成员名字；公开读取失败必须抛出，管理视图保留迁移前缺表兼容。
  * - onlyVerified：公开展示只回传核验通过的成员（奖状 approved + 成员 verified）；
  * - 管理员审核视图不传该选项，可见 pending 与 verified 的全部在册成员。
  * - removed（软删除）行在两种视角下都不展示。
@@ -74,7 +74,7 @@ export async function listMemberNamesByAwardIds(
       namesByAward.set(row.awardCertificateId, list);
     }
   } catch (error) {
-    if (!isMissingRelationError(error)) {
+    if (options.onlyVerified || !isMissingRelationError(error)) {
       throw error;
     }
   }
@@ -139,114 +139,42 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
     return [];
   }
 
-  try {
-    const db = getDb();
-    const rows = await db
-      .select({
-        id: awardCertificates.id,
-        userId: awardCertificates.userId,
-        userName: users.name,
-        competitionId: awardCertificates.competitionId,
-        competitionTitle: awardCertificates.competitionTitle,
-        awardScope: awardCertificates.awardScope,
-        awardLevel: awardCertificates.awardLevel,
-        awardLevelText: awardCertificates.awardLevelText,
-        awardYear: awardCertificates.awardYear,
-        imageThumbUrl: awardCertificates.imageThumbUrl,
-        imageUrl: awardCertificates.imageUrl,
-      })
-      .from(awardCertificates)
-      .innerJoin(users, eq(users.id, awardCertificates.userId))
-      .where(
-        and(
-          eq(awardCertificates.status, "approved"),
-          eq(awardCertificates.showOnHomepage, true),
-        ),
-      )
-      .orderBy(
-        asc(awardCertificates.displayOrder),
-        desc(awardCertificates.createdAt),
-      )
-      .limit(limit);
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: awardCertificates.id,
+      userId: awardCertificates.userId,
+      userName: users.name,
+      competitionId: awardCertificates.competitionId,
+      competitionTitle: awardCertificates.competitionTitle,
+      awardScope: awardCertificates.awardScope,
+      awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
+      imageThumbUrl: awardCertificates.imageThumbUrl,
+      imageUrl: awardCertificates.imageUrl,
+    })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId))
+    .where(
+      and(
+        eq(awardCertificates.status, "approved"),
+        eq(awardCertificates.showOnHomepage, true),
+      ),
+    )
+    .orderBy(
+      asc(awardCertificates.displayOrder),
+      desc(awardCertificates.createdAt),
+    )
+    .limit(limit);
 
-    const memberNamesByAward = await listMemberNamesByAwardIds(
-      rows.map((row) => row.id),
-      { onlyVerified: true },
-    );
+  const memberNamesByAward = await listMemberNamesByAwardIds(
+    rows.map((row) => row.id),
+    { onlyVerified: true },
+  );
 
-    return rows
-      .map((row) => ({
-        id: row.id,
-        userId: row.userId,
-        userName: row.userName ?? "匿名",
-        memberNames: memberNamesByAward.get(row.id) ?? [],
-        competitionId: row.competitionId,
-        competitionTitle: row.competitionTitle,
-        awardScope: row.awardScope,
-        awardLevel: row.awardLevel,
-        awardLevelText: row.awardLevelText,
-        awardYear: row.awardYear,
-        imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
-      }))
-      .filter((row) => row.imageUrl);
-  } catch {
-    return [];
-  }
-}
-
-export async function getVisibleAwardById(
-  id: string,
-): Promise<PublicAwardDetail | null> {
-  if (isDemoDataEnabled()) {
-    return null;
-  }
-
-  try {
-    const db = getDb();
-    const rows = await db
-      .select({
-        id: awardCertificates.id,
-        userId: awardCertificates.userId,
-        userName: users.name,
-        competitionId: awardCertificates.competitionId,
-        competitionTitle: awardCertificates.competitionTitle,
-        awardScope: awardCertificates.awardScope,
-        awardLevel: awardCertificates.awardLevel,
-        awardLevelText: awardCertificates.awardLevelText,
-        awardYear: awardCertificates.awardYear,
-        imageThumbUrl: awardCertificates.imageThumbUrl,
-        imageUrl: awardCertificates.imageUrl,
-        imageLargeUrl: awardCertificates.imageLargeUrl,
-        createdAt: awardCertificates.createdAt,
-      })
-      .from(awardCertificates)
-      .innerJoin(users, eq(users.id, awardCertificates.userId))
-      .where(
-        and(
-          eq(awardCertificates.id, id),
-          eq(awardCertificates.status, "approved"),
-        ),
-      )
-      .limit(1);
-
-    const row = rows[0];
-    if (!row) {
-      return null;
-    }
-
-    const imageUrl = normalizeAwardImageUrl(
-      row.imageLargeUrl ?? row.imageUrl ?? row.imageThumbUrl,
-    );
-
-    if (!imageUrl) {
-      return null;
-    }
-
-    const memberNamesByAward = await listMemberNamesByAwardIds([row.id], {
-      onlyVerified: true,
-    });
-
-    return {
+  return rows
+    .map((row) => ({
       id: row.id,
       userId: row.userId,
       userName: row.userName ?? "匿名",
@@ -257,15 +185,81 @@ export async function getVisibleAwardById(
       awardLevel: row.awardLevel,
       awardLevelText: row.awardLevelText,
       awardYear: row.awardYear,
-      imageUrl,
-      imageLargeUrl: row.imageLargeUrl
-        ? normalizeAwardImageUrl(row.imageLargeUrl)
-        : null,
-      createdAt: row.createdAt.toISOString(),
-    };
-  } catch {
+      imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
+    }))
+    .filter((row) => row.imageUrl);
+
+}
+
+export async function getVisibleAwardById(
+  id: string,
+): Promise<PublicAwardDetail | null> {
+  if (isDemoDataEnabled()) {
     return null;
   }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: awardCertificates.id,
+      userId: awardCertificates.userId,
+      userName: users.name,
+      competitionId: awardCertificates.competitionId,
+      competitionTitle: awardCertificates.competitionTitle,
+      awardScope: awardCertificates.awardScope,
+      awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
+      imageThumbUrl: awardCertificates.imageThumbUrl,
+      imageUrl: awardCertificates.imageUrl,
+      imageLargeUrl: awardCertificates.imageLargeUrl,
+      createdAt: awardCertificates.createdAt,
+    })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId))
+    .where(
+      and(
+        eq(awardCertificates.id, id),
+        eq(awardCertificates.status, "approved"),
+      ),
+    )
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+
+  const imageUrl = normalizeAwardImageUrl(
+    row.imageLargeUrl ?? row.imageUrl ?? row.imageThumbUrl,
+  );
+
+  if (!imageUrl) {
+    return null;
+  }
+
+  const memberNamesByAward = await listMemberNamesByAwardIds([row.id], {
+    onlyVerified: true,
+  });
+
+  return {
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName ?? "匿名",
+    memberNames: memberNamesByAward.get(row.id) ?? [],
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    awardScope: row.awardScope,
+    awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
+    imageUrl,
+    imageLargeUrl: row.imageLargeUrl
+      ? normalizeAwardImageUrl(row.imageLargeUrl)
+      : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+
 }
 
 export async function listApprovedAwardsForGallery(): Promise<
