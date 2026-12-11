@@ -1911,6 +1911,16 @@ test("public image DTOs normalize legacy origins, serve source bytes and reject 
     const response=await request(url); assert.equal(response.status,200); assertSecurity(response);
     assert.equal(response.headers.get("content-type"),"image/png"); assert.equal(response.headers.get("cache-control"),"public, max-age=0, must-revalidate");
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+    const tag = response.headers.get("etag"); assert.ok(tag);
+    const cached = await request(url, { headers: { "if-none-match": `"other,opaque", ${tag}` } });
+    assert.equal(cached.status, 304); assert.equal((await cached.arrayBuffer()).byteLength, 0);
+    assert.equal(cached.headers.get("etag"), tag);
+    assert.equal(cached.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+    const timing = cached.headers.get("server-timing") ?? "";
+    if (webDirectory) assert.match(timing, /, bff;dur=\d+(?:\.\d+)?$/);
+    assert.match(webDirectory ? timing.replace(/, bff;dur=\d+(?:\.\d+)?$/, "") : timing, /^api;dur=\d+(?:\.\d+)?(?:, (?:data|query|assets|eligibility|storage);dur=\d+(?:\.\d+)?)*$/);
+    const invalid = await request(url, { headers: { "if-none-match": `*, ${tag}` } });
+    assert.equal(invalid.status, 200); assert.deepEqual(Buffer.from(await invalid.arrayBuffer()), bytes);
     if(webDirectory) { const preview=await fetch(previewOrigin+url,{headers:{cookie:studentCookie,"x-forwarded-for":"127.0.0.1"}}); assert.equal(preview.status,200); assert.equal(preview.headers.get("set-cookie"),null); assert.deepEqual(Buffer.from(await preview.arrayBuffer()),bytes); }
   }
   assert.equal((await request(clubData.coverImage)).status,404);
@@ -2264,8 +2274,16 @@ test("public asset byte reads reject stored objects above the upload budget and 
     const recovered = await apiRequest(asset);
     assert.equal(recovered.status, 200);
     assert.deepEqual(Buffer.from(await recovered.arrayBuffer()), png);
+    const tag = recovered.headers.get("etag"); assert.ok(tag);
+    const conditional = () => request(asset, { headers: { "if-none-match": tag } });
+    assert.equal((await conditional()).status, 304);
+    await pool.query("ALTER TABLE award_certificate RENAME COLUMN updated_at TO unavailable_conditional_version");
+    try { assert.equal((await conditional()).status, 503, "a cached representation cannot hide DB failure"); }
+    finally { await pool.query("ALTER TABLE award_certificate RENAME COLUMN unavailable_conditional_version TO updated_at"); }
+    assert.equal((await conditional()).status, 304);
     await pool.query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
     assert.equal((await apiRequest(asset)).status, 404);
+    assert.equal((await conditional()).status, 404);
   } finally {
     await pool.query("DELETE FROM award_certificate WHERE id=$1", [id]);
     await pool.query("DELETE FROM competition WHERE id=$1", [competition]);

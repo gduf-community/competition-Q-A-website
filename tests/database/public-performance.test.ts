@@ -127,6 +127,23 @@ test("notice primary-key metadata and asset indexes skip unrelated bodies; legac
     afterHead = async () => { await pool.query("UPDATE competition_notice SET status='withdrawn' WHERE id=$1", [id]); };
     assert.equal((await assetGET(request("GET", tag))).status, 404); assert.equal(reads, 2);
     await pool.query("UPDATE competition_notice SET status='published' WHERE id=$1", [id]); afterHead = async () => {};
+    const current = await assetGET(request()); assert.equal(current.status, 200);
+    const currentTag = current.headers.get("etag")!;
+    for (const condition of [currentTag.replace(/^W\//, ""), `"other,opaque", ${currentTag}`, `, ${currentTag}, ,`, "*"]) {
+      const bodyReads: number = reads;
+      const cached = await assetGET(request("GET", condition));
+      assert.equal(cached.status, 304, condition);
+      assert.equal((await cached.arrayBuffer()).byteLength, 0);
+      assert.equal(cached.headers.get("etag"), currentTag);
+      assert.equal(reads, bodyReads, "valid304 must not read the OSS body");
+    }
+    for (const condition of [`*, ${currentTag}`, `"unclosed, ${currentTag}`, `${currentTag} garbage`, `w/${currentTag.replace(/^W\//, "")}`, `"bad tag", ${currentTag}`, `${currentTag}, invalid`]) {
+      const bodyReads: number = reads;
+      const fresh = await assetGET(request("GET", condition));
+      assert.equal(fresh.status, 200, "invalid conditional list: " + condition);
+      assert.deepEqual(Buffer.from(await fresh.arrayBuffer()), png);
+      assert.equal(reads, bodyReads + 1);
+    }
     // Exclude unrelated draft body from this legacy per-request grouping check.
     await pool.query("DELETE FROM competition_notice WHERE title='unrelated'");
     await pool.query("DELETE FROM rich_text_asset_projection WHERE content_storage_key=$1", [stored.storageKey]);

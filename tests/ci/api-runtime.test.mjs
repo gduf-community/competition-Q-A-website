@@ -64,6 +64,18 @@ test("API staging rejects imports from another runtime or artifact", () => {
   }
 });
 
+test("asset browser verification rejects missing or non-disposable configuration before starting services", () => {
+  const env = { ...process.env, TEST_WEB_DIRECTORY: process.cwd(), TEST_BROWSER_EXECUTABLE: process.execPath };
+  for (const database of ["", "postgresql://synthetic:do-not-print@example.invalid/remote_test", "postgresql://postgres@127.0.0.1/production", "postgresql://postgres@127.0.0.1/local_test?options=unsafe"]) {
+    const result = spawnSync(process.execPath, ["scripts/verify-asset-cache-browser.mjs"], {
+      env: { ...env, TEST_DATABASE_URL: database }, encoding: "utf8", windowsHide: true,
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /explicit loopback/);
+    assert.doesNotMatch(result.stderr, /do-not-print|example.invalid/);
+  }
+});
+
 test("asset resource profiler refuses unknown options, remote fixtures and credential URLs before I/O", () => {
   for (const args of [["--unknown"], ["--baseline-directory", "relative"], ["--worker", process.cwd(), "https://example.invalid", "2"], ["--worker", process.cwd(), "http://synthetic:do-not-print@127.0.0.1", "2"], ["--worker", process.cwd(), "http://127.0.0.1", "1000000"]]) {
     const result = spawnSync(process.execPath, ["scripts/asset-read-performance.mjs", ...args], { encoding: "utf8", windowsHide: true });
