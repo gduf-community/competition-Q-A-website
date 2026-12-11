@@ -11494,7 +11494,7 @@
     },
     {
       "entry": "scripts/release-ecs.mjs",
-      "sha256": "fdbd6ed2375dbfe65089fe2d80c4bfd5a6593c995c16fb1e6bab5bcc109f9adc",
+      "sha256": "1185ea56929a9d57402c8e4ea5510d1acc5e43ca5591be3a26f3ce2d279c18de",
       "scope": "Offline API builder. It checks the toolchain and a clean candidate before building with an allowlisted environment.",
       "controls": {
         "authentication": "not-applicable: Service identity and signed-in sessions are checked when the application handles requests.",
@@ -11514,13 +11514,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline build rejects the previous Node before invoking build tools",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/ecs/start-runtime.mjs",
-      "sha256": "101e989a7fa2df24d092413cf0bc36b7241e26d112b3e2ed2c0dff1ae55215fd",
+      "sha256": "a3d236bff9cbd004a710e2655deb07c885eb233b00297f91fa0b016a58d9b49b",
       "scope": "API startup validates runtime configuration before binding the application to loopback.",
       "controls": {
         "authentication": "not-applicable: Service identity and signed-in sessions are checked when the application handles requests.",
@@ -11540,13 +11540,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "API launcher rejects the previous Node before starting the server",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "scripts/verify-runtime-pair.mjs",
-      "sha256": "18fdd2ccbc5ed99703e3fff5e71a462d4d6279875f7256cb14eb5236198a8643",
+      "sha256": "8aba576164eb70d08e80fb86fbdf446829ae229d65be2743b0da89b29b8a53bf",
       "scope": "The local verifier compares both trusted SHAs, reciprocal companion fields, platform, runtime and payload digests.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11566,13 +11566,13 @@
         {
           "file": "tests/ci/runtime-pair.test.mjs",
           "name": "pair verification rejects the previous Node on either side",
-          "sha256": "5b5699c20892e867ada41943780ede3b25ab0d78f1a74f1dba6f9190d78dd42e"
+          "sha256": "b74ce229650fde09770357e42443c3286fd0f94bcfd938b6ccdd0341026bab53"
         }
       ]
     },
     {
       "entry": "deploy/release/release-plan.mjs",
-      "sha256": "9e0b4e56824e63e73a6d20121207e6773689f651c5ffa6bb1fd111136097784d",
+      "sha256": "bd678662deee31b273dd248b0985975f30a1254e94539058b6d67de839734698",
       "scope": "Planning validates artifact size, manifest identity, reciprocal hashes and the migration allowlist; execution stays disabled.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11592,13 +11592,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/deliver-pair.mjs",
-      "sha256": "b019d469a665d2f95f635bbac78b9a0ca64aef252464d45438e84406dd0bdf43",
+      "sha256": "9addf9789247ed306f3cf4f803f48a960a3ff0508dc9ed87d9f6700026164509",
       "scope": "The trusted delivery job checks administrator identity, source ancestry and the exact four-file boundary before upload.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11618,13 +11618,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/upload-pair.mjs",
-      "sha256": "b17c2c8c07e818d6fbbaa581ef8e80118a4fe3443377dca099916cd1390794de",
+      "sha256": "53e820ae074f24639627ba8c45bf954769c4dec413b851c7ca836585bf8fe980",
       "scope": "The upload-only role delivers verified bytes after rechecking the persisted plan and request identity.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11644,13 +11644,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/execution-contract.mjs",
-      "sha256": "2c86fdef454cc90324b0dfe118f3b46eb2961d6279403abc5945548d5fdc3e8a",
+      "sha256": "33ea74110dc71e14d16a978c19a0ad29b422fb9831eca1a85f31939e6b542393",
       "scope": "The offline transaction exercise checks request-bound proofs and rejects replay. executeProduction rejects every caller.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11670,13 +11670,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/first-update-contract.mjs",
-      "sha256": "33d12a699ec64f06183cdc778015a1af16d2a4c845bbe22401376860608b4897",
+      "sha256": "f5b422489e46a453437f5edd549099bd6b4dfa8b1bf29b5f281e5cdc8b86dbcb",
       "scope": "The one-shot helper contract restricts the target, exact source pair and SQL digests to the fixed first-update inventory.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11696,13 +11696,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/production-adapters.mjs",
-      "sha256": "92f6f41becfc0c8f06a5b2dc7d5188bd73a35889dafbf86d2e6f622a91e875c8",
+      "sha256": "ddad9601c4195fbd57987f027e2e52c791556b90d799b4dce002bc28d58d6fcc",
       "scope": "The unwired adapter protocol checks approval identity, phase proofs, helper results and rollback eligibility.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11722,13 +11722,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/execution-contract.test.mjs",
-      "sha256": "96d259619ddf4d18db91bd848bdff5a1babe06f4e46b74b7e695f0d39d523eca",
+      "sha256": "c270f31eb0db6274e0389669e5985425ffd340cca7ff11841b96207565cd0e51",
       "scope": "The execution-contract suite exercises release controls with local fixtures and explicit negative assertions.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11748,13 +11748,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/first-update-contract.test.mjs",
-      "sha256": "a2bfbf15ee4aba5929b5d604eec31872e8aa84b90bf37e9cd9cff665f58b84ba",
+      "sha256": "a4c431b2b6094aabb7a498fba7fa13dcb936e0f6949579cb6715b0aba86c710b",
       "scope": "The first-update-contract suite exercises release controls with local fixtures and explicit negative assertions.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11774,13 +11774,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/isolation.test.mjs",
-      "sha256": "ea9ae1d2a6b800eb3bcf41d33f8204de653c1d0158bac9de60a26a5f4362ec4e",
+      "sha256": "3490564936029335a43d5ff8ecec01faacc8682c6476395d2ca9e7ad4f4951ee",
       "scope": "The isolation suite exercises release controls with local fixtures and explicit negative assertions.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11800,13 +11800,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/offline-flow.test.mjs",
-      "sha256": "18301750c022284440d33ad5532d06c5f12af334d7558ed4567c06130cf37fea",
+      "sha256": "f70a7d5845a412e716eafb30330f3fcfffe1d85b92113da0173b63e8dd3a5e52",
       "scope": "The offline-flow suite exercises release controls with local fixtures and explicit negative assertions.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11826,13 +11826,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/production-adapters.test.mjs",
-      "sha256": "e95dec27ca8855016e62c76f19aeb948018bcf86fd6879868e885868c9354b34",
+      "sha256": "88f2db807b392bb5455a4c5abdc159f54b7979cdf51d5495908abd27230f8ef7",
       "scope": "The production-adapters suite exercises release controls with local fixtures and explicit negative assertions.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11852,13 +11852,13 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
     {
       "entry": "deploy/release/release-plan.test.mjs",
-      "sha256": "911092a372a028cf9d40eb70583c1f4eb70443c45f2e92a3c2f11fba38ccf529",
+      "sha256": "3110734dd1d71face76af8cc52e8368f9905d0c96e4043c516a98e7662cc0fc8",
       "scope": "The release-plan suite exercises release controls with local fixtures and explicit negative assertions.",
       "controls": {
         "authentication": "not-applicable: The entry exposes no application login or cookie authentication endpoint.",
@@ -11878,7 +11878,7 @@
         {
           "file": "tests/ci/ecs-node-version.test.mjs",
           "name": "offline release contracts reject invalid artifacts and exercise gated transitions",
-          "sha256": "86a98b705b6d4984e0ec61fce5367a32e8f8026200f1acefa4c4b2fd7342d319"
+          "sha256": "51479519b32d8562cac9a234cd9490c1ad928d3ba461f0ef9984555fb83720c9"
         }
       ]
     },
