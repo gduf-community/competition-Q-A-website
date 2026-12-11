@@ -1,5 +1,5 @@
-import type { AwardStatus, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
-export type { AwardStatus, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
+import type { AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
+export type { AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { getDb, type Database } from "@/lib/db/client";
@@ -24,6 +24,12 @@ interface AwardReviewFilters {
 function normalizeAwardImageUrl(value?: string | null) {
   if (!value) return "";
   return normalizeUploadPublicUrl(value) ?? value;
+}
+
+/** Only existing keys are candidates; public DTO resolution must still qualify each URL. */
+export function buildAwardImageSources(row: { imageThumbUrl?: string | null; imageUrl?: string | null; imageLargeUrl?: string | null }): AwardImageSource[] {
+  return ([[320, row.imageThumbUrl], [960, row.imageUrl], [1920, row.imageLargeUrl]] as const)
+    .flatMap(([maxDimension, value]) => value ? [{ maxDimension, imageUrl: normalizeAwardImageUrl(value) }] : []);
 }
 
 function assertDb() {
@@ -154,6 +160,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
         awardYear: awardCertificates.awardYear,
         imageThumbUrl: awardCertificates.imageThumbUrl,
         imageUrl: awardCertificates.imageUrl,
+        imageLargeUrl: awardCertificates.imageLargeUrl,
       })
       .from(awardCertificates)
       .innerJoin(users, eq(users.id, awardCertificates.userId))
@@ -187,6 +194,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
         awardLevelText: row.awardLevelText,
         awardYear: row.awardYear,
         imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
+        imageSources: buildAwardImageSources(row),
       }))
       .filter((row) => row.imageUrl);
   } catch {
@@ -258,6 +266,7 @@ export async function getVisibleAwardById(
       awardLevelText: row.awardLevelText,
       awardYear: row.awardYear,
       imageUrl,
+      imageSources: buildAwardImageSources(row),
       imageLargeUrl: row.imageLargeUrl
         ? normalizeAwardImageUrl(row.imageLargeUrl)
         : null,
