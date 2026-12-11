@@ -452,8 +452,8 @@
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/review/route.ts",
-      "sha256": "a88e5fc7bc2da07590aa5d39ff4546f68ddc7464bd985417603256d95c1a6f36",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "65ff806308bb1a46e71652fa5f7070c25f973c0e58d002af777de7b3e48f8fde",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -500,15 +500,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/review/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/[id]/route.ts",
-      "sha256": "fa3aeba1924be5f2572e3913834d6b831e1722c2afbde818a87b01d32d9629f4",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "30b53a4092f582cf987275d7647dc9cc38d15bc2a9a32869e08229b475f9e35c",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "PATCH": {
           "controls": {
@@ -571,15 +576,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/admin/award-certificates/route.ts",
-      "sha256": "2e035df0d819e4a289c539b5e99779940f00c7f0e61b1af0ea1a75f4e0219fbb",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "acdfd9c8da7a438e74397fbab1a04a34df00254ede9fdab3d06cb5cb14942318",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -626,15 +636,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current administrator role plus competition scope for src/app/api/admin/award-certificates/route.ts"
     },
     {
       "entry": "src/app/api/awards/[id]/route.ts",
-      "sha256": "3cfc9bdda1efc61246b5e50f1a3235b586b77afcf4fd5c1f4a469020cd1e5d94",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "9a3726fc6b210048349bdd2514bd7a9ad2657780d9273bbe1403a9d4996b54ae",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -685,15 +700,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "one currently approved certificate and verified members, with each emitted asset separately qualified"
     },
     {
       "entry": "src/app/api/awards/route.ts",
-      "sha256": "3dd86fec3b48ba56b5585d840db2e60fffb6816a8511cee57bd6039d578ec77f",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "6c27bb89c20a4b911c9edb0353d95246c40221cb229fca1433bf6beeff75d8c0",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -752,7 +772,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "approved award gallery; verified member names; final current-approved ID check after all asset reads; 100-bucket sequential queries and no identity cache"
@@ -961,7 +986,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "public competition showcase, published experiences and public honors, preserving hidden-competition denial"
@@ -1074,15 +1099,15 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "active public hall-of-fame DTO with existing profile visibility switches, followed by current asset qualification"
     },
     {
       "entry": "src/app/api/homepage/route.ts",
-      "sha256": "98a6c635747bc28ced4aa41835333813f4637a5f03333bd8b83b2bec1064714a",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "c8277acfa295a67ea5c82dc807d0b6101afd466068adef0961298427434856c0",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1133,15 +1158,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "up to six featured competitions and existing bounded showcase/person slices; view_home retains per-request identity and after logging"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts",
-      "sha256": "73663b25ad9b28a3812a0251d61c5774945d42431211711ae0962bcdf103f785",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "74318ab65c14cf85b18d5e26a4c1289f87aaf3f9c19ba26fd955e11ab484d3c0",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1180,15 +1210,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/[memberId]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/members/route.ts",
-      "sha256": "9e000b12f3392b7f4523ac0e78c73f858a72ffc3424e2000f3b4c22b38089a2f",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "5411d47db06ed3a4086454ae00d01cca081b73ef18e369087fccca948ca9f220",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1247,15 +1282,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/members/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/[id]/route.ts",
-      "sha256": "eaddcc267fde72ef957fa7e290fa771fa774134f313d25d7ffb1f50d5a6a373f",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "fbdffd6d765805f9267067d1d7eeb50b63048ff8190a74493fc67d40924035a7",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "DELETE": {
           "controls": {
@@ -1314,15 +1354,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/[id]/route.ts"
     },
     {
       "entry": "src/app/api/me/award-certificates/member-search/route.ts",
-      "sha256": "1c4f12e82079e43fffed4db654f290c114036355e95661a7eb641f9999f80148",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "f0ae90cf08f368903e7f72ba89d478c7f110b03df80c401a9b6cdae1f4191b9f",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -1361,15 +1406,20 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "Current signed-in users may exact-match active-account email/student-number hashes; input is trimmed and capped at 120 chars, results at ten, self excluded and identifiers masked; no roster mutation or fuzzy/private-field projection."
     },
     {
       "entry": "src/app/api/me/award-certificates/route.ts",
-      "sha256": "569a75c7c15520a8c271b18f1219706e3e2bf6b87ec62113dff975863ae6bfde",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "093a4a28b8a1e7df9e3167522917151d821439f0585642e402710208a4de54ff",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "POST": {
           "controls": {
@@ -1453,7 +1503,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing current account, owner/verified-member object binding and exact active-account lookup for src/app/api/me/award-certificates/route.ts"
@@ -1500,7 +1555,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "published, non-expired notice feed with existing parsed limit capped at 100; draft content excluded"
@@ -1675,7 +1730,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "one published experience belonging to the requested public profile; current cover/rich-text asset qualification"
@@ -1730,7 +1785,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "active public person and published experiences with avatar/college/title privacy switches retained"
@@ -1926,7 +1981,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "existing scope- and object-authorized upload/download transport; public qualification or current private identity, canonical keys, actual multipart limits and MIME checks"
@@ -1995,8 +2050,8 @@
     },
     {
       "entry": "src/app/api/awards/years/[year]/[competitionId]/route.ts",
-      "sha256": "c4af0c1b4a4cb94964741b4cf8e842288f20919bf054a0c62ac43133b364375b",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "005093a57f8b780675c2363952ebe9ddbf67eb88f9d944cbb9d461ad7fa8a2c4",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2051,14 +2106,19 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
     {
       "entry": "src/app/api/awards/years/[year]/route.ts",
-      "sha256": "20ccaf886e8a68f7e429ce8826181056c7aaa7035b265379c19cbb7422bc8c55",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "cc9b49bd044f79191002eb9377bb3f1d645668a61839be54ed74d85e62b7a916",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2101,14 +2161,19 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
     {
       "entry": "src/app/api/awards/years/route.ts",
-      "sha256": "a81e53be4559b22d2bb3a67254d07805c79b4f379886aacd9d753a2930f48389",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "8388b443386c894c5b458b41d41b19e4bb14249c1eaedb7965a4902306160837",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -2151,7 +2216,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -3778,7 +3848,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "admin hall list: additive display-snapshot fields only; existing manual GET guard and POST withApiGuard unchanged"
@@ -3874,7 +3944,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "admin hall detail: additive display-snapshot fields only; existing manual GET guard and guarded writes unchanged"
@@ -3986,7 +4056,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ],
       "reviewNotes": "me hall: session-scoped own entry; A1 adds no new fields to the self-service response and no new state transition"
@@ -4162,7 +4232,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4216,7 +4286,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4270,7 +4340,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4340,7 +4410,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4410,7 +4480,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4460,7 +4530,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4542,7 +4612,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4592,7 +4662,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4642,7 +4712,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4708,7 +4778,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4770,7 +4840,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -4836,7 +4906,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -5503,7 +5573,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -5545,7 +5615,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -5592,7 +5662,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -5639,7 +5709,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -5686,7 +5756,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -7803,7 +7873,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -7866,7 +7936,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -8323,8 +8393,8 @@
     },
     {
       "entry": "src/app/api/profiles/[id]/awards/route.ts",
-      "sha256": "bacdcc1f38e3a641e74062f1f681c8ead7d0d32b2a6c3795edb8abdc405bcdcf",
-      "scope": "2026-12-10 Web #182 companion: reviewed the current closure after adding optional existing 320/960/1920 imageSources to public award DTOs and their type contracts. Candidate rows remain the current selected page (at most 24), homepage selection or one detail; no key/version is derived. Every nested imageUrl passes the unchanged resolvePublicAssetUrls qualification/version path and current final eligibility checks. Other entries are affected through shared award/profile imports; request handlers, method-specific controls, grants, mutations, MIME/pixel limits and private upload policies are unchanged. Existing negative evidence remains mandatory, and the extended real HTTP consumer checks all candidate bytes, shared C/D qualified URLs, stale versions and withdrawal. This is source/test evidence, not independent approval or OSS acceptance.",
+      "sha256": "8fc757789ba607a5a3789e6776ffb46d2d979cbaf244554f0be96b584b9f0738",
+      "scope": "2026-12-10 Web #64 companion: reviewed the current dependency closure after making getVisibleAwardById distinguish invalid/missing records from database errors. UUID shape is rejected before DB access; existing approved/user/image/member policy is unchanged, including missing-member-table compatibility. Genuine DB/member failures now reach the unchanged guarded 500 response rather than being misreported as 404. No extra competition join, grants, storage, caching or mutation rule. Extended real layered HTTP keeps malformed/missing IDs at 404 and checks that a missing award table produces guarded data errors for A/B/C/D. Existing refusal and withdrawal evidence remains required; this source/test record is not independent approval or production acceptance.",
       "handlers": {
         "GET": {
           "controls": {
@@ -8371,7 +8441,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "public image DTOs normalize legacy origins, serve source bytes and reject stale versions",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
+        },
+        {
+          "file": "tests/runtime/security-http.test.ts",
+          "name": "layered awards HTTP reconciles years, filters, bounded pages and revocation through the paired Web",
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         }
       ]
     },
@@ -9047,7 +9122,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "8ffad03db54fb8675f3c4196b2c5d5bbc31eb6b768b3e7ef89bee4d23e11d7dd"
+          "sha256": "fdb2fd4de82ad558bbe9f2372ac9659f51d3f23dd038c608b02b4e7bc38d9160"
         },
         {
           "file": "tests/database/public-performance.test.ts",

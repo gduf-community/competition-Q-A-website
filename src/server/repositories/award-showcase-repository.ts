@@ -205,76 +205,73 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
 export async function getVisibleAwardById(
   id: string,
 ): Promise<PublicAwardDetail | null> {
-  if (isDemoDataEnabled()) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || isDemoDataEnabled()) {
     return null;
   }
 
-  try {
-    const db = getDb();
-    const rows = await db
-      .select({
-        id: awardCertificates.id,
-        userId: awardCertificates.userId,
-        userName: users.name,
-        competitionId: awardCertificates.competitionId,
-        competitionTitle: awardCertificates.competitionTitle,
-        awardScope: awardCertificates.awardScope,
-        awardLevel: awardCertificates.awardLevel,
-        awardLevelText: awardCertificates.awardLevelText,
-        awardYear: awardCertificates.awardYear,
-        imageThumbUrl: awardCertificates.imageThumbUrl,
-        imageUrl: awardCertificates.imageUrl,
-        imageLargeUrl: awardCertificates.imageLargeUrl,
-        createdAt: awardCertificates.createdAt,
-      })
-      .from(awardCertificates)
-      .innerJoin(users, eq(users.id, awardCertificates.userId))
-      .where(
-        and(
-          eq(awardCertificates.id, id),
-          eq(awardCertificates.status, "approved"),
-        ),
-      )
-      .limit(1);
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: awardCertificates.id,
+      userId: awardCertificates.userId,
+      userName: users.name,
+      competitionId: awardCertificates.competitionId,
+      competitionTitle: awardCertificates.competitionTitle,
+      awardScope: awardCertificates.awardScope,
+      awardLevel: awardCertificates.awardLevel,
+      awardLevelText: awardCertificates.awardLevelText,
+      awardYear: awardCertificates.awardYear,
+      imageThumbUrl: awardCertificates.imageThumbUrl,
+      imageUrl: awardCertificates.imageUrl,
+      imageLargeUrl: awardCertificates.imageLargeUrl,
+      createdAt: awardCertificates.createdAt,
+    })
+    .from(awardCertificates)
+    .innerJoin(users, eq(users.id, awardCertificates.userId))
+    .where(
+      and(
+        eq(awardCertificates.id, id),
+        eq(awardCertificates.status, "approved"),
+      ),
+    )
+    .limit(1);
 
-    const row = rows[0];
-    if (!row) {
-      return null;
-    }
-
-    const imageUrl = normalizeAwardImageUrl(
-      row.imageLargeUrl ?? row.imageUrl ?? row.imageThumbUrl,
-    );
-
-    if (!imageUrl) {
-      return null;
-    }
-
-    const memberNamesByAward = await listMemberNamesByAwardIds([row.id], {
-      onlyVerified: true,
-    });
-
-    return {
-      id: row.id,
-      userId: row.userId,
-      userName: row.userName ?? "匿名",
-      memberNames: memberNamesByAward.get(row.id) ?? [],
-      competitionId: row.competitionId,
-      competitionTitle: row.competitionTitle,
-      awardScope: row.awardScope,
-      awardLevel: row.awardLevel,
-      awardLevelText: row.awardLevelText,
-      awardYear: row.awardYear,
-      imageUrl,
-      imageSources: buildAwardImageSources(row),
-      imageLargeUrl: row.imageLargeUrl
-        ? normalizeAwardImageUrl(row.imageLargeUrl)
-        : null,
-      createdAt: row.createdAt.toISOString(),
-    };
-  } catch {
+  const row = rows[0];
+  if (!row) {
     return null;
   }
+
+  const imageUrl = normalizeAwardImageUrl(
+    row.imageLargeUrl ?? row.imageUrl ?? row.imageThumbUrl,
+  );
+
+  if (!imageUrl) {
+    return null;
+  }
+
+  const memberNamesByAward = await listMemberNamesByAwardIds([row.id], {
+    onlyVerified: true,
+  });
+
+  return {
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName ?? "匿名",
+    memberNames: memberNamesByAward.get(row.id) ?? [],
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    awardScope: row.awardScope,
+    awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
+    imageUrl,
+    imageSources: buildAwardImageSources(row),
+    imageLargeUrl: row.imageLargeUrl
+      ? normalizeAwardImageUrl(row.imageLargeUrl)
+      : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+
 }
 
 export async function listApprovedAwardsForGallery(): Promise<
