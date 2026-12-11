@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { validateApiRuntimeEnv } from "./api-runtime-env.mjs";
 validateApiRuntimeEnv();
-if (process.version !== "v22.23.5") throw new Error("Runtime requires Node.js 22.23.5.");
+if (process.version !== "v22.24.0") throw new Error("Runtime requires Node.js 22.24.0.");
 const root = path.dirname(fileURLToPath(import.meta.url));
 // Loopback only. Reverse proxy / service isolation remains an explicit host-side operation.
 const child = spawn(process.execPath, [path.join(root, "build/api/server.js")], {

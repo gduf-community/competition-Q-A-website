@@ -12,7 +12,7 @@ API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运�
 
 [workflow](../.github/workflows/ci.yml)响应批准的 `pull_request_review` 或 `workflow_dispatch`。批准事件核对review提交、事件head/base与当前live PR一致，所有checkout、产物与 `CI approved` 状态绑定批准的精确HEAD；新提交不能沿用旧批准。手动 `base_sha` 填完整40位SHA做模块影响分析，留空检查全部模块。保留 plan、modules、quality、build、database，安全检查分别由 security-inheritance、dependency-audit、secret-scanning 和 sast 执行；`CI required` 要求全部成功。
 
-固定 Node.js 22.23.5、pnpm 10.34.5，冻结唯一锁文件。`pnpm run ci` 执行 lint/API 边界、typecheck、权限/单元/CI 规则回归与 API build；模块矩阵检查登记的后端源码与专项测试。
+固定 Node.js 22.24.0、pnpm 10.34.5，冻结唯一锁文件。`pnpm run ci` 执行 lint/API 边界、typecheck、权限/单元/CI 规则回归与 API build；模块矩阵检查登记的后端源码与专项测试。
 
 2026-12-02：quality checkout 保留完整 Git 历史，lint 的模块检查以 plan 核准的 `base_sha` 为 `CI_BASE_SHA`，分别读取 base/head 源码与各自模块归属，拒绝任何新增且处于循环中的模块依赖；即使修改 dependsOn、或两模块已处于同一存量 SCC，也不能新增成环依赖。本地未设置比较基线时使用 HEAD。该检查包括纯类型、重导出和字面量动态 import，允许删除存量循环及新增无环依赖；未宣称已消除存量循环或建立不可绕过的分支保护。
 
