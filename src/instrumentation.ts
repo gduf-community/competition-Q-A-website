@@ -10,5 +10,7 @@ export async function register() {
     observeDatabasePool();
     const { startSecurityRuleProcessor } = await import("@/server/services/security-rule-engine");
     startSecurityRuleProcessor();
+    const { startTeamNotificationDelivery } = await import("@/server/services/team-notification-service");
+    startTeamNotificationDelivery();
   }
 }
