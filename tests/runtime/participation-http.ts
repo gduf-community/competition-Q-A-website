@@ -310,3 +310,24 @@ test("participation HTTP returns bounded service failures on blocked facts and r
   assert.equal(recovered.status, 200);
   assert.equal((await recovered.json()).competition.counts.participantCount, 1);
 });
+
+test("participation HTTP compares a whole authorized selection without returning student data", async () => {
+  const { one, two, empty, owner, student } = await analyticsFixture();
+  const viewer = await piiOperator([{role: "analytics_viewer"}]);
+  const scoped = await piiOperator([{role: "competition_admin", competitionId: one}]);
+  const compare = async (ids: string[], status: number, cookie = viewer.cookie) => {
+    const response = await apiRequest("/api/admin/analytics/compare?ids=" + ids.join(","), { headers: { cookie } });
+    assertSecurity(response, true);
+    assert.equal(response.status, status);
+    const text = await response.text();
+    assert.doesNotMatch(text, new RegExp([owner, student.name, "participant_key", "@example.invalid"].join("|")));
+    return JSON.parse(text);
+  };
+  const result = await compare([one, two, empty], 200);
+  assert.deepEqual(result.competitions.map((c: { counts: { participantCount: number } }) => c.counts.participantCount), [1, 1, 0]);
+  assert.equal(result.competitions[2].coverage.history, "partial");
+  assert.equal(result.competitions[1].lifecycle.at(-1).fraction, 1);
+  await compare([one, two], 403, scoped.cookie);
+  await compare([one, one], 400);
+  await compare(Array.from({length: 11}, () => randomUUID()), 400);
+});

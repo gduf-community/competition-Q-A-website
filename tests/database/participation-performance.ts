@@ -15,20 +15,25 @@ import { getParticipationCompetitions, participationSnapshot, type Participation
 import { getParticipationTrend } from "@/server/repositories/participation-trend";
 import { participationAccess } from "@/server/services/participation-service";
 
-async function seed(pool: Pool, id: string, size: number) {
+export async function seed(pool: Pool, id: string, size: number, sharedFrom?: string, overlap = 0) {
   await pool.query(`WITH students AS (
     INSERT INTO "user"(id,name,email,email_verified,analytics_student_kind,grade,major)
     SELECT gen_random_uuid(),'fixture',gen_random_uuid()||'@example.invalid',now(),'student',
       (2021+i%4)::text,'group-'||(i%11) FROM generate_series(1,$2::int) i RETURNING id,grade,major
   ), grants AS (
     INSERT INTO role_assignment(user_id,role,scope_type) SELECT id,'student_user','global' FROM students
+  ), entrants AS (
+    SELECT id,grade,major FROM students
+    UNION ALL
+    (SELECT u.id,u.grade,u.major FROM "user" u JOIN registration r ON r.applicant_user_id=u.id
+      WHERE r.competition_id=$3::uuid ORDER BY u.id LIMIT $4)
   ), entries AS (
     INSERT INTO registration(registration_no,competition_id,applicant_user_id,apply_mode,status,revision_no,
       form_version_id,submitted_at,applicant_snapshot_json)
     SELECT replace(gen_random_uuid()::text,'-',''),f.competition_id,s.id,'team','submitted',1,v.id,
       '2025-04-02T00:00Z'::timestamptz+interval '1 minute'*(row_number() OVER ()%4000),
       jsonb_build_object('userId',s.id,'accountKind','student','grade',s.grade,'major',s.major)
-    FROM students s CROSS JOIN registration_form f JOIN registration_form_version v ON v.form_id=f.id
+    FROM entrants s CROSS JOIN registration_form f JOIN registration_form_version v ON v.form_id=f.id
     WHERE f.competition_id=$1 RETURNING *
   ), revisions AS (
     INSERT INTO registration_revision(registration_id,revision_no,action_type,applicant_snapshot_json,
@@ -36,7 +41,7 @@ async function seed(pool: Pool, id: string, size: number) {
     SELECT id,1,'submit',applicant_snapshot_json,'[]',form_version_id,applicant_user_id,submitted_at FROM entries
   )
   INSERT INTO registration_audit_log(registration_id,revision_no,from_status,to_status,action,operator_role,comment,created_at)
-  SELECT id,1,'submitted','submitted','submit','student_user','fixture',submitted_at FROM entries`, [id,size]);
+  SELECT id,1,'submitted','submitted','submit','student_user','fixture',submitted_at FROM entries`, [id, size, sharedFrom ?? null, overlap]);
 }
 
 const views = {
@@ -66,7 +71,7 @@ function previousQuery(text: string) {
     .replace(`e.to_status<>e.current_status OR e.revision_no<>e.current_revision`, `e.to_status<>r.status OR e.revision_no<>r.revision_no`);
 }
 
-function quantiles(values: number[]) {
+export function quantiles(values: number[]) {
   if (!values.length) return null;
   const sorted = values.slice().sort((a,b) => a-b);
   const at = (p: number) => Number(sorted[Math.ceil(sorted.length*p)-1].toFixed(3));
@@ -74,7 +79,7 @@ function quantiles(values: number[]) {
 }
 
 // Exclude conditions, constants, parameter values and query text from diagnostics.
-function planStats(root: Record<string, unknown>) {
+export function planStats(root: Record<string, unknown>) {
   let scanned = 0, cteRows = 0;
   const tree: object[] = [];
   function visit(node: Record<string, unknown>, depth: number) {

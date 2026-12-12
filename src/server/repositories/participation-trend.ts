@@ -5,7 +5,7 @@ import { participationFacts, type ParticipationTx } from "./participation-reposi
 
 type LifecyclePoint = { tau: number; count: number; fraction: number | null };
 
-function trendFacts(ids: string[], q: ParticipationQuery, asOf: string) {
+export function trendFacts(ids: string[], q: ParticipationQuery, asOf: string) {
   const history = { ...q, countingBasis: "ever-submitted" as const, registrationStatus: undefined };
   return sql`${participationFacts(ids, history, asOf)},
     schedules AS (
