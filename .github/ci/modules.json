@@ -45,7 +45,8 @@
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
     "tests/ci/certbot-renew.test.mjs",
-    "tests/ci/security.test.mjs"
+    "tests/ci/security.test.mjs",
+    "tests/database/teams.test.ts"
   ],
   "modules": {
     "core": {
@@ -213,14 +214,30 @@
         "src/app/api/applications/",
         "src/app/api/me/applications/",
         "src/app/api/admin/applications/",
-        "src/server/permissions/registration-"
+        "src/server/permissions/registration-",
+        "src/lib/team-policy.ts",
+        "src/lib/contracts/teams.ts",
+        "src/server/repositories/team-repository.ts",
+        "src/server/permissions/team-permissions.ts",
+        "src/server/services/team-notification-service.ts",
+        "src/app/api/team-http.ts",
+        "src/app/api/teams/",
+        "src/app/api/team-applications/",
+        "src/app/api/me/teams/",
+        "src/app/api/me/team-applications/",
+        "src/app/api/admin/team-applications/",
+        "src/app/api/me/team-notifications/"
       ],
       "publicPaths": [
         "src/lib/contracts/applications.ts",
         "src/lib/registration-policy.ts",
         "src/server/services/application-service.ts",
         "src/server/repositories/application-repository.ts",
-        "src/server/permissions/registration-data-permissions.ts"
+        "src/server/permissions/registration-data-permissions.ts",
+        "src/lib/contracts/teams.ts",
+        "src/lib/team-policy.ts",
+        "src/server/services/team-notification-service.ts",
+        "src/app/api/team-http.ts"
       ],
       "dependsOn": [
         "core",
@@ -228,7 +245,8 @@
         "competitions"
       ],
       "unitTests": [
-        "tests/unit/application-contracts.test.ts"
+        "tests/unit/application-contracts.test.ts",
+        "tests/unit/teams.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/application-repository.ts": [
