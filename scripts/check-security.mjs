@@ -159,6 +159,19 @@ const mechanismControls = new Map([
   ["src/server/services/participation-service.ts#auditParticipationDisclosure", ["audit"]],
   ["src/server/services/participation-service.ts#participationRequest", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
   ["src/lib/admin/participation-query.ts#parseParticipationQuery", ["schema"]],
+  // Team commands parse strict inputs, check the locked object, and append their action in the same transaction.
+  ...["createTeam", "commandTeam", "reviewTeamApplication"].map(symbol =>
+    [`src/server/repositories/team-repository.ts#${symbol}`, ["schema", "authorization", "stateMachine", "audit"]]),
+  ...["listTeamApplications", "myTeams", "teamDetail", "listTeams", "teamCompetitionOptions"].map(symbol =>
+    [`src/server/repositories/team-repository.ts#${symbol}`, ["authorization", "sensitiveData", "responseLimit"]]),
+  ["src/app/api/team-http.ts#readTeamJson", ["bodyLimit"]],
+  ["src/app/api/team-http.ts#teamQuery", ["schema"]],
+  ["src/app/api/team-http.ts#teamId", ["schema"]],
+  ["src/app/api/me/team-notifications/read/route.ts#input", ["schema"]],
+  ["src/server/services/team-notification-service.ts#listTeamNotifications", ["authorization", "sensitiveData", "responseLimit"]],
+  ["src/server/services/team-notification-service.ts#markTeamNotificationsRead", ["authorization", "stateMachine"]],
+  ["src/server/permissions/team-permissions.ts#assertCanReviewTeam", ["authorization", "currentPermissions"]],
+  ["src/lib/contracts/applications.ts#applicationRequestSchema", ["schema"]],
   // These exact implementations enforce the integrated aggregate/stream bounds.
   ["src/app/api/admin/analytics/route.ts#GET", ["responseLimit"]],
   ["src/server/services/security-situation-live-service.ts#openSituationLiveStream", ["responseLimit"]],

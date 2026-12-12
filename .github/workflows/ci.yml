@@ -16,7 +16,7 @@ on:
         description: "跨仓联调的 Web 完整 SHA；默认使用本阶段固定的配套提交"
         required: true
         type: string
-        default: "9ed49beea20c7282d790641cb7337398cf788645"
+        default: "4cc69c9477d21a0d2a82102cd2204c4619285e28"
 
 permissions:
   contents: read
@@ -227,7 +227,7 @@ jobs:
         env:
           # GITHUB_SHA is the workflow event SHA (PR merge ref on reviews), not the checked-out candidate.
           CI_CANDIDATE_SHA: ${{ needs.plan.outputs.head_sha }}
-          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '9ed49beea20c7282d790641cb7337398cf788645' }}
+          COMPANION_WEB_SHA: ${{ inputs.companion_web_sha || '4cc69c9477d21a0d2a82102cd2204c4619285e28' }}
         run: node scripts/package-runtime.mjs api
       - name: Upload immutable runtime and manifest
         id: runtime
@@ -293,7 +293,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gduf-community/ai-data-competitions-ui
-          ref: ${{ inputs.companion_web_sha || '9ed49beea20c7282d790641cb7337398cf788645' }}
+          ref: ${{ inputs.companion_web_sha || '4cc69c9477d21a0d2a82102cd2204c4619285e28' }}
           path: build/web-ci
           persist-credentials: false
       - name: Build the companion Web without backend credentials

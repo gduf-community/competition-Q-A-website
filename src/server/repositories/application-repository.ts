@@ -17,6 +17,7 @@ import {
   sql,
   or,
   type SQL,
+  isNull,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -72,6 +73,10 @@ function applicationListQuery(db: Pick<Database, "select">) {
   return db.select({
     registrationId: registrations.id,
     registrationNo: registrations.registrationNo,
+    teamId: registrations.teamId,
+    teamVersion: registrations.teamVersion,
+    membershipSource: registrations.membershipSource,
+    revisionNo: registrations.revisionNo,
     competitionId: registrations.competitionId,
     competitionTitle: competitions.title,
     applicantName: applicantUser.name,
@@ -98,6 +103,10 @@ function mapQueryRowToApplication(
 ): ApplicationRecord {
   return {
     id: row.registrationNo,
+    teamId: row.teamId,
+    teamVersion: row.teamVersion,
+    membershipSource: row.membershipSource,
+    revisionNo: row.revisionNo,
     competitionId: row.competitionId,
     competitionTitle: row.competitionTitle,
     applicantName: row.applicantName,
@@ -334,16 +343,12 @@ export async function listApplicationPage(filters: QueryFilters, page: number, p
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-async function queryApplicationsByTeamMemberEmail(email: string) {
+async function queryApplicationsByTeamMembership(userId: string, email?: string) {
   if (isDemoDataEnabled()) {
     return [] as ApplicationRecord[];
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail) {
-    return [] as ApplicationRecord[];
-  }
-
+  const normalizedEmail = email?.trim().toLowerCase();
   const db = getDb();
   const rows = await applicationListQuery(db)
     .innerJoin(
@@ -354,9 +359,11 @@ async function queryApplicationsByTeamMemberEmail(email: string) {
       and(
         eq(registrationTeamMembers.isLeader, false),
         or(
-          eq(registrationTeamMembers.emailHash, hashEmailLookup(normalizedEmail)),
-          eq(registrationTeamMembers.email, normalizedEmail),
-        )!,
+          and(eq(registrations.membershipSource, "verified_team"), eq(registrationTeamMembers.memberUserId, userId)),
+          normalizedEmail ? and(eq(registrations.membershipSource, "legacy_manual"), isNull(registrationTeamMembers.memberUserId), or(
+            eq(registrationTeamMembers.emailHash, hashEmailLookup(normalizedEmail)),
+            eq(registrationTeamMembers.email, normalizedEmail))) : undefined,
+        ),
       ),
     )
     .orderBy(desc(registrations.updatedAt));
@@ -370,9 +377,7 @@ export async function listApplicationsVisibleToUser(input: {
 }) {
   const [ownedRows, teamMemberRows] = await Promise.all([
     queryApplications({ applicantUserId: input.userId }),
-    input.email
-      ? queryApplicationsByTeamMemberEmail(input.email)
-      : Promise.resolve([] as ApplicationRecord[]),
+    queryApplicationsByTeamMembership(input.userId, input.email),
   ]);
 
   const visible = new Map<string, ApplicationRecord>();
@@ -413,18 +418,15 @@ async function resolveApplicationAccessRole(input: {
   }
 
   const normalizedEmail = input.email?.trim().toLowerCase();
-  if (!normalizedEmail) {
-    return null;
-  }
-
   const teamMember = await db.query.registrationTeamMembers.findFirst({
     where: and(
       eq(registrationTeamMembers.registrationId, registration.id),
       eq(registrationTeamMembers.isLeader, false),
-      or(
-        eq(registrationTeamMembers.emailHash, hashEmailLookup(normalizedEmail)),
-        eq(registrationTeamMembers.email, normalizedEmail),
-      )!,
+      registration.membershipSource === "verified_team"
+        ? eq(registrationTeamMembers.memberUserId, input.userId)
+        : normalizedEmail ? and(isNull(registrationTeamMembers.memberUserId), or(
+          eq(registrationTeamMembers.emailHash, hashEmailLookup(normalizedEmail)),
+          eq(registrationTeamMembers.email, normalizedEmail))) : sql`false`,
     ),
   });
 
@@ -804,10 +806,10 @@ export async function getApplicationForEdit(
   const teamMembers: ApplicationForEdit["teamMembers"] = [];
   const payloadMembers = Array.isArray(teamMembersPayload) ? teamMembersPayload : [];
 
-  for (const payloadMember of payloadMembers) {
-    const storedMember = teamMembersFromDb.find(
-      (m) => m.name === payloadMember.name,
-    );
+  for (const [memberIndex, payloadMember] of payloadMembers.entries()) {
+    const storedMember = reg.membershipSource === "verified_team"
+      ? teamMembersFromDb.filter(member => member.memberRole === "member")[memberIndex]
+      : teamMembersFromDb.find(member => member.name === payloadMember.name);
     teamMembers.push({
       name: (payloadMember.name as string) ?? "",
       studentId:
@@ -861,6 +863,10 @@ export async function getApplicationForEdit(
 
   return {
     id: reg.registrationNo,
+    teamId: reg.teamId,
+    teamVersion: reg.teamVersion,
+    membershipSource: reg.membershipSource,
+    revisionNo: reg.revisionNo,
     competitionId: reg.competitionId,
     competitionTitle: r.competitionTitle,
     applicantName,

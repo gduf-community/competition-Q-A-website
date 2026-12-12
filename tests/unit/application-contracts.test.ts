@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applicationFieldsSchema, applicationTeamMemberSchema, applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
+import { applicationRequestSchema, verifiedTeamApplicationFieldsSchema, applicationFieldsSchema, applicationTeamMemberSchema, applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications, canReadCompetitionApplications } from "@/server/permissions/competition-permissions";
 import { assertCanModerateQA } from "@/server/permissions/qa-permissions";
 import { canAccessDashboard, canReadPrivateUserUploads } from "@/lib/auth/authorization";
@@ -172,4 +172,18 @@ test("student numbers accept exactly nine ASCII letters/digits without whitespac
     assert.equal(applicationFieldsSchema.safeParse({ ...fields, studentId }).success, false, JSON.stringify(studentId));
     assert.equal(applicationTeamMemberSchema.safeParse({ ...fields, name: "队员", studentId }).success, false);
   }
+});
+
+
+test("verified team requests accept only team identity references and reject client member data", () => {
+  const request = { teamId: "11111111-1111-4111-8111-111111111111", expectedTeamVersion: 2,
+    competitionId: "22222222-2222-4222-8222-222222222222", mode: "team", selectedSubTrack: "A", statement: "报名说明", advisors: [advisor] };
+  assert.deepEqual(applicationRequestSchema.parse(request), request);
+  for (const field of ["applicantName", "studentId", "college", "major", "grade", "phone", "email", "teamName", "teamMembers"]) {
+    assert.equal(applicationRequestSchema.safeParse({ ...request, [field]: field === "teamMembers" ? [] : "伪造" }).success, false, field);
+  }
+  for (const change of [{ expectedTeamVersion: 0 }, { expectedTeamVersion: 1.5 }, { mode: "individual" }, { teamId: "bad" }])
+    assert.equal(applicationRequestSchema.safeParse({ ...request, ...change }).success, false);
+  assert.equal(verifiedTeamApplicationFieldsSchema.safeParse({ teamId: request.teamId, expectedTeamVersion: 2, teamMembers: [] }).success, false);
+  assert.equal(applicationRequestSchema.safeParse({ ...fields, competitionId: "legacy", mode: "individual" }).success, true);
 });
