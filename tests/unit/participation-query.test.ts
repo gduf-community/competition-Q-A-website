@@ -39,3 +39,16 @@ test("trend fixes the counting basis and accepts only named groups and valid win
     assert.throws(() => parse(q));
   }
 });
+
+test("relation selection requires aggregate scope for every id and both independent roster grants", () => {
+  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+  const viewer: SessionUser = { id: randomUUID(), name: "synthetic", source: "authjs", role: "analytics_viewer",
+    roles: ["analytics_viewer"], scopedCompetitionIds: [], scopedClubSlugs: [] };
+  const ids = [first, second, third];
+  assert.deepEqual(participationAccess(viewer, ids, "relations"), ids);
+  assert.throws(() => participationAccess(viewer, [first, second], "intersection"));
+  assert.throws(() => validateCompetitionSelection(ids, "relations", [first, second]));
+  assert.throws(() => validateCompetitionSelection([first, first.toUpperCase()], "relations", null));
+  assert.throws(() => validateCompetitionSelection(Array.from({length: 21}, () => randomUUID()), "relations", null));
+  assert.throws(() => validateCompetitionSelection(ids, "intersection", null));
+});

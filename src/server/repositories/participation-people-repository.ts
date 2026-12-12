@@ -25,7 +25,7 @@ type Participant = {
 
 // These two fields are plain text in the immutable submission snapshot. Never
 // read protected student numbers, contacts or the applicant's current profile.
-const submittedName = sql`nullif(btrim(CASE WHEN p.source_slot='applicant'
+export const submittedName = sql`nullif(btrim(CASE WHEN p.source_slot='applicant'
   THEN v.applicant_snapshot_json->>'name'
   ELSE v.team_snapshot_json->(split_part(p.source_slot,':',2)::int)->>'name' END),'')`;
 const teamName = sql`nullif(btrim(v.payload_snapshot_json->>'teamName'),'')`;

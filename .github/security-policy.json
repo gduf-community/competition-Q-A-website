@@ -2941,7 +2941,7 @@
       "migrationPlan": "Apply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database. Apply 0051 before deploying the new registration writers, then preview each bounded revision batch and explicitly apply only missing facts.\nApply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database. Apply 0052 before enabling time-fact writers. Review the bounded observe_registration_windows dry run before applying missing current observations only.",
       "rollbackPlan": "Roll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available. Roll back readers and writers first. Retain the trigger, source classification and correction evidence. Old writers create unknown evidence.\nRoll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available. Retain all publication and schedule evidence, audit revision pointers and sequence on rollback. Disable corrections and dependent charts before reverting the writer.",
       "dataImpact": "Blank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history. Registration kind defaults to unknown. Only server-proven student snapshots or explicit verification yield a trusted key. School UUIDs and actor IDs remain private. Removed sources detach instead of deleting the facts.\nBlank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history. Existing audit times are unchanged and old ordering remains unknown. Historical schedules are marked observed-current. Publication evidence references and actor IDs are not exposed by public APIs.",
-      "affectedRoutesSha256": "8bc3950d5b6a2ea3535b184e17eff6937556d67798ead478bfae807b9c49b29a",
+      "affectedRoutesSha256": "25a0c43535a69305d8616f5c9b0ffbe13a226f1914bf6933e7675fbf7ae945f3",
       "controls": {
         "schema": "not-applicable: The schema digest is the review subject; the migration constraints and backfills are exercised by the database tests rather than an HTTP request schema.",
         "sensitiveData": "not-applicable: This schema entry does not return rows; email_masked is derived private email data, asset projections contain private object references, and neither grants public access. Current producer/reference/grant restrictions are exercised by linked database and HTTP regressions.",
@@ -12543,118 +12543,7 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/overview/route.ts",
-      "sha256": "ca39325e8a66f031e2a8d264976f5980a733277a098aa697633950d89e86e173",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/services/participation-service.ts#participationRequest",
-            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
-            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/unit/participation-query.test.ts",
-          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
-        },
-        {
-          "file": "tests/unit/participation-query.test.ts",
-          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
-        },
-        {
-          "file": "tests/database/participation.test.ts",
-          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/competitions/route.ts",
-      "sha256": "5369309257d2dc7ad77e5c40de4d3453a8f1945e3b87f81b517201148c093052",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/services/participation-service.ts#participationRequest",
-            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
-            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/unit/participation-query.test.ts",
-          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
-        },
-        {
-          "file": "tests/unit/participation-query.test.ts",
-          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
-        },
-        {
-          "file": "tests/database/participation.test.ts",
-          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/competitions/[id]/distribution/route.ts",
-      "sha256": "f7544f331ca5ca8f1cf78a8120000d09ac13c8d928352528d4aa74cd542e3057",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/services/participation-service.ts#participationRequest",
-            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
-            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/unit/participation-query.test.ts",
-          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
-        },
-        {
-          "file": "tests/unit/participation-query.test.ts",
-          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
-        },
-        {
-          "file": "tests/database/participation.test.ts",
-          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/competitions/[id]/trend/route.ts",
-      "sha256": "98ec3bd045539f816308003c2f63d2484b2ad11a8c8b7f2b0b44e14ea61ad0c0",
+      "sha256": "18a431ec3082192df2d42dcc764537b99a6981c6e58035d46fc72249bb2f6c93",
       "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
@@ -12690,179 +12579,9 @@
       ]
     },
     {
-      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/detail/route.ts",
-      "sha256": "3aa5cea04cc088ce8196f3cf43d37c1c4b7980c73a54d3f395e48f70b4387116",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. The selected slot must be in the filtered competition. History is restricted to verified identity matches in independently authorized competitions, rechecked before release.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
-            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant detail history respects current raw permissions and excludes same-name students",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/export/route.ts",
-      "sha256": "f972d91ff2d9f5b770328b97e85cdf4cefcc8173f20aff4b5587bbaa7f22eaee",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Only the filtered student workbook is released after a mandatory receipt. It is limited to 10000 raw rows and 500 distinct students, with formula neutralization and a one MiB byte cap.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanExportRegistrationPII",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "src/server/services/participation-service.ts#auditParticipationDisclosure",
-            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant detail history respects current raw permissions and excludes same-name students",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant workbook neutralizes cells, writes a minimal receipt and aborts on missing audit",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant exports reject 501 students and 10001 member slots even when a name narrows results",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/query/route.ts",
-      "sha256": "331290adcce610a28065761d00dc2692377024c702a255c56c19f191f573b433",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "POST": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
-            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant detail history respects current raw permissions and excludes same-name students",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/route.ts",
-      "sha256": "a0d4794aced4592c14fef34ead3dac27107f1fbc16ea98f9301cfb6592fdcc23",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
-      "handlers": {
-        "GET": {
-          "controls": {
-            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
-            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
-            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
-            "origin": "src/lib/security/api-guard.ts#withApiGuard",
-            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
-            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
-            "bodyLimit": "not-applicable: This GET accepts no body or upload. The query rejects names, duplicate parameters and unpinned cursors.",
-            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
-            "cache": "src/lib/security/api-guard.ts#withApiGuard",
-            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
-            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
-            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
-          }
-        }
-      },
-      "negativeTests": [
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant detail history respects current raw permissions and excludes same-name students",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        },
-        {
-          "file": "tests/database/participation-people.test.ts",
-          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
-          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
-        }
-      ]
-    },
-    {
-      "entry": "src/app/api/admin/analytics/compare/route.ts",
-      "sha256": "a02f5bc8906ff7507c048b5e930b233096447147fdcf6072fcf03527490e37cc",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "entry": "src/app/api/admin/analytics/competitions/route.ts",
+      "sha256": "2055535b8714522e6612ec962561ce5ce1e82844db44574c2314f40069875bb4",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12893,6 +12612,367 @@
         {
           "file": "tests/database/participation.test.ts",
           "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/distribution/route.ts",
+      "sha256": "27a4e3dd2609c501c9070bf0e1bd378d2ab9f47539e228338c010e0f43b5baa2",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
+            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
+        },
+        {
+          "file": "tests/database/participation.test.ts",
+          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/trend/route.ts",
+      "sha256": "48f5aef54e74cc58c9176bde70359cde26019269e42efb793453d50a66fd1c0f",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
+            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
+        },
+        {
+          "file": "tests/database/participation.test.ts",
+          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/detail/route.ts",
+      "sha256": "171bdb0248997b3102507acdc29191133cf315bdf360bce963bb3ad5ece6c018",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. The selected slot must be in the filtered competition. History is restricted to verified identity matches in independently authorized competitions, rechecked before release.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/export/route.ts",
+      "sha256": "c21cf74c97a151838838af587cbf0eace6c727fbca9f733c4fa2e84ace427b00",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Only the filtered student workbook is released after a mandatory receipt. It is limited to 10000 raw rows and 500 distinct students, with formula neutralization and a one MiB byte cap.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanExportRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "src/server/services/participation-service.ts#auditParticipationDisclosure",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant workbook neutralizes cells, writes a minimal receipt and aborts on missing audit",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant exports reject 501 students and 10001 member slots even when a name narrows results",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/query/route.ts",
+      "sha256": "c0d00d0510f5c84ce9c715640c820c6cc5955d76e05828d8ddce9eea1af9b9b7",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/route.ts",
+      "sha256": "cb7d091051ffd1c692fd3b843b6070af122c00c538a783e7685a0af076cfdbaa",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: This GET accepts no body or upload. The query rejects names, duplicate parameters and unpinned cursors.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/compare/route.ts",
+      "sha256": "f34eb18dac5504fccd8ec7e3abe6e4f114b71d87dd5a3480b6b3720a7c052b2e",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
+            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
+        },
+        {
+          "file": "tests/database/participation.test.ts",
+          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/relations/participants/route.ts",
+      "sha256": "195676708c7955513ba4dd11aa94e4749e6df9eb9e0cfc1601d12e2e0617fb50",
+      "scope": "API #177. Check the full 2-20 competition selection before a repeatable-read snapshot and revalidate on return. The selected distinct pair must belong to the snapshot and independently pass both current raw PII grants. Limit to a single page, persist an audit receipt and recheck both grants before response.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "src/server/services/participation-service.ts#auditParticipationDisclosure",
+            "stateMachine": "not-applicable: This query makes no registration, competition or grant transitions. A roster audit receipt only records the authorized disclosure."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participation relations use verified accounts, preserve order, and keep empty unions undefined",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/runtime/analytics/relations.test.ts",
+          "name": "participation HTTP relation matrix hides identities and rechecks both grants against the entire selection",
+          "sha256": "0e4630e7277a422dab349afad61a824e7c41e583527bb321430d191bb8c2b66e"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "relation selection requires aggregate scope for every id and both independent roster grants",
+          "sha256": "e0b25952b69c23275337eae527f26622a2e0d6c116575f48a54ee3d1dc21d38a"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/relations/route.ts",
+      "sha256": "08729de1ffa1630d91be52b45f22cedd701e443f846276e4545b2257d526e807",
+      "scope": "API #177. Check the full 2-20 competition selection before a repeatable-read snapshot and revalidate on return. The database groups verified platform accounts, exposes only counts and ratios, and limits the undirected matrix to 190 off-diagonal pairs and 20 diagonal cells.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: This GET only reads the selected UUIDs and validated aggregate filters. There is no body or uploaded file.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This aggregate does not disclose individual student records, issue files, or alter application data.",
+            "stateMachine": "not-applicable: This query makes no registration, competition or grant transitions. A roster audit receipt only records the authorized disclosure."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participation relations use verified accounts, preserve order, and keep empty unions undefined",
+          "sha256": "b11dd21aa9f59305dcd771d1f860c540643086a88aedade9f8da6c4cdb61bf43"
+        },
+        {
+          "file": "tests/runtime/analytics/relations.test.ts",
+          "name": "participation HTTP relation matrix hides identities and rechecks both grants against the entire selection",
+          "sha256": "0e4630e7277a422dab349afad61a824e7c41e583527bb321430d191bb8c2b66e"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "relation selection requires aggregate scope for every id and both independent roster grants",
+          "sha256": "e0b25952b69c23275337eae527f26622a2e0d6c116575f48a54ee3d1dc21d38a"
         }
       ]
     }

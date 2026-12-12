@@ -331,3 +331,5 @@ test("participation HTTP compares a whole authorized selection without returning
   await compare([one, one], 400);
   await compare(Array.from({length: 11}, () => randomUUID()), 400);
 });
+
+export { analyticsFixture, apiRequest, assertSecurity, csrf, origin, piiOperator, pool };
