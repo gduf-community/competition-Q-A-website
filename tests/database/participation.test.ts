@@ -285,3 +285,56 @@ test("trend refuses group overflow rather than dropping labels", async () => {
   await assert.rejects(getDb().transaction(tx => getParticipationLifecycle(tx,Array(11).fill(id),
     parseParticipationQuery(new URLSearchParams(),"compare"),time(120))),limited);
 });
+
+test("participation P0 measures real repository statements before and after set difference",
+  { skip: process.env.TEST_PARTICIPATION_BENCHMARK !== "1" }, async t => {
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const { id, publish } = await sampleCompetition();
+      await publish();
+      await windowAt(id, randomUUID(), 1, 1, 96);
+      ids.push(id);
+    }
+    const { benchmarkParticipation } = await import("./participation-performance");
+    await benchmarkParticipation(t, target, ids);
+  });
+
+test("late, duplicate, withdrawn and revised-window facts invalidate snapshots and match direct SQL", async () => {
+  const { id, publish, register } = await sampleCompetition();
+  const episode = randomUUID();
+  await windowAt(id, episode, 1, 1, 24);
+  let token = "";
+  const compare = async () => {
+    const current = await read([id]);
+    if (token) {
+      await assert.rejects(read([id], "snapshotToken=" + token), (e: unknown) => e instanceof ParticipationError && e.status === 409);
+    }
+    token = current.metadata.snapshotToken;
+    const ever = await read([id], "countingBasis=ever-submitted");
+    const data = await trend(id);
+    const { rows: [original] } = await pool.query(`SELECT count(DISTINCT p.participant_key)::int AS ever,
+      count(DISTINCT p.participant_key) FILTER (WHERE p.submitted_at BETWEEN w.start_at AND w.end_at)::int AS inside,
+      count(DISTINCT p.participant_key) FILTER (WHERE r.status IN ('submitted','approved')
+        AND p.revision_no=r.revision_no)::int AS active
+      FROM registration r JOIN registration_participant p ON p.registration_id=r.id
+      JOIN competition_registration_window w ON w.competition_id=r.competition_id AND w.effective_to IS NULL
+      WHERE r.competition_id=$1 AND p.identity_trust='verified' AND p.member_role<>'advisor'`, [id]);
+    assert.equal(current.rows[0].counts.participantCount, original.active);
+    assert.equal(data.daily.at(-1)?.effective, original.active);
+    assert.equal(ever.rows[0].counts.participantCount, original.ever);
+    assert.equal(data.daily.at(-1)?.cumulative, original.ever);
+    assert.equal(data.lifecycle.at(-1)?.count, original.inside);
+  };
+  const event = await register(a, 36);
+  await compare();
+  await publish();
+  await compare();
+  await register(b, 12);
+  await compare();
+  await register(b, 14);
+  await compare();
+  await event("withdraw", "withdrawn", 40);
+  await compare();
+  await windowAt(id, episode, 2, 1, 48);
+  await compare();
+});

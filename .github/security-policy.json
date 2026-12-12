@@ -12543,8 +12543,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/overview/route.ts",
-      "sha256": "6013ba1ab9cd071a37a18529a94e7d8b24ae83bab5e39ed72c7f338d65a167e9",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "ca39325e8a66f031e2a8d264976f5980a733277a098aa697633950d89e86e173",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12580,8 +12580,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/route.ts",
-      "sha256": "3123321972021ac12b2c1d732607cfa47210048ee248eb3d1a5bc258df726ebe",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "5369309257d2dc7ad77e5c40de4d3453a8f1945e3b87f81b517201148c093052",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12617,8 +12617,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/distribution/route.ts",
-      "sha256": "a367a35afc1716ab67e0559e138e20eced8fe1ade6544153b304cc77959d4430",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "f7544f331ca5ca8f1cf78a8120000d09ac13c8d928352528d4aa74cd542e3057",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12654,8 +12654,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/trend/route.ts",
-      "sha256": "bcb5325fb08039db63230349fee41145e58ebf227b78928a62e6fab3795c83b6",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "af7ba0b0748dbde95514b7087261474e22a549cb1e63efbb88e613914fb8e899",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12691,8 +12691,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/participants/detail/route.ts",
-      "sha256": "78adae4f268a170f0f8e540e405e4d9badea26210a89cd12d9abae913efdd7ea",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. The selected slot must be in the filtered competition. History is restricted to verified identity matches in independently authorized competitions, rechecked before release.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "3aa5cea04cc088ce8196f3cf43d37c1c4b7980c73a54d3f395e48f70b4387116",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. The selected slot must be in the filtered competition. History is restricted to verified identity matches in independently authorized competitions, rechecked before release.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "POST": {
           "controls": {
@@ -12731,8 +12731,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/participants/export/route.ts",
-      "sha256": "d56e7748f74111e4d8b9d660330108f54794dda29368346ad31376175923423d",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Only the filtered student workbook is released after a mandatory receipt. It is limited to 10000 raw rows and 500 distinct students, with formula neutralization and a one MiB byte cap.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "f972d91ff2d9f5b770328b97e85cdf4cefcc8173f20aff4b5587bbaa7f22eaee",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Only the filtered student workbook is released after a mandatory receipt. It is limited to 10000 raw rows and 500 distinct students, with formula neutralization and a one MiB byte cap.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "POST": {
           "controls": {
@@ -12781,8 +12781,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/participants/query/route.ts",
-      "sha256": "3c6d4e673e7753c7bec52ae2e02f5a0d6bd38d187d363d8b72c05bb59f2eb800",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "331290adcce610a28065761d00dc2692377024c702a255c56c19f191f573b433",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "POST": {
           "controls": {
@@ -12821,8 +12821,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/participants/route.ts",
-      "sha256": "9a388e8873b3b3bd0249879c0b3dc65f42bba115e26624ea98221a39f93d36c0",
-      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "sha256": "a0d4794aced4592c14fef34ead3dac27107f1fbc16ea98f9301cfb6592fdcc23",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {

@@ -80,15 +80,16 @@ export async function getParticipationTrend(tx: ParticipationTx, id: string, q: 
   }>(sql`${trendFacts([id], q, asOf)},
     events AS MATERIALIZED (
       SELECT l.id,l.registration_id,l.revision_no,l.created_at,l.event_order,l.action,l.to_status,l.from_status,
+        r.status AS current_status,r.revision_no AS current_revision,
         lag(l.to_status) OVER sequence AS previous,lead(l.created_at) OVER sequence AS stop
       FROM registration_audit_log l JOIN records r ON r.id=l.registration_id
       WHERE l.created_at<=${asOf}::timestamptz
       WINDOW sequence AS (PARTITION BY l.registration_id ORDER BY l.created_at,l.event_order,l.id)
     ), history AS (
       SELECT complete AND NOT EXISTS (
-        SELECT 1 FROM events e JOIN records r ON r.id=e.registration_id
+        SELECT 1 FROM events e
         WHERE e.revision_no IS NULL OR e.event_order IS NULL OR (e.previous IS NOT NULL AND e.previous<>e.from_status)
-          OR (e.stop IS NULL AND (e.to_status<>r.status OR e.revision_no<>r.revision_no))
+          OR (e.stop IS NULL AND (e.to_status<>e.current_status OR e.revision_no<>e.current_revision))
       ) AND NOT EXISTS (
         SELECT 1 FROM facts f WHERE NOT EXISTS (SELECT 1 FROM events e
           WHERE e.registration_id=f.registration_id AND e.revision_no=f.revision_no
