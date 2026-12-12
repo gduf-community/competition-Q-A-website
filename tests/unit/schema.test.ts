@@ -13,7 +13,7 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, unknown> }>;
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, unknown>; foreignKeys: Record<string, { columnsFrom: string[]; tableTo: string; onDelete: string }>; checkConstraints: Record<string, unknown> }>;
   // Performance projections are additive. Verify them, then retain the original
   // metadata digest for every pre-existing object instead of replacing its baseline.
   assert.equal(tables["public.public_portal_generation"].columns.revision.type, "bigint");
@@ -54,6 +54,43 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.user"].columns.session_version.type, "integer");
   assert.equal(tables["public.user"].columns.session_version.notNull, true);
   delete tables["public.user"].columns.session_version;
+  // Group enrollment adds independent entities; preserve the pre-existing schema digest.
+  for (const name of ["competition_team", "team_join_application", "team_membership", "team_action_log", "team_command_receipt", "team_notification_outbox", "team_notification"]) {
+    assert.ok(tables["public." + name]);
+    assert.equal(tables["public." + name].columns.id.type, "uuid");
+    delete tables["public." + name];
+  }
+
+  const registration = tables["public.registration"];
+  assert.equal(registration.columns.team_id.type, "uuid");
+  assert.equal(registration.columns.team_id.notNull, false);
+  assert.equal(registration.columns.team_version.type, "integer");
+  assert.equal(registration.columns.team_version.notNull, false);
+  assert.equal(registration.columns.membership_source.default, "'legacy_manual'");
+  assert.equal(registration.columns.membership_source.notNull, true);
+  assert.equal(registration.foreignKeys.registration_team_id_competition_team_id_fk.tableTo, "competition_team");
+  assert.equal(registration.foreignKeys.registration_team_id_competition_team_id_fk.onDelete, "restrict");
+  assert.ok(registration.indexes.registration_team_active_unique);
+  assert.ok(registration.checkConstraints.registration_verified_source_check);
+  for (const name of ["team_id", "team_version", "membership_source"]) delete registration.columns[name];
+  delete registration.foreignKeys.registration_team_id_competition_team_id_fk;
+  delete registration.indexes.registration_team_active_unique;
+  delete registration.checkConstraints.registration_verified_source_check;
+  const members = tables["public.registration_team_member"];
+  for (const name of ["member_user_id", "membership_id"]) {
+    assert.equal(members.columns[name].type, "uuid");
+    assert.equal(members.columns[name].notNull, false);
+    delete members.columns[name];
+  }
+  assert.equal(members.foreignKeys.registration_team_member_member_user_id_user_id_fk.tableTo, "user");
+  assert.equal(members.foreignKeys.registration_team_member_membership_id_team_membership_id_fk.tableTo, "team_membership");
+  delete members.foreignKeys.registration_team_member_member_user_id_user_id_fk;
+  delete members.foreignKeys.registration_team_member_membership_id_team_membership_id_fk;
+  const receipt = tables["public.registration_command_receipt"];
+  assert.equal(receipt.columns.request_hash.type, "varchar(64)");
+  assert.equal(receipt.columns.registration_no.notNull, true);
+  assert.ok(receipt.indexes.registration_command_receipt_key_unique);
+  delete tables["public.registration_command_receipt"];
   assert.equal(Object.keys(tables).length, 50);
   for (const name of Object.keys(tables).filter(name => name.startsWith("public.official_award"))) delete tables[name];
   assert.equal(tables["public.ip_geo_mapping"].columns.ip.type, "inet");

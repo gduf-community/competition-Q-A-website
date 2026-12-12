@@ -28,9 +28,17 @@ export interface ApplicationDetailForReview {
   }> | null;
   accessRole?: "owner" | "team_member";
   readOnly?: boolean;
+  teamId?: string | null;
+  teamVersion?: number | null;
+  membershipSource?: "legacy_manual" | "verified_team";
+  revisionNo?: number;
 }
 
 export interface ApplicationForEdit {
+  teamId?: string | null;
+  teamVersion?: number | null;
+  membershipSource?: "legacy_manual" | "verified_team";
+  revisionNo?: number;
   id: string;
   competitionId: string;
   competitionTitle: string;
@@ -138,3 +146,30 @@ export type ApplicationQueryFilters = {
   applicantUserId?: string;
   allowedCompetitionIds?: string[];
 };
+
+
+// Verified identities are read from confirmed memberships in the submission transaction.
+export const verifiedTeamApplicationFieldsSchema = z.object({
+  teamId: z.string().uuid(),
+  expectedTeamVersion: z.number().int().min(1),
+  selectedSubTrack: z.string().trim().max(120).optional(),
+  statement: z.string().trim().optional(),
+  advisors: z.array(applicationAdvisorSchema).max(MAX_APPLICATION_ADVISORS).optional(),
+}).strict();
+export const verifiedTeamApplicationSubmissionSchema = verifiedTeamApplicationFieldsSchema.extend({
+  competitionId: z.string().uuid(),
+  mode: z.literal("team"),
+});
+export const applicationRequestSchema = z.unknown().transform((value, ctx): ApplicationRequest => {
+  const result = value && typeof value === "object" && "teamId" in value
+    ? verifiedTeamApplicationSubmissionSchema.safeParse(value)
+    : applicationSubmissionSchema.safeParse(value);
+  if (result.success) return result.data;
+  for (const issue of result.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
+  return z.NEVER;
+});
+export type VerifiedTeamApplicationSubmission = z.infer<typeof verifiedTeamApplicationSubmissionSchema>;
+export type ApplicationRequest = ApplicationSubmission | VerifiedTeamApplicationSubmission;
+export class VerifiedTeamRegistrationError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+}

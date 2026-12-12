@@ -1,4 +1,5 @@
-import { applicationSubmissionSchema, type ApplicationSubmission } from "@/lib/contracts/applications";
+import { createHash } from "node:crypto";
+import { applicationRequestSchema, VerifiedTeamRegistrationError, type ApplicationRequest } from "@/lib/contracts/applications";
 import type { SessionUser } from "@/lib/auth/session";
 import type { UserRole } from "@/lib/types";
 import {
@@ -63,17 +64,26 @@ function normalizeApplicationInput(input: SubmitApplicationInput): SubmitApplica
   };
 }
 
-function prepareApplicationInput(input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
+function prepareApplicationInput(input: ApplicationRequest, actor: Pick<SessionUser, "id" | "sessionVersion" | "sessionExpiresAt"> & { source?: SessionUser["source"] }, commandKey?: string) {
   if (!actor.id) throw new Error("登录会话已失效，请重新登录后重试。");
-  return normalizeApplicationInput({ ...applicationSubmissionSchema.parse(input), applicantUserId: actor.id });
+  const parsed = applicationRequestSchema.parse(input);
+  if ("teamId" in parsed) {
+    if (actor.source && actor.source !== "authjs") throw new VerifiedTeamRegistrationError(401, "UNAUTHENTICATED", "请重新登录后提交队伍报名。");
+    if (!commandKey || !/^[A-Za-z0-9_-]{8,120}$/.test(commandKey))
+      throw new VerifiedTeamRegistrationError(422, "IDEMPOTENCY_KEY_REQUIRED", "请使用有效的报名请求编号。");
+    return normalizeApplicationInput({ ...parsed, applicantUserId: actor.id, sessionVersion: actor.sessionVersion, sessionExpiresAt: actor.sessionExpiresAt, commandKey,
+      requestHash: createHash("sha256").update(JSON.stringify(parsed)).digest("hex"),
+      applicantName: "", studentId: "", college: "", major: "", grade: "", phone: "", email: "" });
+  }
+  return normalizeApplicationInput({ ...parsed, applicantUserId: actor.id });
 }
 
-export async function submitApplicationService(input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
-  return readCommittedApplication(await commands.submitApplication(prepareApplicationInput(input, actor)));
+export async function submitApplicationService(input: ApplicationRequest, actor: Pick<SessionUser, "id" | "sessionVersion" | "sessionExpiresAt"> & { source?: SessionUser["source"] }, commandKey?: string) {
+  return readCommittedApplication(await commands.submitApplication(prepareApplicationInput(input, actor, commandKey)));
 }
 
-export async function updateApplicationService(id: string, input: ApplicationSubmission, actor: Pick<SessionUser, "id">) {
-  return readCommittedApplication(await commands.updateApplication(id, prepareApplicationInput(input, actor)));
+export async function updateApplicationService(id: string, input: ApplicationRequest, actor: Pick<SessionUser, "id" | "sessionVersion" | "sessionExpiresAt"> & { source?: SessionUser["source"] }, commandKey?: string) {
+  return readCommittedApplication(await commands.updateApplication(id, prepareApplicationInput(input, actor, commandKey)));
 }
 
 async function readCommittedApplication(id: string) {

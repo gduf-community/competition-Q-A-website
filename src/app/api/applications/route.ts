@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { applicationSubmissionSchema } from "@/lib/contracts/applications";
+import { applicationRequestSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
+import { TeamError } from "@/lib/team-policy";
 import { RegistrationInputError } from "@/lib/registration-policy";
 
 import { reportEvent } from "@/lib/server/observability";
@@ -29,6 +30,8 @@ const SAFE_APPLICATION_ERROR_MESSAGES = new Set([
 ]);
 
 function mapApplicationError(error: unknown) {
+  if (error instanceof VerifiedTeamRegistrationError || error instanceof TeamError)
+    return { status: error.status, message: error.message, code: error.code };
   if (error instanceof RegistrationInputError) {
     return { status: 400, message: error.message };
   }
@@ -73,16 +76,16 @@ export async function POST(request: Request) {
       },
       onError(error) {
         const mapped = mapApplicationError(error);
-        return NextResponse.json({ message: mapped.message }, { status: mapped.status });
+        return NextResponse.json({ message: mapped.message, code: "code" in mapped ? mapped.code : undefined }, { status: mapped.status });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const input = await readApplicationJson(guardedRequest);
       if (input instanceof Response) return input;
-      const body = applicationSubmissionSchema.parse(input);
+      const body = applicationRequestSchema.parse(input);
       const application = await submitApplicationService({
         ...body,
-      }, sessionUser);
+      }, sessionUser, guardedRequest.headers.get("Idempotency-Key") ?? undefined);
 
       await reportEvent({
         userId: sessionUser.id!,

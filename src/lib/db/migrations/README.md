@@ -27,6 +27,8 @@
 | `0041_backfill_hall_initial_photo_requests.sql` | 幂等补录历史首次照片申请 |
 | `0042_hall_photo_request_restore_snapshot.sql` | 保留误通过撤销的恢复快照 |
 | `0043_hall_photo_request_kind.sql` | 固定申请类型并回填 active 待审申请 |
+| `0052_verified_team_registrations.sql` | 为报名及成员增加可空队伍、版本、来源和身份关联，保留历史手填记录 |
+| `0051_team_enrollment.sql` | 队伍、入队申请、正式成员、动作、回执和私有站内通知，先于 0052 应用 |
 | `0050_hall_of_fame_honor_details.sql` | 新增可空的老师授予称号和单项获奖项目，上线新 API 前应用 |
 
 2026-11-27 按当前源码补齐照片申请迁移登记，共 54 份 SQL。交付迁移与对应 Schema/管理仓储映射，没有执行生产迁移；生产应用状态须核验实际账本及 Schema。
@@ -87,7 +89,7 @@
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：[0050_hall_of_fame_honor_details.sql](./0050_hall_of_fame_honor_details.sql)；当前源码共 61 份 SQL。
+- 当前最新 SQL：[0052_verified_team_registrations.sql](./0052_verified_team_registrations.sql)，当前源码共 63 份 SQL。
 - 0050 为名人堂条目增加可空的老师授予称号与单项获奖项目。发布新 API 前按账本应用，历史条目无需补填。应用回退时保留新增列。
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
