@@ -13,7 +13,55 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, unknown> }>;
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, { isUnique: boolean }>; uniqueConstraints: Record<string, { columns: string[] }> }>;
+  // #151 appends verified participant slots and identity corrections to existing submissions.
+  const studentKind = tables["public.user"].columns.analytics_student_kind;
+  assert.equal(studentKind.type, "varchar(16)");
+  assert.equal(studentKind.notNull, true);
+  assert.equal(studentKind.default, "'unknown'");
+  const participants = tables["public.registration_participant"];
+  assert.equal(participants.columns.participant_key.notNull, false);
+  assert.equal(participants.columns.verified_student_key.type, "uuid");
+  assert.equal(participants.columns.identity_trust.notNull, true);
+  assert.equal(participants.columns.academic_snapshot_json.type, "jsonb");
+  assert.deepEqual(participants.uniqueConstraints.registration_participant_slot_unique.columns,
+    ["registration_id", "revision_no", "source_slot"]);
+  assert.ok(participants.indexes.registration_participant_registration_idx);
+  assert.ok(participants.indexes.registration_participant_key_time_idx);
+  assert.ok(participants.indexes.registration_participant_user_idx);
+  const changes = tables["public.registration_participant_identity_change"];
+  assert.equal(changes.columns.participant_id.notNull, true);
+  assert.equal(changes.columns.previous_identity_json.type, "jsonb");
+  assert.equal(changes.columns.next_identity_json.type, "jsonb");
+  assert.ok(changes.indexes.registration_participant_identity_change_idx);
+  delete tables["public.user"].columns.analytics_student_kind;
+  delete tables["public.registration_participant"];
+  delete tables["public.registration_participant_identity_change"];
+  // #152 keeps historic audit rows nullable and adds explicit windows and publication events.
+  const windows = tables["public.competition_registration_window"];
+  assert.equal(windows.columns.episode_id.type, "uuid");
+  assert.equal(windows.columns.window_version.notNull, true);
+  assert.equal(windows.columns.effective_to.notNull, false);
+  assert.equal(windows.indexes.competition_registration_window_episode_version_idx.isUnique, true);
+  assert.equal(windows.indexes.competition_registration_window_current_idx.isUnique, true);
+  assert.ok(windows.indexes.competition_registration_window_time_idx);
+  const publications = tables["public.competition_registration_publication"];
+  assert.equal(publications.columns.occurred_at.type, "timestamp with time zone");
+  assert.equal(publications.columns.confidence.notNull, true);
+  assert.equal(publications.columns.supersedes_id.type, "uuid");
+  assert.ok(publications.indexes.competition_registration_publication_time_idx);
+  const auditColumns = tables["public.registration_audit_log"].columns;
+  assert.equal(auditColumns.event_order.type, "bigint");
+  assert.equal(auditColumns.event_order.notNull, false);
+  assert.equal(auditColumns.event_order.default, "nextval('registration_audit_event_order_seq')");
+  assert.equal(auditColumns.revision_no.type, "integer");
+  assert.equal(auditColumns.revision_no.notNull, false);
+  assert.ok(tables["public.registration_revision"].indexes.registration_revision_submit_time_idx);
+  delete tables["public.competition_registration_window"];
+  delete tables["public.competition_registration_publication"];
+  delete auditColumns.event_order;
+  delete auditColumns.revision_no;
+  delete tables["public.registration_revision"].indexes.registration_revision_submit_time_idx;
   // Performance projections are additive. Verify them, then retain the original
   // metadata digest for every pre-existing object instead of replacing its baseline.
   assert.equal(tables["public.public_portal_generation"].columns.revision.type, "bigint");
