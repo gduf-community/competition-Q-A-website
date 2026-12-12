@@ -9,6 +9,8 @@ import { getParticipationCompetitions, participationSnapshot } from "@/server/re
 
 import { getParticipationDistributions } from "@/server/repositories/participation-distribution";
 
+import { getParticipationTrend, getParticipationLifecycle } from "@/server/repositories/participation-trend";
+
 const target = new URL(process.env.TEST_DATABASE_URL ?? "about:blank");
 if (!["postgres:", "postgresql:"].includes(target.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
   || !/^\/[a-z0-9_]+_test$/.test(target.pathname) || target.search) throw Error("Explicit loopback *_test database required.");
@@ -122,4 +124,164 @@ test("distribution separates original academic groups from current cohort inters
   assert.equal(data.get(empty)!.byGrade[0].share, null);
   assert.equal(data.get(empty)!.byGrade[0].platformParticipationRate, 0);
   assert.doesNotMatch(JSON.stringify(dist), new RegExp([a, b, "synthetic-name", "example.invalid", "participant_key"].join("|")));
+});
+
+const origin = Date.parse("2025-04-01T16:00:00Z"); // Shanghai midnight
+const time = (hours: number) => new Date(origin + hours * 3_600_000).toISOString();
+const trend = (id: string, params = "", asOf = time(120)) => getDb().transaction(tx =>
+  getParticipationTrend(tx, id, parseParticipationQuery(new URLSearchParams(params), "trend"), asOf));
+
+async function windowAt(id: string, episode: string, version: number, start: number, end: number) {
+  await pool.query("UPDATE competition_registration_window SET effective_to=$2 WHERE competition_id=$1 AND effective_to IS NULL", [id, time(start)]);
+  await pool.query(`INSERT INTO competition_registration_window(competition_id,episode_id,window_version,start_at,end_at,effective_from,source,reason)
+    VALUES($1,$2,$3,$4,$5,$4,'live','synthetic')`, [id, episode, version, time(start), time(end)]);
+}
+
+async function sampleCompetition() {
+  const id = randomUUID();
+  await pool.query(`INSERT INTO competition(id,slug,title,category,summary,department,registration_mode,status,registration_start_at,registration_end_at)
+    VALUES($1::uuid,$1::text,'synthetic','math','summary','dept','team','finished',$2,$3)`, [id, time(1), time(96)]);
+  const form = (await pool.query("INSERT INTO registration_form(competition_id) VALUES($1) RETURNING id", [id])).rows[0].id;
+  const version = (await pool.query("INSERT INTO registration_form_version(form_id,version_no) VALUES($1,1) RETURNING id", [form])).rows[0].id;
+  const publish = () => pool.query(`INSERT INTO competition_registration_publication(competition_id,occurred_at,source,confidence,reason)
+    VALUES($1,$2,'status-transition','confirmed','synthetic')`, [id, time(0)]);
+  const register = async (user: string, when: number, member?: string) => {
+    const snap = { userId: user, accountKind: "student", major: "old", grade: "2024级" };
+    const registration = (await pool.query(`INSERT INTO registration(registration_no,competition_id,applicant_user_id,apply_mode,
+      status,revision_no,form_version_id,payload_json,submitted_at,applicant_snapshot_json)
+      VALUES($1,$2,$3,'team','submitted',1,$4,$5,$6,$7) RETURNING id`,
+      [randomUUID().replaceAll("-", ""), id, user, version, { selectedSubTrack: randomUUID() }, time(when), snap])).rows[0].id;
+    let rev = 0, previous = "submitted";
+    const event = async (action: string, status: string, at: number, key?: string) => {
+      if (action === "submit" || action === "resubmit") {
+        await pool.query(`INSERT INTO registration_revision(registration_id,revision_no,action_type,
+          applicant_snapshot_json,team_snapshot_json,form_version_id,created_by,created_at)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [registration, ++rev, action, snap,
+          JSON.stringify(key ? [{ memberRole: "member", grade: "2025", major: "new" }] : []), version, user, time(at)]);
+        if (key) await pool.query(`UPDATE registration_participant SET verified_student_key=$3,participant_key='student:'||$3::uuid::text,
+          identity_trust='verified',identity_source='manual-verification'
+          WHERE registration_id=$1 AND revision_no=$2 AND member_role='member'`, [registration, rev, key]);
+      }
+      await pool.query(`INSERT INTO registration_audit_log(registration_id,revision_no,from_status,to_status,
+        action,operator_role,comment,created_at) VALUES($1,$2,$3,$4,$5,'student_user','synthetic',$6)`,
+        [registration, rev, previous, status, action, time(at)]);
+      await pool.query("UPDATE registration SET revision_no=$2,status=$3 WHERE id=$1", [registration, rev, status]);
+      previous = status;
+    };
+    await event("submit", "submitted", when, member);
+    return event;
+  };
+  return { id, publish, register };
+}
+
+test("trend replays withdrawals, replacements, parallel tracks and ties at Shanghai midnight", async () => {
+  const { id, publish, register } = await sampleCompetition();
+  await publish();
+  const episode = randomUUID();
+  await windowAt(id, episode, 1, 1, 96);
+  const first = await register(a, 1, randomUUID());
+  await first("withdraw", "withdrawn", 24);
+  const second = await register(b, 24);
+  await second("withdraw", "withdrawn", 25);
+  await first("resubmit", "submitted", 48, randomUUID());
+  await first("approve", "approved", 48);
+  await register(a, 96);
+  const data = await trend(id, "groupBy=grade");
+  assert.equal(data.historyComplete, true);
+  assert.deepEqual(data.daily.map(p => [p.date,p.added,p.cumulative,p.effective]), [
+    ["2025-04-02",2,2,2],["2025-04-03",1,3,0],["2025-04-04",1,4,2],["2025-04-05",0,4,2],["2025-04-06",0,4,2],
+  ]);
+  assert.equal(data.daily.at(-1)?.effective, (await read([id])).rows[0].counts.participantCount);
+  assert.equal(data.daily.at(-1)?.cumulative, (await read([id],"countingBasis=ever-submitted")).rows[0].counts.participantCount);
+  for (const point of data.daily) {
+    const filter = new URLSearchParams(point.drilldownFilter);
+    assert.equal((await read([id],filter.toString())).rows[0].counts.participantCount,point.added);
+  }
+  assert.deepEqual(data.lifecycle[0], { tau: 0, count: 2, fraction: 0.5 });
+  assert.deepEqual(data.lifecycle.at(-1), { tau: 1, count: 4, fraction: 1 });
+  assert.ok(data.lifecycle.every((p,i) => !i || p.count>=data.lifecycle[i-1].count));
+  assert.equal(data.lag.sampleSize, 4);
+  assert.equal(data.lag.medianHours, 12.5);
+  assert.deepEqual(data.lag.groups.map(g => [g.label,g.sampleSize,g.medianHours]), [["2024",2,12.5],["2025",2,24.5]]);
+  assert.deepEqual(data.lag.buckets.map(b => b.count), [3,1,0]);
+  assert.deepEqual([data.after24h.value,data.after72h.value,data.last24h.value], [3,4,0]);
+  assert.doesNotMatch(JSON.stringify(data),new RegExp([a,b,"user:","student:","synthetic-name","applicant"].join("|")));
+  const cut = await trend(id,"to="+encodeURIComponent(time(24.5)));
+  assert.equal(cut.daily.at(-1)?.effective,1);
+  assert.ok(cut.lifecycle.every(p => p.tau<0.25 && p.fraction===null));
+  const incomplete = await trend(id,"",time(36));
+  assert.equal(incomplete.after72h.status,"incomplete");
+  assert.equal(incomplete.last24h.status,"incomplete");
+  assert.equal(incomplete.lifecycle.at(-1)?.count,3);
+  assert.ok(incomplete.lifecycle.every(p => p.tau<1 && p.fraction===null));
+});
+
+test("trend separates first-ever, selected window, exact deadline, extension and reopening", async () => {
+  const { id, publish, register } = await sampleCompetition();
+  const old = randomUUID(), reopened = randomUUID();
+  await windowAt(id,old,1,1,12);
+  await register(a,-1);
+  await register(a,2);
+  await register(b,12);
+  await register(mixed,96);
+  const unknown = await trend(id);
+  assert.equal(unknown.entryPublishedAt,null);
+  assert.equal(unknown.anomalies.beforePublication,null);
+  assert.equal(unknown.lag.medianHours,null);
+  assert.equal(unknown.after24h.status,"unavailable");
+  assert.equal(unknown.daily.at(-1)?.cumulative,3);
+  await publish();
+  await windowAt(id,old,2,1,96);
+  await windowAt(id,reopened,1,100,120);
+  const short = await trend(id,"episodeId="+old+"&windowVersion=1");
+  assert.equal(short.lifecycle.at(-1)?.count,2);
+  assert.equal(short.after24h.status,"incomplete");
+  assert.equal(short.last24h.status,"incomplete");
+  assert.deepEqual(short.anomalies,{ beforePublication: 1, outsideWindow: 2, reversedWindow: false });
+  assert.equal(short.daily.at(-1)?.cumulative,2);
+  const extension = await trend(id,"episodeId="+old);
+  assert.equal(extension.recalculated,true);
+  assert.equal(extension.lifecycle.at(-1)?.count,3);
+  assert.equal(extension.last24h.value,1);
+  const current = await trend(id);
+  assert.equal(current.episodeId,reopened);
+  assert.equal(current.availableWindows.length,3);
+  assert.ok(current.lifecycle.every(p => p.count===0 && p.fraction===null));
+  await assert.rejects(trend(id,"episodeId="+randomUUID()),(e: unknown) => e instanceof ParticipationError && e.status===404);
+  const curves = await getDb().transaction(tx => getParticipationLifecycle(tx,[id,one],
+    parseParticipationQuery(new URLSearchParams(),"compare"),time(120)));
+  assert.deepEqual(curves.get(id),current.lifecycle);
+  assert.equal(curves.get(one)?.at(-1)?.count,2);
+  assert.equal(curves.get(one)?.at(-1)?.fraction,null);
+});
+
+test("trend marks missing audit or invalid windows and refuses excessive spans", async () => {
+  const historical = await trend(one);
+  assert.ok(historical.daily.length && historical.daily.every(p => p.effective===null));
+  assert.equal(historical.historyComplete,false);
+  const { id, publish } = await sampleCompetition();
+  await publish();
+  await pool.query("UPDATE competition SET registration_end_at=registration_start_at WHERE id=$1",[id]);
+  const reversed = await trend(id);
+  assert.equal(reversed.anomalies.reversedWindow,true);
+  assert.deepEqual(reversed.lifecycle,[]);
+  await windowAt(id,randomUUID(),1,1,110000);
+  await assert.rejects(trend(id,"","2040-01-01T00:00Z"),(e: unknown) => e instanceof ParticipationError && e.status===413);
+});
+
+test("trend refuses group overflow rather than dropping labels", async () => {
+  const { id, publish, register } = await sampleCompetition();
+  await publish();
+  await register(a,1);
+  await pool.query(`INSERT INTO registration_participant(registration_id,revision_id,revision_no,source_slot,participant_key,
+    verified_student_key,member_role,identity_trust,identity_source,academic_snapshot_json,observed_at,submitted_at)
+    SELECT p.registration_id,p.revision_id,p.revision_no,'team:'||i,'student:'||key,key,'member','verified','synthetic',
+      jsonb_build_object('major','major-'||i),p.observed_at,p.submitted_at
+    FROM registration_participant p JOIN registration r ON p.registration_id=r.id
+    CROSS JOIN (SELECT i,gen_random_uuid() AS key FROM generate_series(1,500) i) members
+    WHERE r.competition_id=$1`,[id]);
+  const limited = (e: unknown) => e instanceof ParticipationError && e.status===413;
+  await assert.rejects(trend(id,"groupBy=major"),limited);
+  await assert.rejects(getDb().transaction(tx => getParticipationLifecycle(tx,Array(11).fill(id),
+    parseParticipationQuery(new URLSearchParams(),"compare"),time(120))),limited);
 });
