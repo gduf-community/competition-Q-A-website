@@ -28,7 +28,7 @@
     "ci": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build",
     "test:db": "node --import tsx --test tests/database/*.test.ts",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test",
-    "test:http": "node --import tsx --test tests/runtime/*.test.ts",
+    "test:http": "node --import tsx --test tests/runtime/*.test.ts && node --import tsx --test --test-name-pattern=participation.HTTP tests/runtime/participation-http.ts",
     "test:contracts": "node --import tsx --test tests/contracts/*.test.ts",
     "test:modules": "node scripts/module-ci.mjs test",
     "ci:plan": "node scripts/module-ci.mjs plan",
