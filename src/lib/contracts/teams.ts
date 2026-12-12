@@ -23,8 +23,9 @@ const fields = {
   recruitmentText: z.string().trim().max(2000),
   capacity: z.number().int().min(2).max(100),
 };
+export const teamSubTrackSchema = z.string().trim().max(200);
 export const createTeamSchema = z.object({
-  competitionId: z.uuid().transform(value => value.toLowerCase()), selectedSubTrack: z.string().trim().max(200).nullable().optional(), ...fields,
+  competitionId: z.uuid().transform(value => value.toLowerCase()), selectedSubTrack: teamSubTrackSchema.nullable().optional(), ...fields,
 }).strict();
 export const teamVersionSchema = z.object({ expectedVersion: z.number().int().positive() }).strict();
 export const updateTeamSchema = z.object({

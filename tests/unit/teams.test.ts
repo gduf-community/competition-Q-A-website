@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { verifiedTeamApplicationSubmissionSchema } from "@/lib/contracts/applications";
 import { createTeamSchema, TEAM_APPLICATION_STATUSES, teamReviewSchema } from "@/lib/contracts/teams";
 import { assertTeamWindow, nextTeamApplicationStatus, teamScopeKey, TeamError } from "@/lib/team-policy";
 import { assertCanReviewTeam, getTeamReviewScope } from "@/server/permissions/team-permissions";
 import type { SessionUser } from "@/lib/auth/session";
+
+test("confirmed teams can register for every subtrack accepted at creation", () => {
+  const competitionId = "11111111-1111-4111-8111-111111111111";
+  for (const length of [120, 121, 200, 201]) {
+    const selectedSubTrack = "赛".repeat(length);
+    const team = createTeamSchema.safeParse({ competitionId, selectedSubTrack, name: "合成队伍", description: "", recruitmentText: "", capacity: 2 });
+    const request = verifiedTeamApplicationSubmissionSchema.safeParse({ competitionId, selectedSubTrack, mode: "team", teamId: competitionId, expectedTeamVersion: 1 });
+    assert.equal(team.success, length <= 200);
+    assert.equal(request.success, team.success, String(length));
+  }
+});
 
 test("team application state graph rejects every undeclared transition", () => {
   const expected = {

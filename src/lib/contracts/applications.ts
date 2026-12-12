@@ -74,6 +74,7 @@ export interface ApplicationForEdit {
 
 import type { ApplicationStatus } from "@/lib/types";
 import { z } from "zod";
+import { teamSubTrackSchema } from "./teams";
 
 export const MAX_APPLICATION_ADVISORS = 5;
 
@@ -152,7 +153,7 @@ export type ApplicationQueryFilters = {
 export const verifiedTeamApplicationFieldsSchema = z.object({
   teamId: z.string().uuid(),
   expectedTeamVersion: z.number().int().min(1),
-  selectedSubTrack: z.string().trim().max(120).optional(),
+  selectedSubTrack: teamSubTrackSchema.optional(),
   statement: z.string().trim().optional(),
   advisors: z.array(applicationAdvisorSchema).max(MAX_APPLICATION_ADVISORS).optional(),
 }).strict();
