@@ -96,6 +96,8 @@ export interface AwardMemberCandidate {
 }
 
 export interface MyAwardRow {
+  competitionHref: string | null;
+  competitionYear: number | null;
   id: string;
   userId: string;
   competitionId: string;

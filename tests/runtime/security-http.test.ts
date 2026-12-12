@@ -371,6 +371,39 @@ function apiRequest(route: string, init: RequestInit = {}) {
   return fetch(apiOrigin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
 
+test("personal awards distinguish an empty account from a database failure", { skip: !webDirectory }, async () => {
+  const headers = { cookie: studentCookie };
+  const empty = await request("/me/achievements", { headers });
+  assert.equal(empty.status, 200);
+  assert.match(await empty.text(), /暂无奖状/);
+  await pool.query("ALTER TABLE award_certificate RENAME TO temporarily_unavailable_certificates");
+  try {
+    const unavailable = await apiRequest("/api/me/award-certificates", { headers });
+    assert.equal(unavailable.status, 500);
+    assert.doesNotMatch(await unavailable.text(), /"awards"/);
+    const page = await request("/me/achievements", { headers });
+    assert.doesNotMatch(await page.text(), /暂无奖状/);
+  } finally {
+    await pool.query("ALTER TABLE temporarily_unavailable_certificates RENAME TO award_certificate");
+  }
+});
+
+if (process.env.TEST_HONOR_BROWSER_FIXTURE === "1") test("honor browser verification fixture", async () => {
+  if (!browserDoneFile || !webDirectory || !storageRoot) throw new Error("Requires the paired disposable browser harness");
+  const competitionId = "00000000-0000-4000-8000-000000009998";
+  const { rows: [owner] } = await pool.query('SELECT id FROM "user" WHERE email=$1', ["browser-admin@example.invalid"]);
+  const image = `uploads/public/award/${competitionId}/synthetic.png`;
+  await mkdir(path.join(storageRoot, "public", "award", competitionId), { recursive: true });
+  await sharp({ create: { width: 80, height: 60, channels: 3, background: "blue" } }).png()
+    .toFile(path.join(storageRoot, "public", "award", competitionId, "synthetic.png"));
+  await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,award_level,image_url)
+    SELECT $1,$2,'合成星河建模大赛' || repeat('长标题',12),'approved',2026,
+      CASE WHEN n=22 THEN '二等奖' ELSE '一等奖' END,$3 FROM generate_series(1,22) n`, [owner.id, competitionId, image]);
+  await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,image_url)
+    VALUES($1,$2,'待审合成证书','pending',2025,$3),($1,'legacy','失联合成证书','rejected',2024,$3)`, [owner.id, competitionId, image]);
+  await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status,bio) VALUES($1,'星河人物','active','合成公开事迹')", [owner.id]);
+});
+
 if (process.env.TEST_CLUB_BROWSER_FIXTURE) test("club browser verification fixture", async () => {
   if (!browserDoneFile || !webDirectory) throw new Error("Browser verification requires the paired disposable harness");
   const clubSlug = clubsData[0].id;
@@ -1768,6 +1801,24 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
   await pool.query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES($1,false,false,false)",[userId]);
   await pool.query("INSERT INTO hall_of_fame_entry(id,user_id,tag,bio,status) VALUES($1,$2,'隐藏头衔','合成公开简介','active')",[hofId,userId]);
   const hall=await apiRequest("/api/hall-of-fame"); assert.equal(hall.status,200); const entry=(await hall.json()).entries.find((row:{userId:string})=>row.userId===userId); assert.equal(entry.college,null); assert.equal(entry.userImage,null); assert.equal(entry.tag,""); assert.equal(entry.adminBio,undefined);
+  const searchHall = async (q: string) => {
+    const response = await apiRequest("/api/hall-of-fame?search=1&q=" + encodeURIComponent(q));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const publicHit = await searchHall("合成公开简介");
+  assert.ok(publicHit.items.some((hit: { item: { userId: string } }) => hit.item.userId === userId));
+  assert.doesNotMatch(JSON.stringify(publicHit), /隐藏学院|隐藏头衔|example\.invalid|adminBio/);
+  for (const hidden of ["隐藏学院", "隐藏头衔"]) {
+    assert.ok(!(await searchHall(hidden)).items.some((hit: { item: { userId: string } }) => hit.item.userId === userId));
+  }
+  if (webDirectory) {
+    const response = await request("/hall-of-fame?q=合成公开简介");
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /展示合成用户/);
+    assert.doesNotMatch(html, /隐藏学院|隐藏头衔/);
+  }
   const profile=await apiRequest(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
   const competitionId=randomUUID(); await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'不可公开比赛','数学','archived','摘要','学院','individual',1)",[competitionId]);
   assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}`)).status,404);
@@ -2905,6 +2956,31 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
       const missing = await apiRequest("/api/awards/" + invalidOrMissingId);
       assert.equal(missing.status, 404); assertSecurity(missing, true);
     }
+    const search = "/api/awards?search=1&year=2030&competitionId=" + y;
+    const matches = await read(search + "&q=历史证书标题&page=2");
+    assert.equal(matches.total, 25);
+    assert.equal(matches.items.length, 5);
+    assert.equal(matches.items[0].item.competitionId, y);
+    assert.equal((await read(search + "&q=私有")).total, 0);
+    assert.equal((await read(search + "&q=历史&levels=二等奖")).total, 1);
+    assert.equal((await read(search + "&q=历史&mode=exact")).total, 0);
+    for (const suffix of ["&q=a&q=b", "&mode=regex", "&year=2031", "&userId=x", "&levels=a&excludeLevels=b", "&pageSize=51"]) {
+      assert.equal((await apiRequest(search + suffix)).status, 400);
+    }
+    assert.equal((await apiRequest("/api/hall-of-fame?search=1&mode=regex")).status, 400);
+    if (webDirectory) {
+      const result = await request(`/awards/year/2030/${y}?q=历史&levels=二等奖`);
+      assert.equal(result.status, 200);
+      const html = await result.text();
+      assert.match(html, /历史证书标题/);
+      assert.doesNotMatch(html, /私有待审标记|私有驳回标记/);
+      const mine = await request("/me/achievements", { headers: { cookie: studentCookie } });
+      assert.equal(mine.status, 200);
+      const personal = await mine.text();
+      assert.match(personal, /私有待审标记/);
+      assert.match(personal, /比赛年份/);
+      assert.match(personal, /查看证书与审核详情/);
+    }
     const overview = await read("/api/awards/years", web?.awardYearSummariesSchema);
     const ownYears = overview.years.filter((row: { year: number }) => [2029, 2030].includes(row.year));
     assert.equal(ownYears.length, 2);
@@ -2977,6 +3053,7 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
       }
     }
     await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE competition_id=$1", [y]);
+    assert.equal((await read(search + "&q=历史")).total, 0);
     assert.equal((await apiRequest(base)).status, 404); assert.equal((await request(imageUrl)).status, 404);
     assert.equal((await read("/api/awards/years/2030")).certificateCount, 3);
     await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_layered_awards');

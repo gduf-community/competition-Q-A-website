@@ -1,3 +1,6 @@
+import { parseSearchQuery } from "@/lib/search";
+import { searchPublicHallOfFame } from "@/server/repositories/profile-repository";
+import { searchPublicAwards } from "@/server/repositories/award-gallery-repository";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -10,6 +13,7 @@ import { listAwardYearSummaries, listAwardCompetitionsByYear, listAwardsByCompet
 import {
   addAwardMembers,
   createAwardWithMembers,
+  deleteMyAward,
   getAwardForReviewById,
   getVisibleAwardById,
   listApprovedAwardsForGallery,
@@ -609,4 +613,106 @@ test("public detail separates invalid or absent records from a real database fai
   } finally {
     await query("ALTER TABLE unavailable_detail_award RENAME TO award_certificate");
   }
+});
+
+test("personal awards keep historical titles, hide unavailable links and separate verified recipients", async () => {
+  const { ownerId, id, competitionId, memberIds } = await awardFixture(1);
+  const other = await createUser("奖状上传者", "同名但无关联");
+  await query("UPDATE competition SET competition_year=2024 WHERE id=$1", [competitionId]);
+  const [pending] = await listMyAwards(ownerId);
+  assert.equal(pending.competitionYear, 2024);
+  assert.equal(pending.awardYear, 2025);
+  assert.equal(pending.competitionHref, `/competitions/${competitionId}`);
+  assert.deepEqual(await listMyAwards(other), []);
+  await assert.rejects(deleteMyAward(other, id), /无权/);
+  await reviewAward(id, "approve", await createReviewer(), "上传者私有备注");
+  await query("INSERT INTO award_certificate_member(award_certificate_id,user_id,status,source) VALUES ($1,$2,'pending','owner_added')", [id, other]);
+  const [recipient] = await listMyAwards(memberIds[0]);
+  assert.equal(recipient.reviewComment, null);
+  assert.ok(!recipient.members.some(member => member.userId === other));
+  assert.ok((await listMyAwards(ownerId))[0].members.some(member => member.userId === other));
+  assert.deepEqual(await listMyAwards(other), []);
+  assert.equal((await listMyAwards(ownerId)).length, 1);
+  await query("UPDATE competition SET status='archived' WHERE id=$1", [competitionId]);
+  assert.equal((await listMyAwards(ownerId))[0].competitionHref, null);
+  await query("UPDATE award_certificate SET competition_id='legacy-missing' WHERE id=$1", [id]);
+  const [legacy] = await listMyAwards(ownerId);
+  assert.equal(legacy.competitionTitle, "回归测试奖状");
+  assert.equal(legacy.competitionYear, null);
+  assert.equal(legacy.competitionHref, null);
+});
+
+test("public award search ranks the complete scope before paging and excludes private names and notes", async () => {
+  const { ownerId, id, competitionId, memberIds } = await awardFixture(1);
+  const other = await createCompetition();
+  const search = (q: string, extra = "", scope = { year: 2050, competitionId }) =>
+    searchPublicAwards(parseSearchQuery(new URLSearchParams("q=" + encodeURIComponent(q) + extra)), scope);
+  await query("UPDATE competition SET title='同名合成赛事',competition_year=2050 WHERE id=ANY($1::uuid[])", [[competitionId, other]]);
+  await query("UPDATE award_certificate SET award_year=2050,competition_title='ＡＢＣ   全域命中',display_order=999 WHERE id=$1", [id]);
+  await query('UPDATE "user" SET name=$1 WHERE id=$2', ["已核验姓名", memberIds[0]]);
+  assert.equal((await search("已核验姓名")).total, 0);
+  await reviewAward(id, "approve", await createReviewer(), "检索不到的内部意见");
+  await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,award_scope,award_level_text,image_url)
+    SELECT $1,$2,'常规记录','approved','一等奖','国家级','常规奖','/fixture.png' FROM generate_series(1,400)`, [ownerId, competitionId]);
+  await query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,image_url)
+    VALUES ($1,$2,'ＡＢＣ   全域命中','rejected','一等奖','/fixture.png'),($1,$3,'异场合成记录','approved','一等奖','/fixture.png')`,
+    [ownerId, competitionId, other]);
+  const unfiltered = await search("", "&page=21");
+  assert.equal(unfiltered.total, 401);
+  assert.deepEqual(unfiltered.items.map(hit => hit.item.id), [id]);
+  const hit = await search("abc 全域命中");
+  assert.equal(hit.total, 1);
+  assert.equal(hit.items[0].score, 500);
+  assert.equal(hit.items[0].item.id, id);
+  assert.equal((await search("abc", "&mode=exact")).total, 0);
+  assert.equal((await search("abc   全域命中", "&mode=exact")).total, 1);
+  assert.equal((await search("已核验姓名")).total, 1);
+  assert.equal((await search("检索不到的内部意见")).total, 0);
+  assert.equal((await search("异场合成记录")).total, 0);
+  assert.equal((await search("国家级一等奖")).total, 1);
+  const all = await searchPublicAwards(parseSearchQuery(new URLSearchParams("q=同名合成赛事")), { year: 2050 });
+  assert.equal(all.total, 402);
+  assert.equal(new Set(all.items.map(hit => hit.item.id)).size, 20);
+  const second = await searchPublicAwards(parseSearchQuery(new URLSearchParams("q=同名合成赛事&page=2")), { year: 2050 });
+  assert.equal(new Set([...all.items, ...second.items].map(hit => hit.item.id)).size, 40);
+  const filtered = await searchPublicAwards(parseSearchQuery(new URLSearchParams("q=abc")), { year: 2050, competitionId, excludeLevels: ["一等奖"] });
+  assert.equal(filtered.total, 0);
+  await query("UPDATE award_certificate SET status='pending' WHERE id=$1", [id]);
+  assert.equal((await search("已核验姓名")).total, 0);
+});
+
+test("hall search scores only active public fields and never indexes an editorial override", async () => {
+  const user = await createUser("公开显示名", "隐藏院系标记");
+  await query("INSERT INTO user_profile(user_id,public_show_college_major,public_show_titles) VALUES ($1,false,false)", [user]);
+  await query("INSERT INTO hall_of_fame_entry(user_id,status,tag,bio,admin_bio) VALUES ($1,'active','隐藏头衔标记','被替换的原简介','内部简介标记')", [user]);
+  const search = (q: string) => searchPublicHallOfFame(parseSearchQuery(new URLSearchParams({ q })));
+  for (const q of ["隐藏院系标记", "隐藏头衔标记", "内部简介标记", "被替换的原简介"]) assert.equal((await search(q)).total, 0);
+  const hit = await search("公开显示名");
+  assert.equal(hit.total, 1);
+  assert.doesNotMatch(JSON.stringify(hit), /隐藏|内部简介|被替换/);
+  await query("UPDATE hall_of_fame_entry SET admin_bio=null WHERE user_id=$1", [user]);
+  assert.equal((await search("被替换的原简介")).total, 1);
+  await query("UPDATE hall_of_fame_entry SET status='hidden' WHERE user_id=$1", [user]);
+  assert.equal((await search("公开显示名")).total, 0);
+});
+
+
+// Optional local measurement. Keep timings diagnostic so slower CI machines do not change correctness.
+if (process.env.TEST_HONOR_BENCHMARK === "1") test("honor search measures a complete 10000-row scope and refuses a partial result", async t => {
+  const owner = await createUser("合成样本", "合成学院");
+  const competitionId = await createCompetition();
+  const insert = (count: number) => query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_level,award_year,image_url)
+    SELECT $1,$2,'合成数学竞赛','approved','一等奖',2026,'/fixture.png' FROM generate_series(1,$3::int)`, [owner, competitionId, count]);
+  await insert(10_000);
+  const search = () => searchPublicAwards(parseSearchQuery(new URLSearchParams("q=数")), { competitionId });
+  const milliseconds = [];
+  for (let i = 0; i <= 20; i++) {
+    const start = performance.now();
+    assert.equal((await search()).total, 10_000);
+    milliseconds.push(Math.round(performance.now() - start));
+  }
+  const firstMs = milliseconds.shift();
+  t.diagnostic(JSON.stringify({ firstMs, milliseconds, warmP95Ms: [...milliseconds].sort((a, b) => a - b)[18] }));
+  await insert(10_001);
+  await assert.rejects(search(), { code: "SEARCH_NOT_READY" });
 });
