@@ -156,6 +156,8 @@ function consumesRegistrationScope(call, sourceModule) {
 // Only reviewed mechanisms have capabilities. Ordinary routes and wrappers are
 // reachable symbols, never security controls merely because they are called.
 const mechanismControls = new Map([
+  ["src/server/services/participation-service.ts#participationRequest", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
+  ["src/lib/admin/participation-query.ts#parseParticipationQuery", ["schema"]],
   // These exact implementations enforce the integrated aggregate/stream bounds.
   ["src/app/api/admin/analytics/route.ts#GET", ["responseLimit"]],
   ["src/server/services/security-situation-live-service.ts#openSituationLiveStream", ["responseLimit"]],

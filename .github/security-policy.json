@@ -12540,6 +12540,80 @@
           "name": "public read browser verification rejects remote or unbounded configuration before creating evidence or services"
         }
       ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/overview/route.ts",
+      "sha256": "d6381bb82b24ff9c29913f6b5f5ea584ec5878180a92a7d2910f96742964a49c",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
+            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
+        },
+        {
+          "file": "tests/database/participation.test.ts",
+          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/route.ts",
+      "sha256": "837e2690dcdebc13e5487f50cca0d3459b04e31cb17cfa10b49b7be6339fd8a3",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
+            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
+        },
+        {
+          "file": "tests/database/participation.test.ts",
+          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
     }
   ],
   "auditExceptions": [],

@@ -46,7 +46,8 @@
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
     "tests/ci/certbot-renew.test.mjs",
-    "tests/ci/security.test.mjs"
+    "tests/ci/security.test.mjs",
+    "tests/database/participation.test.ts"
   ],
   "modules": {
     "core": {
@@ -417,7 +418,9 @@
         "src/lib/admin/",
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
-        "src/app/api/admin/search/"
+        "src/app/api/admin/search/",
+        "src/server/repositories/participation-",
+        "src/server/services/participation-"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -430,7 +433,8 @@
         "notices"
       ],
       "unitTests": [
-        "tests/unit/participation-metrics.test.ts"
+        "tests/unit/participation-metrics.test.ts",
+        "tests/unit/participation-query.test.ts"
       ]
     },
     "portal": {
