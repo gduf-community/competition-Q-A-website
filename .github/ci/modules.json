@@ -428,7 +428,9 @@
         "registrations",
         "notices"
       ],
-      "unitTests": []
+      "unitTests": [
+        "tests/unit/participation-metrics.test.ts"
+      ]
     },
     "portal": {
       "paths": [
