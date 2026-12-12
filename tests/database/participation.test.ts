@@ -11,6 +11,8 @@ import { getParticipationDistributions } from "@/server/repositories/participati
 
 import { getParticipationTrend, getParticipationLifecycle } from "@/server/repositories/participation-trend";
 
+import { getParticipationComparison } from "@/server/repositories/participation-compare";
+
 const target = new URL(process.env.TEST_DATABASE_URL ?? "about:blank");
 if (!["postgres:", "postgresql:"].includes(target.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
   || !/^\/[a-z0-9_]+_test$/.test(target.pathname) || target.search) throw Error("Explicit loopback *_test database required.");
@@ -337,4 +339,37 @@ test("late, duplicate, withdrawn and revised-window facts invalidate snapshots a
   await compare();
   await windowAt(id, episode, 2, 1, 48);
   await compare();
+});
+
+test("comparison uses the single-competition counts, lifecycle and cohort for every selected id", async () => {
+  const finished = await sampleCompetition(), open = await sampleCompetition();
+  for (const [sample, end] of [[finished, 48], [open, 240]] as const) {
+    await sample.publish();
+    await windowAt(sample.id, randomUUID(), 1, 1, end);
+    const event = await sample.register(a, 2);
+    if (sample === finished) await event("withdraw", "withdrawn", 3);
+  }
+  const ids = [open.id, finished.id, one, empty];
+  const q = parseParticipationQuery(new URLSearchParams(), "compare");
+  await getDb().transaction(async tx => {
+    const result = await getParticipationComparison(tx, ids, q, time(120));
+    assert.deepEqual(result.map(c => c.competitionId), ids);
+    for (const row of result) {
+      const id = row.competitionId;
+      const [single] = await getParticipationCompetitions(tx, [id], q, time(120));
+      assert.deepEqual(row.counts, single.counts);
+      assert.equal(row.platformParticipationRate, single.platformParticipationRate);
+      assert.deepEqual(row.lifecycle, (await getParticipationLifecycle(tx, [id], q, time(120))).get(id));
+      assert.deepEqual(row.distribution, (await getParticipationDistributions(tx, [id], q, time(120))).get(id));
+      assert.ok(row.lifecycle.length <= 101);
+    }
+    assert.ok(result[0].lifecycle.every(point => point.tau <= 0.5 && point.fraction === null));
+    assert.equal(result[1].counts.participantCount, 0);
+    assert.equal(result[1].lifecycle.at(-1)?.fraction, 1);
+    assert.equal(result[1].coverage.history, "complete");
+    assert.equal(result[2].coverage.identity, "partial");
+    assert.equal(result[3].counts.recordCount, 0);
+    assert.doesNotMatch(JSON.stringify(result), new RegExp([a,b,"synthetic-name","participant_key"].join("|")));
+    await assert.rejects(getParticipationComparison(tx, ids, { ...q, episodeId: randomUUID() }, time(120)), ParticipationError);
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 });
