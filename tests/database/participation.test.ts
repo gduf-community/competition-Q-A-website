@@ -373,3 +373,20 @@ test("comparison uses the single-competition counts, lifecycle and cohort for ev
     await assert.rejects(getParticipationComparison(tx, ids, { ...q, episodeId: randomUUID() }, time(120)), ParticipationError);
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 });
+
+async function benchmarkFixtures(count: number) {
+  const ids: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const { id, publish } = await sampleCompetition();
+    await publish();
+    await windowAt(id, randomUUID(), 1, 1, 96 + i * 12);
+    ids.push(id);
+  }
+  return ids;
+}
+
+test("participation P1 measures a mixed 10-competition comparison batch",
+  { skip: process.env.TEST_PARTICIPATION_BENCHMARK !== "1" }, async t => {
+    const { benchmarkComparison } = await import("./participation-multi-performance");
+    await benchmarkComparison(t, pool, await benchmarkFixtures(10));
+  });
