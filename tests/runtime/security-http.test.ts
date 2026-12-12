@@ -32,6 +32,7 @@ const pool = new Pool({ connectionString: dbUrl.toString() });
 const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
 if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const teamCompetitionId = randomUUID();
+const browserIndividualCompetitionId = "00000000-0000-4000-8000-000000009998";
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
 const sampleDirectory = process.env.TEST_PUBLIC_READ_SAMPLE_DIRECTORY;
@@ -169,7 +170,7 @@ before(async () => {
   adminId = randomUUID();
   studentId = randomUUID();
   if (browserDoneFile) {
-    const competitionId = "00000000-0000-4000-8000-000000009998";
+    const competitionId = browserIndividualCompetitionId;
     const author = randomUUID();
     await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'浏览器合成作者\',$2)',[author,`${author}@example.invalid`]);
     for(let i=0;i<21;i++) {
@@ -3929,6 +3930,7 @@ test("phase one: analytics scopes do not inherit global access from a separate s
 });
 
 
+const teamStudentNo = (index: number) => "20261200" + index;
 async function teamHttpFixture() {
   const { hash } = await import("bcryptjs");
   const password = "synthetic-team-flow-49";
@@ -3941,7 +3943,7 @@ async function teamHttpFixture() {
     const id = randomUUID();
     await pool.query(`INSERT INTO "user"(id,name,email,password_hash,student_no,college,major,grade,phone)
       VALUES($1,$2,$3,$4,$5,'合成学院','数学','2026',$6)`,
-      [id, ["合成队长", "合成队员", "合成审核员"][i], "team-" + role + "@example.invalid", passwordHash, "20261200" + i, "1380000100" + i]);
+      [id, ["合成队长", "合成队员", "合成审核员"][i], "team-" + role + "@example.invalid", passwordHash, teamStudentNo(i), "1380000100" + i]);
     if (role === "reviewer") await pool.query(
       "INSERT INTO role_assignment(user_id, role, scope_type, competition_id) VALUES($1,'competition_admin','competition',$2)", [id, teamCompetitionId]);
   }
@@ -3952,7 +3954,7 @@ if (process.env.TEST_TEAM_BROWSER_FIXTURE) test("team browser verification fixtu
   if (!browserDoneFile || !webDirectory) throw new Error("Use the paired disposable browser harness");
   const password = await teamHttpFixture();
   await writeFile(process.env.TEST_TEAM_BROWSER_FIXTURE!, JSON.stringify({
-    origin, competitionId: teamCompetitionId, password,
+    origin, competitionId: teamCompetitionId, individualCompetitionId: browserIndividualCompetitionId, password, captainStudentNo: teamStudentNo(0),
     captain: "team-captain@example.invalid", member: "team-member@example.invalid", reviewer: "team-reviewer@example.invalid",
   }), { flag: "wx", mode: 0o600 });
 });

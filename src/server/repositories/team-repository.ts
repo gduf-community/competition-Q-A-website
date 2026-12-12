@@ -279,7 +279,7 @@ export async function listTeams(options: { competitionId?: string; selectedSubTr
     options.recruiting ? eq(competitionTeams.status, "recruiting") : undefined);
   const db = getDb();
   const [rows, totals] = await Promise.all([
-    db.select(summarySelection).from(competitionTeams).innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(filter).orderBy(desc(competitionTeams.createdAt), desc(competitionTeams.id)).limit(PAGE_SIZE).offset((options.page - 1) * PAGE_SIZE),
+    db.select(summarySelection).from(competitionTeams).innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(filter).orderBy(desc(competitionTeams.updatedAt), desc(competitionTeams.id)).limit(PAGE_SIZE).offset((options.page - 1) * PAGE_SIZE),
     db.select({ total: count() }).from(competitionTeams).innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(filter),
   ]);
   return { items: rows.map(summaryDto), total: totals[0].total, page: options.page, pageSize: PAGE_SIZE, enabled: options.competitionId ? isTeamEnrollmentEnabled(options.competitionId) : process.env.TEAM_ENROLLMENT_ENABLED === "true" };

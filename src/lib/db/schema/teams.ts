@@ -22,7 +22,7 @@ export const competitionTeams = pgTable("competition_team", {
   scopeCheck: check("competition_team_scope_check", sql`${table.scopeKey} = ${table.competitionId}::text || ':' || btrim(coalesce(${table.selectedSubTrack}, ''))`),
   capacityCheck: check("competition_team_capacity_check", sql`${table.capacity} between 2 and 100 and ${table.version} > 0`),
   statusCheck: check("competition_team_status_check", sql`${table.status} in ('recruiting','closed','frozen','dissolved')`),
-  listIdx: index("competition_team_list_idx").on(table.competitionId, table.status, table.createdAt, table.id),
+  listIdx: index("competition_team_list_idx").on(table.competitionId, table.status, table.updatedAt, table.id),
   captainIdx: index("competition_team_captain_created_idx").on(table.captainUserId, table.createdAt, table.id),
 }));
 export const teamJoinApplications = pgTable("team_join_application", {

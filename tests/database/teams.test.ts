@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
-import { createTeam, commandTeam, reviewTeamApplication, teamDetail, listTeamApplications, expireTeamApplicationsForCompetition } from "@/server/repositories/team-repository";
+import { createTeam, commandTeam, reviewTeamApplication, teamDetail, listTeams, listTeamApplications, expireTeamApplicationsForCompetition } from "@/server/repositories/team-repository";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 import { TeamError } from "@/lib/team-policy";
 
@@ -285,4 +285,109 @@ test("a reviewer disabled while waiting on team lock cannot use its earlier sess
     assert.equal(result instanceof TeamError && result.code, "FORBIDDEN");
   } finally { await holder.query("ROLLBACK"); holder.release(); }
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].n, 0);
+});
+
+test("twenty identical create commands return one team and append one create log", async () => {
+  const f = await fixture(); const captain = await user(); const key = randomUUID();
+  const results = await Promise.all(Array.from({ length: 20 }, () => createTeam(f.body, context(captain, key))));
+  const ids = [...new Set(results.map(result => result.teamId))];
+  assert.equal(ids.length, 1);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM competition_team WHERE competition_id=$1 AND captain_user_id=$2", [f.competitionId, captain.id])).rows[0].n, 1);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE team_id=$1 AND action='team.create'", ids)).rows[0].n, 1);
+});
+
+test("team creation rejects individual mode, unopened or expired windows, unknown tracks and excess capacity", async () => {
+  const f = await fixture(); const actor = await user();
+  await pool.query("UPDATE competition SET registration_mode='individual' WHERE id=$1", [f.competitionId]);
+  await assert.rejects(createTeam(f.body, context(actor)), code("MODE_UNSUPPORTED"));
+  await pool.query("UPDATE competition SET registration_mode='team',status='upcoming' WHERE id=$1", [f.competitionId]);
+  await assert.rejects(createTeam(f.body, context(actor)), code("REGISTRATION_CLOSED"));
+  await pool.query("UPDATE competition SET status='registration_open',registration_start_at=clock_timestamp()+interval '1 day' WHERE id=$1", [f.competitionId]);
+  await assert.rejects(createTeam(f.body, context(actor)), code("REGISTRATION_CLOSED"));
+  await pool.query("UPDATE competition SET registration_start_at=clock_timestamp()-interval '2 days',registration_end_at=clock_timestamp()-interval '1 day' WHERE id=$1", [f.competitionId]);
+  await assert.rejects(createTeam(f.body, context(actor)), code("REGISTRATION_CLOSED"));
+  await pool.query("UPDATE competition SET registration_end_at=clock_timestamp()+interval '1 day',sub_tracks_json=$2,max_team_size=2 WHERE id=$1", [f.competitionId, JSON.stringify(["A"])]);
+  await assert.rejects(createTeam({ ...f.body, selectedSubTrack: "unknown" }, context(actor)), code("INVALID_SUB_TRACK"));
+  await assert.rejects(createTeam({ ...f.body, selectedSubTrack: "A", capacity: 3 }, context(actor)), code("INVALID_CAPACITY"));
+  await assert.rejects(commandTeam(f.team.teamId, "update", {
+    expectedVersion: 1, name: "他人不能编辑", description: "", recruitmentText: "", capacity: 2,
+  }, context(actor)), code("FORBIDDEN"));
+  assert.equal((await pool.query("SELECT count(*)::int n FROM competition_team WHERE competition_id=$1", [f.competitionId])).rows[0].n, 1);
+  assert.equal((await pool.query("SELECT name,version FROM competition_team WHERE id=$1", [f.team.teamId])).rows[0].name, f.body.name);
+});
+
+test("shrinking capacity and final approval cannot leave more active members than available seats", async () => {
+  const f = await fixture(3);
+  const existing = await apply(f); await leaderApprove(f, existing.application.applicationId!);
+  await reviewTeamApplication(existing.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin));
+  const applicant = await user();
+  const application = await commandTeam(f.team.teamId, "join", { expectedVersion: 2, message: "竞争剩余名额" }, context(applicant));
+  await leaderApprove(f, application.applicationId!);
+  const outcomes = await Promise.allSettled([
+    commandTeam(f.team.teamId, "update", { expectedVersion: 2, name: f.body.name, description: f.body.description, recruitmentText: f.body.recruitmentText, capacity: 2 }, context(f.captain)),
+    reviewTeamApplication(application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin)),
+  ]);
+  assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
+  const team = (await pool.query("SELECT capacity,version FROM competition_team WHERE id=$1", [f.team.teamId])).rows[0];
+  const members = (await pool.query("SELECT count(*)::int n FROM team_membership WHERE team_id=$1 AND status='active'", [f.team.teamId])).rows[0].n;
+  const status = (await pool.query("SELECT status FROM team_join_application WHERE id=$1", [application.applicationId])).rows[0].status;
+  assert.equal(team.version, 3);
+  assert.ok(members <= team.capacity);
+  if (status === "approved") {
+    assert.equal(members, 3); assert.equal(team.capacity, 3);
+    await assert.rejects(commandTeam(f.team.teamId, "update", { expectedVersion: 3, name: f.body.name, description: "", recruitmentText: "", capacity: 2 }, context(f.captain)), code("INVALID_CAPACITY"));
+  } else {
+    assert.equal(status, "pending_admin_review"); assert.equal(members, 2); assert.equal(team.capacity, 2);
+  }
+});
+
+test("leader approval and applicant cancellation have one winning state transition without membership", async () => {
+  const f = await fixture(); const value = await apply(f);
+  const outcomes = await Promise.allSettled([
+    reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)),
+    reviewTeamApplication(value.application.applicationId!, "cancel", { expectedVersion: 1 }, context(value.actor)),
+  ]);
+  assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
+  const application = (await pool.query("SELECT status,version FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0];
+  assert.ok(["pending_admin_review", "cancelled"].includes(application.status));
+  assert.equal(application.version, 2);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].n, 0);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE application_id=$1 AND action IN ('leader_approve','cancel')", [value.application.applicationId])).rows[0].n, 1);
+});
+
+test("another student cannot cancel and an administrator cannot impersonate the current captain", async () => {
+  const f = await fixture(); const value = await apply(f); const outsider = await user();
+  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "cancel", { expectedVersion: 1 }, context(outsider)), code("FORBIDDEN"));
+  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.admin)), code("FORBIDDEN"));
+  assert.deepEqual((await pool.query("SELECT status,version FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0], { status: "pending_leader_review", version: 1 });
+  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE application_id=$1 AND action IN ('leader_approve','cancel')", [value.application.applicationId])).rows[0].n, 0);
+});
+
+test("one applicant racing two teams in the same scope enters exactly one leader review queue", async () => {
+  const f = await fixture(); const otherCaptain = await user();
+  const otherTeam = await createTeam({ ...f.body, name: "同范围另一队" }, context(otherCaptain));
+  const applicant = await user();
+  const outcomes = await Promise.allSettled([f.team.teamId, otherTeam.teamId].map(teamId =>
+    commandTeam(teamId, "join", { expectedVersion: 1, message: "同范围两队并发申请" }, context(applicant))));
+  assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
+  const failed = outcomes.find(outcome => outcome.status === "rejected");
+  assert.ok(failed?.status === "rejected" && failed.reason instanceof TeamError && failed.reason.code === "APPLICATION_SCOPE_CONFLICT");
+  const pending = (await pool.query("SELECT team_id,status FROM team_join_application WHERE competition_id=$1 AND applicant_user_id=$2", [f.competitionId, applicant.id])).rows;
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].status, "pending_leader_review");
+  assert.ok([f.team.teamId, otherTeam.teamId].includes(pending[0].team_id));
+});
+
+test("recruitment orders recent edits first with a stable team ID tie breaker", async () => {
+  const f = await fixture();
+  const second = await createTeam(f.body, context(await user()));
+  const query = { competitionId: f.competitionId, recruiting: true, page: 1 };
+  await pool.query("UPDATE competition_team SET updated_at=now() - interval '1 hour' WHERE competition_id=$1", [f.competitionId]);
+  const tied = await listTeams(query);
+  assert.deepEqual(tied.items.map(team => team.id), [f.team.teamId, second.teamId].sort().reverse());
+  await commandTeam(f.team.teamId, "update", {
+    expectedVersion: 1, name: "修改后的队名", description: "", recruitmentText: "", capacity: 2,
+  }, context(f.captain));
+  const result = await listTeams(query);
+  assert.deepEqual(result.items.map(team => team.id), [f.team.teamId, second.teamId]);
 });

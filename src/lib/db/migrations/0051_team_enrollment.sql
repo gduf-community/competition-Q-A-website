@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS competition_team (
  CONSTRAINT competition_team_capacity_check CHECK(capacity BETWEEN 2 AND 100 AND version>0),
  CONSTRAINT competition_team_status_check CHECK(status IN ('recruiting','closed','frozen','dissolved'))
 );
-CREATE INDEX IF NOT EXISTS competition_team_list_idx ON competition_team(competition_id,status,created_at,id);
+CREATE INDEX IF NOT EXISTS competition_team_list_idx ON competition_team(competition_id,status,updated_at,id);
 CREATE TABLE IF NOT EXISTS team_join_application (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), team_id uuid NOT NULL, competition_id uuid NOT NULL, scope_key text NOT NULL,
  applicant_user_id uuid NOT NULL REFERENCES "user"(id) ON DELETE RESTRICT, attempt_no integer NOT NULL,
