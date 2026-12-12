@@ -89,10 +89,9 @@ export async function participationSnapshot(tx: ParticipationTx, ids: string[] |
     )
     SELECT transaction_timestamp() AS observed,(SELECT count(*)::int FROM scoped) AS selected,
       (SELECT concat(count(*),':',bit_xor(hashtextextended(kind||id::text||':'||version,0))) FROM versions) AS fingerprint,
-      EXISTS (SELECT 1 FROM regs r WHERE r.status<>'draft' AND NOT EXISTS (
-        SELECT 1 FROM parts p WHERE p.registration_id=r.id)) OR EXISTS (
-        SELECT 1 FROM registration_revision v JOIN regs r ON r.id=v.registration_id
-          WHERE v.action_type IN ('submit','resubmit') AND NOT EXISTS (SELECT 1 FROM parts p WHERE p.revision_id=v.id)) AS missing,
+      EXISTS (SELECT id FROM regs WHERE status<>'draft' EXCEPT SELECT registration_id FROM parts) OR EXISTS (
+        SELECT v.id FROM registration_revision v JOIN regs r ON r.id=v.registration_id
+          WHERE v.action_type IN ('submit','resubmit') EXCEPT SELECT revision_id FROM parts) AS missing,
       EXISTS (SELECT 1 FROM parts WHERE member_role<>'advisor' AND identity_trust<>'verified' AND identity_source<>'non-student') AS unresolved,
       EXISTS (SELECT 1 FROM parts WHERE identity_trust='verified' AND
         (${grade(sql`academic->>'grade'`)}='unknown' OR ${label(sql`academic->>'major'`)}='unknown')) AS incomplete`);
