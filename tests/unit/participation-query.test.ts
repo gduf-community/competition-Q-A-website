@@ -21,6 +21,8 @@ test("aggregate scope cannot combine a security role and a competition grant or 
     roles: ["competition_admin", "security_admin"], scopedCompetitionIds: [id], scopedClubSlugs: [] };
   assert.deepEqual(participationAccess(viewer, null, "list"), [id]);
   assert.throws(() => participationAccess(viewer, [outside], "overview"));
+  assert.throws(() => participationAccess(viewer, [outside], "trend"));
+  assert.deepEqual(participationAccess(viewer, [id], "trend"), [id]);
   assert.throws(() => participationAccess(viewer, [id, outside], "compare"));
   assert.throws(() => participationAccess({ ...viewer, roles: ["student_user"] }, [id], "overview"));
   const analyst: SessionUser = { ...viewer, roles: ["analytics_viewer"] };
@@ -28,4 +30,12 @@ test("aggregate scope cannot combine a security role and a competition grant or 
   assert.throws(() => participationAccess(analyst, [id], "participants"));
   assert.throws(() => validateCompetitionSelection([id, id], "relations", null));
   assert.throws(() => validateCompetitionSelection(Array.from({length: 11}, () => randomUUID()), "compare", null));
+});
+
+test("trend fixes the counting basis and accepts only named groups and valid window selectors", () => {
+  const parse = (input: string) => parseParticipationQuery(new URLSearchParams(input), "trend");
+  assert.equal(parse("groupBy=major").countingBasis, "ever-submitted");
+  for (const q of ["countingBasis=approved", "registrationStatus=withdrawn", "groupBy=name", "windowVersion=1"]) {
+    assert.throws(() => parse(q));
+  }
 });
