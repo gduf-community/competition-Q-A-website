@@ -1,5 +1,5 @@
 import type { ApplicationStatus } from "@/lib/types";
-import type { ParticipationBasis } from "./analytics-types";
+import type { ParticipationBasis } from "./participation-types";
 
 export const participationLimits = Object.freeze({
   defaultPageSize: 20, maxPageSize: 100, maxDays: 3660,

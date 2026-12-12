@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { participationMetricVersion } from "@/lib/admin/analytics-types";
+import { participationMetricVersion } from "@/lib/admin/participation-types";
 import { inParticipationCohort, participationIdentityKey, participationRate, participationStatusScope } from "@/lib/admin/participation-metrics";
 
 test("v1 distinguishes current, approved, explicit and ever-submitted evidence scopes", () => {
