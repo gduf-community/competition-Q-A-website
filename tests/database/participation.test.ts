@@ -7,6 +7,8 @@ import { getDb } from "@/lib/db/client";
 import { parseParticipationQuery, ParticipationError } from "@/lib/admin/participation-query";
 import { getParticipationCompetitions, participationSnapshot } from "@/server/repositories/participation-repository";
 
+import { getParticipationDistributions } from "@/server/repositories/participation-distribution";
+
 const target = new URL(process.env.TEST_DATABASE_URL ?? "about:blank");
 if (!["postgres:", "postgresql:"].includes(target.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
   || !/^\/[a-z0-9_]+_test$/.test(target.pathname) || target.search) throw Error("Explicit loopback *_test database required.");
@@ -92,4 +94,32 @@ test("a stale drilldown snapshot rejects profile changes and a different competi
   await assert.rejects(read([two], query), stale);
   await pool.query('UPDATE "user" SET college=$1 WHERE id=$2', ["change", a]);
   await assert.rejects(read([one], query), stale);
+});
+
+test("distribution separates original academic groups from current cohort intersections", async () => {
+  const query = parseParticipationQuery(new URLSearchParams(), "distribution");
+  const { metadata } = await read([one]);
+  const data = await getDb().transaction(tx => getParticipationDistributions(tx, [one, two, empty], query, metadata.asOf));
+  const dist = data.get(one)!;
+  for (const dimension of [dist.byGrade, dist.byMajor, dist.joint]) {
+    assert.equal(dimension.reduce((sum, x) => sum + x.count, 0), 2);
+    assert.equal(dimension.reduce((sum, x) => sum + x.share!, 0), 1);
+    assert.equal(dimension.reduce((sum, x) => sum + x.rateNumerator, 0), 2);
+    assert.equal(dimension.reduce((sum, x) => sum + x.populationCount, 0), 3);
+    for (const group of dimension) {
+      const filters = new URLSearchParams({ ...group.drilldownFilter, snapshotToken: metadata.snapshotToken });
+      assert.ok(group.rateNumerator <= group.populationCount);
+      assert.equal((await read([one], filters.toString())).rows[0].counts.participantCount, group.count);
+      filters.set("populationGroup", "true");
+      assert.equal((await read([one], filters.toString())).rows[0].counts.participantCount, group.rateNumerator);
+    }
+  }
+  assert.equal(dist.byGrade[0].grade, "2024");
+  assert.equal(dist.joint.find(row => row.major === "old")?.platformParticipationRate, null);
+  assert.equal(dist.byMajor.find(row => row.major === "unknown")?.count, 1);
+  assert.equal(dist.byMajor.find(row => row.major === "new")?.platformParticipationRate, 1);
+  assert.equal(data.get(two)!.byGrade[0].count, 1);
+  assert.equal(data.get(empty)!.byGrade[0].share, null);
+  assert.equal(data.get(empty)!.byGrade[0].platformParticipationRate, 0);
+  assert.doesNotMatch(JSON.stringify(dist), new RegExp([a, b, "synthetic-name", "example.invalid", "participant_key"].join("|")));
 });
