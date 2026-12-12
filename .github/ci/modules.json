@@ -47,7 +47,8 @@
     "tests/ci/runtime-pair.test.mjs",
     "tests/ci/certbot-renew.test.mjs",
     "tests/ci/security.test.mjs",
-    "tests/database/participation.test.ts"
+    "tests/database/participation.test.ts",
+    "tests/database/participation-people.test.ts"
   ],
   "modules": {
     "core": {

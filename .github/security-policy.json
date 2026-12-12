@@ -271,8 +271,8 @@
   "reviews": [
     {
       "entry": "scripts/check-security.mjs",
-      "sha256": "d812b638a0b2df503ad577ae05d6c8753766ea6d919d9df29f6836469e926e39",
-      "scope": "2026-12-04 integration: retain consumed-denial, guard-option and local-shadow rejection rules. Explicitly register the reviewed batched public-reference, club summary, bulk-audit, UUID and aggregate/SSE bound mechanisms; follow actually called script module functions while still ignoring unused bodies and rejecting function-local shadows. Baseline and scanner exceptions are unchanged.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n#149 新增明确的参赛统计授权、输入验证与响应约束，沿用原负例和继承规则。",
+      "sha256": "2ffc195c4ca0d4ddb3fc2a9102bddafc8bd8a2ce0c69bb4f1c84aabbe8166bb2",
+      "scope": "2026-12-04 integration: retain consumed-denial, guard-option and local-shadow rejection rules. Explicitly register the reviewed batched public-reference, club summary, bulk-audit, UUID and aggregate/SSE bound mechanisms; follow actually called script module functions while still ignoring unused bodies and rejecting function-local shadows. Baseline and scanner exceptions are unchanged.\n2026-12-10 consolidation binding: merged source-specific controls and executable negative evidence are retained for the combined source graph. Notice pagination and data/assets timing coexist; award failure propagation, UUID denial and qualified image candidates coexist. This digest binding is not independent approval or production acceptance; integration verification is recorded separately.\n#149 新增明确的参赛统计授权、输入验证与响应约束，沿用原负例和继承规则。\n#149 新增明确的参赛统计授权、输入验证与响应约束，沿用原负例和继承规则。",
       "controls": {
         "authentication": "not-applicable: The checker runs as a local/CI command without a user session or HTTP endpoint; it grants no authentication.",
         "authorization": "not-applicable: The checker reads repository source and git blobs read-only; it performs no business authorization or object access.",
@@ -2941,7 +2941,7 @@
       "migrationPlan": "Apply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database. Apply 0051 before deploying the new registration writers, then preview each bounded revision batch and explicitly apply only missing facts.\nApply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database. Apply 0052 before enabling time-fact writers. Review the bounded observe_registration_windows dry run before applying missing current observations only.",
       "rollbackPlan": "Roll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available. Roll back readers and writers first. Retain the trigger, source classification and correction evidence. Old writers create unknown evidence.\nRoll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available. Retain all publication and schedule evidence, audit revision pointers and sequence on rollback. Disable corrections and dependent charts before reverting the writer.",
       "dataImpact": "Blank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history. Registration kind defaults to unknown. Only server-proven student snapshots or explicit verification yield a trusted key. School UUIDs and actor IDs remain private. Removed sources detach instead of deleting the facts.\nBlank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history. Existing audit times are unchanged and old ordering remains unknown. Historical schedules are marked observed-current. Publication evidence references and actor IDs are not exposed by public APIs.",
-      "affectedRoutesSha256": "3d557811b0a15e31a1f5bcc9ee55151eac1a8c1f64e5e8114b63888877d0f7b7",
+      "affectedRoutesSha256": "e12f0bdb85fa50bb26e567ad18aa7ea3de76631787b42864197a35b75a0850f7",
       "controls": {
         "schema": "not-applicable: The schema digest is the review subject; the migration constraints and backfills are exercised by the database tests rather than an HTTP request schema.",
         "sensitiveData": "not-applicable: This schema entry does not return rows; email_masked is derived private email data, asset projections contain private object references, and neither grants public access. Current producer/reference/grant restrictions are exercised by linked database and HTTP regressions.",
@@ -12543,8 +12543,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/overview/route.ts",
-      "sha256": "d6381bb82b24ff9c29913f6b5f5ea584ec5878180a92a7d2910f96742964a49c",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "sha256": "6013ba1ab9cd071a37a18529a94e7d8b24ae83bab5e39ed72c7f338d65a167e9",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12580,8 +12580,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/route.ts",
-      "sha256": "837e2690dcdebc13e5487f50cca0d3459b04e31cb17cfa10b49b7be6339fd8a3",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "sha256": "3123321972021ac12b2c1d732607cfa47210048ee248eb3d1a5bc258df726ebe",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12617,8 +12617,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/distribution/route.ts",
-      "sha256": "438495bd21c80d03fd05a3e28c08c3c2b8bf5e63611598e9ddca493f3e3e0493",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "sha256": "a367a35afc1716ab67e0559e138e20eced8fe1ade6544153b304cc77959d4430",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12654,8 +12654,8 @@
     },
     {
       "entry": "src/app/api/admin/analytics/competitions/[id]/trend/route.ts",
-      "sha256": "fc9fe060d964b9e504f3a7e6c7d7564b6b66db37ec8c5a2aa51ca3ad9f5bf2ba",
-      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "sha256": "bcb5325fb08039db63230349fee41145e58ebf227b78928a62e6fab3795c83b6",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
       "handlers": {
         "GET": {
           "controls": {
@@ -12686,6 +12686,176 @@
         {
           "file": "tests/database/participation.test.ts",
           "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/detail/route.ts",
+      "sha256": "78adae4f268a170f0f8e540e405e4d9badea26210a89cd12d9abae913efdd7ea",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. The selected slot must be in the filtered competition. History is restricted to verified identity matches in independently authorized competitions, rechecked before release.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/export/route.ts",
+      "sha256": "d56e7748f74111e4d8b9d660330108f54794dda29368346ad31376175923423d",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Only the filtered student workbook is released after a mandatory receipt. It is limited to 10000 raw rows and 500 distinct students, with formula neutralization and a one MiB byte cap.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanExportRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "src/server/services/participation-service.ts#auditParticipationDisclosure",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant workbook neutralizes cells, writes a minimal receipt and aborts on missing audit",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant exports reject 501 students and 10001 member slots even when a name narrows results",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/query/route.ts",
+      "sha256": "3c6d4e673e7753c7bec52ae2e02f5a0d6bd38d187d363d8b72c05bb59f2eb800",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "POST": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "src/lib/security/application-json.ts#readApplicationJson",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/participants/route.ts",
+      "sha256": "9a388e8873b3b3bd0249879c0b3dc65f42bba115e26624ea98221a39f93d36c0",
+      "scope": "API #175. Require fresh raw registration grants before scoped PII projections and recheck the session after repeatable-read work. Opaque per-submission identifiers and bounded cursor pages separate unresolved slots from verified students. Name matching only uses a private POST body and never matches contact fields.\n核对合并后的 v1 依赖、当前授权复验与有界响应。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/permissions/registration-data-permissions.ts#assertCanReadRegistrationPII",
+            "currentPermissions": "src/lib/security/api-guard.ts#withApiGuard",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: This GET accepts no body or upload. The query rejects names, duplicate parameters and unpinned cursors.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: This private, read-only view does not initiate a file export or change state. Guard failures are logged without request filters.",
+            "stateMachine": "not-applicable: No registration, identity, competition or grant state transition occurs. The export receipt records authorization only."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant pages reconcile with the chart, separate unresolved slots and never merge names",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant detail history respects current raw permissions and excludes same-name students",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
+        },
+        {
+          "file": "tests/database/participation-people.test.ts",
+          "name": "participant filters reject names in URLs, invalid cursors, oversized bodies and unpinned exports",
+          "sha256": "0608b569013fbcd1e3c159cadf99827e7aefb1995b91226b77cd9d298ffaf375"
         }
       ]
     }
