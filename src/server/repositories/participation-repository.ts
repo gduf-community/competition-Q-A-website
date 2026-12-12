@@ -30,7 +30,7 @@ export function participationFacts(ids: string[] | null, q: ParticipationQuery, 
         AND EXISTS (SELECT 1 FROM role_assignment a WHERE a.user_id=u.id AND a.role='student_user'
           AND a.scope_type='global' AND a.revoked_at IS NULL AND (a.expires_at IS NULL OR a.expires_at>${asOf}::timestamptz))
     ), records AS MATERIALIZED (
-      SELECT r.id,r.competition_id,r.status,r.revision_no,r.submitted_at,r.registration_no,r.applicant_user_id
+      SELECT r.id,r.competition_id,r.status,r.revision_no,r.submitted_at,r.registration_no,r.applicant_user_id,r.team_id
       FROM scoped c JOIN registration r ON r.competition_id=c.id
       WHERE ${ever ? sql`EXISTS (SELECT 1 FROM registration_revision v WHERE v.registration_id=r.id
         AND v.action_type IN ('submit','resubmit') AND v.created_at<=${asOf}::timestamptz
@@ -117,10 +117,12 @@ export async function getParticipationCompetitions(tx: ParticipationTx, ids: str
   const { rows } = await tx.execute<{
     id: string; title: string; category: string; competition_year: number; status: string;
     registration_mode: "individual" | "team"; starts: string | null; ends: string | null; published: string | null;
-    episode_id: string | null; window_version: number | null; records: number; students: number; platform: number;
+    episode_id: string | null; window_version: number | null; records: number; teams: number | null; students: number; platform: number;
     approved: number; unresolved: number; numerator: number; population: number;
   }>(sql`${participationFacts(ids, query, asOf)},
-    by_record AS (SELECT r.competition_id,count(*)::int AS n FROM records r
+    by_record AS (SELECT r.competition_id,count(*)::int AS n,
+      CASE WHEN count(r.team_id)=count(*) THEN count(DISTINCT r.team_id)::int END AS teams
+      FROM records r
       ${filterPeople ? sql`WHERE EXISTS (SELECT 1 FROM facts f JOIN people p USING(competition_id, participant_key)
         WHERE f.registration_id=r.id)` : sql.empty()} GROUP BY r.competition_id),
     approved AS (SELECT DISTINCT f.competition_id,f.participant_key FROM facts f
@@ -132,7 +134,7 @@ export async function getParticipationCompetitions(tx: ParticipationTx, ids: str
     unknowns AS (SELECT competition_id,count(*)::int AS n FROM all_facts WHERE identity_trust<>'verified'
       OR participant_key IS NULL GROUP BY competition_id)
     SELECT c.id,c.title,c.category,c.competition_year,c.status,c.registration_mode,
-      w.starts,w.ends,w.episode_id,w.window_version,b.published,coalesce(r.n,0) AS records,
+      w.starts,w.ends,w.episode_id,w.window_version,b.published,coalesce(r.n,0) AS records,CASE WHEN r.n IS NULL THEN 0 ELSE r.teams END AS teams,
       coalesce(s.students,0) AS students,coalesce(s.platform,0) AS platform,
       coalesce(s.approved,0) AS approved,coalesce(x.n,0) AS unresolved,
       coalesce(s.numerator,0) AS numerator,(SELECT count(*)::int FROM population) AS population
@@ -158,8 +160,8 @@ export async function getParticipationCompetitions(tx: ParticipationTx, ids: str
       entryPublishedAt: r.published ? new Date(r.published).toISOString() : null, episodeId: r.episode_id, windowVersion: r.window_version,
       counts: { recordCount: r.records, participantCount: r.students, platformParticipantCount: r.platform,
         approvedParticipantCount: r.approved, unresolvedMemberRecordCount: r.unresolved,
-        teamRegistrationRecordCount: team ? r.records : 0, teamCount: team && !r.records ? 0 : null },
-      teamCoverage: !team ? "notApplicable" : r.records ? "partial" : "complete",
+        teamRegistrationRecordCount: team ? r.records : 0, teamCount: team ? r.teams : null },
+      teamCoverage: !team ? "notApplicable" : r.teams === null ? "partial" : "complete",
       populationCount: r.population, rateNumerator: r.numerator, platformParticipationRate: participationRate(r.numerator, r.population),
     };
   });

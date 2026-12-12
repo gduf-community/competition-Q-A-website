@@ -1,6 +1,6 @@
 import { expireTeamPendingApplications } from "./team-repository";
 import { randomUUID } from "node:crypto";
-import { applicationSubmissionSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
+import { confirmedRosterSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
 import { assertTeamEnrollmentEnabled, isTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey } from "@/lib/team-policy";
 import { ensureCompetitionFormVersion, type RegistrationTransaction as DbTx } from "./application-form-repository";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -29,7 +29,7 @@ export type SubmitApplicationInput = ApplicationSubmission & {
   commandKey?: string;
   requestHash?: string;
   verifiedTeamStatus?: "recruiting" | "closed";
-  verifiedMembers?: Array<{ userId: string; membershipId: string }>;
+  verifiedMembers?: Array<{ userId: string; membershipId: string; accountKind: string }>;
 };
 function verifiedError(code: string, message: string, status = 409): never {
   throw new VerifiedTeamRegistrationError(status, code, message);
@@ -81,8 +81,8 @@ async function prepareVerifiedSubmission(tx: DbTx, input: SubmitApplicationInput
   const leader = userApplicationFields(captain.user);
   const result = { ...input, ...leader, verifiedTeamStatus: team.status, applicantName: leader.name, teamName: team.name,
     teamMembers: ordered.slice(1).map(row => userApplicationFields(row.user)),
-    verifiedMembers: ordered.map(row => ({ userId: row.user.id, membershipId: row.membership.id })) };
-  if (!applicationSubmissionSchema.safeParse(result).success)
+    verifiedMembers: ordered.map(row => ({ userId: row.user.id, membershipId: row.membership.id, accountKind: row.user.analyticsStudentKind })) };
+  if (!confirmedRosterSchema.safeParse(result).success)
     verifiedError("PROFILE_INCOMPLETE", "队伍成员需先完善姓名、学号、学院、专业、年级和联系方式。", 422);
   return result;
 }
@@ -106,7 +106,10 @@ async function preserveVerifiedSubmission(tx: DbTx, input: SubmitApplicationInpu
     teamName: String(payload.teamName ?? team.name),
     teamMembers: rows.filter(row => !row.isLeader).map(row => ({ name: row.name, studentId: resolveStoredStudentNo(row) ?? "",
       college: row.college ?? "", major: row.major ?? "", grade: row.grade ?? "", phone: resolveStoredPhone(row) ?? "", email: resolveStoredEmail(row) })),
-    verifiedMembers: rows.map(row => ({ userId: row.memberUserId!, membershipId: row.membershipId! })) };
+    verifiedMembers: rows.map(row => ({
+      userId: row.memberUserId!, membershipId: row.membershipId!,
+      accountKind: String((row.isLeader ? snapshot.accountKind : row.memberPayloadJson.accountKind) ?? "unknown"),
+    })) };
 }
 
 
@@ -176,7 +179,7 @@ function buildApplicationSnapshots(input: SubmitApplicationInput, applicantId: s
 
   const applicantSnapshot = {
     userId: applicantId,
-    accountKind,
+    accountKind: input.verifiedMembers?.[0]?.accountKind ?? accountKind,
     name: input.applicantName,
     college: input.college,
     major: input.major,
@@ -272,6 +275,7 @@ async function insertApplicationMembers(tx: DbTx, registrationId: string, input:
         grade: member.grade,
         memberPayloadJson: {
           source: source,
+          ...(input.teamId ? { accountKind: input.verifiedMembers?.[index + 1]?.accountKind } : {}),
           ...buildProtectedSnapshotFields({
             email: member.email,
             studentNo: member.studentId,

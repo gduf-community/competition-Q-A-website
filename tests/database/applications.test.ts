@@ -403,7 +403,7 @@ before(async () => {
   try {
     const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
     const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
-    // The production runner replays every file on startup; verify both fresh and repeat runs.
+    // Exercise fresh and repeated SQL in isolation. Production uses the migration ledger.
     for (const file of [...files, ...files]) {
       await client.query("BEGIN");
       try {
@@ -3351,7 +3351,7 @@ const verifiedEnvironmentTests = new WeakSet<TestContext>();
 async function verifiedRegistrationFixture(t: TestContext, withPending = false, existingInput?: SubmitApplicationInput) {
   const input = existingInput ?? await fixture();
   const memberId = randomUUID(), teamId = randomUUID(), applicationId = randomUUID();
-  const captainMembership = randomUUID(), memberMembership = randomUUID(), scope = input.competitionId + ":A";
+  const captainMembership = randomUUID(), memberMembership = randomUUID(), scope = input.competitionId + ":" + input.selectedSubTrack;
   const oldEnabled = process.env.TEAM_ENROLLMENT_ENABLED, oldIds = process.env.TEAM_ENROLLMENT_COMPETITION_IDS;
   process.env.TEAM_ENROLLMENT_ENABLED = "true";
   process.env.TEAM_ENROLLMENT_COMPETITION_IDS = [oldIds, input.competitionId].filter(Boolean).join(",");
@@ -3366,7 +3366,7 @@ async function verifiedRegistrationFixture(t: TestContext, withPending = false, 
     await client.query("BEGIN");
     await client.query(`INSERT INTO "user"(id,name,email,student_no,college,major,grade,phone) VALUES($1,'已确认队员',$2,'202600002','金融学院','金融学','2026','13800000001')`, [memberId, memberId + "@example.invalid"]);
     await client.query(`INSERT INTO competition_team(id,competition_id,selected_sub_track,scope_key,captain_user_id,name,description,recruitment_text,capacity,version)
-      VALUES($1,$2,'A',$3,$4,'已确认队伍','','',3,2)`, [teamId,input.competitionId,scope,input.applicantUserId]);
+      VALUES($1,$2,$5,$3,$4,'已确认队伍','','',3,2)`, [teamId,input.competitionId,scope,input.applicantUserId,input.selectedSubTrack]);
     await client.query(`INSERT INTO team_join_application(id,team_id,competition_id,scope_key,applicant_user_id,attempt_no,status,message)
       VALUES($1,$2,$3,$4,$5,1,'approved','本人申请')`, [applicationId,teamId,input.competitionId,scope,memberId]);
     await client.query(`INSERT INTO team_membership(id,team_id,competition_id,scope_key,user_id,role,origin,origin_application_id) VALUES
@@ -3381,7 +3381,7 @@ async function verifiedRegistrationFixture(t: TestContext, withPending = false, 
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }
-  const request = { competitionId: input.competitionId, mode: "team" as const, teamId, expectedTeamVersion: 2, selectedSubTrack: "A", statement: "合成报名", advisors: input.advisors };
+  const request = { competitionId: input.competitionId, mode: "team" as const, teamId, expectedTeamVersion: 2, selectedSubTrack: input.selectedSubTrack, statement: "合成报名", advisors: input.advisors };
   return { input, request, memberId, memberMembership, teamId, pendingId };
 }
 
@@ -3420,6 +3420,52 @@ test("verified registration rejects noncaptain, stale version, client identities
   await query("UPDATE competition SET registration_end_at=now() WHERE id=$1",[f.input.competitionId]);
   await assert.rejects(submitApplicationService(f.request,{id:f.input.applicantUserId},'closed-submit-key'),/组队开放时间/);
   assert.equal((await query('SELECT count(*)::int AS n FROM registration WHERE competition_id=$1',[f.input.competitionId])).rows[0].n,0);
+});
+
+test("confirmed roster accepts a 200-character subtrack and never counts non-students", async t => {
+  const input = await fixture();
+  input.selectedSubTrack = "赛".repeat(200);
+  await query("UPDATE competition SET sub_tracks_json=$1 WHERE id=$2", [JSON.stringify([input.selectedSubTrack]), input.competitionId]);
+  const f = await verifiedRegistrationFixture(t, false, input);
+  await query(`UPDATE "user" SET analytics_student_kind='teacher' WHERE id=$1`, [f.memberId]);
+  const saved = await submitApplicationService(f.request, { id: input.applicantUserId }, "long-track-signup");
+  const { rows } = await query(`SELECT p.user_id, p.identity_source FROM registration_participant p
+    JOIN registration r ON p.registration_id=r.id WHERE r.registration_no=$1 ORDER BY p.source_slot`, [saved.id]);
+  assert.deepEqual(rows.map(row => [row.user_id, row.identity_source]), [[null, "unknown-account-kind"], [null, "non-student"]]);
+});
+
+test("verified team analytics count distinct teams and only confirmed students across revisions", async t => {
+  const { getParticipationCompetitions } = await import("@/server/repositories/participation-repository");
+  const { parseParticipationQuery } = await import("@/lib/admin/participation-query");
+  const f = await verifiedRegistrationFixture(t);
+  const { applicantUserId, competitionId } = f.input;
+  const actor = { id: applicantUserId };
+  const overview = async () => getDb().transaction(async tx => {
+    const params = parseParticipationQuery(new URLSearchParams(), "list");
+    return (await getParticipationCompetitions(tx, [competitionId], params, new Date().toISOString()))[0];
+  });
+  await query(`UPDATE "user" SET analytics_student_kind='student' WHERE id IN ($1,$2)`, [applicantUserId, f.memberId]);
+  const registration = await submitApplicationService(f.request, actor, "verified-analytics");
+  const first = await overview();
+  assert.deepEqual([first.counts.teamCount, first.teamCoverage, first.counts.participantCount,
+    first.counts.platformParticipantCount, first.counts.unresolvedMemberRecordCount], [1, "complete", 2, 2, 0]);
+
+  await query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [registration.id]);
+  await query(`UPDATE "user" SET analytics_student_kind='unknown' WHERE id IN ($1,$2)`, [applicantUserId, f.memberId]);
+  await updateApplicationService(registration.id, f.request, actor, "verified-analytics-again");
+  const { rows } = await query(`SELECT p.revision_no, p.user_id FROM registration_participant p
+    JOIN registration r ON p.registration_id=r.id WHERE r.registration_no=$1 AND p.identity_trust='verified'
+    ORDER BY p.revision_no,p.source_slot`, [registration.id]);
+  assert.deepEqual(rows.map(r => [r.revision_no, r.user_id]),
+    [[1, applicantUserId], [1, f.memberId], [2, applicantUserId], [2, f.memberId]]);
+  assert.equal((await overview()).counts.teamCount, 1);
+
+  const legacy = await fixture();
+  process.env.TEAM_ENROLLMENT_ENABLED = "false";
+  await submitApplicationService({ ...legacy, competitionId, selectedSubTrack: "B" }, { id: legacy.applicantUserId });
+  const mixed = await overview();
+  assert.deepEqual([mixed.counts.teamRegistrationRecordCount, mixed.counts.teamCount, mixed.teamCoverage,
+    mixed.counts.participantCount], [2, null, "partial", 2]);
 });
 
 test("verified registration resubmission retains identity snapshots and revisions after profile changes", async t => {

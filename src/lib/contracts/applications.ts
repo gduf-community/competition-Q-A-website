@@ -157,6 +157,9 @@ export const verifiedTeamApplicationFieldsSchema = z.object({
   statement: z.string().trim().optional(),
   advisors: z.array(applicationAdvisorSchema).max(MAX_APPLICATION_ADVISORS).optional(),
 }).strict();
+export const confirmedRosterSchema = applicationSubmissionSchema.safeExtend({
+  selectedSubTrack: verifiedTeamApplicationFieldsSchema.shape.selectedSubTrack,
+});
 export const verifiedTeamApplicationSubmissionSchema = verifiedTeamApplicationFieldsSchema.extend({
   competitionId: z.string().uuid(),
   mode: z.literal("team"),
