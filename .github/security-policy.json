@@ -2941,7 +2941,7 @@
       "migrationPlan": "Apply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database. Apply 0051 before deploying the new registration writers, then preview each bounded revision batch and explicitly apply only missing facts.\nApply 0037_add_award_scope (adds award_scope, backfills blank levels to 其他 and sets NOT NULL), then 0038_add_award_scope_required (backfills blank scope and sets NOT NULL), 0039_add_award_level_text (additive nullable display text plus a one-time prefix split for legacy values) and 0040_add_award_year (additive nullable integer). Apply the hall-of-fame migrations from main in their existing order and replay every file twice in the disposable PostgreSQL harness. Apply 0041_backfill_hall_initial_photo_requests (inserts a pending request for invited/candidate entries that already have a pending first photo and no pending request), 0042_hall_photo_request_restore_snapshot (additive nullable restore keys) and 0043_hall_photo_request_kind (request_kind NOT NULL DEFAULT 'initial', then pending requests on active members become rephoto). Apply 0044-0049 explicitly in numeric order through the migration ledger: public generation triggers/indexes, masked email, normalized search, rich-text asset projection, rule cursor/window state, and policy read leases/write gate. Validate every file twice in a disposable database; never run migrations from replicas. Apply 0050_hall_of_fame_honor_details through the same ledger before deploying readers or writers. Repeat application in a disposable PostgreSQL database. Apply 0052 before enabling time-fact writers. Review the bounded observe_registration_windows dry run before applying missing current observations only.",
       "rollbackPlan": "Roll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available. Roll back readers and writers first. Retain the trigger, source classification and correction evidence. Old writers create unknown evidence.\nRoll back application code only and retain the new nullable columns, backfilled values and indexes; never DROP data-bearing objects during rollback. Old code ignores award_scope, award_level_text and award_year, and the backfilled 其他 values remain readable. Old code ignores request_kind and the restore snapshot; historical and backfilled rows remain readable and no column is dropped. Roll back application code while preserving 0044-0049 additive objects and derived data. Keep the policy writer lease gate until all readers of this version stop; do not drop tables/columns or replay historical SQL against a live database. Retain honor_title and award_project on application rollback so previously entered display data stays available. Retain all publication and schedule evidence, audit revision pointers and sequence on rollback. Disable corrections and dependent charts before reverting the writer.",
       "dataImpact": "Blank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history. Registration kind defaults to unknown. Only server-proven student snapshots or explicit verification yield a trusted key. School UUIDs and actor IDs remain private. Removed sources detach instead of deleting the facts.\nBlank award_level values are backfilled to 其他 before the NOT NULL constraint, blank award_scope values are backfilled to 其他, legacy scope-prefixed levels are split once while preserving the original text in award_level_text, and historical rows keep award_year NULL. No audit or review state is rewritten by the migrations. The photo-request backfill only inserts rows when no pending request exists, existing requests keep their status and expected_revision, historical restore keys stay NULL, and the request-kind backfill touches only pending requests whose member is currently active. New email_masked is derived PII with the same private account boundary. Asset references and publication generations are derived indices; missing backfill retains the legacy authorized read. Rule processing progress and policy leases are runtime state; the exclusive writer waits existing leases before commit. Existing hall_of_fame_entry rows keep both new columns NULL. The migration does not rewrite tag, bio, school profile fields, or audit history. Existing audit times are unchanged and old ordering remains unknown. Historical schedules are marked observed-current. Publication evidence references and actor IDs are not exposed by public APIs.",
-      "affectedRoutesSha256": "f234034a8dea7ddeb774a20635a34ad20a7cae7c2829d57ca586f07b3fd52498",
+      "affectedRoutesSha256": "95c8da816bf030e3f5d51c06894a43c6f8f5b139711959e2611085b175bf535a",
       "controls": {
         "schema": "not-applicable: The schema digest is the review subject; the migration constraints and backfills are exercised by the database tests rather than an HTTP request schema.",
         "sensitiveData": "not-applicable: This schema entry does not return rows; email_masked is derived private email data, asset projections contain private object references, and neither grants public access. Current producer/reference/grant restrictions are exercised by linked database and HTTP regressions.",
@@ -12581,6 +12581,43 @@
     {
       "entry": "src/app/api/admin/analytics/competitions/route.ts",
       "sha256": "837e2690dcdebc13e5487f50cca0d3459b04e31cb17cfa10b49b7be6339fd8a3",
+      "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
+      "handlers": {
+        "GET": {
+          "controls": {
+            "authentication": "src/lib/security/api-guard.ts#withApiGuard",
+            "authorization": "src/server/services/participation-service.ts#participationRequest",
+            "currentPermissions": "src/server/services/participation-service.ts#participationRequest",
+            "origin": "src/lib/security/api-guard.ts#withApiGuard",
+            "rateLimit": "src/lib/security/api-guard.ts#withApiGuard",
+            "schema": "src/lib/admin/participation-query.ts#parseParticipationQuery",
+            "bodyLimit": "not-applicable: GET requests consume bounded URL parameters and read no request body.",
+            "responseLimit": "src/server/services/participation-service.ts#participationRequest",
+            "cache": "src/lib/security/api-guard.ts#withApiGuard",
+            "sensitiveData": "src/server/services/participation-service.ts#participationRequest",
+            "audit": "not-applicable: Aggregated read without student records, exports, or business writes.",
+            "stateMachine": "not-applicable: Read-only aggregate with a fresh repeatable-read snapshot and no state transition."
+          }
+        }
+      },
+      "negativeTests": [
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "aggregate scope cannot combine a security role and a competition grant or open a roster"
+        },
+        {
+          "file": "tests/unit/participation-query.test.ts",
+          "name": "participation requests reject unknown filters, unbounded pages and ambiguous status scopes"
+        },
+        {
+          "file": "tests/database/participation.test.ts",
+          "name": "a stale drilldown snapshot rejects profile changes and a different competition"
+        }
+      ]
+    },
+    {
+      "entry": "src/app/api/admin/analytics/competitions/[id]/distribution/route.ts",
+      "sha256": "438495bd21c80d03fd05a3e28c08c3c2b8bf5e63611598e9ddca493f3e3e0493",
       "scope": "参赛统计 v1。当前分析授权限定全部请求比赛，SQL 仅输出有界聚合，版本失效要求刷新，返回前复验权限。未授予任何人员读取或导出权限。",
       "handlers": {
         "GET": {
