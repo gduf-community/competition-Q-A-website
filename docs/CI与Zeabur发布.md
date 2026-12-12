@@ -24,7 +24,7 @@ API standalone 打包保留环境文件/外部链接拒绝与解包探针。runt
 
 ## 手动检查
 
-2026-12-12 整合分支的默认配套版本、运行产物清单和 HTTP 测试均固定为 Web `1643775b64dca86308c6b0999000bcc4452a14e3`。该版本包含参赛统计、组队、个人奖状比赛字段和公开搜索消费端。手动检查可显式传入 `base_sha` 和 `companion_web_sha`，批准检查和生产发布规则保持原样。
+2026-12-12 整合分支的默认配套版本、运行产物清单和 HTTP 测试均固定为 Web `f0753743ec1301b0fc30cf17923096055608f2be`。该版本包含参赛统计、组队、个人奖状比赛字段和公开搜索消费端。手动检查可显式传入 `base_sha` 和 `companion_web_sha`，批准检查和生产发布规则保持原样。
 
 2026-12-08 整合候选使用 setup-node 7.2.0 的官方固定 SHA，并将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为本轮 Web `41e726e73ba5120ab86c337d5844727a4b44166f`。手动 CI 显式传入本轮 API main 基线 `e3a7c25bf0e6e1a3fbe23ef716cf3d9eba203e67` 和该 Web SHA；来源 PR 保持开放，批准与发布门槛不变。
 
