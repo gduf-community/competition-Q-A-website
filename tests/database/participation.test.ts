@@ -390,3 +390,9 @@ test("participation P1 measures a mixed 10-competition comparison batch",
     const { benchmarkComparison } = await import("./participation-multi-performance");
     await benchmarkComparison(t, pool, await benchmarkFixtures(10));
   });
+
+test("participation P2 measures 20 competitions, all 190 pairs and one paged intersection",
+  { skip: process.env.TEST_PARTICIPATION_BENCHMARK !== "1" }, async t => {
+    const { benchmarkRelations } = await import("./participation-multi-performance");
+    await benchmarkRelations(t, pool, await benchmarkFixtures(20));
+  });

@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { parseParticipationQuery, ParticipationError } from "@/lib/admin/participation-query";
 import { RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 import { getParticipationCompetitions, participationSnapshot } from "@/server/repositories/participation-repository";
+import { getParticipationIntersection, getParticipationRelations } from "@/server/repositories/participation-relations";
 import { getParticipantRelations, getParticipants, type ParticipantFilter } from "@/server/repositories/participation-people-repository";
 import { auditParticipationDisclosure, participationAccess } from "@/server/services/participation-service";
 import { participantHistoryScope, participantWorkbook, readParticipantFilters } from "@/server/services/participation-people-service";
@@ -197,4 +198,63 @@ test("participant exports reject 501 students and 10001 member slots even when a
   assert.equal((await read("", { name: "=same" }, true, large)).total, 1);
   await add(10000,10000,false);
   await assert.rejects(read("", { name: "=same" }, true, large), { status: 413, code: "SCAN_LIMIT" });
+});
+
+test("participation relations use verified accounts, preserve order, and keep empty unions undefined", async () => {
+  const ids = Array.from({ length: 20 }, () => randomUUID());
+  const [first, second, equal, separate, empty, alsoEmpty] = ids;
+  const c = randomUUID();
+  await pool.query(`INSERT INTO "user"(id,name,email,email_verified,analytics_student_kind)
+    VALUES($1,'synthetic',$2,now(),'student')`, [c, c + "@example.invalid"]);
+  await pool.query(`INSERT INTO competition(id,slug,title,category,summary,department,registration_mode,status)
+    SELECT id,id::text,'synthetic','math','summary','dept','team','finished' FROM unnest($1::uuid[]) id`, [ids]);
+  for (const [id, users] of [[first, [a, a, b]], [second, [b, c]], [equal, [a, b]], [separate, [c]]] as const) {
+    const form = (await pool.query("INSERT INTO registration_form(competition_id) VALUES($1) RETURNING id", [id])).rows[0].id;
+    const version = (await pool.query("INSERT INTO registration_form_version(form_id,version_no) VALUES($1,1) RETURNING id", [form])).rows[0].id;
+    for (const [i, user] of users.entries()) {
+      const snap = { userId: user, accountKind: "student", name: "shared-name", grade: "2024", major: "math", college: "science" };
+      const registration = (await pool.query(`INSERT INTO registration(registration_no,competition_id,
+        applicant_user_id,apply_mode,status,revision_no,form_version_id,payload_json,submitted_at,applicant_snapshot_json)
+        VALUES($1,$2,$3,'team',$4,1,$5,$6,'2025-01-02T00:00Z',$7) RETURNING id`, [randomUUID().replaceAll("-", ""),
+        id, user, user === b ? "approved" : "submitted", version, { selectedSubTrack: String(i) }, snap])).rows[0].id;
+      await pool.query(`INSERT INTO registration_revision(registration_id,revision_no,action_type,
+        applicant_snapshot_json,team_snapshot_json,form_version_id,created_by,created_at)
+        VALUES($1,1,'submit',$2,$3,$4,$5,'2025-01-02T00:00Z')`, [registration, snap,
+        JSON.stringify([{ name: "shared-name" }, { name: "shared-name" }]), version, user]);
+      await pool.query(`SELECT correct_analytics_participant($1,id,$2,1,null,$3,'synthetic','fixture')
+        FROM registration_participant WHERE registration_id=$4 AND source_slot='team:0'`, [randomUUID(), admin, studentKey, registration]);
+    }
+  }
+  const matrix = (selected: string[], params = "") => getDb().transaction(async tx => {
+    const query = parseParticipationQuery(new URLSearchParams(params), "relations");
+    const { metadata } = await participationSnapshot(tx, selected, query, admin);
+    return getParticipationRelations(tx, selected, query, metadata.asOf);
+  });
+  const full = await matrix(ids);
+  assert.deepEqual(full.nodes.map(node => node.competitionId), ids);
+  assert.deepEqual(full.nodes.slice(0, 5).map(node => node.count), [2, 2, 2, 1, 0]);
+  assert.equal(full.pairs.length, 210);
+  assert.equal(full.pairs.filter(pair => pair.leftId !== pair.rightId).length, 190);
+  assert.doesNotMatch(JSON.stringify(full), new RegExp([a, b, c, studentKey, "shared-name", "user_id"].join("|")));
+  const pair = (x: string, y: string) => full.pairs.find(row => row.leftId === x && row.rightId === y)!;
+  assert.equal(pair(first, first).jaccard, 1);
+  assert.equal(pair(first, second).intersection, 1);
+  assert.equal(pair(first, second).union, 3);
+  assert.equal(pair(first, second).jaccard, 1 / 3);
+  assert.equal(pair(first, equal).jaccard, 1);
+  assert.equal(pair(first, separate).jaccard, 0);
+  assert.equal(pair(first, empty).jaccard, 0);
+  assert.equal(pair(empty, empty).jaccard, null);
+  assert.equal(pair(empty, alsoEmpty).jaccard, null);
+  assert.equal((await matrix([second, first])).pairs[1].jaccard, 1 / 3);
+  assert.equal((await matrix([first, second], "countingBasis=approved")).pairs[1].jaccard, 1);
+  assert.equal((await matrix([first, second], "to=2025-01-02T00:00:00Z")).pairs[1].jaccard, null);
+  const roster = (x: string, y: string, page = 1) => getDb().transaction(tx => getParticipationIntersection(tx, [x, y],
+    parseParticipationQuery(new URLSearchParams("pageSize=1&page=" + page), "intersection"), new Date().toISOString()));
+  assert.equal((await roster(first, second)).total, 1);
+  assert.equal((await roster(first, separate)).total, 0);
+  const last = await roster(first, equal, 2);
+  assert.equal(last.total, 2);
+  assert.deepEqual(last.participants, [{ name: "shared-name", grade: "2024", major: "math", college: "science" }]);
+  assert.deepEqual((await roster(first, equal, 3)).participants, []);
 });

@@ -8,6 +8,7 @@ import { participationLimits as limits } from "@/lib/admin/participation-metrics
 import { parseParticipationQuery, validateCompetitionSelection, type ParticipationQuery } from "@/lib/admin/participation-query";
 import * as schema from "@/lib/db/schema";
 import { getParticipationComparison } from "@/server/repositories/participation-compare";
+import { getParticipationIntersection, getParticipationRelations } from "@/server/repositories/participation-relations";
 import { participationSnapshot, type ParticipationTx } from "@/server/repositories/participation-repository";
 import { planStats, quantiles, seed } from "./participation-performance";
 
@@ -27,18 +28,20 @@ async function populate(pool: Pool, ids: string[]) {
 }
 
 async function measure<T extends object>(t: TestContext, pool: Pool, ids: string[], sizes: number[],
-  view: "compare", read: (tx: ParticipationTx, q: ParticipationQuery, at: string) => Promise<T>,
+  view: "compare" | "relations" | "intersection", read: (tx: ParticipationTx, q: ParticipationQuery, at: string) => Promise<T>,
   verify: (data: T) => number, snapshotToken?: string) {
   const runs = Number(process.env.TEST_PARTICIPATION_RUNS ?? 20);
   assert.ok(Number.isSafeInteger(runs) && runs >= 3 && runs <= 100);
   const params = new URLSearchParams("countingBasis=ever-submitted");
+  if (view === "intersection") params.set("pageSize", String(limits.maxPageSize));
   if (snapshotToken) params.set("snapshotToken", snapshotToken);
   const q = parseParticipationQuery(params, view);
-  assert.deepEqual(validateCompetitionSelection(ids, view, ids), ids);
+  const selection = view === "intersection" ? "relations" : view;
+  assert.deepEqual(validateCompetitionSelection(ids, selection, ids), ids);
   for (const invalid of [[...ids, randomUUID()], [ids[0], ids[0]]]) {
-    assert.throws(() => validateCompetitionSelection(invalid, view, null));
+    assert.throws(() => validateCompetitionSelection(invalid, selection, null));
   }
-  assert.throws(() => validateCompetitionSelection(ids, view, ids.slice(1)));
+  assert.throws(() => validateCompetitionSelection(ids, selection, ids.slice(1)));
   let digest = "", token = snapshotToken;
   const actor = ids[0];
   const sample = async (profile: boolean) => {
@@ -61,7 +64,8 @@ async function measure<T extends object>(t: TestContext, pool: Pool, ids: string
       const ms = performance.now() - start;
       const points = verify(data);
       assert.ok(bytes <= limits.maxResponseBytes);
-      assert.ok(statements.length >= 2 && statements.length <= 5, "batch SQL count includes snapshot");
+      assert.ok(view === "compare" ? statements.length >= 2 && statements.length <= 5 : statements.length === 2,
+        "batch SQL count includes snapshot");
       const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
       digest ||= hash;
       assert.equal(hash, digest);
@@ -116,4 +120,38 @@ export async function benchmarkComparison(t: TestContext, pool: Pool, ids: strin
     assert.ok(points <= limits.maxTrendPoints);
     return points;
   });
+}
+
+export async function benchmarkRelations(t: TestContext, pool: Pool, ids: string[]) {
+  assert.equal(ids.length, limits.maxRelations);
+  const { sizes, shared } = await populate(pool, ids);
+  const matrixToken = await measure(t, pool, ids, sizes, "relations", (tx, q, at) =>
+    getParticipationRelations(tx, ids, q, at), ({ nodes, pairs }) => {
+    assert.deepEqual(nodes.map(n => n.competitionId), ids);
+    assert.deepEqual(nodes.map(n => n.count), sizes);
+    const unique = new Set<string>();
+    for (const pair of pairs) {
+      const i = ids.indexOf(pair.leftId), j = ids.indexOf(pair.rightId);
+      assert.ok(i >= 0 && i <= j);
+      unique.add(i + "/" + j);
+      const common = i === j ? sizes[i] : Math.min(shared[i], shared[j]);
+      const union = sizes[i] + sizes[j] - common;
+      assert.equal(pair.intersection, common);
+      assert.equal(pair.union, union);
+      assert.equal(pair.jaccard, union ? common / union : null);
+    }
+    assert.equal(unique.size, ids.length * (ids.length + 1) / 2);
+    assert.equal(pairs.length, unique.size);
+    assert.doesNotMatch(JSON.stringify({ nodes, pairs }), /fixture|@example|participantKey|userId/);
+    return pairs.length - ids.length;
+  });
+  // Keep the entire matrix's snapshot for the separate paged roster read.
+  const pair = validateCompetitionSelection([ids[0], ids[2]], "intersection", ids)!;
+  assert.throws(() => validateCompetitionSelection(pair, "intersection", [ids[0]]));
+  await measure(t, pool, ids, sizes, "intersection", (tx, q, at) =>
+    getParticipationIntersection(tx, pair, q, at), data => {
+    assert.equal(data.total, shared[2]);
+    assert.equal(data.participants.length, Math.min(limits.maxPageSize, shared[2]));
+    return data.participants.length;
+  }, matrixToken);
 }

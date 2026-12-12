@@ -39,6 +39,7 @@
     "tests/database/hall-of-fame.test.ts",
     "tests/database/hall-of-fame-migration.test.ts",
     "tests/runtime/security-http.test.ts",
+    "tests/runtime/analytics/relations.test.ts",
     "tests/contracts/official-awards.test.ts",
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
