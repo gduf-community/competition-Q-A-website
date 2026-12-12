@@ -117,6 +117,7 @@ export async function POST(request: Request) {
           .insert(users)
           .values({
             name: teacherName,
+            analyticsStudentKind: "teacher",
             email: protectedUser.email!,
             emailHash: protectedUser.emailHash!,
             emailCiphertext: protectedUser.emailCiphertext!,

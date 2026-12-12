@@ -1,4 +1,4 @@
-import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { attachmentVisibilityEnum, competitionCtaTypeEnum, competitionRecognitionEnum, competitionStatusEnum, registrationModeEnum, userRoleEnum } from "./enums";
 import { sql } from "drizzle-orm";
 import { users } from "./users";
@@ -170,3 +170,36 @@ export const competitionFaqs = pgTable(
     ).on(table.competitionId, table.displayOrder, table.createdAt),
   }),
 );
+
+export const competitionRegistrationWindows = pgTable("competition_registration_window", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+  episodeId: uuid("episode_id").notNull(),
+  windowVersion: integer("window_version").notNull(),
+  startAt: timestamp("start_at", { withTimezone: true }),
+  endAt: timestamp("end_at", { withTimezone: true }),
+  effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
+  effectiveTo: timestamp("effective_to", { withTimezone: true }),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  source: varchar("source", { length: 32 }).$type<"live" | "observed-current">().notNull(),
+  operatorUserId: uuid("operator_user_id").references(() => users.id, { onDelete: "set null" }),
+  reason: text("reason").notNull(),
+  commandId: uuid("command_id").unique(),
+}, table => ({
+  episodeVersion: uniqueIndex("competition_registration_window_episode_version_idx").on(table.competitionId, table.episodeId, table.windowVersion),
+  current: uniqueIndex("competition_registration_window_current_idx").on(table.competitionId).where(sql`${table.effectiveTo} IS NULL`),
+  time: index("competition_registration_window_time_idx").on(table.competitionId, table.effectiveFrom, table.id),
+}));
+
+export const competitionRegistrationPublications = pgTable("competition_registration_publication", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  source: varchar("source", { length: 32 }).$type<"status-transition" | "admin-attested">().notNull(),
+  confidence: varchar("confidence", { length: 16 }).$type<"confirmed" | "attested">().notNull(),
+  operatorUserId: uuid("operator_user_id").references(() => users.id, { onDelete: "set null" }),
+  reason: text("reason").notNull(),
+  evidence: text("evidence"),
+  supersedesId: uuid("supersedes_id").unique().references((): AnyPgColumn => competitionRegistrationPublications.id),
+}, table => ({ time: index("competition_registration_publication_time_idx").on(table.competitionId, table.occurredAt, table.id) }));

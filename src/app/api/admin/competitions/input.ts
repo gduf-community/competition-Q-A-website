@@ -53,6 +53,13 @@ export const createCompetitionSchema = competitionFields.extend(contentFields(z.
 export const updateCompetitionSchema = competitionFields.partial().extend({
   status: z.enum(competitionStatusValues).optional(),
   statusReason: nonempty.optional(),
+  registrationHistory: z.strictObject({
+    reopen: z.strictObject({ commandId: z.uuid(), reason: nonempty.max(500).transform(cleanLine) }).optional(),
+    publicationCorrection: z.strictObject({
+      occurredAt: z.iso.datetime({ offset: true }), reason: nonempty.max(500).transform(cleanLine),
+      evidence: nonempty.max(1000).transform(cleanLine), supersedesId: z.uuid().optional(),
+    }).optional(),
+  }).optional(),
   ...contentFields(z.string()),
 });
 

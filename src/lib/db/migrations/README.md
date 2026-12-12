@@ -1,5 +1,11 @@
 # 数据库迁移目录说明
 
+## 报名时间事实（#152，生产未执行）
+
+| 增量 | 作用 |
+| --- | --- |
+| `0052_analytics_time_facts.sql` | 报名窗口版本、入口公开凭证与审核事件顺序。仅扩展 Schema，保留旧审计 |
+
 ## 用户脱敏邮箱检索（2026-12-04，生产未执行）
 
 | 文件 | 行为 |
@@ -87,7 +93,7 @@
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：[0050_hall_of_fame_honor_details.sql](./0050_hall_of_fame_honor_details.sql)；当前源码共 61 份 SQL。
+- 报名时间增量见 [0052_analytics_time_facts.sql](./0052_analytics_time_facts.sql)。按账本顺序发布，保留窗口与更正历史。
 - 0050 为名人堂条目增加可空的老师授予称号与单项获奖项目。发布新 API 前按账本应用，历史条目无需补填。应用回退时保留新增列。
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
@@ -184,3 +190,11 @@
 | `0048_security_rule_processing.sql` | 事件/动作待处理标记、到期目标与处理索引 |
 
 [0048_security_rule_processing.sql](./0048_security_rule_processing.sql)为事件/动作增加可重试处理标记，新增 `security_rule_target` 窗口到期队列和待处理索引。迁移将既有 10 分钟/30 分钟窗口外行标记已处理，不删除事件或动作；窗口内行仍由处理器生成告警。先按实际 Schema 和账本显式应用增量，再发布从 instrumentation 启动处理器的 API；启动仍不迁移。回退保留表、列与已生成告警，不重放历史目录；旧应用若恢复 GET 计算，应先停止新处理器实例，避免两套引擎同时写入。当前仅隔离 PostgreSQL 合成库通过，生产未执行。运行边界见[安全中心](../../../../docs/modules/安全中心.md)。
+
+## 0051 参赛身份与修订快照
+
+| 文件 | 影响 |
+| --- | --- |
+| `0051_analytics_participants.sql` | 用户注册来源、正式提交的学生关系、修订投影触发器、只读预览与批次回填、身份纠正审计 |
+
+从目标账本核对该增量，先迁移再发布读写应用。历史账号默认 unknown，不在启动时回填。应用回退保留新增结构和证据，旧版本新写入缺少身份来源时标未知。生产未执行。

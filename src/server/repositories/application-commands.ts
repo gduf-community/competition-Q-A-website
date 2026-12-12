@@ -37,7 +37,7 @@ async function lockRegistrationForCommand(tx: DbTx, id: string) {
   return { competition, current };
 }
 
-function buildApplicationSnapshots(input: SubmitApplicationInput, applicantId: string, now: Date) {
+function buildApplicationSnapshots(input: SubmitApplicationInput, applicantId: string, now: Date, accountKind: string) {
   const payload = {
     applicantName: input.applicantName,
     college: input.college,
@@ -83,6 +83,7 @@ function buildApplicationSnapshots(input: SubmitApplicationInput, applicantId: s
 
   const applicantSnapshot = {
     userId: applicantId,
+    accountKind,
     name: input.applicantName,
     college: input.college,
     major: input.major,
@@ -98,6 +99,7 @@ function buildApplicationSnapshots(input: SubmitApplicationInput, applicantId: s
   const leaderSnapshot = {
     teamName: input.teamName ?? null,
     isLeader: true,
+    identity: { source: "server-applicant", userId: applicantId },
     name: input.applicantName,
     college: input.college,
     major: input.major,
@@ -327,7 +329,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
     const registrationNo = await nextRegistrationNo(tx);
     const now = new Date();
 
-    const { payload, applicantSnapshot, teamSnapshot } = buildApplicationSnapshots(input, applicant.id, now);
+    const { payload, applicantSnapshot, teamSnapshot } = buildApplicationSnapshots(input, applicant.id, now, applicant.analyticsStudentKind);
 
     const created = await tx
       .insert(registrations)
@@ -354,6 +356,7 @@ export async function submitApplication(input: SubmitApplicationInput) {
     await insertApplicationMembers(tx, registration.id, input, "registration_submit");
 
     await tx.insert(registrationRevisions).values({
+      createdAt: now,
       registrationId: registration.id,
       revisionNo: 1,
       actionType: "submit",
@@ -365,6 +368,8 @@ export async function submitApplication(input: SubmitApplicationInput) {
     });
 
     await tx.insert(registrationAuditLogs).values({
+      createdAt: now,
+      revisionNo: 1,
       registrationId: registration.id,
       fromStatus: "submitted",
       toStatus: "submitted",
@@ -432,7 +437,7 @@ export async function updateApplication(
     const now = new Date();
     const newRevisionNo = current.revisionNo + 1;
 
-    const { payload, applicantSnapshot, teamSnapshot } = buildApplicationSnapshots(input, applicant.id, now);
+    const { payload, applicantSnapshot, teamSnapshot } = buildApplicationSnapshots(input, applicant.id, now, applicant.analyticsStudentKind);
 
     // Update the registration record
     await tx
@@ -457,6 +462,7 @@ export async function updateApplication(
 
     // Create revision snapshot
     await tx.insert(registrationRevisions).values({
+      createdAt: now,
       registrationId: current.id,
       revisionNo: newRevisionNo,
       actionType: "resubmit",
@@ -469,6 +475,8 @@ export async function updateApplication(
 
     // Create audit log
     await tx.insert(registrationAuditLogs).values({
+      createdAt: now,
+      revisionNo: newRevisionNo,
       registrationId: current.id,
       fromStatus: current.status,
       toStatus: "submitted",
@@ -524,6 +532,8 @@ export async function withdrawApplicationByApplicant(input: {
       .where(eq(registrations.id, current.id));
 
     await tx.insert(registrationAuditLogs).values({
+      createdAt: now,
+      revisionNo: current.revisionNo,
       registrationId: current.id,
       fromStatus: current.status,
       toStatus: "withdrawn",
@@ -573,6 +583,8 @@ export async function cancelApplicationByApplicant(input: {
       .where(eq(registrations.id, current.id));
 
     await tx.insert(registrationAuditLogs).values({
+      createdAt: now,
+      revisionNo: current.revisionNo,
       registrationId: current.id,
       fromStatus: current.status,
       toStatus: "cancelled",
@@ -633,7 +645,9 @@ async function reviewApplicationInTransaction(tx: DbTx, input: ReviewApplication
       .where(eq(registrations.id, current.id));
 
     await tx.insert(registrationAuditLogs).values({
+      createdAt: now,
       registrationId: current.id,
+      revisionNo: current.revisionNo,
       fromStatus: current.status,
       toStatus,
       action: mapReviewAction(toStatus),

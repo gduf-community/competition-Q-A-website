@@ -28,6 +28,7 @@
     "tests/ci/feature-verification.test.mjs",
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
+    "tests/database/analytics-participants.test.ts",
     "tests/database/public-pagination.test.ts",
     "tests/database/public-performance.test.ts",
     "tests/database/policy-leases.test.ts",
@@ -38,6 +39,7 @@
     "tests/database/hall-of-fame.test.ts",
     "tests/database/hall-of-fame-migration.test.ts",
     "tests/runtime/security-http.test.ts",
+    "tests/runtime/analytics/relations.test.ts",
     "tests/contracts/official-awards.test.ts",
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
@@ -45,7 +47,9 @@
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
     "tests/ci/certbot-renew.test.mjs",
-    "tests/ci/security.test.mjs"
+    "tests/ci/security.test.mjs",
+    "tests/database/participation.test.ts",
+    "tests/database/participation-people.test.ts"
   ],
   "modules": {
     "core": {
@@ -416,7 +420,9 @@
         "src/lib/admin/",
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
-        "src/app/api/admin/search/"
+        "src/app/api/admin/search/",
+        "src/server/repositories/participation-",
+        "src/server/services/participation-"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -428,7 +434,10 @@
         "registrations",
         "notices"
       ],
-      "unitTests": []
+      "unitTests": [
+        "tests/unit/participation-metrics.test.ts",
+        "tests/unit/participation-query.test.ts"
+      ]
     },
     "portal": {
       "paths": [

@@ -13,6 +13,7 @@ import {
   getCompetitionById,
   listAdminCompetitionAttachments,
 } from "@/server/repositories/competition-repository";
+import { getCurrentPublication, RegistrationHistoryConflictError } from "@/server/repositories/competition-registration-history";
 import { CompetitionStatusConflictError, updateCompetitionService } from "@/server/services/competition-status-service";
 
 import { competitionContent, competitionSchedule, updateCompetitionSchema } from "../input";
@@ -25,7 +26,7 @@ function mapCompetitionMutationError(
   if (["23503", "23001"].includes(databaseError?.code ?? "") && databaseError?.constraint?.includes("official_award")) {
     return { status: 409, message: "比赛关联官方获奖来源或事实，不能删除历史。" };
   }
-  if (error instanceof CompetitionStatusConflictError) {
+  if (error instanceof CompetitionStatusConflictError || error instanceof RegistrationHistoryConflictError) {
     return { status: 409, message: error.message };
   }
 
@@ -68,7 +69,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const sessionUser = await getSessionUser();
+    const sessionUser = await getSessionUser({ requireCurrentAuthorization: true });
     if (!canAccessDashboard(sessionUser)) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
@@ -82,6 +83,7 @@ export async function GET(
     assertCanManageCompetitions(sessionUser, id);
     const attachmentRecords = await listAdminCompetitionAttachments(id);
     return jsonWithPrivateNoStore({
+      registrationPublication: await getCurrentPublication(id),
       competition: {
         ...competition,
         // Stable row references preserve same-name and legacy-key attachments
@@ -108,6 +110,8 @@ export async function PATCH(
     request,
     {
       scope: "api:admin:competitions:update",
+      requireCurrentAuthorization: true,
+      redactErrorDetails: true,
       auth: true,
       permission(sessionUser) {
         if (!isAdminRole(sessionUser)) {
@@ -165,7 +169,7 @@ export async function PATCH(
       };
 
       const refreshed = await updateCompetitionService({
-        competitionId: id, changes: updatePayload, toStatus: body.status,
+        competitionId: id, changes: updatePayload, toStatus: body.status, registrationHistory: body.registrationHistory,
         reason: body.statusReason === undefined ? undefined : sanitizePlainText(body.statusReason),
         operator: { userId: sessionUser.id!, role: sessionUser.role, roles: sessionUser.roles,
           scopedCompetitionIds: sessionUser.scopedCompetitionIds },
