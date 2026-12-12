@@ -1,6 +1,6 @@
 import type { AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
 export type { AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, ne, or, sql } from "drizzle-orm";
 
 import { getDb, type Database } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
@@ -479,90 +479,65 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
     createdAt: awardCertificates.createdAt,
   };
 
-  const ownedRows = await db
-    .select(awardColumns)
-    .from(awardCertificates)
-    .where(eq(awardCertificates.userId, userId))
-    .orderBy(desc(awardCertificates.createdAt));
+  // Compare the legacy varchar key as text. Missing or unavailable competitions never drop history.
+  const combined = await db.select({
+    ...awardColumns,
+    competitionYear: competitions.competitionYear,
+    linkedCompetitionId: competitions.id,
+  }).from(awardCertificates)
+    .leftJoin(competitions, and(
+      sql`${competitions.id}::text = ${awardCertificates.competitionId}`,
+      ne(competitions.status, "draft"), ne(competitions.status, "archived"),
+    ))
+    .where(or(
+      eq(awardCertificates.userId, userId),
+      and(eq(awardCertificates.status, "approved"), exists(db.select({ id: awardCertificateMembers.id })
+        .from(awardCertificateMembers).where(and(
+          eq(awardCertificateMembers.awardCertificateId, awardCertificates.id),
+          eq(awardCertificateMembers.userId, userId), eq(awardCertificateMembers.status, "verified"),
+        )))),
+    ))
+    .orderBy(desc(awardCertificates.createdAt), asc(awardCertificates.id));
 
-  let memberLinks: Array<{ awardCertificateId: string }> = [];
-  try {
-    // 仅核验通过的成员关联才计入「我的成果」：被加入名单但未随奖状审核核验的成员端完全无感知。
-    memberLinks = await db
-      .select({ awardCertificateId: awardCertificateMembers.awardCertificateId })
-      .from(awardCertificateMembers)
-      .where(
-        and(
-          eq(awardCertificateMembers.userId, userId),
-          eq(awardCertificateMembers.status, "verified"),
-        ),
-      );
-  } catch (error) {
-    if (!isMissingRelationError(error)) {
-      throw error;
-    }
-  }
-
-  const memberAwardIds = memberLinks.map((link) => link.awardCertificateId);
-  let memberRows: typeof ownedRows = [];
-  if (memberAwardIds.length > 0) {
-    memberRows = await db
-      .select(awardColumns)
-      .from(awardCertificates)
-      .where(
-        and(
-          inArray(awardCertificates.id, memberAwardIds),
-          ne(awardCertificates.userId, userId),
-          eq(awardCertificates.status, "approved"),
-        ),
-      )
-      .orderBy(desc(awardCertificates.createdAt));
-  }
-
-  const combined = [
-    ...ownedRows.map((row) => ({ row, role: "owner" as const })),
-    ...memberRows.map((row) => ({ row, role: "member" as const })),
-  ];
-
-  const awardIds = combined.map((item) => item.row.id);
+  const awardIds = combined.map((row) => row.id);
   const membersByAward = new Map<string, AwardMemberRow[]>();
   if (awardIds.length > 0) {
-    try {
-      // 详情名单供 owner 管理弹窗展示在册成员（含 pending），仅排除已软删除的成员。
-      const memberJoinRows = await db
-        .select({
-          awardCertificateId: awardCertificateMembers.awardCertificateId,
-          userId: users.id,
-          name: users.name,
-          college: users.college,
-        })
-        .from(awardCertificateMembers)
-        .innerJoin(users, eq(users.id, awardCertificateMembers.userId))
-        .where(
-          and(
-            inArray(awardCertificateMembers.awardCertificateId, awardIds),
-            ne(awardCertificateMembers.status, "removed"),
+    // 只有上传者可管理尚未核验的成员。关联成员只查看已核验名单。
+    const ownedIds = combined.filter(row => row.userId === userId).map(row => row.id);
+    const memberJoinRows = await db
+      .select({
+        awardCertificateId: awardCertificateMembers.awardCertificateId,
+        userId: users.id,
+        name: users.name,
+        college: users.college,
+      })
+      .from(awardCertificateMembers)
+      .innerJoin(users, eq(users.id, awardCertificateMembers.userId))
+      .where(
+        and(
+          inArray(awardCertificateMembers.awardCertificateId, awardIds),
+          or(
+            eq(awardCertificateMembers.status, "verified"),
+            and(inArray(awardCertificateMembers.awardCertificateId, ownedIds), eq(awardCertificateMembers.status, "pending")),
           ),
-        )
-        .orderBy(asc(awardCertificateMembers.createdAt));
+        ),
+      )
+      .orderBy(asc(awardCertificateMembers.createdAt));
 
-      for (const member of memberJoinRows) {
-        const list = membersByAward.get(member.awardCertificateId) ?? [];
-        list.push({
-          userId: member.userId,
-          name: member.name,
-          college: member.college,
-        });
-        membersByAward.set(member.awardCertificateId, list);
-      }
-    } catch (error) {
-      if (!isMissingRelationError(error)) {
-        throw error;
-      }
+    for (const member of memberJoinRows) {
+      const list = membersByAward.get(member.awardCertificateId) ?? [];
+      list.push({
+        userId: member.userId,
+        name: member.name,
+        college: member.college,
+      });
+      membersByAward.set(member.awardCertificateId, list);
     }
   }
 
-  return combined.map(({ row, role }) => ({
+  return combined.map((row) => ({
+    competitionHref: row.linkedCompetitionId ? `/competitions/${row.linkedCompetitionId}` : null,
+    competitionYear: row.competitionYear,
     id: row.id,
     userId: row.userId,
     competitionId: row.competitionId,
@@ -577,10 +552,10 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
       : null,
     status: row.status,
     showOnHomepage: row.showOnHomepage,
-    reviewComment: row.reviewComment,
+    reviewComment: row.userId === userId ? row.reviewComment : null,
     displayOrder: row.displayOrder,
     createdAt: row.createdAt.toISOString(),
-    role,
+    role: row.userId === userId ? "owner" : "member",
     members: membersByAward.get(row.id) ?? [],
   }));
 }
