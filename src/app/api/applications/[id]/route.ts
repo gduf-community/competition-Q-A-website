@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { applicationFieldsSchema } from "@/lib/contracts/applications";
+import { applicationRequestSchema, applicationFieldsSchema, verifiedTeamApplicationFieldsSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
+import { TeamError } from "@/lib/team-policy";
 import { RegistrationInputError } from "@/lib/registration-policy";
 
 import { reportEvent } from "@/lib/server/observability";
@@ -33,6 +34,8 @@ const SAFE_UPDATE_ERROR_MESSAGES = new Set([
 ]);
 
 function mapUpdateError(error: unknown) {
+  if (error instanceof VerifiedTeamRegistrationError || error instanceof TeamError)
+    return { status: error.status, message: error.message, code: error.code };
   if (error instanceof RegistrationInputError) {
     return { status: 400, message: error.message };
   }
@@ -96,7 +99,7 @@ export async function PUT(
       },
       onError(error) {
         const mapped = mapUpdateError(error);
-        return NextResponse.json({ message: mapped.message }, { status: mapped.status });
+        return NextResponse.json({ message: mapped.message, code: "code" in mapped ? mapped.code : undefined }, { status: mapped.status });
       },
     },
     async ({ request: guardedRequest, sessionUser }) => {
@@ -110,34 +113,35 @@ export async function PUT(
         );
       }
 
-      assertRegistrationTransition(editData.status, "submitted");
+      if (editData.membershipSource !== "verified_team") assertRegistrationTransition(editData.status, "submitted");
 
       const input = await readApplicationJson(guardedRequest);
       if (input instanceof Response) return input;
-      const body = applicationFieldsSchema.parse(input);
-      if (editData.mode === "team" && !body.teamName?.trim()) {
+      const isVerified = editData.membershipSource === "verified_team" || (input !== null && typeof input === "object" && "teamId" in input);
+      const body = isVerified ? verifiedTeamApplicationFieldsSchema.parse(input) : applicationFieldsSchema.parse(input);
+      if (!isVerified && editData.mode === "team" && !("teamName" in body && body.teamName?.trim())) {
         return NextResponse.json(
           { message: "团队报名必须填写团队名称。" },
           { status: 400 },
         );
       }
-      if (editData.mode === "team" && (body.teamMembers?.length ?? 0) < 1) {
+      if (!isVerified && editData.mode === "team" && (!("teamMembers" in body) || (body.teamMembers?.length ?? 0) < 1)) {
         return NextResponse.json(
           { message: "团队报名至少填写 1 名队员信息。" },
           { status: 400 },
         );
       }
-      if (editData.mode === "individual" && (body.teamMembers?.length ?? 0) > 0) {
+      if (editData.mode === "individual" && "teamMembers" in body && (body.teamMembers?.length ?? 0) > 0) {
         return NextResponse.json(
           { message: "个人报名不应包含队员信息。" },
           { status: 400 },
         );
       }
-      const application = await updateApplicationService(id, {
+      const application = await updateApplicationService(id, applicationRequestSchema.parse({
         ...body,
         competitionId: editData.competitionId,
         mode: editData.mode,
-      }, sessionUser);
+      }), sessionUser, guardedRequest.headers.get("Idempotency-Key") ?? undefined);
 
       await reportEvent({
         userId: sessionUser.id!,

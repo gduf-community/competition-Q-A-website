@@ -1,3 +1,4 @@
+import { getCurrentPublication } from "@/server/repositories/competition-registration-history";
 import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
@@ -38,7 +39,7 @@ import { getNoticeById, getNoticeWriteState, updateNoticeRecord } from "@/server
 import { listCompetitions, listPublicCompetitionSummaries, listPublicCompetitionYears, countPublicCompetitions, getCompetitionById } from "@/server/repositories/competition-repository";
 import { resolveRichTextContent, storeRichTextContent } from "@/server/services/rich-text-content-service";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { after, before, test, type TestContext } from "node:test";
 import { Pool } from "pg";
@@ -303,10 +304,10 @@ test("application read model preserves owner precedence, team email compatibilit
   assert.ok(encrypted.email_hash);
   const actual = await listApplicationsVisibleToUser({ userId: owner.applicantUserId!, email: `  ${owner.email.toUpperCase()}  ` });
   assert.deepEqual(actual, [
-    { id: secondOwned.id, competitionId: otherOwned.competitionId, competitionTitle: "本人乙", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: formatAppDateTime(new Date("2026-02-01T01:02:00Z")), mode: "team", status: "approved", reviewer: "本人读模型", note: "本人审核", accessRole: "owner", readOnly: false },
-    { id: firstOwned.id, competitionId: owner.competitionId, competitionTitle: "本人甲", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: "-", mode: "team", status: "submitted", reviewer: "-", note: "已提交，待审核。", accessRole: "owner", readOnly: false },
-    { id: hashMember.id, competitionId: hashed.competitionId, competitionTitle: "哈希成员", applicantName: "哈希申请人", college: "哈希学院", major: "哈希专业", grade: "2024", submittedAt: formatAppDateTime(new Date("2026-06-01T03:04:00Z")), mode: "team", status: "withdrawn", reviewer: "本人读模型", note: "哈希审核", accessRole: "team_member", readOnly: true },
-    { id: legacyMember.id, competitionId: legacy.competitionId, competitionTitle: "历史成员", applicantName: "历史申请人", college: "历史学院", major: "历史专业", grade: "2025", submittedAt: formatAppDateTime(new Date("2026-05-01T05:06:00Z")), mode: "team", status: "rejected", reviewer: "-", note: "审核未通过，请补充后重新提交。", accessRole: "team_member", readOnly: true },
+    { membershipSource: "legacy_manual", revisionNo: 1, teamId: null, teamVersion: null, id: secondOwned.id, competitionId: otherOwned.competitionId, competitionTitle: "本人乙", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: formatAppDateTime(new Date("2026-02-01T01:02:00Z")), mode: "team", status: "approved", reviewer: "本人读模型", note: "本人审核", accessRole: "owner", readOnly: false },
+    { membershipSource: "legacy_manual", revisionNo: 1, teamId: null, teamVersion: null, id: firstOwned.id, competitionId: owner.competitionId, competitionTitle: "本人甲", applicantName: "本人读模型", college: "-", major: "-", grade: "-", submittedAt: "-", mode: "team", status: "submitted", reviewer: "-", note: "已提交，待审核。", accessRole: "owner", readOnly: false },
+    { membershipSource: "legacy_manual", revisionNo: 1, teamId: null, teamVersion: null, id: hashMember.id, competitionId: hashed.competitionId, competitionTitle: "哈希成员", applicantName: "哈希申请人", college: "哈希学院", major: "哈希专业", grade: "2024", submittedAt: formatAppDateTime(new Date("2026-06-01T03:04:00Z")), mode: "team", status: "withdrawn", reviewer: "本人读模型", note: "哈希审核", accessRole: "team_member", readOnly: true },
+    { membershipSource: "legacy_manual", revisionNo: 1, teamId: null, teamVersion: null, id: legacyMember.id, competitionId: legacy.competitionId, competitionTitle: "历史成员", applicantName: "历史申请人", college: "历史学院", major: "历史专业", grade: "2025", submittedAt: formatAppDateTime(new Date("2026-05-01T05:06:00Z")), mode: "team", status: "rejected", reviewer: "-", note: "审核未通过，请补充后重新提交。", accessRole: "team_member", readOnly: true },
   ]);
   assert.deepEqual(await listApplicationsVisibleToUser({ userId: owner.applicantUserId! }), actual.slice(0, 2));
   assert.deepEqual(await listApplicationsVisibleToUser({ userId: owner.applicantUserId!, email: "   " }), actual.slice(0, 2));
@@ -402,7 +403,7 @@ before(async () => {
   try {
     const directory = new URL("../../src/lib/db/migrations/", import.meta.url);
     const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
-    // The production runner replays every file on startup; verify both fresh and repeat runs.
+    // Exercise fresh and repeated SQL in isolation. Production uses the migration ledger.
     for (const file of [...files, ...files]) {
       await client.query("BEGIN");
       try {
@@ -3249,4 +3250,332 @@ test("admin performance: an individual audit failure rolls back that record but 
     assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [second.id])).rows[0].status, 'approved');
     assert.equal((await query("SELECT count(*)::int AS n FROM registration_audit_log WHERE registration_id=$1 AND action='approve'", [identity])).rows[0].n, 0);
   } finally { await query('DROP TRIGGER fail_performance_audit ON registration_audit_log'); await query('DROP FUNCTION fail_performance_audit()'); }
+});
+
+test("registration history records public transitions, extension, reopening and correction atomically", async () => {
+  const seed = await fixture();
+  const operator = { role: "super_admin" as const, userId: seed.applicantUserId! };
+  const start = new Date(Date.now() - 86400000), end = new Date(Date.now() + 86400000);
+  const created = await createCompetitionService({ ...competitionContentInput(randomUUID()),
+    registrationStartAt: start, registrationEndAt: end }, operator);
+  const competitionId = created.id;
+  const windows = async () => (await query("SELECT * FROM competition_registration_window WHERE competition_id=$1 ORDER BY effective_from,window_version", [competitionId])).rows;
+  const publications = async () => (await query("SELECT * FROM competition_registration_publication WHERE competition_id=$1 ORDER BY recorded_at", [competitionId])).rows;
+  assert.equal((await windows()).length, 1);
+  assert.equal((await publications()).length, 0);
+  const change = (toStatus: "upcoming" | "registration_open") =>
+    changeCompetitionStatusService({ competitionId, operator, toStatus, reason: "按计划开放" });
+  await change("upcoming");
+  assert.equal((await publications()).length, 0);
+  await change("registration_open");
+  const first = (await publications())[0];
+  assert.equal(first.source, "status-transition");
+  assert.ok(first.occurred_at > start);
+  await assert.rejects(change("registration_open"), /非法比赛状态流转/);
+  const extended = new Date(end.getTime() + 86400000);
+  await updateCompetitionService({ competitionId, operator, changes: { registrationEndAt: extended }, reason: "延期" });
+  const versions = await windows();
+  assert.equal(versions.length, 2);
+  assert.equal(versions[0].episode_id, versions[1].episode_id);
+  assert.equal(versions[1].window_version, 2);
+  assert.equal(versions[0].end_at.getTime(), end.getTime());
+  assert.equal(versions[0].effective_to.getTime(), versions[1].effective_from.getTime());
+  assert.deepEqual(await publications(), [first]);
+  const correction = { supersedesId: first.id, occurredAt: new Date(start.getTime() - 3600000).toISOString(),
+    reason: "核对提前开放", evidence: "合成发布凭证" };
+  await assert.rejects(updateCompetitionService({ competitionId, operator: { ...operator, role: "competition_admin", scopedCompetitionIds: [] },
+    changes: {}, registrationHistory: { publicationCorrection: correction } }), /作用域/);
+  await assert.rejects(updateCompetitionService({ competitionId, operator,
+    changes: { title: "不能残留", registrationEndAt: new Date(extended.getTime() + 100) },
+    registrationHistory: { publicationCorrection: { ...correction, occurredAt: extended.toISOString() } } }), /非未来时间/);
+  assert.equal((await windows()).length, 2);
+  assert.equal((await getCompetitionById(competitionId))?.title, created.title);
+  await updateCompetitionService({ competitionId, operator, changes: {}, registrationHistory: { publicationCorrection: correction } });
+  await assert.rejects(updateCompetitionService({ competitionId, operator, changes: {}, registrationHistory: { publicationCorrection: correction } }), /已更正/);
+  assert.equal((await publications()).length, 2);
+  const effective = await getCurrentPublication(competitionId);
+  assert.equal(effective?.occurredAt.toISOString(), correction.occurredAt);
+  assert.equal(effective?.source, "admin-attested");
+  const reopen = { commandId: randomUUID(), reason: "重新征集" };
+  const changes = { registrationStartAt: new Date(extended.getTime() + 86400000), registrationEndAt: new Date(extended.getTime() + 172800000) };
+  for (let i = 0; i < 2; i++) await updateCompetitionService({ competitionId, operator, changes, registrationHistory: { reopen } });
+  const history = await windows();
+  assert.equal(history.length, 3);
+  assert.equal(history[2].window_version, 1);
+  assert.notEqual(history[2].episode_id, history[1].episode_id);
+  await assert.rejects(updateCompetitionService({ competitionId, operator, changes: { registrationEndAt: changes.registrationStartAt } }), /必须早于/);
+  await assert.rejects(updateCompetitionService({ competitionId, operator, changes: { registrationEndAt: end } }), /必须早于/);
+  assert.equal((await windows()).length, 3);
+});
+
+test("observing legacy schedules is bounded, idempotent and never guesses public time", async () => {
+  const id = (await fixture()).competitionId;
+  const observe = async (apply: boolean) => {
+    let cursor: string | null = null;
+    let inserted = 0;
+    for (;;) {
+      const { rows } = await query("SELECT * FROM observe_registration_windows($1, 20, $2)", [cursor, apply]);
+      inserted += rows[0].inserted;
+      if (rows[0].scanned < 20) return inserted;
+      cursor = rows[0].next_after;
+    }
+  };
+  await assert.rejects(query("SELECT * FROM observe_registration_windows(NULL,501,true)"), /1..500/);
+  assert.equal(await observe(false), 0);
+  const window = async () => (await query("SELECT start_at,end_at,source FROM competition_registration_window WHERE competition_id=$1", [id])).rows;
+  assert.equal((await window()).length, 0);
+  assert.ok(await observe(true) > 0);
+  assert.equal(await observe(true), 0);
+  assert.deepEqual(await window(), [{ start_at: null, end_at: null, source: "observed-current" }]);
+  assert.equal(await getCurrentPublication(id), null);
+});
+
+test("submit and resubmit revisions use command time and all status facts retain their precise order", async () => {
+  const input = await fixture();
+  const actor = { id: input.applicantUserId };
+  const registration = await submitApplicationService(input, actor);
+  await reviewApplicationService(reviewInput(input, registration.id, "reject"));
+  await updateApplicationService(registration.id, input, actor);
+  await reviewApplicationService(reviewInput(input, registration.id, "approve"));
+  const events = (await query(`SELECT a.id, a.action, a.event_order, a.revision_no, a.created_at, v.created_at AS submitted_at
+    FROM registration r JOIN registration_audit_log a ON a.registration_id=r.id
+    LEFT JOIN registration_revision v ON v.registration_id=r.id AND v.revision_no=a.revision_no
+    WHERE r.registration_no=$1 ORDER BY a.created_at, a.event_order, a.id`, [registration.id])).rows;
+  assert.deepEqual(events.map(e => [e.action, e.revision_no]), [["submit", 1], ["reject", 1], ["resubmit", 2], ["approve", 2]]);
+  assert.equal(new Set(events.map(e => e.id)).size, 4);
+  assert.equal(new Set(events.map(e => e.event_order)).size, 4);
+  for (const event of [events[0], events[2]]) assert.equal(event.created_at.getTime(), event.submitted_at.getTime());
+});
+
+const verifiedEnvironmentTests = new WeakSet<TestContext>();
+async function verifiedRegistrationFixture(t: TestContext, withPending = false, existingInput?: SubmitApplicationInput) {
+  const input = existingInput ?? await fixture();
+  const memberId = randomUUID(), teamId = randomUUID(), applicationId = randomUUID();
+  const captainMembership = randomUUID(), memberMembership = randomUUID(), scope = input.competitionId + ":" + input.selectedSubTrack;
+  const oldEnabled = process.env.TEAM_ENROLLMENT_ENABLED, oldIds = process.env.TEAM_ENROLLMENT_COMPETITION_IDS;
+  process.env.TEAM_ENROLLMENT_ENABLED = "true";
+  process.env.TEAM_ENROLLMENT_COMPETITION_IDS = [oldIds, input.competitionId].filter(Boolean).join(",");
+  if (!verifiedEnvironmentTests.has(t)) {
+    verifiedEnvironmentTests.add(t);
+    t.after(() => { if (oldEnabled === undefined) delete process.env.TEAM_ENROLLMENT_ENABLED; else process.env.TEAM_ENROLLMENT_ENABLED = oldEnabled;
+    if (oldIds === undefined) delete process.env.TEAM_ENROLLMENT_COMPETITION_IDS; else process.env.TEAM_ENROLLMENT_COMPETITION_IDS = oldIds; });
+  }
+  const client = await testPool.connect();
+  let pendingId: string | undefined;
+  try {
+    await client.query("BEGIN");
+    await client.query(`INSERT INTO "user"(id,name,email,student_no,college,major,grade,phone) VALUES($1,'已确认队员',$2,'202600002','金融学院','金融学','2026','13800000001')`, [memberId, memberId + "@example.invalid"]);
+    await client.query(`INSERT INTO competition_team(id,competition_id,selected_sub_track,scope_key,captain_user_id,name,description,recruitment_text,capacity,version)
+      VALUES($1,$2,$5,$3,$4,'已确认队伍','','',3,2)`, [teamId,input.competitionId,scope,input.applicantUserId,input.selectedSubTrack]);
+    await client.query(`INSERT INTO team_join_application(id,team_id,competition_id,scope_key,applicant_user_id,attempt_no,status,message)
+      VALUES($1,$2,$3,$4,$5,1,'approved','本人申请')`, [applicationId,teamId,input.competitionId,scope,memberId]);
+    await client.query(`INSERT INTO team_membership(id,team_id,competition_id,scope_key,user_id,role,origin,origin_application_id) VALUES
+      ($1,$2,$3,$4,$5,'captain','create',NULL),($6,$2,$3,$4,$7,'member','review',$8)`,
+      [captainMembership,teamId,input.competitionId,scope,input.applicantUserId,memberMembership,memberId,applicationId]);
+    if (withPending) {
+      pendingId = randomUUID(); const waitingUser = randomUUID();
+      await client.query(`INSERT INTO "user"(id,name,email) VALUES($1,'待审同学',$2)`, [waitingUser,waitingUser+'@example.invalid']);
+      await client.query(`INSERT INTO team_join_application(id,team_id,competition_id,scope_key,applicant_user_id,attempt_no,status,message)
+        VALUES($1,$2,$3,$4,$5,1,'pending_admin_review','等待复审')`, [pendingId,teamId,input.competitionId,scope,waitingUser]);
+    }
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+  const request = { competitionId: input.competitionId, mode: "team" as const, teamId, expectedTeamVersion: 2, selectedSubTrack: input.selectedSubTrack, statement: "合成报名", advisors: input.advisors };
+  return { input, request, memberId, memberMembership, teamId, pendingId };
+}
+
+test("verified registration uses confirmed identities, freezes once under twenty replays and expires pending applications", async t => {
+  const f = await verifiedRegistrationFixture(t, true);
+  const results = await Promise.all(Array.from({length:20}, () => submitApplicationService(f.request, {id:f.input.applicantUserId}, "same-submit-key")));
+  assert.equal(new Set(results.map(row=>row.id)).size,1);
+  const [{rows:[registration]}, {rows:members}, {rows:[team]}] = await Promise.all([
+    query('SELECT * FROM registration WHERE registration_no=$1',[results[0].id]),
+    query('SELECT * FROM registration_team_member WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1) ORDER BY sort_order',[results[0].id]),
+    query('SELECT * FROM competition_team WHERE id=$1',[f.teamId]),
+  ]);
+  assert.equal(registration.membership_source,"verified_team"); assert.equal(registration.team_version,2);
+  assert.equal(team.status,"frozen"); assert.equal(team.version,3);
+  assert.deepEqual(members.filter(row=>row.member_role!=='advisor').map(row=>row.member_user_id),[f.input.applicantUserId,f.memberId]);
+  assert.equal(members[1].membership_id,f.memberMembership); assert.ok(members[1].email_ciphertext); assert.notEqual(members[1].email,f.memberId+'@example.invalid');
+  assert.equal((await query('SELECT count(*)::int AS n FROM registration_revision WHERE registration_id=$1',[registration.id])).rows[0].n,1);
+  assert.equal((await query("SELECT count(*)::int AS n FROM team_action_log WHERE team_id=$1 AND action='registration.freeze'",[f.teamId])).rows[0].n,1);
+  assert.equal((await query('SELECT status FROM team_join_application WHERE id=$1',[f.pendingId])).rows[0].status,'expired');
+  assert.equal((await query('SELECT count(*)::int AS n FROM team_notification_outbox WHERE application_id=$1',[f.pendingId])).rows[0].n,1);
+  await assert.rejects(submitApplicationService({...f.request,statement:'其他内容'},{id:f.input.applicantUserId},'same-submit-key'), /请求编号/);
+  await query(`UPDATE "user" SET name='更名队员',email=$2 WHERE id=$1`,[f.memberId,f.memberId+'-new@example.invalid']);
+  assert.equal((await getApplicationDetailForUser({applicationId:results[0].id,userId:f.memberId,email:'unrelated@example.invalid'}))?.readOnly,true);
+  assert.equal(await getApplicationDetailForUser({applicationId:results[0].id,userId:randomUUID(),email:f.memberId+'@example.invalid'}),undefined);
+  const {listApplicationsVisibleToUser,listApplicationsForExport}=await import('@/server/repositories/application-repository');
+  assert.ok((await listApplicationsVisibleToUser({userId:f.memberId})).some(row=>row.id===results[0].id));
+  const exported=await listApplicationsForExport({competitionId:f.input.competitionId}); assert.equal(exported[0].teamMembers,'已确认队员');
+});
+
+test("verified registration rejects noncaptain, stale version, client identities, closed window and manual bypass", async t => {
+  const f=await verifiedRegistrationFixture(t);
+  await assert.rejects(submitApplicationService(f.request,{id:f.memberId},'member-submit-key'),/仅当前队长/);
+  await assert.rejects(submitApplicationService({...f.request,expectedTeamVersion:1},{id:f.input.applicantUserId},'stale-submit-key'),/成员已变化/);
+  await assert.rejects(submitApplicationService({...f.request,teamMembers:f.input.teamMembers},{id:f.input.applicantUserId},'forged-submit-key'));
+  await assert.rejects(submitApplicationService(f.input,{id:f.input.applicantUserId}),/已确认队伍/);
+  await query("UPDATE competition SET registration_end_at=now() WHERE id=$1",[f.input.competitionId]);
+  await assert.rejects(submitApplicationService(f.request,{id:f.input.applicantUserId},'closed-submit-key'),/组队开放时间/);
+  assert.equal((await query('SELECT count(*)::int AS n FROM registration WHERE competition_id=$1',[f.input.competitionId])).rows[0].n,0);
+});
+
+test("confirmed roster accepts a 200-character subtrack and never counts non-students", async t => {
+  const input = await fixture();
+  input.selectedSubTrack = "赛".repeat(200);
+  await query("UPDATE competition SET sub_tracks_json=$1 WHERE id=$2", [JSON.stringify([input.selectedSubTrack]), input.competitionId]);
+  const f = await verifiedRegistrationFixture(t, false, input);
+  await query(`UPDATE "user" SET analytics_student_kind='teacher' WHERE id=$1`, [f.memberId]);
+  const saved = await submitApplicationService(f.request, { id: input.applicantUserId }, "long-track-signup");
+  const { rows } = await query(`SELECT p.user_id, p.identity_source FROM registration_participant p
+    JOIN registration r ON p.registration_id=r.id WHERE r.registration_no=$1 ORDER BY p.source_slot`, [saved.id]);
+  assert.deepEqual(rows.map(row => [row.user_id, row.identity_source]), [[null, "unknown-account-kind"], [null, "non-student"]]);
+});
+
+test("verified team analytics count distinct teams and only confirmed students across revisions", async t => {
+  const { getParticipationCompetitions } = await import("@/server/repositories/participation-repository");
+  const { parseParticipationQuery } = await import("@/lib/admin/participation-query");
+  const f = await verifiedRegistrationFixture(t);
+  const { applicantUserId, competitionId } = f.input;
+  const actor = { id: applicantUserId };
+  const overview = async () => getDb().transaction(async tx => {
+    const params = parseParticipationQuery(new URLSearchParams(), "list");
+    return (await getParticipationCompetitions(tx, [competitionId], params, new Date().toISOString()))[0];
+  });
+  await query(`UPDATE "user" SET analytics_student_kind='student' WHERE id IN ($1,$2)`, [applicantUserId, f.memberId]);
+  const registration = await submitApplicationService(f.request, actor, "verified-analytics");
+  const first = await overview();
+  assert.deepEqual([first.counts.teamCount, first.teamCoverage, first.counts.participantCount,
+    first.counts.platformParticipantCount, first.counts.unresolvedMemberRecordCount], [1, "complete", 2, 2, 0]);
+
+  await query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [registration.id]);
+  await query(`UPDATE "user" SET analytics_student_kind='unknown' WHERE id IN ($1,$2)`, [applicantUserId, f.memberId]);
+  await updateApplicationService(registration.id, f.request, actor, "verified-analytics-again");
+  const { rows } = await query(`SELECT p.revision_no, p.user_id FROM registration_participant p
+    JOIN registration r ON p.registration_id=r.id WHERE r.registration_no=$1 AND p.identity_trust='verified'
+    ORDER BY p.revision_no,p.source_slot`, [registration.id]);
+  assert.deepEqual(rows.map(r => [r.revision_no, r.user_id]),
+    [[1, applicantUserId], [1, f.memberId], [2, applicantUserId], [2, f.memberId]]);
+  assert.equal((await overview()).counts.teamCount, 1);
+
+  const legacy = await fixture();
+  process.env.TEAM_ENROLLMENT_ENABLED = "false";
+  await submitApplicationService({ ...legacy, competitionId, selectedSubTrack: "B" }, { id: legacy.applicantUserId });
+  const mixed = await overview();
+  assert.deepEqual([mixed.counts.teamRegistrationRecordCount, mixed.counts.teamCount, mixed.teamCoverage,
+    mixed.counts.participantCount], [2, null, "partial", 2]);
+});
+
+test("verified registration resubmission retains identity snapshots and revisions after profile changes", async t => {
+  const f=await verifiedRegistrationFixture(t);
+  const original=await submitApplicationService(f.request,{id:f.input.applicantUserId},'first-submit-key');
+  const {rows:[before]}=await query('SELECT * FROM registration_revision WHERE registration_id=(SELECT id FROM registration WHERE registration_no=$1)',[original.id]);
+  await query("UPDATE registration SET status='rejected' WHERE registration_no=$1",[original.id]);
+  await query(`UPDATE "user" SET name='修改后的姓名',student_no='202699999',email=$2 WHERE id=$1`,[f.input.applicantUserId,randomUUID()+'@example.invalid']);
+  await query(`UPDATE "user" SET name='修改后的队员',student_no='202688888' WHERE id=$1`,[f.memberId]);
+  const updated=await updateApplicationService(original.id,{...f.request,statement:'补交说明'},{id:f.input.applicantUserId},'resubmit-key');
+  assert.equal(updated.revisionNo,2);
+  const {rows:revisions}=await query('SELECT * FROM registration_revision WHERE registration_id=$1 ORDER BY revision_no',[before.registration_id]);
+  assert.deepEqual(revisions[0],before);
+  assert.equal(revisions[1].applicant_snapshot_json.name,'账号姓名');
+  assert.equal(revisions[1].team_snapshot_json[1].name,'已确认队员');
+  assert.equal(revisions[1].payload_snapshot_json.statement,'补交说明');
+  await updateApplicationService(original.id,{...f.request,statement:'补交说明'},{id:f.input.applicantUserId},'resubmit-key');
+  assert.equal((await query('SELECT count(*)::int AS n FROM registration_revision WHERE registration_id=$1',[before.registration_id])).rows[0].n,2);
+});
+
+test("verified registration and roster freeze roll back together when expiration notification fails", async t => {
+  const f=await verifiedRegistrationFixture(t,true);
+  await query(`CREATE FUNCTION fail_verified_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic outbox failure'; END $$`);
+  await query(`CREATE TRIGGER fail_verified_notice BEFORE INSERT ON team_notification_outbox FOR EACH ROW EXECUTE FUNCTION fail_verified_notice()`);
+  try {
+    await assert.rejects(submitApplicationService(f.request,{id:f.input.applicantUserId},'rollback-key'));
+    assert.equal((await query('SELECT status FROM competition_team WHERE id=$1',[f.teamId])).rows[0].status,'recruiting');
+    assert.equal((await query('SELECT count(*)::int AS n FROM registration WHERE competition_id=$1',[f.input.competitionId])).rows[0].n,0);
+    assert.equal((await query('SELECT status FROM team_join_application WHERE id=$1',[f.pendingId])).rows[0].status,'pending_admin_review');
+    assert.equal((await query('SELECT count(*)::int AS n FROM registration_command_receipt WHERE actor_id=$1',[f.input.applicantUserId])).rows[0].n,0);
+  } finally {await query('DROP TRIGGER fail_verified_notice ON team_notification_outbox'); await query('DROP FUNCTION fail_verified_notice()');}
+});
+
+
+test("verified registration and member leave keep a coherent frozen roster in one hundred concurrent groups", async t => {
+  const { commandTeam } = await import('@/server/repositories/team-repository');
+  for (let group=0;group<100;group++) {
+    const f=await verifiedRegistrationFixture(t);
+    const member=await resolveCurrentSessionUser(f.memberId);
+    assert.ok(member);
+    const results=await Promise.allSettled([
+      submitApplicationService(f.request,{id:f.input.applicantUserId},'race-submit-'+group),
+      commandTeam(f.teamId,'leave',{expectedVersion:2},{actor:member,idempotencyKey:'race-leave-'+group,requestId:randomUUID()}),
+    ]);
+    assert.equal(results.filter(result=>result.status==='fulfilled').length,1,'race group '+group);
+    const rejected = results.find(result => result.status === 'rejected');
+    assert.ok(rejected && rejected.status === 'rejected');
+    assert.match(rejected.reason.message, /成员已变化|至少两名|记录已变化|队伍已冻结/, 'only a business conflict may lose the race');
+    const {rows:[team]}=await query('SELECT status,version FROM competition_team WHERE id=$1',[f.teamId]);
+    const {rows:registrations}=await query('SELECT id,team_version FROM registration WHERE team_id=$1',[f.teamId]);
+    const {rows:[count]}=await query("SELECT count(*)::int AS n FROM team_membership WHERE team_id=$1 AND status='active'",[f.teamId]);
+    if (results[0].status==='fulfilled') {
+      assert.equal(team.status,'frozen');assert.equal(count.n,2);assert.equal(registrations.length,1);assert.equal(registrations[0].team_version,2);
+      assert.equal((await query("SELECT count(*)::int AS n FROM registration_team_member WHERE registration_id=$1 AND member_role IN ('leader','member')",[registrations[0].id])).rows[0].n,2);
+    } else {assert.equal(team.status,'recruiting');assert.equal(count.n,1);assert.equal(registrations.length,0);}
+  }
+});
+
+test("verified registration rechecks deadline after waiting for the roster lock", async t => {
+  const f=await verifiedRegistrationFixture(t);
+  await query("UPDATE competition SET registration_end_at=clock_timestamp()+interval '1 second' WHERE id=$1",[f.input.competitionId]);
+  const blocker=await testPool.connect();
+  let result: Promise<unknown>|undefined;
+  try {
+    await blocker.query('BEGIN');await blocker.query('SELECT id FROM competition_team WHERE id=$1 FOR UPDATE',[f.teamId]);
+    result=submitApplicationService(f.request,{id:f.input.applicantUserId},'deadline-lock-key').then(value=>({value}),error=>({error}));
+    await waitForDatabaseLock('%competition_team%','transactionid');
+    await blocker.query('SELECT pg_sleep(1.1)');await blocker.query('COMMIT');
+    const outcome=await result as {error?:Error};assert.match(outcome.error?.message ?? '',/组队开放时间/);
+    assert.equal((await query('SELECT count(*)::int AS n FROM registration WHERE team_id=$1',[f.teamId])).rows[0].n,0);
+  } finally {await blocker.query('ROLLBACK');blocker.release();await result;}
+});
+
+test("verified registration refuses a revoked or expired session after user lock wait", async t => {
+  for (const kind of ['revoked','expired']) {
+    const f=await verifiedRegistrationFixture(t);const blocker=await testPool.connect();let result:Promise<unknown>|undefined;
+    const actor={id:f.input.applicantUserId,source:'authjs' as const,sessionVersion:0,sessionExpiresAt:Date.now()/1000+(kind==='expired'?0.7:60)};
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE',[f.input.applicantUserId]);
+      if(kind==='revoked')await blocker.query('UPDATE "user" SET session_version=session_version+1 WHERE id=$1',[f.input.applicantUserId]);
+      result=submitApplicationService(f.request,actor,'session-lock-'+kind).then(value=>({value}),error=>({error}));
+      await waitForDatabaseLock('%from "user"%','transactionid');
+      if(kind==='expired')await blocker.query('SELECT pg_sleep(0.8)');
+      await blocker.query('COMMIT');
+      const outcome=await result as {error?:Error};assert.match(outcome.error?.message ?? '',/登录会话已失效/);
+      assert.equal((await query('SELECT count(*)::int AS n FROM registration WHERE team_id=$1',[f.teamId])).rows[0].n,0);
+    } finally{await blocker.query('ROLLBACK');blocker.release();await result;}
+  }
+});
+
+
+test("verified registration preserves synthetic historical personal and manual snapshots byte for byte", async t => {
+  const legacy=await fixture(), individual=await fixture();
+  await query("UPDATE competition SET registration_mode='individual',max_team_size=1 WHERE id=$1",[individual.competitionId]);
+  const personal={...individual,mode:'individual' as const,teamName:undefined,teamMembers:undefined};
+  const originals=await Promise.all([submitApplicationService(legacy,{id:legacy.applicantUserId}),submitApplicationService(personal,{id:personal.applicantUserId})]);
+  const snapshotHash=async()=>{
+    const revisions=await query('SELECT revision_no,payload_snapshot_json,team_snapshot_json,applicant_snapshot_json FROM registration_revision WHERE registration_id IN (SELECT id FROM registration WHERE registration_no=ANY($1)) ORDER BY registration_id,revision_no',[originals.map(row=>row.id)]);
+    const members=await query('SELECT * FROM registration_team_member WHERE registration_id IN (SELECT id FROM registration WHERE registration_no=ANY($1)) ORDER BY registration_id,sort_order',[originals.map(row=>row.id)]);
+    return createHash('sha256').update(JSON.stringify([revisions.rows,members.rows])).digest('hex');
+  };
+  const before=await snapshotHash();
+  const fresh=await fixture();
+  const f=await verifiedRegistrationFixture(t,false,{...fresh,competitionId:legacy.competitionId});
+  const verified=await submitApplicationService(f.request,{id:f.input.applicantUserId},'history-new-submit');
+  await query("UPDATE registration SET status='rejected' WHERE registration_no=$1",[verified.id]);
+  await updateApplicationService(verified.id,{...f.request,statement:'确认来源补交'},{id:f.input.applicantUserId},'history-resubmit');
+  assert.equal(await snapshotHash(),before);
+  const {rows}=await query('SELECT membership_source,team_id,team_version FROM registration WHERE registration_no=ANY($1)',[originals.map(row=>row.id)]);
+  assert.ok(rows.every(row=>row.membership_source==='legacy_manual'&&row.team_id===null&&row.team_version===null));
+  assert.equal((await query('SELECT count(*)::int AS n FROM registration_team_member WHERE registration_id IN (SELECT id FROM registration WHERE registration_no=ANY($1)) AND (member_user_id IS NOT NULL OR membership_id IS NOT NULL)',[originals.map(row=>row.id)])).rows[0].n,0);
 });

@@ -1,3 +1,5 @@
+import { searchInMemory, type SearchQuery } from "@/lib/search";
+import { searchDeadline, SearchServiceError } from "@/lib/server/search-sql";
 import type { PublicExperiencePost, PublicHallOfFameEntry } from "@/lib/contracts/profiles";
 export type { PublicExperiencePost, PublicHallOfFameEntry, PublicProfile } from "@/lib/contracts/profiles";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
@@ -265,4 +267,31 @@ export async function getPublishedExperiencePost(
     (p) => p.id === postId && p.userId === userId && p.isPublished,
   );
   return post ? mockToPublicPost(post) : null;
+}
+
+/** Exclude hidden fields before scoring. An editorial override makes the original biography private. */
+export async function searchPublicHallOfFame(query: SearchQuery) {
+  const limit = 5_000;
+  const rows = await getDb().transaction(async tx => {
+    await searchDeadline(tx, query)();
+    return tx.select({
+      id: hallOfFameEntries.id, userId: users.id, name: publicHallName,
+      tag: sql<string>`CASE WHEN ${userProfiles.publicShowTitles} IS FALSE THEN '' ELSE ${hallOfFameEntries.tag} END`,
+      college: sql<string | null>`CASE WHEN ${userProfiles.publicShowCollegeMajor} IS FALSE THEN NULL
+        WHEN ${hallOfFameEntries.publicConsentAt} IS NOT NULL THEN ${hallOfFameEntries.displayCollege} ELSE ${users.college} END`,
+      bio: sql<string>`CASE WHEN ${hallOfFameEntries.adminBio} IS NULL THEN ${hallOfFameEntries.bio} ELSE '' END`,
+    }).from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
+      .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .where(and(publicHallMember, sql`btrim(${publicHallName}) <> ''`))
+      .orderBy(asc(hallOfFameEntries.displayOrder), asc(hallOfFameEntries.id)).limit(limit + 1);
+  }, { accessMode: "read only" });
+  if (rows.length > limit) throw new SearchServiceError("SEARCH_NOT_READY", "公开名单超出搜索容量。");
+  const order = new Map(rows.map((row, index) => [row.id, index]));
+  return searchInMemory({ kind: "complete", items: rows }, query, {
+    id: row => row.id, compare: (a, b) => order.get(a.id)! - order.get(b.id)!,
+    fields: [
+      { key: "name", weight: 5, text: row => row.name }, { key: "tag", weight: 3, text: row => row.tag },
+      { key: "bio", weight: 1, text: row => row.bio }, { key: "college", weight: 1, text: row => row.college },
+    ],
+  });
 }

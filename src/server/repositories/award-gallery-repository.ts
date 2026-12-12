@@ -1,4 +1,6 @@
 import { sql } from "drizzle-orm";
+import { searchInMemory, type SearchQuery } from "@/lib/search";
+import { searchDeadline, SearchServiceError } from "@/lib/server/search-sql";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
@@ -309,4 +311,53 @@ export async function finalizeAwardCompetitionPage(
   `)).rows : [];
   const approved = new Set(rows.map(row => row.id));
   return { ...summary, awards: data.awards.filter(row => approved.has(row.id)), page: data.page };
+}
+
+type AwardSearchRow = {
+  id: string; year: number; competitionId: string; competitionTitle: string; currentTitle: string;
+  level: string; awardLabel: string; names: string[];
+};
+
+/** One public snapshot, without image URLs, private identifiers or review metadata. */
+export async function searchPublicAwards(query: SearchQuery, filters: Partial<Scope>) {
+  const limit = 20_000;
+  const rows = await database().transaction(async tx => {
+    await searchDeadline(tx, query)();
+    const result = await tx.execute<AwardSearchRow>(sql`
+      SELECT a.id::text AS id, ${awardYear} AS year, a.competition_id AS "competitionId",
+        a.competition_title AS "competitionTitle", c.title AS "currentTitle", normalized.level,
+        coalesce(nullif(btrim(a.award_level_text), ''), concat(nullif(btrim(a.award_scope), '其他'),
+          CASE WHEN normalized.level = '其他' THEN '证书' ELSE normalized.level END)) AS "awardLabel",
+        coalesce(verified.names, ARRAY[u.name]::text[]) AS names
+      FROM award_certificate a JOIN "user" u ON u.id = a.user_id
+      JOIN competition c ON c.id::text = a.competition_id
+      CROSS JOIN LATERAL (SELECT ${normalizedAwardLevel} AS level) normalized
+      LEFT JOIN LATERAL (
+        SELECT array_agg(m.name::text ORDER BY acm.created_at, acm.id) AS names
+        FROM award_certificate_member acm JOIN "user" m ON m.id = acm.user_id
+        WHERE acm.award_certificate_id = a.id AND acm.status = 'verified'
+      ) verified ON true
+      WHERE a.status = 'approved'
+        ${filters.year ? sql`AND ${awardYear} = ${filters.year}` : sql``}
+        ${filters.competitionId ? sql`AND a.competition_id = ${filters.competitionId}` : sql``}
+        ${filters.levels?.length ? sql`AND normalized.level = ANY(${sql.param(filters.levels)}::text[])` : sql``}
+        ${filters.excludeLevels?.length ? sql`AND normalized.level <> ALL(${sql.param(filters.excludeLevels)}::text[])` : sql``}
+      ORDER BY year DESC, c.title COLLATE "C", ${levelRank(AWARD_GRADE_WORDS)}, ${scopeRank()},
+        normalized.level COLLATE "C", a.display_order, a.created_at DESC, a.id
+      LIMIT ${limit + 1}
+    `);
+    return result.rows;
+  }, { accessMode: "read only" });
+  if (rows.length > limit) throw new SearchServiceError("SEARCH_NOT_READY", "搜索范围过大，请选择年份或比赛。");
+  // Stable database order breaks score ties. Never treat an incomplete page as the full set.
+  const order = new Map(rows.map((row, index) => [row.id, index]));
+  return searchInMemory({ kind: "complete", items: rows }, query, {
+    id: row => row.id, compare: (a, b) => order.get(a.id)! - order.get(b.id)!,
+    fields: [
+      { key: "competitionTitle", weight: 5, text: row => [row.currentTitle, row.competitionTitle] },
+      { key: "award", weight: 3, text: row => [row.awardLabel, row.level] },
+      { key: "names", weight: 3, text: row => row.names },
+      { key: "year", weight: 1, text: row => query.q === String(row.year) ? query.q : null },
+    ],
+  });
 }

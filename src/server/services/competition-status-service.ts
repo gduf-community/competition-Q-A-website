@@ -1,3 +1,5 @@
+import { recordCompetitionRegistrationHistory, type RegistrationHistoryEdit } from "@/server/repositories/competition-registration-history";
+import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
 import { randomUUID } from "node:crypto";
 import { getCompetitionById, createCompetitionRecord, updateCompetitionInTransaction, type CompetitionTransaction, type CompetitionUpdateInput, type CompetitionWriteInput } from "@/server/repositories/competition-repository";
 import { storeRichTextContent, reportUnreferencedRichText } from "@/lib/storage/rich-text";
@@ -48,6 +50,7 @@ export function assertCompetitionTransition(
 interface ChangeCompetitionStatusInput {
   competitionId: string;
   toStatus: CompetitionStatus;
+  registrationHistory?: RegistrationHistoryEdit;
   reason: string;
   operator: {
     userId?: string;
@@ -151,7 +154,14 @@ async function changeCompetitionStatusInTransaction(
       })
       .where(eq(competitions.id, input.competitionId));
 
+    await recordCompetitionRegistrationHistory(tx, {
+      competition: current, operatorUserId: input.operator.userId, reason, now,
+      becamePublic: current.status !== "finished" && isCompetitionRegistrationAvailable(input.toStatus),
+      newEpisode: current.status === "finished" && input.toStatus === "previous_recording",
+      edit: input.registrationHistory,
+    });
     await tx.insert(competitionStatusLogs).values({
+      createdAt: now,
       competitionId: input.competitionId,
       fromStatus: current.status,
       toStatus: input.toStatus,
@@ -168,6 +178,7 @@ async function changeCompetitionStatusInTransaction(
         .select({
           id: registrations.id,
           status: registrations.status,
+          revisionNo: registrations.revisionNo,
         })
         .from(registrations)
         .where(
@@ -197,6 +208,8 @@ async function changeCompetitionStatusInTransaction(
         await tx.insert(registrationAuditLogs).values(
           activeRegistrations.map((item) => ({
             registrationId: item.id,
+            revisionNo: item.revisionNo,
+            createdAt: now,
             fromStatus: item.status,
             toStatus: "cancelled" as const,
             action: "system_cancel" as const,
@@ -227,6 +240,7 @@ export async function updateCompetitionService(input: {
   competitionId: string;
   changes: CompetitionUpdateInput;
   toStatus?: CompetitionStatus;
+  registrationHistory?: RegistrationHistoryEdit;
   reason?: string;
   operator: ChangeCompetitionStatusInput["operator"];
 }) {
@@ -243,13 +257,26 @@ export async function updateCompetitionService(input: {
       .where(eq(competitions.id, input.competitionId)).limit(1).for("update");
     if (!current) throw new CompetitionStatusConflictError("比赛不存在");
     if (current.version !== before.version) throw new CompetitionStatusConflictError("比赛已被修改，请刷新后重试");
+    if ((input.changes.registrationStartAt !== undefined || input.changes.registrationEndAt !== undefined) &&
+        (!current.registrationStartAt || !current.registrationEndAt || current.registrationStartAt < current.registrationEndAt)) {
+      // Preserve even the first observed legacy schedule before replacing it.
+      await recordCompetitionRegistrationHistory(tx, { competition: current, operatorUserId: input.operator.userId, reason: "变更前观察到的窗口" });
+    }
     if (Object.values(input.changes).some(value => value !== undefined)) {
       await updateCompetitionInTransaction(tx, input.competitionId, { ...input.changes, description });
     }
     if (input.toStatus && input.toStatus !== current.status) {
       await changeCompetitionStatusInTransaction(tx, {
         competitionId: input.competitionId, toStatus: input.toStatus,
-        reason: input.reason ?? "Status updated by admin.", operator: input.operator,
+        reason: input.reason ?? "Status updated by admin.", operator: input.operator, registrationHistory: input.registrationHistory,
+      });
+    } else if (input.registrationHistory || input.changes.registrationStartAt !== undefined || input.changes.registrationEndAt !== undefined) {
+      const { registrationStartAt, registrationEndAt } = input.changes;
+      await recordCompetitionRegistrationHistory(tx, {
+        competition: { id: current.id,
+          registrationStartAt: registrationStartAt === undefined ? current.registrationStartAt : registrationStartAt,
+          registrationEndAt: registrationEndAt === undefined ? current.registrationEndAt : registrationEndAt },
+        operatorUserId: input.operator.userId, reason: input.reason?.trim() || "管理员调整报名窗口", edit: input.registrationHistory,
       });
     }
   }); } catch (error) { reportUnreferencedRichText(description); throw error; }

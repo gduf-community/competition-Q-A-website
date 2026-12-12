@@ -167,6 +167,7 @@ export async function POST(request: Request) {
               emailHash: protectedUser.emailHash!,
               emailCiphertext: protectedUser.emailCiphertext!,
               emailVerified: new Date(),
+              analyticsStudentKind: "student",
               studentNo: protectedUser.studentNo!,
               studentNoHash: protectedUser.studentNoHash!,
               studentNoCiphertext: protectedUser.studentNoCiphertext!,

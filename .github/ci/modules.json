@@ -28,6 +28,7 @@
     "tests/ci/feature-verification.test.mjs",
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
+    "tests/database/analytics-participants.test.ts",
     "tests/database/public-pagination.test.ts",
     "tests/database/public-performance.test.ts",
     "tests/database/policy-leases.test.ts",
@@ -38,6 +39,7 @@
     "tests/database/hall-of-fame.test.ts",
     "tests/database/hall-of-fame-migration.test.ts",
     "tests/runtime/security-http.test.ts",
+    "tests/runtime/analytics/relations.test.ts",
     "tests/contracts/official-awards.test.ts",
     "tests/ci/release.test.mjs",
     "tests/ci/ecs-release.test.mjs",
@@ -45,7 +47,10 @@
     "tests/ci/oss-probe.test.mjs",
     "tests/ci/runtime-pair.test.mjs",
     "tests/ci/certbot-renew.test.mjs",
-    "tests/ci/security.test.mjs"
+    "tests/ci/security.test.mjs",
+    "tests/database/participation.test.ts",
+    "tests/database/participation-people.test.ts",
+    "tests/database/teams.test.ts"
   ],
   "modules": {
     "core": {
@@ -213,14 +218,30 @@
         "src/app/api/applications/",
         "src/app/api/me/applications/",
         "src/app/api/admin/applications/",
-        "src/server/permissions/registration-"
+        "src/server/permissions/registration-",
+        "src/lib/team-policy.ts",
+        "src/lib/contracts/teams.ts",
+        "src/server/repositories/team-repository.ts",
+        "src/server/permissions/team-permissions.ts",
+        "src/server/services/team-notification-service.ts",
+        "src/app/api/team-http.ts",
+        "src/app/api/teams/",
+        "src/app/api/team-applications/",
+        "src/app/api/me/teams/",
+        "src/app/api/me/team-applications/",
+        "src/app/api/admin/team-applications/",
+        "src/app/api/me/team-notifications/"
       ],
       "publicPaths": [
         "src/lib/contracts/applications.ts",
         "src/lib/registration-policy.ts",
         "src/server/services/application-service.ts",
         "src/server/repositories/application-repository.ts",
-        "src/server/permissions/registration-data-permissions.ts"
+        "src/server/permissions/registration-data-permissions.ts",
+        "src/lib/contracts/teams.ts",
+        "src/lib/team-policy.ts",
+        "src/server/services/team-notification-service.ts",
+        "src/app/api/team-http.ts"
       ],
       "dependsOn": [
         "core",
@@ -228,7 +249,8 @@
         "competitions"
       ],
       "unitTests": [
-        "tests/unit/application-contracts.test.ts"
+        "tests/unit/application-contracts.test.ts",
+        "tests/unit/teams.test.ts"
       ],
       "publicSymbols": {
         "src/server/repositories/application-repository.ts": [
@@ -416,7 +438,9 @@
         "src/lib/admin/",
         "src/app/api/admin/analytics/",
         "src/app/api/admin/dashboard/",
-        "src/app/api/admin/search/"
+        "src/app/api/admin/search/",
+        "src/server/repositories/participation-",
+        "src/server/services/participation-"
       ],
       "publicPaths": [
         "src/lib/admin/"
@@ -428,7 +452,10 @@
         "registrations",
         "notices"
       ],
-      "unitTests": []
+      "unitTests": [
+        "tests/unit/participation-metrics.test.ts",
+        "tests/unit/participation-query.test.ts"
+      ]
     },
     "portal": {
       "paths": [

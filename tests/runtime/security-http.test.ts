@@ -31,6 +31,8 @@ dbUrl.pathname = `/${databaseName}`;
 const pool = new Pool({ connectionString: dbUrl.toString() });
 const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
 if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
+const teamCompetitionId = randomUUID();
+const browserIndividualCompetitionId = "00000000-0000-4000-8000-000000009998";
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
 const sampleDirectory = process.env.TEST_PUBLIC_READ_SAMPLE_DIRECTORY;
@@ -168,7 +170,7 @@ before(async () => {
   adminId = randomUUID();
   studentId = randomUUID();
   if (browserDoneFile) {
-    const competitionId = "00000000-0000-4000-8000-000000009998";
+    const competitionId = browserIndividualCompetitionId;
     const author = randomUUID();
     await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,\'浏览器合成作者\',$2)',[author,`${author}@example.invalid`]);
     for(let i=0;i<21;i++) {
@@ -233,7 +235,7 @@ before(async () => {
   const serverArgs = [...sampleArgs, apiServer];
   const apiSpawnOptions = {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, TEAM_ENROLLMENT_ENABLED: "true", TEAM_ENROLLMENT_COMPETITION_IDS: teamCompetitionId, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
@@ -368,6 +370,39 @@ function apiRequest(route: string, init: RequestInit = {}) {
   if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", "127.0.0.1");
   return fetch(apiOrigin + route, { ...init, headers, redirect: "manual", signal: init.signal ?? AbortSignal.timeout(5000) });
 }
+
+test("personal awards distinguish an empty account from a database failure", { skip: !webDirectory }, async () => {
+  const headers = { cookie: studentCookie };
+  const empty = await request("/me/achievements", { headers });
+  assert.equal(empty.status, 200);
+  assert.match(await empty.text(), /暂无奖状/);
+  await pool.query("ALTER TABLE award_certificate RENAME TO temporarily_unavailable_certificates");
+  try {
+    const unavailable = await apiRequest("/api/me/award-certificates", { headers });
+    assert.equal(unavailable.status, 500);
+    assert.doesNotMatch(await unavailable.text(), /"awards"/);
+    const page = await request("/me/achievements", { headers });
+    assert.doesNotMatch(await page.text(), /暂无奖状/);
+  } finally {
+    await pool.query("ALTER TABLE temporarily_unavailable_certificates RENAME TO award_certificate");
+  }
+});
+
+if (process.env.TEST_HONOR_BROWSER_FIXTURE === "1") test("honor browser verification fixture", async () => {
+  if (!browserDoneFile || !webDirectory || !storageRoot) throw new Error("Requires the paired disposable browser harness");
+  const competitionId = "00000000-0000-4000-8000-000000009998";
+  const { rows: [owner] } = await pool.query('SELECT id FROM "user" WHERE email=$1', ["browser-admin@example.invalid"]);
+  const image = `uploads/public/award/${competitionId}/synthetic.png`;
+  await mkdir(path.join(storageRoot, "public", "award", competitionId), { recursive: true });
+  await sharp({ create: { width: 80, height: 60, channels: 3, background: "blue" } }).png()
+    .toFile(path.join(storageRoot, "public", "award", competitionId, "synthetic.png"));
+  await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,award_level,image_url)
+    SELECT $1,$2,'合成星河建模大赛' || repeat('长标题',12),'approved',2026,
+      CASE WHEN n=22 THEN '二等奖' ELSE '一等奖' END,$3 FROM generate_series(1,22) n`, [owner.id, competitionId, image]);
+  await pool.query(`INSERT INTO award_certificate(user_id,competition_id,competition_title,status,award_year,image_url)
+    VALUES($1,$2,'待审合成证书','pending',2025,$3),($1,'legacy','失联合成证书','rejected',2024,$3)`, [owner.id, competitionId, image]);
+  await pool.query("INSERT INTO hall_of_fame_entry(user_id,tag,status,bio) VALUES($1,'星河人物','active','合成公开事迹')", [owner.id]);
+});
 
 if (process.env.TEST_CLUB_BROWSER_FIXTURE) test("club browser verification fixture", async () => {
   if (!browserDoneFile || !webDirectory) throw new Error("Browser verification requires the paired disposable harness");
@@ -1766,6 +1801,24 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
   await pool.query("INSERT INTO user_profile(user_id,public_show_avatar,public_show_college_major,public_show_titles) VALUES($1,false,false,false)",[userId]);
   await pool.query("INSERT INTO hall_of_fame_entry(id,user_id,tag,bio,status) VALUES($1,$2,'隐藏头衔','合成公开简介','active')",[hofId,userId]);
   const hall=await apiRequest("/api/hall-of-fame"); assert.equal(hall.status,200); const entry=(await hall.json()).entries.find((row:{userId:string})=>row.userId===userId); assert.equal(entry.college,null); assert.equal(entry.userImage,null); assert.equal(entry.tag,""); assert.equal(entry.adminBio,undefined);
+  const searchHall = async (q: string) => {
+    const response = await apiRequest("/api/hall-of-fame?search=1&q=" + encodeURIComponent(q));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const publicHit = await searchHall("合成公开简介");
+  assert.ok(publicHit.items.some((hit: { item: { userId: string } }) => hit.item.userId === userId));
+  assert.doesNotMatch(JSON.stringify(publicHit), /隐藏学院|隐藏头衔|example\.invalid|adminBio/);
+  for (const hidden of ["隐藏学院", "隐藏头衔"]) {
+    assert.ok(!(await searchHall(hidden)).items.some((hit: { item: { userId: string } }) => hit.item.userId === userId));
+  }
+  if (webDirectory) {
+    const response = await request("/hall-of-fame?q=合成公开简介");
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /展示合成用户/);
+    assert.doesNotMatch(html, /隐藏学院|隐藏头衔/);
+  }
   const profile=await apiRequest(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
   const competitionId=randomUUID(); await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'不可公开比赛','数学','archived','摘要','学院','individual',1)",[competitionId]);
   assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}`)).status,404);
@@ -2903,6 +2956,31 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
       const missing = await apiRequest("/api/awards/" + invalidOrMissingId);
       assert.equal(missing.status, 404); assertSecurity(missing, true);
     }
+    const search = "/api/awards?search=1&year=2030&competitionId=" + y;
+    const matches = await read(search + "&q=历史证书标题&page=2");
+    assert.equal(matches.total, 25);
+    assert.equal(matches.items.length, 5);
+    assert.equal(matches.items[0].item.competitionId, y);
+    assert.equal((await read(search + "&q=私有")).total, 0);
+    assert.equal((await read(search + "&q=历史&levels=二等奖")).total, 1);
+    assert.equal((await read(search + "&q=历史&mode=exact")).total, 0);
+    for (const suffix of ["&q=a&q=b", "&mode=regex", "&year=2031", "&userId=x", "&levels=a&excludeLevels=b", "&pageSize=51"]) {
+      assert.equal((await apiRequest(search + suffix)).status, 400);
+    }
+    assert.equal((await apiRequest("/api/hall-of-fame?search=1&mode=regex")).status, 400);
+    if (webDirectory) {
+      const result = await request(`/awards/year/2030/${y}?q=历史&levels=二等奖`);
+      assert.equal(result.status, 200);
+      const html = await result.text();
+      assert.match(html, /历史证书标题/);
+      assert.doesNotMatch(html, /私有待审标记|私有驳回标记/);
+      const mine = await request("/me/achievements", { headers: { cookie: studentCookie } });
+      assert.equal(mine.status, 200);
+      const personal = await mine.text();
+      assert.match(personal, /私有待审标记/);
+      assert.match(personal, /比赛年份/);
+      assert.match(personal, /查看证书与审核详情/);
+    }
     const overview = await read("/api/awards/years", web?.awardYearSummariesSchema);
     const ownYears = overview.years.filter((row: { year: number }) => [2029, 2030].includes(row.year));
     assert.equal(ownYears.length, 2);
@@ -2975,6 +3053,7 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
       }
     }
     await pool.query("UPDATE award_certificate SET status='rejected',updated_at=now() WHERE competition_id=$1", [y]);
+    assert.equal((await read(search + "&q=历史")).total, 0);
     assert.equal((await apiRequest(base)).status, 404); assert.equal((await request(imageUrl)).status, 404);
     assert.equal((await read("/api/awards/years/2030")).certificateCount, 3);
     await pool.query('ALTER TABLE award_certificate RENAME TO unavailable_layered_awards');
@@ -3927,6 +4006,127 @@ test("phase one: analytics scopes do not inherit global access from a separate s
   assert.equal((await call()).status, 403);
 });
 
+
+const teamStudentNo = (index: number) => "20261200" + index;
+async function teamHttpFixture() {
+  const { hash } = await import("bcryptjs");
+  const password = "synthetic-team-flow-49";
+  const passwordHash = await hash(password, 10);
+  const competition = { title: "合成组队挑战赛", category: "数学", department: "测试学院" };
+  await pool.query(`INSERT INTO competition(id,slug,title,category,summary,department,status,registration_mode,max_team_size,search_text)
+    VALUES($1,$2,$3,$4,'组队测试',$5,'registration_open','team',3,$6)`,
+    [teamCompetitionId, teamCompetitionId, competition.title, competition.category, competition.department, makeSearchProjection(competition)]);
+  for (const [i, role] of ["captain", "member", "reviewer"].entries()) {
+    const id = randomUUID();
+    await pool.query(`INSERT INTO "user"(id,name,email,password_hash,student_no,college,major,grade,phone)
+      VALUES($1,$2,$3,$4,$5,'合成学院','数学','2026',$6)`,
+      [id, ["合成队长", "合成队员", "合成审核员"][i], "team-" + role + "@example.invalid", passwordHash, teamStudentNo(i), "1380000100" + i]);
+    if (role === "reviewer") await pool.query(
+      "INSERT INTO role_assignment(user_id, role, scope_type, competition_id) VALUES($1,'competition_admin','competition',$2)", [id, teamCompetitionId]);
+  }
+  return password;
+}
+
+if (process.env.TEST_TEAM_BROWSER_FIXTURE) test("team browser verification fixture", async () => {
+  if (!browserDoneFile || !webDirectory) throw new Error("Use the paired disposable browser harness");
+  const password = await teamHttpFixture();
+  await writeFile(process.env.TEST_TEAM_BROWSER_FIXTURE!, JSON.stringify({
+    origin, competitionId: teamCompetitionId, individualCompetitionId: browserIndividualCompetitionId, password, captainStudentNo: teamStudentNo(0),
+    captain: "team-captain@example.invalid", member: "team-member@example.invalid", reviewer: "team-reviewer@example.invalid",
+  }), { flag: "wx", mode: 0o600 });
+});
+
+test("team HTTP: two reviews, private inbox and immutable registration through export", async () => {
+  const password = await teamHttpFixture();
+  const captain = await phaseOneLogin("team-captain@example.invalid", password);
+  const member = await phaseOneLogin("team-member@example.invalid", password);
+  const reviewer = await phaseOneLogin("team-reviewer@example.invalid", password);
+  const read = (route: string, cookie = "") => request(route, { headers: { cookie } });
+  const command = (route: string, cookie: string, body: unknown, key: string = randomUUID(), method = "POST") =>
+    request(route, { method, headers: { cookie, origin, "x-csrf-token": csrf, "content-type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify(body) });
+  async function result(response: Response, expected = 200) {
+    assert.equal(response.status, expected, await response.clone().text());
+    assertSecurity(response, true);
+    return response.json();
+  }
+  assert.equal((await read("/api/me/team-notifications")).status, 401);
+  const create = { competitionId: teamCompetitionId, name: "星河队", description: "数学", recruitmentText: "邀请同学组队", capacity: 3 };
+  const key = randomUUID();
+  const team = await result(await command("/api/teams", captain, create, key));
+  assert.deepEqual(await result(await command("/api/teams", captain, create, key)), team);
+  await result(await command("/api/teams", captain, { ...create, capacity: 2 }, key), 409);
+  const route = "/api/teams/" + team.teamId;
+  const application = await result(await command(route + "/applications", member, { expectedVersion: team.teamVersion, message: "合成申请说明" }));
+  const publicDetail = await result(await read(route));
+  assert.deepEqual(publicDetail.members, []);
+  assert.deepEqual(publicDetail.applications, []);
+  assert.deepEqual(publicDetail.logs, []);
+  assert.doesNotMatch(JSON.stringify(publicDetail), /合成申请说明|合成队员|@example|1380000/);
+  const reviewRoute = "/api/admin/team-applications/" + application.applicationId + "/review";
+  const leaderRoute = "/api/team-applications/" + application.applicationId + "/leader-review";
+  const approve = { action: "approve", expectedVersion: application.version };
+  await result(await command(leaderRoute, member, approve), 403);
+  await result(await command(reviewRoute, reviewer, approve), 409);
+  const first = await result(await command(leaderRoute, captain, approve));
+  assert.equal(first.status, "pending_admin_review");
+  assert.equal((await result(await read(route, captain))).team.memberCount, 1);
+  // Personal actions in detail cannot target the admin queue's applicants.
+  assert.deepEqual((await result(await read(route, reviewer))).applications, []);
+  const queue = await result(await read("/api/admin/team-applications?competitionId=" + teamCompetitionId, reviewer));
+  assert.equal(queue.items[0].id, application.applicationId);
+  await result(await command(reviewRoute, member, { ...approve, expectedVersion: first.version }), 403);
+  await result(await command(reviewRoute, reviewer, { action: "reject", expectedVersion: first.version }), 422);
+  // A failed inbox write cannot undo a committed approval. Retry readers may race the worker.
+  await pool.query("ALTER TABLE team_notification ADD CONSTRAINT synthetic_inbox_unavailable CHECK (event_type <> 'team.application.approved') NOT VALID");
+  const final = await result(await command(reviewRoute, reviewer, { ...approve, expectedVersion: first.version }));
+  assert.equal(final.status, "approved");
+  try {
+    await result(await read("/api/me/team-notifications", member), 503);
+    const pending = await pool.query(`SELECT delivered_at FROM team_notification_outbox
+      WHERE application_id=$1 AND event_type='team.application.approved' AND user_id=(SELECT id FROM "user" WHERE email=$2)`,
+      [application.applicationId, "team-member@example.invalid"]);
+    assert.deepEqual(pending.rows, [{ delivered_at: null }]);
+  } finally {
+    await pool.query("ALTER TABLE team_notification DROP CONSTRAINT synthetic_inbox_unavailable");
+  }
+  await Promise.all(Array.from({ length: 4 }, async () => result(await read("/api/me/team-notifications", member))));
+  const notices = (await result(await read("/api/me/team-notifications", member))).items;
+  assert.equal(notices.filter((item: { status: string }) => item.status === "approved").length, 1);
+  const notice = notices.find((item: {status:string}) => item.status === "approved");
+  assert.ok(notice);
+  await result(await command("/api/me/team-notifications/read", captain, { ids: [notice.id] }));
+  assert.equal((await pool.query("SELECT read_at FROM team_notification WHERE id=$1", [notice.id])).rows[0].read_at, null);
+  await result(await command("/api/me/team-notifications/read", member, { ids: [notice.id] }));
+  assert.ok((await pool.query("SELECT read_at FROM team_notification WHERE id=$1", [notice.id])).rows[0].read_at);
+  const submit = { competitionId: teamCompetitionId, mode: "team", teamId: team.teamId, expectedTeamVersion: final.teamVersion, statement: "正式报名" };
+  await result(await command("/api/applications", member, submit), 403);
+  await result(await command("/api/applications", captain, { ...submit, teamMembers: [] }), 400);
+  const submitted = await result(await command("/api/applications", captain, submit), 201);
+  const registration = submitted.application.id;
+  assert.equal((await result(await read(route, captain))).team.status, "frozen");
+  await result(await command(route + "/leave", member, { expectedVersion: final.teamVersion + 1 }), 409);
+  const review = "/api/admin/applications/" + registration + "/review";
+  await result(await command(review, reviewer, { action: "reject", comment: "补充说明" }));
+  await pool.query('UPDATE "user" SET name=$1 WHERE email=$2', ["后来改名", "team-member@example.invalid"]);
+  const resubmit = { teamId: team.teamId, expectedTeamVersion: final.teamVersion, statement: "已补充说明" };
+  const retryKey = randomUUID();
+  await result(await command("/api/applications/" + registration, captain, resubmit, retryKey, "PUT"));
+  await result(await command("/api/applications/" + registration, captain, resubmit, retryKey, "PUT"));
+  await result(await command(review, reviewer, { action: "approve", comment: "报名通过" }));
+  const snapshots = await pool.query(`SELECT v.team_snapshot_json FROM registration_revision v JOIN registration r ON r.id=v.registration_id
+    WHERE r.registration_no=$1 ORDER BY v.revision_no`, [registration]);
+  assert.equal(snapshots.rowCount, 2);
+  for (const row of snapshots.rows) assert.deepEqual(row.team_snapshot_json.map((m: {name:string}) => m.name), ["合成队长", "合成队员"]);
+  for (const format of ["csv", "xlsx"]) {
+    const response = await read("/api/admin/applications/export?competitionId=" + teamCompetitionId + "&format=" + format, reviewer);
+    assert.equal(response.status, 200);
+    const body = format === "csv" ? await response.text() :
+      XLSX.utils.sheet_to_csv(XLSX.read(Buffer.from(await response.arrayBuffer()), { type: "buffer" }).Sheets["报名名单"]);
+    assert.match(body, /合成队员/);
+    assert.doesNotMatch(body, /后来改名|memberIdentityRef|membershipId/);
+  }
+});
 
 // This fixture stops the shared API process and must remain the final test.
 test("split Web fails closed when the API stops without presenting a previous identity or record", {skip: !webDirectory || !!browserDoneFile}, async () => {
