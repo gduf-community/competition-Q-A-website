@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { competitions } from "./competitions";
 import { registrationApplyModeEnum, registrationAuditActionEnum, registrationFieldScopeEnum, registrationFormStatusEnum, registrationFormVersionStatusEnum, registrationModeEnum, registrationRevisionActionEnum, registrationStatusEnum, userRoleEnum } from "./enums";
 import { users } from "./users";
@@ -249,6 +249,8 @@ export const registrationRevisions = pgTable(
       .notNull(),
   },
   (table) => ({
+    submissionTime: index("registration_revision_submit_time_idx").on(table.createdAt, table.registrationId, table.revisionNo)
+      .where(sql`${table.actionType} IN ('submit','resubmit')`),
     registrationRevisionUnique: unique(
       "registration_revision_registration_revision_no_unique",
     ).on(table.registrationId, table.revisionNo),
@@ -265,6 +267,8 @@ export const registrationAuditLogs = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
+    eventOrder: bigint("event_order", { mode: "bigint" }).default(sql`nextval('registration_audit_event_order_seq')`),
+    revisionNo: integer("revision_no"),
     fromStatus: registrationStatusEnum("from_status").notNull(),
     toStatus: registrationStatusEnum("to_status").notNull(),
     action: registrationAuditActionEnum("action").notNull(),

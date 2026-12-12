@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { makeSearchProjection, searchScoreSQL, searchCandidatesSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
 import { matchSearchText, scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
+import { recordCompetitionRegistrationHistory } from "./competition-registration-history";
 import { competitionStatusValues } from "@/lib/competition-status";
 import { toPublicCompetitionSummary, type PublicCompetitionSummary } from "@/lib/contracts/public-portal";
 
@@ -676,12 +677,16 @@ export async function createCompetitionRecord(id: string, input: StoredCompetiti
         ctaLabelOverride: input.ctaLabelOverride ?? null,
         createdBy: input.createdBy ?? null,
       })
-      .returning({ id: competitionsTable.id });
+      .returning({ id: competitionsTable.id, registrationStartAt: competitionsTable.registrationStartAt,
+        registrationEndAt: competitionsTable.registrationEndAt });
 
     const created = inserted[0];
     if (!created) {
       throw new Error("Failed to create competition.");
     }
+
+    await recordCompetitionRegistrationHistory(db, { competition: created, operatorUserId: input.createdBy,
+      isNew: true, reason: "创建比赛报名窗口", now });
 
     if (input.faqs && input.faqs.length > 0) {
       await db.insert(competitionFaqs).values(

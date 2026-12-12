@@ -1,5 +1,11 @@
 # 数据库迁移目录说明
 
+## 报名时间事实（#152，生产未执行）
+
+| 增量 | 作用 |
+| --- | --- |
+| `0052_analytics_time_facts.sql` | 报名窗口版本、入口公开凭证与审核事件顺序。仅扩展 Schema，保留旧审计 |
+
 ## 用户脱敏邮箱检索（2026-12-04，生产未执行）
 
 | 文件 | 行为 |
@@ -87,7 +93,7 @@
 
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
-- 当前最新 SQL：[0050_hall_of_fame_honor_details.sql](./0050_hall_of_fame_honor_details.sql)；当前源码共 61 份 SQL。
+- 报名时间增量见 [0052_analytics_time_facts.sql](./0052_analytics_time_facts.sql)。按账本顺序发布，保留窗口与更正历史。
 - 0050 为名人堂条目增加可空的老师授予称号与单项获奖项目。发布新 API 前按账本应用，历史条目无需补填。应用回退时保留新增列。
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。

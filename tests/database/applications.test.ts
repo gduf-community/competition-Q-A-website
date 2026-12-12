@@ -1,3 +1,4 @@
+import { getCurrentPublication } from "@/server/repositories/competition-registration-history";
 import { getAssetReferences, getPublicAssetVersion, resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { filterCurrentlyApprovedAwards, listApprovedAwardsForGallery } from "@/server/repositories/award-showcase-repository";
 import { getDatabasePoolMetrics } from "@/lib/db/pool-metrics";
@@ -3249,4 +3250,99 @@ test("admin performance: an individual audit failure rolls back that record but 
     assert.equal((await query('SELECT status FROM registration WHERE registration_no=$1', [second.id])).rows[0].status, 'approved');
     assert.equal((await query("SELECT count(*)::int AS n FROM registration_audit_log WHERE registration_id=$1 AND action='approve'", [identity])).rows[0].n, 0);
   } finally { await query('DROP TRIGGER fail_performance_audit ON registration_audit_log'); await query('DROP FUNCTION fail_performance_audit()'); }
+});
+
+test("registration history records public transitions, extension, reopening and correction atomically", async () => {
+  const seed = await fixture();
+  const operator = { role: "super_admin" as const, userId: seed.applicantUserId! };
+  const start = new Date(Date.now() - 86400000), end = new Date(Date.now() + 86400000);
+  const created = await createCompetitionService({ ...competitionContentInput(randomUUID()),
+    registrationStartAt: start, registrationEndAt: end }, operator);
+  const competitionId = created.id;
+  const windows = async () => (await query("SELECT * FROM competition_registration_window WHERE competition_id=$1 ORDER BY effective_from,window_version", [competitionId])).rows;
+  const publications = async () => (await query("SELECT * FROM competition_registration_publication WHERE competition_id=$1 ORDER BY recorded_at", [competitionId])).rows;
+  assert.equal((await windows()).length, 1);
+  assert.equal((await publications()).length, 0);
+  const change = (toStatus: "upcoming" | "registration_open") =>
+    changeCompetitionStatusService({ competitionId, operator, toStatus, reason: "按计划开放" });
+  await change("upcoming");
+  assert.equal((await publications()).length, 0);
+  await change("registration_open");
+  const first = (await publications())[0];
+  assert.equal(first.source, "status-transition");
+  assert.ok(first.occurred_at > start);
+  await assert.rejects(change("registration_open"), /非法比赛状态流转/);
+  const extended = new Date(end.getTime() + 86400000);
+  await updateCompetitionService({ competitionId, operator, changes: { registrationEndAt: extended }, reason: "延期" });
+  const versions = await windows();
+  assert.equal(versions.length, 2);
+  assert.equal(versions[0].episode_id, versions[1].episode_id);
+  assert.equal(versions[1].window_version, 2);
+  assert.equal(versions[0].end_at.getTime(), end.getTime());
+  assert.equal(versions[0].effective_to.getTime(), versions[1].effective_from.getTime());
+  assert.deepEqual(await publications(), [first]);
+  const correction = { supersedesId: first.id, occurredAt: new Date(start.getTime() - 3600000).toISOString(),
+    reason: "核对提前开放", evidence: "合成发布凭证" };
+  await assert.rejects(updateCompetitionService({ competitionId, operator: { ...operator, role: "competition_admin", scopedCompetitionIds: [] },
+    changes: {}, registrationHistory: { publicationCorrection: correction } }), /作用域/);
+  await assert.rejects(updateCompetitionService({ competitionId, operator,
+    changes: { title: "不能残留", registrationEndAt: new Date(extended.getTime() + 100) },
+    registrationHistory: { publicationCorrection: { ...correction, occurredAt: extended.toISOString() } } }), /非未来时间/);
+  assert.equal((await windows()).length, 2);
+  assert.equal((await getCompetitionById(competitionId))?.title, created.title);
+  await updateCompetitionService({ competitionId, operator, changes: {}, registrationHistory: { publicationCorrection: correction } });
+  await assert.rejects(updateCompetitionService({ competitionId, operator, changes: {}, registrationHistory: { publicationCorrection: correction } }), /已更正/);
+  assert.equal((await publications()).length, 2);
+  const effective = await getCurrentPublication(competitionId);
+  assert.equal(effective?.occurredAt.toISOString(), correction.occurredAt);
+  assert.equal(effective?.source, "admin-attested");
+  const reopen = { commandId: randomUUID(), reason: "重新征集" };
+  const changes = { registrationStartAt: new Date(extended.getTime() + 86400000), registrationEndAt: new Date(extended.getTime() + 172800000) };
+  for (let i = 0; i < 2; i++) await updateCompetitionService({ competitionId, operator, changes, registrationHistory: { reopen } });
+  const history = await windows();
+  assert.equal(history.length, 3);
+  assert.equal(history[2].window_version, 1);
+  assert.notEqual(history[2].episode_id, history[1].episode_id);
+  await assert.rejects(updateCompetitionService({ competitionId, operator, changes: { registrationEndAt: changes.registrationStartAt } }), /必须早于/);
+  await assert.rejects(updateCompetitionService({ competitionId, operator, changes: { registrationEndAt: end } }), /必须早于/);
+  assert.equal((await windows()).length, 3);
+});
+
+test("observing legacy schedules is bounded, idempotent and never guesses public time", async () => {
+  const id = (await fixture()).competitionId;
+  const observe = async (apply: boolean) => {
+    let cursor: string | null = null;
+    let inserted = 0;
+    for (;;) {
+      const { rows } = await query("SELECT * FROM observe_registration_windows($1, 20, $2)", [cursor, apply]);
+      inserted += rows[0].inserted;
+      if (rows[0].scanned < 20) return inserted;
+      cursor = rows[0].next_after;
+    }
+  };
+  await assert.rejects(query("SELECT * FROM observe_registration_windows(NULL,501,true)"), /1..500/);
+  assert.equal(await observe(false), 0);
+  const window = async () => (await query("SELECT start_at,end_at,source FROM competition_registration_window WHERE competition_id=$1", [id])).rows;
+  assert.equal((await window()).length, 0);
+  assert.ok(await observe(true) > 0);
+  assert.equal(await observe(true), 0);
+  assert.deepEqual(await window(), [{ start_at: null, end_at: null, source: "observed-current" }]);
+  assert.equal(await getCurrentPublication(id), null);
+});
+
+test("submit and resubmit revisions use command time and all status facts retain their precise order", async () => {
+  const input = await fixture();
+  const actor = { id: input.applicantUserId };
+  const registration = await submitApplicationService(input, actor);
+  await reviewApplicationService(reviewInput(input, registration.id, "reject"));
+  await updateApplicationService(registration.id, input, actor);
+  await reviewApplicationService(reviewInput(input, registration.id, "approve"));
+  const events = (await query(`SELECT a.id, a.action, a.event_order, a.revision_no, a.created_at, v.created_at AS submitted_at
+    FROM registration r JOIN registration_audit_log a ON a.registration_id=r.id
+    LEFT JOIN registration_revision v ON v.registration_id=r.id AND v.revision_no=a.revision_no
+    WHERE r.registration_no=$1 ORDER BY a.created_at, a.event_order, a.id`, [registration.id])).rows;
+  assert.deepEqual(events.map(e => [e.action, e.revision_no]), [["submit", 1], ["reject", 1], ["resubmit", 2], ["approve", 2]]);
+  assert.equal(new Set(events.map(e => e.id)).size, 4);
+  assert.equal(new Set(events.map(e => e.event_order)).size, 4);
+  for (const event of [events[0], events[2]]) assert.equal(event.created_at.getTime(), event.submitted_at.getTime());
 });
