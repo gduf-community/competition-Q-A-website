@@ -24,6 +24,7 @@ export const users = pgTable(
     phone: varchar("phone", { length: 64 }),
     phoneHash: varchar("phone_hash", { length: 64 }),
     phoneCiphertext: text("phone_ciphertext"),
+    analyticsStudentKind: varchar("analytics_student_kind", { length: 16, enum: ["student", "teacher", "unknown", "test"] }).default("unknown").notNull(),
     status: userStatusEnum("status").default("active").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
