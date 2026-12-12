@@ -28,6 +28,7 @@
     "tests/ci/feature-verification.test.mjs",
     "scripts/permission-regression.mjs",
     "tests/database/applications.test.ts",
+    "tests/database/analytics-participants.test.ts",
     "tests/database/public-pagination.test.ts",
     "tests/database/public-performance.test.ts",
     "tests/database/policy-leases.test.ts",

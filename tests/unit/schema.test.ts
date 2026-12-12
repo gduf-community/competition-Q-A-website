@@ -13,7 +13,30 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
-  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, unknown> }>;
+  const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, unknown>; uniqueConstraints: Record<string, { columns: string[] }> }>;
+  // #151 appends verified participant slots and identity corrections to existing submissions.
+  const studentKind = tables["public.user"].columns.analytics_student_kind;
+  assert.equal(studentKind.type, "varchar(16)");
+  assert.equal(studentKind.notNull, true);
+  assert.equal(studentKind.default, "'unknown'");
+  const participants = tables["public.registration_participant"];
+  assert.equal(participants.columns.participant_key.notNull, false);
+  assert.equal(participants.columns.verified_student_key.type, "uuid");
+  assert.equal(participants.columns.identity_trust.notNull, true);
+  assert.equal(participants.columns.academic_snapshot_json.type, "jsonb");
+  assert.deepEqual(participants.uniqueConstraints.registration_participant_slot_unique.columns,
+    ["registration_id", "revision_no", "source_slot"]);
+  assert.ok(participants.indexes.registration_participant_registration_idx);
+  assert.ok(participants.indexes.registration_participant_key_time_idx);
+  assert.ok(participants.indexes.registration_participant_user_idx);
+  const changes = tables["public.registration_participant_identity_change"];
+  assert.equal(changes.columns.participant_id.notNull, true);
+  assert.equal(changes.columns.previous_identity_json.type, "jsonb");
+  assert.equal(changes.columns.next_identity_json.type, "jsonb");
+  assert.ok(changes.indexes.registration_participant_identity_change_idx);
+  delete tables["public.user"].columns.analytics_student_kind;
+  delete tables["public.registration_participant"];
+  delete tables["public.registration_participant_identity_change"];
   // Performance projections are additive. Verify them, then retain the original
   // metadata digest for every pre-existing object instead of replacing its baseline.
   assert.equal(tables["public.public_portal_generation"].columns.revision.type, "bigint");

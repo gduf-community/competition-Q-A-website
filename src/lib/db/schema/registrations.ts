@@ -284,3 +284,43 @@ export const registrationAuditLogs = pgTable(
     ),
   }),
 );
+
+// One source slot in a submitted revision; identity keys never leave trusted repositories.
+export const registrationParticipants = pgTable("registration_participant", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  registrationId: uuid("registration_id").references(() => registrations.id, { onDelete: "set null" }),
+  revisionId: uuid("revision_id").references(() => registrationRevisions.id, { onDelete: "set null" }),
+  revisionNo: integer("revision_no").notNull(),
+  sourceSlot: varchar("source_slot", { length: 40 }).notNull(),
+  participantKey: varchar("participant_key", { length: 80 }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  verifiedStudentKey: uuid("verified_student_key"),
+  memberRole: varchar("member_role", { length: 16 }).notNull(),
+  identityTrust: varchar("identity_trust", { length: 16 }).notNull(),
+  identitySource: varchar("identity_source", { length: 80 }).notNull(),
+  identityVersion: integer("identity_version").default(1).notNull(),
+  academicSnapshotJson: jsonb("academic_snapshot_json").$type<{ college: string | null; major: string | null; grade: string | null }>().notNull(),
+  snapshotSource: varchar("snapshot_source", { length: 40 }).default("registration-revision").notNull(),
+  snapshotVersion: integer("snapshot_version").default(1).notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  slotUnique: unique("registration_participant_slot_unique").on(table.registrationId, table.revisionNo, table.sourceSlot),
+  registrationIdx: index("registration_participant_registration_idx").on(table.registrationId, table.revisionNo),
+  keyTimeIdx: index("registration_participant_key_time_idx").on(table.participantKey, table.submittedAt).where(sql`${table.participantKey} is not null`),
+  userIdx: index("registration_participant_user_idx").on(table.userId).where(sql`${table.userId} is not null`),
+}));
+
+export const registrationParticipantIdentityChanges = pgTable("registration_participant_identity_change", {
+  id: uuid("id").primaryKey(),
+  participantId: uuid("participant_id").notNull().references(() => registrationParticipants.id, { onDelete: "restrict" }),
+  actorUserId: uuid("actor_user_id").notNull(),
+  requestHash: varchar("request_hash", { length: 64 }).notNull(),
+  previousIdentityJson: jsonb("previous_identity_json").$type<Record<string, unknown>>().notNull(),
+  nextIdentityJson: jsonb("next_identity_json").$type<Record<string, unknown>>().notNull(),
+  identityVersion: integer("identity_version").notNull(),
+  evidenceReference: varchar("evidence_reference", { length: 300 }).notNull(),
+  reason: varchar("reason", { length: 500 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({ participantIdx: index("registration_participant_identity_change_idx").on(table.participantId, table.createdAt) }));
