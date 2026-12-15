@@ -7,8 +7,7 @@
  * 约束：
  * - 等级名称、显示顺序、允许进阶方向只从这里读取；
  * - 数字大小不代表进阶方向，禁止用 `level + 1` 或比较大小推断；
- * - 正式称号与进阶政策尚未确认，`policyConfirmed` 固定为 false；
- * - 未确认前使用中性的「一级/二级/三级」占位，不发明荣誉称号。
+ * - 正式称号已由维护者确认：1 级=天骄、2 级=地英、3 级=人杰。
  */
 
 export const HALL_OF_FAME_LEVEL_ORDER = [1, 2, 3] as const;
@@ -21,8 +20,8 @@ export interface HallOfFameLevelMeta {
   shortName: string;
   description: string;
   allowedPromotionTargets: readonly HallOfFameLevel[];
-  /** 正式称号与进阶方向由维护者最终确认；未确认前使用中性等级占位。 */
-  policyConfirmed: false;
+  /** 正式称号由维护者确认（天骄/地英/人杰）。 */
+  policyConfirmed: boolean;
 }
 
 export const HALL_OF_FAME_LEVEL_CONFIG: Record<
@@ -31,30 +30,30 @@ export const HALL_OF_FAME_LEVEL_CONFIG: Record<
 > = {
   1: {
     level: 1,
-    name: "一级成员",
-    shortName: "一级",
+    name: "天骄",
+    shortName: "天骄",
     description:
-      "在学院竞赛训练与各类赛事中表现突出、经正式核验入选的名人堂成员（中性等级占位名称）。",
+      "名人堂最高等级，收录经正式核验取得突出竞赛成绩的成员。",
     allowedPromotionTargets: [2, 3],
-    policyConfirmed: false,
+    policyConfirmed: true,
   },
   2: {
     level: 2,
-    name: "二级成员",
-    shortName: "二级",
+    name: "地英",
+    shortName: "地英",
     description:
-      "持续在高水平赛事中取得优异成绩并承担骨干引领作用的名人堂成员（中性等级占位名称）。",
+      "名人堂第二等级，收录经正式核验取得优秀竞赛成绩的成员。",
     allowedPromotionTargets: [3],
-    policyConfirmed: false,
+    policyConfirmed: true,
   },
   3: {
     level: 3,
-    name: "三级成员",
-    shortName: "三级",
+    name: "人杰",
+    shortName: "人杰",
     description:
-      "在学院竞赛历程中具有代表性与深远影响的高阶名人堂成员（中性等级占位名称）。",
+      "名人堂第三等级，收录经正式核验入选的竞赛优秀成员。",
     allowedPromotionTargets: [],
-    policyConfirmed: false,
+    policyConfirmed: true,
   },
 };
 
