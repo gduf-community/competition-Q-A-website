@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readLimitedJson } from "@/lib/security/application-json";
 import { TeamError } from "@/lib/team-policy";
 import type { SessionUser } from "@/lib/auth/session";
 import { TEAM_APPLICATION_STATUSES } from "@/lib/contracts/teams";
@@ -31,21 +32,14 @@ export function teamContext(request: Request, actor: SessionUser) {
   return { actor, idempotencyKey: request.headers.get("Idempotency-Key") ?? "", requestId: randomUUID() };
 }
 export async function readTeamJson(request: Request, maxBytes = 16_384) {
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new TeamError("INVALID_INPUT", "请求须为 JSON。", 422);
-  const reader = request.body?.getReader();
-  if (!reader) throw new TeamError("INVALID_INPUT", "请求体不能为空。", 422);
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  try {
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      length += part.value.byteLength;
-      if (length > maxBytes) { await reader.cancel(); throw new TeamError("INVALID_INPUT", "请求内容过长。", 422); }
-      chunks.push(part.value);
-    }
-  } finally { reader.releaseLock(); }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
+    throw new TeamError("INVALID_INPUT", "请求须为 JSON。", 422);
+  if (!request.body) throw new TeamError("INVALID_INPUT", "请求体不能为空。", 422);
+  const body = await readLimitedJson(request, "组队", maxBytes);
+  // Team clients use the existing 422 contract for invalid input.
+  if (body instanceof Response)
+    throw new TeamError("INVALID_INPUT", body.status === 413 ? "请求内容过长。" : "请求已中断，请重试。", 422);
+  return body;
 }
 export function teamQuery(request: Request) {
   const params = new URL(request.url).searchParams;

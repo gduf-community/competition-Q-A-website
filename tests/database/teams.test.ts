@@ -186,6 +186,38 @@ test("waiting on team lock cannot approve after hard cutoff and captain cannot l
   } finally { await holder.query("ROLLBACK"); holder.release(); }
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].n, 0);
 });
+test("captain decisions recheck the original session deadline after the team lock", async () => {
+  const f = await fixture();
+  const { application } = await apply(f);
+  const holder = await pool.connect();
+  try {
+    await holder.query("BEGIN");
+    await holder.query("SELECT id FROM competition_team WHERE id=$1 FOR UPDATE", [f.team.teamId]);
+    const actor = { ...f.captain, sessionExpiresAt: Date.now() + 700 };
+    const decision = reviewTeamApplication(application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(actor));
+    const outcome = Promise.allSettled([decision]);
+    await holder.query("SELECT pg_sleep(0.85)");
+    await holder.query("COMMIT");
+    const [result] = await outcome;
+    assert.ok(result.status === "rejected" && code("FORBIDDEN")(result.reason));
+  } finally { await holder.query("ROLLBACK"); holder.release(); }
+  assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [application.applicationId])).rows[0].status, "pending_leader_review");
+  assert.equal((await pool.query("SELECT 1 FROM team_membership WHERE origin_application_id=$1", [application.applicationId])).rowCount, 0);
+});
+
+test("inactive applicants cannot join but their pending requests can be rejected or expired", async () => {
+  const f = await fixture();
+  const first = await apply(f), second = await apply(f), active = await apply(f);
+  await pool.query('UPDATE "user" SET status=$1 WHERE id IN ($2,$3)', ["disabled", first.actor.id, second.actor.id]);
+  await assert.rejects(leaderApprove(f, first.application.applicationId!), code("FORBIDDEN"));
+  const rejected = await reviewTeamApplication(first.application.applicationId!, "leader",
+    { expectedVersion: 1, action: "reject", reason: "资料无效" }, context(f.captain));
+  assert.equal(rejected.status, "rejected_by_leader");
+  await pool.query("UPDATE competition SET registration_end_at=now()-interval '1 second' WHERE id=$1", [f.competitionId]);
+  const result = await expireTeamApplicationsForCompetition(f.competitionId, context(f.admin));
+  assert.deepEqual(result.expired.sort(), [second.application.applicationId, active.application.applicationId].sort());
+});
+
 test("database rejects capacity and approved-without-membership; team log is append only", async () => {
   const f = await fixture(2); const value = await apply(f);
   await assert.rejects(pool.query("UPDATE team_join_application SET status='approved' WHERE id=$1", [value.application.applicationId]));
@@ -417,6 +449,38 @@ test("registration draft respects advisor limits, stays encrypted and private, a
     assert.doesNotMatch(JSON.stringify(data), /registrationDraft|未公开的说明|合成导师|13800001009|teacher@/);
   await commandTeam(team.teamId, "dissolve", { expectedVersion: 1 }, context(captain));
   assert.equal(await stored(), null);
+});
+
+test("a lower competition limit applies to the lobby, detail, membership and recruitment changes", async () => {
+  const f = await fixture(4);
+  const { actor, application } = await apply(f);
+  const decision = await leaderApprove(f, application.applicationId!);
+  await pool.query("UPDATE competition SET max_team_size=2 WHERE id=$1", [f.competitionId]);
+  const list = () => listTeams({ competitionId: f.competitionId, page: 1 });
+  assert.equal((await list()).total, 0);
+  const detail = await teamDetail(f.team.teamId, f.captain);
+  assert.equal(detail.team.capacity, 4);
+  assert.equal(detail.team.effectiveCapacity, 2);
+  assert.equal((await myTeams(actor)).teams[0].effectiveCapacity, 2);
+  await assert.rejects(commandTeam(f.team.teamId, "join", { expectedVersion: decision.teamVersion, message: "" }, context(await user())), code("TEAM_FULL"));
+  const { name, description, recruitmentText, capacity } = f.body;
+  const update = { name, description, recruitmentText, capacity, expectedVersion: decision.teamVersion, status: "closed" };
+  await assert.rejects(commandTeam(f.team.teamId, "update", { ...update, capacity: 3 }, context(f.captain)), code("INVALID_CAPACITY"));
+  const closed = await commandTeam(f.team.teamId, "update", update, context(f.captain));
+  await commandTeam(f.team.teamId, "update", { ...update, expectedVersion: closed.teamVersion, status: "recruiting" }, context(f.captain));
+  await pool.query("UPDATE competition SET max_team_size=3 WHERE id=$1", [f.competitionId]);
+  assert.equal((await list()).items[0].effectiveCapacity, 3);
+});
+
+test("the personal overview omits application text while the original endpoint keeps its queues", async () => {
+  const f = await fixture();
+  const { actor } = await apply(f);
+  for (const viewer of [actor, f.captain]) {
+    const original = await myTeams(viewer);
+    assert.match(JSON.stringify(original), /合成申请/);
+    const overview = await myTeams(viewer, "overview");
+    assert.deepEqual(overview, { teams: original.teams, profileComplete: original.profileComplete, enabled: original.enabled });
+  }
 });
 
 test("lobby count and pagination include only enabled open teams with a free seat", async () => {

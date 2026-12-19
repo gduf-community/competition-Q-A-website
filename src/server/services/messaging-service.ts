@@ -4,6 +4,7 @@ import { messageThreads as threads, messageMembers as members, messages, message
   messageAudit as audit, messageReports as reports, roleAssignments, users, registrations,
   competitionTeams, competitions } from "@/lib/db/schema";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import { isSessionExpired } from "@/lib/auth/operator-session";
 import { protectMessage, readProtectedMessage } from "@/lib/security/personal-data";
 import { canContactUsers, checkContact, moderationGrant, resolveContact, setContactPreference, visibleThreads,
   type Context, type Source } from "@/server/permissions/messaging-permissions";
@@ -21,14 +22,28 @@ function conflict(reason: string): never { throw new MessagingError(409, "UNAVAI
 export function messagingFlags() {
   const enabled = process.env.MESSAGING_ENABLED === "true";
   return {
-    enabled, team: enabled && process.env.MESSAGING_TEAM_ENABLED === "true",
+    enabled, readOnly: enabled && process.env.MESSAGING_READ_ONLY === "true",
+    team: enabled && process.env.MESSAGING_TEAM_ENABLED === "true",
     registration: enabled && process.env.MESSAGING_REGISTRATION_ENABLED === "true",
     admin: enabled && process.env.MESSAGING_ADMIN_ENABLED === "true",
   };
 }
 
+export function assertMessagingWritable(flags = messagingFlags()) {
+  if (flags.readOnly) throw new MessagingError(409, "READ_ONLY", "私聊暂时只读。");
+}
+
 function otherId(pair: Pick<Context, "ownerId" | "peerId">, actor: Actor) {
   return actor.id === pair.ownerId ? pair.peerId : pair.ownerId;
+}
+
+// A team, grant or report lock may outlast the original token even after accounts were locked.
+function writeMessageState<T>(actor: Actor, write: (tx: Tx) => Promise<T>) {
+  return getDb().transaction(async tx => {
+    const result = await write(tx);
+    if (isSessionExpired(actor)) denied();
+    return result;
+  });
 }
 
 // Settings, restrictions and concurrent first sends share this lock order.
@@ -40,7 +55,7 @@ async function lockAccounts(tx: Tx, actor: Actor, other?: string) {
   await tx.select({ id: roleAssignments.id }).from(roleAssignments)
     .where(eq(roleAssignments.userId, actor.id)).for("share");
   const fresh = await resolveCurrentSessionUser(actor.id, actor.sessionVersion, tx);
-  if (!fresh || (actor.sessionExpiresAt && actor.sessionExpiresAt <= Date.now())) denied();
+  if (!fresh || isSessionExpired(actor)) denied();
   return { ...fresh, id: actor.id };
 }
 
@@ -110,7 +125,8 @@ async function describe(tx: Tx, actor: Actor, contact: Context, thread?: Thread)
   const remaining = contact.kind === "team" && !contact.activeMember && !state?.replied
     ? Math.max(0, 3 - (thread?.lastSeq ?? 0)) : null;
   let reason = contact.reason;
-  if (!messagingFlags()[contact.kind] || process.env.MESSAGING_READ_ONLY === "true") reason = "私聊暂时只读。";
+  const flags = messagingFlags();
+  if (!flags[contact.kind] || flags.readOnly) reason = "私聊暂时只读。";
   else if (!peer.verified || !peer.active || peer.reverse || peer.blocked) reason = "当前无法向对方发送消息。";
   else if (peer.restricted) reason = "你的私聊发送权限暂时受限。";
   else if (remaining === 0) reason = "等待对方回复后再继续发送。";
@@ -134,11 +150,17 @@ export async function preview(actor: Actor, source: Source) {
 
 export async function inbox(actor: Actor, filter: { before?: string; kind?: "team" | "admin" }) {
   return getDb().transaction(async tx => {
-    const cursor = filter.before ? await byId(tx, actor, filter.before) : undefined;
+    const [beforeId, beforeTime] = filter.before?.split("~") ?? [];
+    const cursor = beforeId ? await byId(tx, actor, beforeId) : undefined;
+    // Keep the original page boundary as PostgreSQL microseconds, even after a reply bumps the thread.
+    // A bare UUID from older clients still uses the live timestamp.
+    const timestamp = beforeTime ? sql`${beforeTime}::timestamptz`
+      : sql`(select updated_at from messaging_thread where id = ${beforeId})`;
     // One bounded projection per page. Sending permissions and receipts are only
     // needed when opening a thread, never for every item in a polled inbox.
     const rows = await tx.select({
       id: threads.id, kind: threads.kind, updatedAt: threads.updatedAt, name: users.name,
+      cursorTime: sql<string>`to_char(${threads.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       owner: sql<boolean>`${threads.ownerId} = ${actor.id}`,
       team: competitionTeams.name, competition: competitions.title, registration: registrations.registrationNo,
       muted: members.muted, unread: unreadCount(actor), last: messages.ciphertext,
@@ -151,7 +173,7 @@ export async function inbox(actor: Actor, filter: { before?: string; kind?: "tea
       .leftJoin(competitions, eq(competitions.id, sql`coalesce(${competitionTeams.competitionId}, ${registrations.competitionId})`))
       .where(and(visibleThreads(actor),
       filter.kind === "team" ? eq(threads.kind, "team") : filter.kind === "admin" ? ne(threads.kind, "team") : undefined,
-      cursor ? sql`(${threads.updatedAt},${threads.id}) < ((select updated_at from messaging_thread where id = ${cursor.id}),${cursor.id}::uuid)` : undefined,
+      cursor ? sql`(${threads.updatedAt},${threads.id}) < (${timestamp},${cursor.id}::uuid)` : undefined,
     )).orderBy(desc(threads.updatedAt), desc(threads.id)).limit(21);
     const items = rows.slice(0, 20).map(row => ({
       id: row.id, kind: row.kind, muted: row.muted, unread: row.unread, updatedAt: row.updatedAt.toISOString(),
@@ -160,7 +182,8 @@ export async function inbox(actor: Actor, filter: { before?: string; kind?: "tea
       peer: { name: row.name, role: row.owner ? "student" : row.kind === "team" ? "captain" : "admin" },
       lastText: readProtectedMessage(row.last).slice(0, 100),
     }));
-    return { items, hasMore: rows.length > 20 };
+    const last = rows[19];
+    return { items, hasMore: rows.length > 20, nextCursor: rows.length > 20 ? last.id + "~" + last.cursorTime : null };
   });
 }
 
@@ -181,8 +204,9 @@ export async function history(actor: Actor, threadId: string, page: { after?: nu
 }
 
 export async function send(actor: Actor, target: Target, text: string, clientId: string) {
+  assertMessagingWritable();
   const requestRef = "source" in target ? target.source.kind + ":" + target.source.id : "thread:" + target.threadId;
-  return getDb().transaction(async tx => {
+  return writeMessageState(actor, async tx => {
     const initial = await resolveTarget(tx, actor, target);
     const other = otherId(initial.contact, actor);
     const fresh = await lockAccounts(tx, actor, other);
@@ -226,7 +250,7 @@ export async function send(actor: Actor, target: Target, text: string, clientId:
 }
 
 export async function updateMember(actor: Actor, threadId: string, input: { seq: number } | { blocked: boolean } | { muted: boolean }) {
-  await getDb().transaction(async tx => {
+  await writeMessageState(actor, async tx => {
     const thread = await byId(tx, actor, threadId);
     const other = otherId(thread, actor);
     const fresh = await lockAccounts(tx, actor, other);
@@ -244,14 +268,16 @@ export async function updateMember(actor: Actor, threadId: string, input: { seq:
 }
 
 export async function preferences(actor: Actor, teamId: string, acceptsMessages: boolean) {
-  await getDb().transaction(async tx => {
+  const flags = messagingFlags();
+  assertMessagingWritable(flags);
+  await writeMessageState(actor, async tx => {
     const fresh = await lockAccounts(tx, actor);
-    if (!messagingFlags().team || !await setContactPreference(tx, fresh, teamId, acceptsMessages)) denied();
+    if (!flags.team || !await setContactPreference(tx, fresh, teamId, acceptsMessages)) denied();
   });
 }
 
 export async function reportMessage(actor: Actor, messageId: string, reason: string) {
-  await getDb().transaction(async tx => {
+  await writeMessageState(actor, async tx => {
     const [message] = await tx.select({ threadId: messages.threadId }).from(messages)
       .where(and(eq(messages.id, messageId), ne(messages.senderId, actor.id)));
     if (!message) denied();
@@ -276,7 +302,7 @@ export async function pendingReports(actor: Actor) {
 }
 
 export async function moderate(actor: Actor, id: string, action: "restrict" | "dismiss") {
-  await getDb().transaction(async tx => {
+  await writeMessageState(actor, async tx => {
     if (!canContactUsers(actor)) denied();
     const [report] = await tx.select({ sender: messages.senderId, reporter: reports.reporterId })
       .from(reports).innerJoin(messages, eq(messages.id, reports.messageId)).where(eq(reports.id, id));
