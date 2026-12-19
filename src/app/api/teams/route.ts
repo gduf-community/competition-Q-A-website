@@ -1,9 +1,9 @@
 import { createTeam, listTeams } from "@/server/repositories/team-repository";
 import { readTeamJson, publicTeamApi, teamApi, teamContext, teamQuery } from "@/app/api/team-http";
 export function GET(request: Request) {
-  return publicTeamApi(request, async request => {
+  return publicTeamApi(request, async (request, actor) => {
     const query = teamQuery(request);
-    return listTeams({ competitionId: query.competitionId, selectedSubTrack: query.params.get("selectedSubTrack")?.trim() || undefined, page: query.page });
+    return listTeams({ competitionId: query.competitionId, selectedSubTrack: query.params.get("selectedSubTrack")?.trim() || undefined, page: query.page }, actor.id);
   });
 }
 export function POST(request: Request) {

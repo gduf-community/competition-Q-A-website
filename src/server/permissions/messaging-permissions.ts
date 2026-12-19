@@ -3,7 +3,8 @@ import type { SessionUser } from "@/lib/auth/session";
 import type { Database } from "@/lib/db/client";
 import { competitions, competitionTeams, messageThreads, registrations, roleAssignments, teamJoinApplications, teamMemberships, users } from "@/lib/db/schema";
 import { isActiveRegistration } from "@/lib/registration-policy";
-import { assertTeamWindow, isTeamEnrollmentEnabled, teamCompetitionIds, TeamError } from "@/lib/team-policy";
+import { isTeamWindowOpen, isTeamEnrollmentEnabled, teamCapacity, teamCompetitionIds } from "@/lib/competition-team-enrollment";
+import { pendingTeamStatuses } from "@/lib/team-policy";
 import { assertCanReviewApplications } from "./competition-permissions";
 import { getRegistrationDataScope } from "./registration-data-permissions";
 
@@ -152,19 +153,16 @@ async function teamContact(tx: Tx, actorId: string, source: Source, thread: Thre
 
   if (source.kind === "membership" && team.memberId !== source.id) return null;
   if (source.kind === "application" && team.applicationId !== source.id) return null;
-  const pending = team.applicationStatus === "pending_leader_review" || team.applicationStatus === "pending_admin_review";
+  const pending = team.applicationStatus !== null && pendingTeamStatuses.includes(team.applicationStatus);
   let reason: string | null = null;
   if (!isTeamEnrollmentEnabled(team.competitionId) || team.registrationMode !== "team" || team.status === "draft" ||
       team.status === "archived" || team.teamStatus === "dissolved") {
     reason = "队伍或比赛已不可用，仅可查看历史。";
   } else if (!team.memberId) {
     if (team.applicationId && !pending) reason = "申请或队员关系已经结束，仅可查看历史。";
-    else if (team.teamStatus !== "recruiting" || team.size >= Math.min(team.capacity, team.maxTeamSize))
+    else if (team.teamStatus !== "recruiting" || team.size >= teamCapacity(team.capacity, team.maxTeamSize))
       reason = "队伍已停止招募或满员，仅可查看历史。";
-    else {
-      try { assertTeamWindow(team, new Date()); }
-      catch (error) { if (!(error instanceof TeamError)) throw error; reason = error.message; }
-    }
+    else if (!isTeamWindowOpen(team)) reason = "当前不在组队开放时间内。";
   }
   return { kind: "team", sourceId: teamId, ownerId: team.captain, peerId, title: team.name + " · " + team.title,
     grantId: null, canSend: !reason, reason, activeMember: Boolean(team.memberId), hasApplication: pending, acceptsMessages: team.accepts };

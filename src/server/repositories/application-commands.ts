@@ -1,7 +1,8 @@
 import { expireTeamPendingApplications, userApplicationFields } from "./team-repository";
 import { randomUUID } from "node:crypto";
 import { confirmedRosterSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
-import { assertTeamEnrollmentEnabled, isTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey, TEAM_POLICY_VERSION } from "@/lib/team-policy";
+import { assertTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey, TEAM_POLICY_VERSION } from "@/lib/team-policy";
+import { isTeamEnrollmentEnabled } from "@/lib/competition-team-enrollment";
 import { ensureCompetitionFormVersion, type RegistrationTransaction as DbTx } from "./application-form-repository";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { ApplicationSubmission } from "@/lib/contracts/applications";
@@ -9,6 +10,7 @@ import { assertCanReviewApplications } from "@/server/permissions/competition-pe
 import type { ApplicationStatus, UserRole } from "@/lib/types";
 import { getDb } from "@/lib/db/client";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
+import { isSessionExpired } from "@/lib/auth/operator-session";
 import { assertCanReadRegistrationPII } from "@/server/permissions/registration-data-permissions";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { competitions, registrationAuditLogs, registrations, registrationTeamMembers, registrationRevisions, users, competitionTeams, teamMemberships, teamActionLogs, registrationCommandReceipts } from "@/lib/db/schema";
@@ -35,7 +37,7 @@ function verifiedError(code: string, message: string, status = 409): never {
   throw new VerifiedTeamRegistrationError(status, code, message);
 }
 function assertVerifiedSessionTime(input: SubmitApplicationInput) {
-  if (input.sessionExpiresAt !== undefined && input.sessionExpiresAt <= Date.now() / 1000)
+  if (isSessionExpired(input))
     verifiedError("UNAUTHENTICATED", "登录会话已失效，请重新登录后重试。", 401);
 }
 async function lockVerifiedApplicant(tx: DbTx, input: SubmitApplicationInput) {
@@ -761,7 +763,7 @@ async function reviewApplicationInTransaction(tx: DbTx, input: ReviewApplication
     // HTTP callers carry signed session claims; legacy trusted service callers
     // retain their existing actor contract. Refresh on this connection after locks.
     if (operator.sessionVersion !== undefined) {
-      if (!operator.userId || !operator.sessionExpiresAt || operator.sessionExpiresAt <= Date.now()) throw new Error("登录会话已失效，请重新登录后重试。");
+      if (!operator.userId || operator.sessionExpiresAt === undefined || isSessionExpired(operator)) throw new Error("登录会话已失效，请重新登录后重试。");
       const actor = await resolveCurrentSessionUser(operator.userId, operator.sessionVersion, tx);
       if (!actor) throw new Error("登录会话已失效，请重新登录后重试。");
       assertCanReadRegistrationPII(actor, current.competitionId);

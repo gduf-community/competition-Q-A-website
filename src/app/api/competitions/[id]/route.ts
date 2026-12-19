@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
-
 import { getSessionUser } from "@/lib/auth/session";
+import { teamRegistrationMode } from "@/lib/competition-team-enrollment";
+import { jsonWithPrivateNoStore as json } from "@/lib/security/response-headers";
 import { reportApiError, reportEvent } from "@/lib/server/observability";
 import {
   getCompetitionById,
@@ -21,6 +21,7 @@ function toCompetitionDetailPayload(
     summary: competition.summary,
     department: competition.department,
     registrationMode: competition.registrationMode,
+    teamRegistration: teamRegistrationMode(competition),
     maxTeamSize: competition.maxTeamSize,
     maxAdvisors: competition.maxAdvisors,
     advisorsRequired: competition.advisorsRequired,
@@ -51,13 +52,13 @@ export async function GET(
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser.id) {
-      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
+      return json({ message: "Unauthorized." }, { status: 401 });
     }
 
     const { id } = await params;
     const competition = await getCompetitionById(id);
     if (!competition || competition.status === "draft") {
-      return NextResponse.json({ message: "比赛不存在。" }, { status: 404 });
+      return json({ message: "比赛不存在。" }, { status: 404 });
     }
     const publicAttachmentNames = (
       await listPublicCompetitionAttachments(competition.id)
@@ -76,7 +77,7 @@ export async function GET(
       },
     });
 
-    return NextResponse.json({
+    return json({
       competition: toCompetitionDetailPayload(competition, publicAttachmentNames),
     });
   } catch (error) {
@@ -85,7 +86,7 @@ export async function GET(
       request,
       statusCode: 500,
     });
-    return NextResponse.json(
+    return json(
       { message: "加载比赛详情失败，请稍后重试。" },
       { status: 500 },
     );

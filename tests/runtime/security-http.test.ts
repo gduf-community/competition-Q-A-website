@@ -4061,14 +4061,35 @@ test("team HTTP: captain approval, private inbox and immutable registration thro
     return response.json();
   }
   assert.equal((await read("/api/me/team-notifications")).status, 401);
+  const detailUrl = "/api/competitions/" + teamCompetitionId;
+  if (webDirectory) assert.equal((await read(detailUrl, captain)).status, 404);
+  const teamRegistration = async () =>
+    (await result(await apiRequest(detailUrl, { headers: { cookie: captain } }))).competition.teamRegistration;
+  assert.equal(await teamRegistration(), "required");
+  for (const change of ["registration_start_at=now()+interval '1 hour'", "registration_start_at=null, registration_end_at=now()", "registration_end_at=null, status='previous_recording'"]) {
+    await pool.query("UPDATE competition SET " + change + " WHERE id=$1", [teamCompetitionId]);
+    assert.equal(await teamRegistration(), "closed");
+  }
+  await pool.query("UPDATE competition SET status='registration_open' WHERE id=$1", [teamCompetitionId]);
   const registrationDraft = { statement: "报名专用说明", advisors: [{ name: "合成导师", college: "测试学院", major: "数学", phone: "13800001111", email: "advisor@example.invalid" }] };
   const create = { competitionId: teamCompetitionId, registrationDraft, name: "星河队", description: "数学", recruitmentText: "邀请同学组队", capacity: 3 };
   const key = randomUUID();
+  await result(await command("/api/teams", captain, { ...create, description: "超".repeat(22_000) }), 422);
   const team = await result(await command("/api/teams", captain, create, key));
   assert.deepEqual(await result(await command("/api/teams", captain, create, key)), team);
   await result(await command("/api/teams", captain, { ...create, capacity: 2 }, key), 409);
   const route = "/api/teams/" + team.teamId;
+  await result(await command(route + "/applications", member, { expectedVersion: team.teamVersion, message: "超".repeat(6000) }), 422);
   const application = await result(await command(route + "/applications", member, { expectedVersion: team.teamVersion, message: "合成申请说明" }));
+  const overview = await result(await read("/api/me/teams?view=overview", captain));
+  assert.deepEqual(Object.keys(overview).sort(), ["enabled", "profileComplete", "teams"]);
+  assert.equal((await result(await read("/api/me/teams", captain))).leaderApplications[0].id, application.applicationId);
+  for (const cookie of [captain, member, ""]) {
+    const card = (await result(await read("/api/teams?competitionId=" + teamCompetitionId, cookie))).items[0];
+    assert.equal(card.isCaptain, cookie === captain);
+    assert.equal(card.effectiveCapacity, 3);
+    assert.equal(Object.hasOwn(card, "captainUserId"), false);
+  }
   const publicDetail = await result(await read(route));
   assert.deepEqual(publicDetail.members, []);
   assert.deepEqual(publicDetail.applications, []);
@@ -4194,6 +4215,7 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
   };
   const flags = await ok(get("/unread", member));
   assert.equal(flags.enabled, messagingMode !== "off");
+  assert.equal(flags.readOnly, messagingMode === "read-only");
   assert.equal(flags.canContactUsers, false);
   const admin = await phaseOneLogin(accounts.admin, accounts.password);
   const current = (await ok(request("/api/me/session", { headers: { cookie: leader } }))).user.id;
@@ -4245,6 +4267,10 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
   assert.deepEqual(first, retry);
   await messagingResult(await post("/send", member, { source, text: "同键不同内容" }, key), 409);
   const threadId = first.threadId, path = "/threads/" + threadId;
+  for (const cursor of [threadId, threadId + "~2026-12-01T00:00:00.123980Z"]) {
+    assert.deepEqual((await ok(get("/threads?before=" + cursor, leader))).items, []);
+  }
+  await messagingResult(await get("/threads?before=" + threadId + "~bad-date", leader), 422);
   await messagingResult(await post("/send", member, { source, threadId, text: "混合收件人" }), 422);
   await denied(get(path, admin));
   await denied(post(path + "/read", reviewer, { seq: 1 }));

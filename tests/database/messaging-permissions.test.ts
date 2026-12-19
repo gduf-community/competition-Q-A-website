@@ -175,6 +175,53 @@ test("registration and direct admin contacts have separate authority even with t
   assert.deepEqual(await inbox(student), ["admin", "registration"]);
 });
 
+test("inbox pagination keeps its microsecond boundary when the last thread receives a reply", async () => {
+  const peer = await user();
+  const target = { source: { kind: "admin", id: peer.id } } as const;
+  const ids: string[] = [];
+  for (let n = 0; n < 21; n++) {
+    const operator = await user();
+    await db.insert(schema.roleAssignments).values({ userId: operator.id, role: "super_admin", scopeType: "global" });
+    const { threadId } = await messaging.send(operator, target, "合成消息", randomUUID());
+    ids.push(threadId);
+    await pool.query("UPDATE messaging_thread SET updated_at='2026-12-01 00:00:00.123999+00'::timestamptz - $2::int * interval '1 microsecond' WHERE id=$1", [threadId, n]);
+  }
+  const page = await messaging.inbox(peer, { kind: "admin" });
+  assert.deepEqual(page.items.map(item => item.id), ids.slice(0, 20));
+  const next = async () => (await messaging.inbox(peer, { kind: "admin", before: page.nextCursor ?? ids[19] })).items.map(item => item.id);
+  assert.deepEqual(await next(), [ids[20]]);
+  await messaging.send(peer, { threadId: ids[19] }, "合成回复", randomUUID());
+  assert.deepEqual(await next(), [ids[20]]);
+  assert.equal((await messaging.inbox(peer, {})).items[0].id, ids[19]);
+});
+
+test("read-only mode preserves the captain preference and disables its control", async () => {
+  const captain = await user();
+  const teamId = randomUUID();
+  await db.transaction(async tx => {
+    await tx.insert(schema.competitionTeams).values({ id: teamId, competitionId: competition, captainUserId: captain.id,
+      name: "合成只读队", description: "", recruitmentText: "", capacity: 2, scopeKey: competition + ":" });
+    await tx.insert(schema.teamMemberships).values({ teamId, competitionId: competition, scopeKey: competition + ":",
+      userId: captain.id, role: "captain", origin: "create" });
+  });
+  process.env.MESSAGING_READ_ONLY = "true";
+  try {
+    await assert.rejects(messaging.preferences(captain, teamId, false), { code: "READ_ONLY" });
+    assert.equal((await messaging.unread(captain)).readOnly, true);
+    assert.equal((await pool.query("SELECT accepts_messages FROM competition_team WHERE id=$1", [teamId])).rows[0].accepts_messages, true);
+  } finally { process.env.MESSAGING_READ_ONLY = "false"; }
+});
+
+test("messaging rejects invalid session deadlines even when account data is current", async () => {
+  const operator = await user(), peer = await user();
+  await db.insert(schema.roleAssignments).values({ userId: operator.id, role: "super_admin", scopeType: "global" });
+  const target = { source: { kind: "admin", id: peer.id } } as const;
+  for (const sessionExpiresAt of [0, Date.now() - 1, NaN]) {
+    await assert.rejects(messaging.send({ ...operator, sessionExpiresAt }, target, "合成消息", randomUUID()), { status: 403 });
+  }
+  assert.equal((await pool.query("SELECT 1 FROM messaging_thread WHERE owner_id=$1", [operator.id])).rowCount, 0);
+});
+
 test("messaging locks concurrent first sends and rolls back if the administrator audit fails", async () => {
   const operator = await user(), peer = await user();
   await db.insert(schema.roleAssignments).values({ userId: operator.id, role: "super_admin", scopeType: "global" });
@@ -182,7 +229,7 @@ test("messaging locks concurrent first sends and rolls back if the administrator
   const target = { source: { kind: "admin", id: peer.id } } as const;
   const key = randomUUID(), text = "加密合成私信";
   const write = () => messaging.send(actor, target, text, key);
-  await pool.query("ALTER TABLE messaging_audit ADD CONSTRAINT reject_test_sends CHECK (action <> 'send')");
+  await pool.query("ALTER TABLE messaging_audit ADD CONSTRAINT reject_test_sends CHECK (action <> 'send') NOT VALID");
   try {
     await assert.rejects(write());
     assert.equal((await pool.query("SELECT 1 FROM messaging_thread WHERE owner_id=$1", [actor.id])).rowCount, 0);

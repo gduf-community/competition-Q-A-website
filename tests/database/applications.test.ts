@@ -3542,7 +3542,7 @@ test("verified registration rechecks deadline after waiting for the roster lock"
 test("verified registration refuses a revoked or expired session after user lock wait", async t => {
   for (const kind of ['revoked','expired']) {
     const f=await verifiedRegistrationFixture(t);const blocker=await testPool.connect();let result:Promise<unknown>|undefined;
-    const actor={id:f.input.applicantUserId,source:'authjs' as const,sessionVersion:0,sessionExpiresAt:Date.now()/1000+(kind==='expired'?0.7:60)};
+    const actor={id:f.input.applicantUserId,source:'authjs' as const,sessionVersion:0,sessionExpiresAt:Date.now()+(kind==='expired'?700:60_000)};
     try {
       await blocker.query('BEGIN');
       await blocker.query('SELECT id FROM "user" WHERE id=$1 FOR UPDATE',[f.input.applicantUserId]);

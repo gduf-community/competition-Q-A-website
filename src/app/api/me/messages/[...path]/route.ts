@@ -5,7 +5,7 @@ import { jsonWithPrivateNoStore as json } from "@/lib/security/response-headers"
 import { enforceRateLimits, RateLimitExceededError } from "@/lib/security/rate-limit";
 import { safeEmitSecurityEvent, resolveClientIp } from "@/lib/security/security-event";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { history, inbox, messagingFlags, MessagingError, moderate, pendingReports, preferences, preview,
+import { assertMessagingWritable, history, inbox, messagingFlags, MessagingError, moderate, pendingReports, preferences, preview,
   reportMessage, send, unread, updateMember } from "@/server/services/messaging-service";
 
 const id = z.uuid().transform(s => s.toLowerCase());
@@ -22,7 +22,8 @@ const outgoing = z.union([z.strictObject({ source, text }), z.strictObject({ thr
 const settings = z.union([z.strictObject({ muted: z.boolean() }), z.strictObject({ blocked: z.boolean() })]);
 const paging = z.strictObject({ before: cursor.optional(), after: cursor.optional() })
   .refine(input => input.before === undefined || input.after === undefined);
-const listing = z.strictObject({ before: id.optional(), kind: z.enum(["team", "admin"]).optional() });
+const beforeThread = z.union([id, z.templateLiteral([z.uuid(), "~", z.iso.datetime({ precision: 6 })])]);
+const listing = z.strictObject({ before: beforeThread.optional(), kind: z.enum(["team", "admin"]).optional() });
 
 const missing = () => json({ code: "NOT_FOUND", message: "未找到私聊入口。" }, { status: 404 });
 const invalid = () => json({ code: "INVALID_INPUT", message: "请检查消息内容和请求参数。" }, { status: 422 });
@@ -59,8 +60,7 @@ async function handle(request: Request, { params }: Params) {
       }
 
       if (path.length !== 1 && !(operation === "threads" && path.length === 3)) return missing();
-      if (process.env.MESSAGING_READ_ONLY === "true" && (sending || operation === "preferences"))
-        throw new MessagingError(409, "READ_ONLY", "私聊暂时只读。");
+      if (sending || operation === "preferences") assertMessagingWritable(flags);
       if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return invalid();
       const body = await readLimitedJson(request, "私信", 16_384);
       if (body instanceof Response) return body;
