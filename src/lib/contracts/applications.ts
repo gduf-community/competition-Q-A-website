@@ -74,7 +74,7 @@ export interface ApplicationForEdit {
 
 import type { ApplicationStatus } from "@/lib/types";
 import { z } from "zod";
-import { teamSubTrackSchema } from "./teams";
+export const teamSubTrackSchema = z.string().trim().max(200);
 
 export const MAX_APPLICATION_ADVISORS = 5;
 

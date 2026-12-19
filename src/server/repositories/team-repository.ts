@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { SessionUser } from "@/lib/auth/session";
 import { resolveCurrentSessionUser } from "@/lib/auth/session";
 import { getDb, type Database } from "@/lib/db/client";
 import { competitions, competitionTeams, roleAssignments, teamActionLogs, teamCommandReceipts, teamJoinApplications, teamMemberships, teamNotificationOutbox, users } from "@/lib/db/schema";
 import type { CreateTeamInput, TeamApplication, TeamApplicationStatus, TeamCommandResult, TeamSummary } from "@/lib/contracts/teams";
-import { createTeamSchema, joinTeamSchema, teamReviewSchema, teamVersionSchema, updateTeamSchema } from "@/lib/contracts/teams";
-import { assertTeamEnrollmentEnabled, assertTeamVersion, assertTeamWindow, isTeamEnrollmentEnabled, nextTeamApplicationStatus, TEAM_POLICY_VERSION, TeamError, teamScopeKey } from "@/lib/team-policy";
-import { assertCanReviewTeam, getTeamReviewScope } from "@/server/permissions/team-permissions";
+import { createTeamSchema, joinTeamSchema, teamRegistrationDraftSchema, teamReviewSchema, teamVersionSchema, updateTeamSchema } from "@/lib/contracts/teams";
+import { assertTeamEnrollmentEnabled, assertTeamVersion, assertTeamWindow, isTeamEnrollmentEnabled, teamCompetitionIds, nextTeamApplicationStatus, TEAM_POLICY_VERSION, TeamError, teamScopeKey } from "@/lib/team-policy";
+import { applicationTeamMemberSchema } from "@/lib/contracts/applications";
+import { assertAdvisorCount, RegistrationInputError } from "@/lib/registration-policy";
+import { decryptTeamDraft, encryptTeamDraft, resolveStoredEmail, resolveStoredPhone, resolveStoredStudentNo } from "@/lib/security/personal-data";
+import { assertCanReviewTeam } from "@/server/permissions/team-permissions";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Team = typeof competitionTeams.$inferSelect;
@@ -36,9 +39,32 @@ async function lockCompetition(tx: Tx, id: string) {
   if (!competition) notFound();
   return competition;
 }
+const profileColumns = {
+  status: users.status, name: users.name, college: users.college, major: users.major, grade: users.grade,
+  studentNo: users.studentNo, studentNoCiphertext: users.studentNoCiphertext,
+  phone: users.phone, phoneCiphertext: users.phoneCiphertext, email: users.email, emailCiphertext: users.emailCiphertext,
+};
+type RegistrationProfile = Pick<typeof users.$inferSelect, keyof typeof profileColumns>;
+export function userApplicationFields(user: RegistrationProfile) {
+  return { name: user.name, studentId: resolveStoredStudentNo(user) ?? "", college: user.college ?? "",
+    major: user.major ?? "", grade: user.grade ?? "", phone: resolveStoredPhone(user) ?? "", email: resolveStoredEmail(user) };
+}
+function hasCompleteProfile(user: RegistrationProfile) {
+  return applicationTeamMemberSchema.safeParse(userApplicationFields(user)).success;
+}
+async function ownProfileComplete(actor: SessionUser) {
+  if (!actor.id) return false;
+  const [user] = await getDb().select(profileColumns).from(users).where(eq(users.id, actor.id)).limit(1);
+  return user?.status === "active" && hasCompleteProfile(user);
+}
+function assertProfileComplete(user: RegistrationProfile, own: boolean) {
+  if (!hasCompleteProfile(user))
+    throw new TeamError("PROFILE_INCOMPLETE", own ? "请先在个人资料中完善姓名、学号、学院、专业、年级、手机号和邮箱。" : "请申请人先完善个人报名资料，再确认入队。", 422);
+}
 async function lockUser(tx: Tx, id: string) {
-  const [user] = await tx.select({ id: users.id, status: users.status }).from(users).where(eq(users.id, id)).for("no key update");
+  const [user] = await tx.select(profileColumns).from(users).where(eq(users.id, id)).for("no key update");
   if (!user || user.status !== "active") denied();
+  return user;
 }
 async function currentActor(tx: Tx, actor: SessionUser) {
   if (!actor.id || actor.source !== "authjs") denied();
@@ -112,12 +138,22 @@ export async function createTeam(input: unknown, context: CommandContext) {
     assertTeamWindow(competition, now);
     validateSubTrack(competition.subTracksJson, body);
     if (body.capacity > competition.maxTeamSize) throw new TeamError("INVALID_CAPACITY", "队伍容量超过比赛上限。", 422);
-    await lockUser(tx, actor.id!);
+    const { registrationDraft, ...teamFields } = body;
+    try {
+      assertAdvisorCount(competition, registrationDraft?.advisors.length ?? 0);
+    } catch (error) {
+      if (error instanceof RegistrationInputError) throw new TeamError("INVALID_ADVISORS", error.message, 422);
+      throw error;
+    }
+    assertProfileComplete(await lockUser(tx, actor.id!), true);
     now = await databaseNow(tx);
     assertTeamWindow(competition, now);
     const scopeKey = teamScopeKey(body.competitionId, body.selectedSubTrack);
     await assertScopeAvailable(tx, scopeKey, actor.id!, true);
-    const [team] = await tx.insert(competitionTeams).values({ ...body, selectedSubTrack: body.selectedSubTrack || null, captainUserId: actor.id!, scopeKey }).returning();
+    const [team] = await tx.insert(competitionTeams).values({
+      ...teamFields, selectedSubTrack: body.selectedSubTrack || null, captainUserId: actor.id!, scopeKey,
+      registrationDraftCiphertext: registrationDraft ? encryptTeamDraft(registrationDraft) : null,
+    }).returning();
     await tx.insert(teamMemberships).values({ teamId: team.id, competitionId: team.competitionId, scopeKey, userId: actor.id!, role: "captain", origin: "create" });
     await log(tx, context, team.id, "team.create", null, team.status);
     return { teamId: team.id, teamVersion: team.version };
@@ -138,7 +174,7 @@ export async function commandTeam(teamId: string, action: "update" | "join" | "l
   return runCommand(context, "team." + action + ":" + teamId, body, initial.competitionId, async (tx, actor, now) => {
     const competition = await lockCompetition(tx, initial.competitionId);
     assertTeamWindow(competition, now);
-    await lockUser(tx, actor.id!);
+    const user = await lockUser(tx, actor.id!);
     const [team] = await tx.select().from(competitionTeams).where(eq(competitionTeams.id, teamId)).for("update");
     if (!team) notFound();
     now = await databaseNow(tx);
@@ -147,6 +183,7 @@ export async function commandTeam(teamId: string, action: "update" | "join" | "l
     assertMutable(team);
     if (action === "join") {
       assertRecruiting(team);
+      assertProfileComplete(user, true);
       await assertScopeAvailable(tx, team.scopeKey, actor.id!, true);
       if (await activeCount(tx, teamId) >= Math.min(team.capacity, competition.maxTeamSize)) throw new TeamError("TEAM_FULL", "队伍名额已满。", 409);
       const [attempt] = await tx.select({ value: sql<number>`coalesce(max(${teamJoinApplications.attemptNo}), 0)::int + 1` }).from(teamJoinApplications).where(and(eq(teamJoinApplications.teamId, teamId), eq(teamJoinApplications.applicantUserId, actor.id!)));
@@ -175,18 +212,21 @@ export async function commandTeam(teamId: string, action: "update" | "join" | "l
         await log(tx, context, teamId, "team.update", team.status, update.status ?? team.status);
       }
     }
-    await tx.update(competitionTeams).set({ status: action === "dissolve" ? "dissolved" : undefined, updatedAt: now, version: team.version + 1 }).where(eq(competitionTeams.id, teamId));
+    await tx.update(competitionTeams).set({
+      ...(action === "dissolve" ? { status: "dissolved" as const, registrationDraftCiphertext: null } : {}),
+      updatedAt: now, version: team.version + 1,
+    }).where(eq(competitionTeams.id, teamId));
     return { teamId, teamVersion: team.version + 1 };
   });
 }
-export async function reviewTeamApplication(applicationId: string, stage: "cancel" | "leader" | "admin" | "expire", input: unknown, context: CommandContext) {
+export async function reviewTeamApplication(applicationId: string, stage: "cancel" | "leader" | "expire", input: unknown, context: CommandContext) {
   const body = (stage === "cancel" || stage === "expire") ? teamVersionSchema.parse(input) : teamReviewSchema.parse(input);
   const [initial] = await getDb().select().from(teamJoinApplications).where(eq(teamJoinApplications.id, applicationId)).limit(1);
   if (!initial) notFound();
   return runCommand(context, "application." + stage + ":" + applicationId, body, initial.competitionId, async (tx, actor, now) => {
     const competition = await lockCompetition(tx, initial.competitionId);
-    if (stage !== "cancel" && stage !== "expire") assertTeamWindow(competition, now);
-    await lockUser(tx, initial.applicantUserId);
+    if (stage === "leader") assertTeamWindow(competition, now);
+    const applicant = await lockUser(tx, initial.applicantUserId);
     const [team] = await tx.select().from(competitionTeams).where(eq(competitionTeams.id, initial.teamId)).for("update");
     const [application] = await tx.select().from(teamJoinApplications).where(eq(teamJoinApplications.id, applicationId)).for("update");
     if (!team || !application) notFound();
@@ -194,23 +234,21 @@ export async function reviewTeamApplication(applicationId: string, stage: "cance
     if (!latestActor) denied();
     actor = latestActor;
     now = await databaseNow(tx);
-    if (stage !== "cancel" && stage !== "expire") assertTeamWindow(competition, now);
-    if (stage === "admin" && actor.id === application.applicantUserId) denied();
+    if (stage === "leader") assertTeamWindow(competition, now);
     if (stage === "cancel" && actor.id !== application.applicantUserId) denied();
     if (stage === "leader" && actor.id !== team.captainUserId) denied();
-    const grant = (stage === "admin" || stage === "expire") ? assertCanReviewTeam(actor, team.competitionId, team.captainUserId, await databaseNow(tx)) : null;
+    const grant = stage === "expire" ? assertCanReviewTeam(actor, team.competitionId, team.captainUserId, await databaseNow(tx)) : null;
     assertTeamVersion(application.version, body.expectedVersion);
     if (stage !== "expire") assertMutable(team);
     if (stage === "expire") {
       const closed = competition.status !== "registration_open" || Boolean(competition.registrationEndAt && now >= competition.registrationEndAt);
       if (!closed) throw new TeamError("STATE_CONFLICT", "组队窗口尚未结束，不能执行到期收尾。", 409);
     }
-    const action = stage === "expire" ? "expire" : stage === "cancel" ? "cancel" : (stage + "_" + ("action" in body ? body.action : "")) as "leader_approve" | "leader_reject" | "admin_approve" | "admin_reject";
+    const action = stage === "leader" ? ("action" in body && body.action === "approve" ? "leader_approve" : "leader_reject") : stage;
     const status = nextTeamApplicationStatus(application.status, action);
     let membershipId: string | undefined;
     if (status === "approved") {
-      const [leaderLog] = await tx.select({ id: teamActionLogs.id }).from(teamActionLogs).where(and(eq(teamActionLogs.applicationId, applicationId), eq(teamActionLogs.action, "leader_approve"), eq(teamActionLogs.toStatus, "pending_admin_review"))).limit(1);
-      if (!leaderLog) throw new TeamError("STATE_CONFLICT", "申请缺少有效初审记录。", 409);
+      assertProfileComplete(applicant, false);
       await assertScopeAvailable(tx, team.scopeKey, application.applicantUserId, false);
       if (await activeCount(tx, team.id) >= Math.min(team.capacity, competition.maxTeamSize)) throw new TeamError("TEAM_FULL", "队伍名额已满，待审不预留名额。", 409);
       const [member] = await tx.insert(teamMemberships).values({ teamId: team.id, competitionId: team.competitionId, scopeKey: team.scopeKey, userId: application.applicantUserId, role: "member", origin: "review", originApplicationId: application.id }).returning({ id: teamMemberships.id });
@@ -219,7 +257,7 @@ export async function reviewTeamApplication(applicationId: string, stage: "cance
     }
     const [updated] = await tx.update(teamJoinApplications).set({ status, version: application.version + 1, updatedAt: now }).where(and(eq(teamJoinApplications.id, application.id), eq(teamJoinApplications.version, body.expectedVersion), eq(teamJoinApplications.status, application.status))).returning();
     if (!updated) throw new TeamError("STALE_VERSION", "申请已变化，请刷新。", 409);
-    const reason = stage === "expire" ? "组队窗口已结束；受控到期收尾（team-v1）。" : stage === "cancel" ? null : teamReviewSchema.parse(body).reason || null;
+    const reason = stage === "expire" ? "组队窗口已结束，执行到期收尾（" + TEAM_POLICY_VERSION + "）。" : stage === "cancel" ? null : teamReviewSchema.parse(body).reason || null;
     await log(tx, context, team.id, action, application.status, status, application.id, reason, grant?.id ?? null);
     await notify(tx, [application.applicantUserId, team.captainUserId], team.id, application.id, status, updated.version);
     return { teamId: team.id, teamVersion: team.version + (membershipId ? 1 : 0), applicationId, status, version: updated.version, ...(membershipId ? { membershipId } : {}) };
@@ -228,7 +266,7 @@ export async function reviewTeamApplication(applicationId: string, stage: "cance
     if (!team) notFound();
     if (stage === "cancel" && actor.id !== initial.applicantUserId) denied();
     if (stage === "leader" && actor.id !== team.captainUserId) denied();
-    if (stage === "admin" || stage === "expire") {
+    if (stage === "expire") {
       if (actor.id === initial.applicantUserId) denied();
       assertCanReviewTeam(actor, initial.competitionId, team.captainUserId, now);
     }
@@ -273,10 +311,16 @@ const summarySelection = {
 };
 function summaryDto(row: Omit<TeamSummary, "createdAt"> & { createdAt: Date }): TeamSummary { return { ...row, createdAt: row.createdAt.toISOString() }; }
 function publicCompetition() { return and(sql`${competitions.status} not in ('draft','archived')`, eq(competitions.registrationMode, "team")); }
-export async function listTeams(options: { competitionId?: string; selectedSubTrack?: string; recruiting?: boolean; page: number }) {
-  const filter = and(publicCompetition(), sql`${competitionTeams.status} <> 'dissolved'`, options.competitionId ? eq(competitionTeams.competitionId, options.competitionId) : undefined,
-    options.selectedSubTrack !== undefined ? sql`coalesce(${competitionTeams.selectedSubTrack}, '') = ${options.selectedSubTrack.trim()}` : undefined,
-    options.recruiting ? eq(competitionTeams.status, "recruiting") : undefined);
+function openTeamWindow() {
+  return sql<boolean>`${competitions.registrationMode} = 'team' and ${competitions.status} = 'registration_open'
+    and (${competitions.registrationStartAt} is null or ${competitions.registrationStartAt} <= now())
+    and (${competitions.registrationEndAt} is null or ${competitions.registrationEndAt} > now())`;
+}
+export async function listTeams(options: { competitionId?: string; selectedSubTrack?: string; page: number }) {
+  const filter = and(openTeamWindow(), inArray(competitions.id, teamCompetitionIds()), eq(competitionTeams.status, "recruiting"),
+    sql`${summarySelection.memberCount} < least(${competitionTeams.capacity}, ${competitions.maxTeamSize})`,
+    options.competitionId ? eq(competitionTeams.competitionId, options.competitionId) : undefined,
+    options.selectedSubTrack ? eq(competitionTeams.selectedSubTrack, options.selectedSubTrack.trim()) : undefined);
   const db = getDb();
   const [rows, totals] = await Promise.all([
     db.select(summarySelection).from(competitionTeams).innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(filter).orderBy(desc(competitionTeams.updatedAt), desc(competitionTeams.id)).limit(PAGE_SIZE).offset((options.page - 1) * PAGE_SIZE),
@@ -286,11 +330,11 @@ export async function listTeams(options: { competitionId?: string; selectedSubTr
 }
 export async function teamCompetitionOptions() {
   const enabled = process.env.TEAM_ENROLLMENT_ENABLED === "true";
-  const allowedIds = enabled ? [...new Set((process.env.TEAM_ENROLLMENT_COMPETITION_IDS ?? "").split(",").map(value => value.trim().toLowerCase())
-    .filter(value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)))] : [];
+  const allowedIds = teamCompetitionIds();
   if (!allowedIds.length) return { items: [], enabled };
-  const rows = await getDb().select({ id: competitions.id, title: competitions.title, subTracks: competitions.subTracksJson, maxTeamSize: competitions.maxTeamSize }).from(competitions)
-    .where(and(publicCompetition(), inArray(competitions.id, allowedIds), sql`${competitions.maxTeamSize} >= 2`)).orderBy(desc(competitions.createdAt), desc(competitions.id));
+  const rows = await getDb().select({ id: competitions.id, title: competitions.title, subTracks: competitions.subTracksJson, maxTeamSize: competitions.maxTeamSize,
+    advisorsRequired: competitions.advisorsRequired, maxAdvisors: competitions.maxAdvisors }).from(competitions)
+    .where(and(openTeamWindow(), inArray(competitions.id, allowedIds), sql`${competitions.maxTeamSize} >= 2`)).orderBy(desc(competitions.createdAt), desc(competitions.id));
   return { items: rows, enabled };
 }
 const applicationSelection = {
@@ -301,13 +345,9 @@ const applicationSelection = {
 function applicationDto(row: Omit<TeamApplication, "createdAt" | "updatedAt"> & { createdAt: Date; updatedAt: Date }): TeamApplication {
   return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
-export async function listTeamApplications(actor: SessionUser, options: { role: "applicant" | "leader" | "admin"; page: number; status?: TeamApplicationStatus; competitionId?: string; teamId?: string }) {
+export async function listTeamApplications(actor: SessionUser, options: { role: "applicant" | "leader"; page: number; status?: TeamApplicationStatus; competitionId?: string; teamId?: string }) {
   if (!actor.id) denied();
-  const scope = options.role === "admin" ? getTeamReviewScope(actor) : undefined;
-  if (scope && !scope.grants.length) denied();
-  if (scope && options.competitionId && scope.allowedCompetitionIds && !scope.allowedCompetitionIds.includes(options.competitionId)) denied();
-  const access: SQL | undefined = options.role === "applicant" ? eq(teamJoinApplications.applicantUserId, actor.id) : options.role === "leader" ? eq(competitionTeams.captainUserId, actor.id) :
-    scope?.allowedCompetitionIds ? inArray(teamJoinApplications.competitionId, scope.allowedCompetitionIds) : undefined;
+  const access = options.role === "leader" ? eq(competitionTeams.captainUserId, actor.id) : eq(teamJoinApplications.applicantUserId, actor.id);
   if (options.teamId && options.role === "leader") {
     const team = await loadTeamForWrite(options.teamId);
     if (team.captainUserId !== actor.id) denied();
@@ -320,36 +360,43 @@ export async function listTeamApplications(actor: SessionUser, options: { role: 
     query().where(filter).orderBy(desc(teamJoinApplications.createdAt), desc(teamJoinApplications.id)).limit(PAGE_SIZE).offset((options.page - 1) * PAGE_SIZE),
     getDb().select({ total: count() }).from(teamJoinApplications).innerJoin(competitionTeams, eq(competitionTeams.id, teamJoinApplications.teamId)).where(filter),
   ]);
-  return { items: rows.map(applicationDto), total: totals[0].total, page: options.page, pageSize: PAGE_SIZE, enabled: options.competitionId ? isTeamEnrollmentEnabled(options.competitionId) : process.env.TEAM_ENROLLMENT_ENABLED === "true",
-    ...(options.role === "admin" ? { permissionCheckedAt: new Date().toISOString() } : {}) };
+  return { items: rows.map(applicationDto), total: totals[0].total, page: options.page, pageSize: PAGE_SIZE, enabled: options.competitionId ? isTeamEnrollmentEnabled(options.competitionId) : process.env.TEAM_ENROLLMENT_ENABLED === "true" };
 }
 export async function myTeams(actor: SessionUser) {
   if (!actor.id) denied();
   const rows = await getDb().select(summarySelection).from(competitionTeams).innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId))
     .innerJoin(teamMemberships, and(eq(teamMemberships.teamId, competitionTeams.id), eq(teamMemberships.userId, actor.id), eq(teamMemberships.status, "active")))
     .orderBy(desc(competitionTeams.createdAt), desc(competitionTeams.id)).limit(100);
-  const [applications, leaderApplications] = await Promise.all([
+  const [profileComplete, applications, leaderApplications] = await Promise.all([
+    ownProfileComplete(actor),
     listTeamApplications(actor, { role: "applicant", page: 1 }), listTeamApplications(actor, { role: "leader", page: 1 }),
   ]);
-  return { teams: rows.map(summaryDto), applications: applications.items, leaderApplications: leaderApplications.items, enabled: process.env.TEAM_ENROLLMENT_ENABLED === "true" };
+  return { teams: rows.map(summaryDto), profileComplete, applications: applications.items, leaderApplications: leaderApplications.items, enabled: process.env.TEAM_ENROLLMENT_ENABLED === "true" };
 }
 export async function teamDetail(id: string, actor: SessionUser) {
-  const [row] = await getDb().select({ ...summarySelection, captainUserId: competitionTeams.captainUserId }).from(competitionTeams)
+  const [row] = await getDb().select({ ...summarySelection, captainUserId: competitionTeams.captainUserId,
+    registrationDraftCiphertext: competitionTeams.registrationDraftCiphertext, inWindow: openTeamWindow(),
+  }).from(competitionTeams)
     .innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(and(eq(competitionTeams.id, id), publicCompetition())).limit(1);
   if (!row) notFound();
-  const { captainUserId, ...publicRow } = row;
+  const { captainUserId, registrationDraftCiphertext, inWindow, ...publicRow } = row;
   const isCaptain = Boolean(actor.id && actor.id === captainUserId);
   const memberships = actor.id ? await getDb().select({ id: teamMemberships.id }).from(teamMemberships).where(and(eq(teamMemberships.teamId, id), eq(teamMemberships.userId, actor.id), eq(teamMemberships.status, "active"))).limit(1) : [];
   const isMember = Boolean(memberships.length);
-  const canReview = Boolean(getTeamReviewScope(actor).grants.find(grant => grant.scopeType === "global" || grant.competitionId === row.competitionId));
-  const members = isMember || canReview ? await getDb().select({ id: teamMemberships.id, name: users.name, role: teamMemberships.role }).from(teamMemberships)
+  const members = isMember ? await getDb().select({ id: teamMemberships.id, name: users.name, role: teamMemberships.role }).from(teamMemberships)
     .innerJoin(users, eq(users.id, teamMemberships.userId)).where(and(eq(teamMemberships.teamId, id), eq(teamMemberships.status, "active"))).orderBy(teamMemberships.joinedAt, teamMemberships.id).limit(100) : [];
   const applications = actor.id ? (await listTeamApplications(actor, { role: isCaptain ? "leader" : "applicant", teamId: id, page: 1 })).items : [];
   const visibleApplicationIds = applications.map(application => application.id);
-  const logFilter = isCaptain || canReview ? eq(teamActionLogs.teamId, id) :
+  const logFilter = isCaptain ? eq(teamActionLogs.teamId, id) :
     actor.id && visibleApplicationIds.length ? and(eq(teamActionLogs.teamId, id), inArray(teamActionLogs.applicationId, visibleApplicationIds)) : undefined;
   const logs = logFilter ? await getDb().select({ id: teamActionLogs.id, applicationId: teamActionLogs.applicationId, action: teamActionLogs.action,
     fromStatus: teamActionLogs.fromStatus, toStatus: teamActionLogs.toStatus, reason: teamActionLogs.reason, actorName: users.name, createdAt: teamActionLogs.createdAt })
     .from(teamActionLogs).innerJoin(users, eq(users.id, teamActionLogs.actorId)).where(logFilter).orderBy(desc(teamActionLogs.createdAt), desc(teamActionLogs.id)).limit(100) : [];
-  return { team: summaryDto(publicRow), members, isCaptain, isMember, applications, logs: logs.map(entry => ({ ...entry, createdAt: entry.createdAt.toISOString() })), enabled: isTeamEnrollmentEnabled(row.competitionId) };
+  const registrationDraft = isCaptain && registrationDraftCiphertext
+    ? teamRegistrationDraftSchema.parse(decryptTeamDraft(registrationDraftCiphertext)) : undefined;
+  return {
+    team: summaryDto(publicRow), members, isCaptain, isMember, applications, registrationDraft,
+    profileComplete: await ownProfileComplete(actor), inWindow, enabled: isTeamEnrollmentEnabled(row.competitionId),
+    logs: logs.map(entry => ({ ...entry, createdAt: entry.createdAt.toISOString() })),
+  };
 }

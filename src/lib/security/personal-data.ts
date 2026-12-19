@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-type SensitiveFieldKind = "email" | "studentNo" | "phone";
+type SensitiveFieldKind = "email" | "studentNo" | "phone" | "teamDraft";
 type SensitiveSnapshot = Record<string, unknown> | null | undefined;
 
 interface ProtectedSensitiveField {
@@ -123,6 +123,14 @@ function decryptSensitiveValue(kind: SensitiveFieldKind, ciphertext: string | nu
   } catch {
     throw new Error("Unable to decrypt personal data.");
   }
+}
+
+export function encryptTeamDraft(draft: unknown) {
+  return encryptSensitiveValue("teamDraft", JSON.stringify(draft));
+}
+
+export function decryptTeamDraft(ciphertext: string): unknown {
+  return JSON.parse(decryptSensitiveValue("teamDraft", ciphertext)!);
 }
 
 function readSnapshotString(snapshot: SensitiveSnapshot, key: string) {

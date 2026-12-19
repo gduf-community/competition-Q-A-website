@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { applicationAdvisorSchema, MAX_APPLICATION_ADVISORS, teamSubTrackSchema } from "./applications";
 
 export const TEAM_STATUSES = ["recruiting", "closed", "frozen", "dissolved"] as const;
 export const TEAM_APPLICATION_STATUSES = ["pending_leader_review", "rejected_by_leader", "pending_admin_review", "rejected_by_admin", "approved", "cancelled", "expired"] as const;
@@ -23,9 +24,13 @@ const fields = {
   recruitmentText: z.string().trim().max(2000),
   capacity: z.number().int().min(2).max(100),
 };
-export const teamSubTrackSchema = z.string().trim().max(200);
+export const teamRegistrationDraftSchema = z.object({
+  statement: z.string().trim().max(10000),
+  advisors: z.array(applicationAdvisorSchema.strict()).max(MAX_APPLICATION_ADVISORS),
+}).strict();
 export const createTeamSchema = z.object({
   competitionId: z.uuid().transform(value => value.toLowerCase()), selectedSubTrack: teamSubTrackSchema.nullable().optional(), ...fields,
+  registrationDraft: teamRegistrationDraftSchema.optional(),
 }).strict();
 export const teamVersionSchema = z.object({ expectedVersion: z.number().int().positive() }).strict();
 export const updateTeamSchema = z.object({

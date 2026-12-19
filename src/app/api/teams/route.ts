@@ -3,9 +3,9 @@ import { readTeamJson, publicTeamApi, teamApi, teamContext, teamQuery } from "@/
 export function GET(request: Request) {
   return publicTeamApi(request, async request => {
     const query = teamQuery(request);
-    return listTeams({ competitionId: query.competitionId, selectedSubTrack: query.params.has("selectedSubTrack") ? query.params.get("selectedSubTrack")! : undefined, recruiting: query.params.get("recruiting") === "1", page: query.page });
+    return listTeams({ competitionId: query.competitionId, selectedSubTrack: query.params.get("selectedSubTrack")?.trim() || undefined, page: query.page });
   });
 }
 export function POST(request: Request) {
-  return teamApi(request, async (request, actor) => createTeam(await readTeamJson(request), teamContext(request, actor)));
+  return teamApi(request, async (request, actor) => createTeam(await readTeamJson(request, 65_536), teamContext(request, actor)));
 }

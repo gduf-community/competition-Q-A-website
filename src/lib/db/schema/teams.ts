@@ -13,6 +13,7 @@ export const competitionTeams = pgTable("competition_team", {
   captainUserId: uuid("captain_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   name: varchar("name", { length: 80 }).notNull(), description: text("description").notNull(),
   recruitmentText: text("recruitment_text").notNull(), capacity: integer("capacity").notNull(),
+  registrationDraftCiphertext: text("registration_draft_ciphertext"),
   status: text("status").$type<TeamStatus>().default("recruiting").notNull(),
   version: integer("version").default(1).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

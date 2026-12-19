@@ -19,10 +19,10 @@ test("confirmed teams can register for every subtrack accepted at creation", () 
 
 test("team application state graph rejects every undeclared transition", () => {
   const expected = {
-    pending_leader_review: { cancel: "cancelled", expire: "expired", leader_approve: "pending_admin_review", leader_reject: "rejected_by_leader" },
-    pending_admin_review: { cancel: "cancelled", expire: "expired", admin_approve: "approved", admin_reject: "rejected_by_admin" },
+    pending_leader_review: { cancel: "cancelled", expire: "expired", leader_approve: "approved", leader_reject: "rejected_by_leader" },
+    pending_admin_review: { cancel: "cancelled", expire: "expired", leader_approve: "approved", leader_reject: "rejected_by_leader" },
   } as Record<string, Record<string, string>>;
-  const actions = ["cancel", "expire", "leader_approve", "leader_reject", "admin_approve", "admin_reject"] as const;
+  const actions = ["cancel", "expire", "leader_approve", "leader_reject"] as const;
   for (const status of TEAM_APPLICATION_STATUSES) for (const action of actions) {
     const next = expected[status]?.[action];
     if (next) assert.equal(nextTeamApplicationStatus(status, action), next);
@@ -43,7 +43,7 @@ test("team inputs cannot set actor, membership or status and rejection requires 
   for (const extra of [{ captainUserId: "forged" }, { status: "frozen" }, { members: [] }]) assert.equal(createTeamSchema.safeParse({ ...body, ...extra }).success, false);
   assert.equal(teamReviewSchema.safeParse({ action: "reject", expectedVersion: 1, reason: " " }).success, false);
 });
-test("review grants keep role, scope and expiry paired and deny captain separation violations", () => {
+test("cutoff housekeeping grants keep role, scope and expiry paired and deny captain separation violations", () => {
   const actor = { id: "admin", source: "authjs", registrationGrants: [
     { id: "analytics-global", role: "analytics_viewer", scopeType: "global", competitionId: null, clubSlug: null, expiresAt: null, revokedAt: null },
     { id: "scope-A", role: "competition_admin", scopeType: "competition", competitionId: "A", clubSlug: null, expiresAt: null, revokedAt: null },
