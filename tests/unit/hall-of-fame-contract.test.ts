@@ -56,7 +56,7 @@ function assertPublicPortraitUrls(value: unknown, path = "root") {
   }
 }
 
-test("level config keeps order, neutral names and explicit promotion targets", () => {
+test("level config keeps order, confirmed honor names and explicit promotion targets", () => {
   assert.deepEqual([...config.HALL_OF_FAME_LEVEL_ORDER], [1, 2, 3]);
   assert.deepEqual([...config.getAllowedPromotionTargets(1)], [2, 3]);
   assert.deepEqual([...config.getAllowedPromotionTargets(2)], [3]);
@@ -66,12 +66,12 @@ test("level config keeps order, neutral names and explicit promotion targets", (
   for (const level of config.HALL_OF_FAME_LEVEL_ORDER) {
     const meta = config.getHallOfFameLevelMeta(level);
     assert.equal(meta.level, level);
-    assert.equal(meta.policyConfirmed, false);
-    assert.ok(meta.name.length > 0);
+    assert.equal(meta.policyConfirmed, true);
+    assert.equal(meta.shortName, meta.name);
   }
-  assert.equal(config.getHallOfFameLevelMeta(1).name, "一级成员");
-  assert.equal(config.getHallOfFameLevelMeta(2).name, "二级成员");
-  assert.equal(config.getHallOfFameLevelMeta(3).name, "三级成员");
+  assert.equal(config.getHallOfFameLevelMeta(1).name, "天骄");
+  assert.equal(config.getHallOfFameLevelMeta(2).name, "地英");
+  assert.equal(config.getHallOfFameLevelMeta(3).name, "人杰");
   assert.equal(config.HALL_OF_FAME_YEAR_MIN, 1990);
   assert.equal(config.HALL_OF_FAME_YEAR_MAX, 2100);
 });

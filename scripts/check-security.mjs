@@ -278,6 +278,13 @@ const mechanismControls = new Map([
   ["src/server/repositories/application-commands.ts#reviewApplication", ["audit"]],
   ["src/server/repositories/application-commands.ts#bulkReviewApplications", ["audit"]],
   ["src/lib/security/spreadsheet.ts#neutralizeSpreadsheetCell", ["sensitiveData"]],
+  // Explicit messaging projections, Zod contracts and guarded transactions.
+  ...["listing", "paging", "outgoing"].map(symbol =>
+    [`src/app/api/me/messages/[...path]/route.ts#${symbol}`, ["schema"]]),
+  ["src/server/permissions/messaging-permissions.ts#visibleThreads", ["authorization"]],
+  ["src/server/services/messaging-service.ts#inbox", ["responseLimit", "sensitiveData"]],
+  ["src/server/services/messaging-service.ts#describe", ["sensitiveData"]],
+  ["src/server/services/messaging-service.ts#send", ["authorization", "audit", "stateMachine"]],
 ]);
 const code = /\.(?:[cm]?[jt]sx?)$/;
 const sha256 = value => createHash("sha256").update(value).digest("hex");
@@ -471,8 +478,12 @@ export function sourceGraph(files) {
               const previous = found.get(predicateRef) ?? new Set();
               if (isRejectingPredicateGuard(current)) previous.add("authorization");
               found.set(predicateRef, previous);
-            } else if (predicateRef === "src/lib/security/application-json.ts#readApplicationJson") {
-              const caps = new Set(consumesResponseDenial(current, sourceModule) ? ["bodyLimit"] : []);
+            } else if (predicateRef === "src/lib/security/application-json.ts#readApplicationJson" ||
+                       predicateRef === "src/lib/security/application-json.ts#readLimitedJson") {
+              const limit = current.arguments[2];
+              const bounded = predicateRef.endsWith("#readApplicationJson") ||
+                (limit && ts.isNumericLiteral(limit) && Number(limit.text) > 0 && Number(limit.text) <= 16_384);
+              const caps = new Set(bounded && consumesResponseDenial(current, sourceModule) ? ["bodyLimit"] : []);
               const previous = found.get(predicateRef);
               found.set(predicateRef, previous ? new Set([...previous].filter(control => caps.has(control))) : caps);
             } else if (predicateRef === "src/lib/auth/session.ts#getSessionUser") {

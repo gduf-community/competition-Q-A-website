@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { competitions } from "./competitions";
 import { users } from "./users";
 import { roleAssignments } from "./auth";
@@ -14,6 +14,7 @@ export const competitionTeams = pgTable("competition_team", {
   name: varchar("name", { length: 80 }).notNull(), description: text("description").notNull(),
   recruitmentText: text("recruitment_text").notNull(), capacity: integer("capacity").notNull(),
   registrationDraftCiphertext: text("registration_draft_ciphertext"),
+  acceptsMessages: boolean("accepts_messages").default(true).notNull(),
   status: text("status").$type<TeamStatus>().default("recruiting").notNull(),
   version: integer("version").default(1).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

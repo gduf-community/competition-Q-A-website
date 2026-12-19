@@ -513,6 +513,20 @@ test("a session reader cannot prove authentication or current permissions", () =
   }
 });
 
+test("messaging body evidence requires a positive literal limit up to 16 KiB and a returned rejection", () => {
+  const file = "src/lib/security/application-json.ts";
+  for (const [limit, denial, accepted] of [
+    ["16_384", "return input", true], ["16385", "return input", false],
+    ["0", "return input", false], ["request.limit", "return input", false], ["1024", "continueWork()", false],
+  ]) {
+    const { files } = fixture(`import {readLimitedJson} from "@/lib/security/application-json";
+      export async function POST(request) { const input = await readLimitedJson(request, "msg", ${limit});
+        if(input instanceof Response) ${denial}; return new Response("ok"); }`);
+    files.set(file, "export async function readLimitedJson(){return new Response(null,{status:413});}");
+    assert.equal(!!sourceGraph(files).witnesses(entry, "POST").get(file + "#readLimitedJson")?.has("bodyLimit"), accepted);
+  }
+});
+
 test("registration JSON evidence requires an awaited result and an immediate returned Response denial", () => {
   const reader = "src/lib/security/application-json.ts#readApplicationJson";
   for (const [body, accepted] of [

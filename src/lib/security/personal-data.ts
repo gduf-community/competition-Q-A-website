@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-type SensitiveFieldKind = "email" | "studentNo" | "phone" | "teamDraft";
+type SensitiveFieldKind = "email" | "studentNo" | "phone" | "teamDraft" | "message" | "messageReport";
 type SensitiveSnapshot = Record<string, unknown> | null | undefined;
 
 interface ProtectedSensitiveField {
@@ -123,6 +123,20 @@ function decryptSensitiveValue(kind: SensitiveFieldKind, ciphertext: string | nu
   } catch {
     throw new Error("Unable to decrypt personal data.");
   }
+}
+
+export function protectMessage(value: string, kind: "message" | "messageReport" = "message") {
+  // New private messages must never fall back to the authentication secret.
+  if (process.env.NODE_ENV === "production" && !process.env.PERSONAL_DATA_ENCRYPTION_KEY_ID?.trim()) {
+    throw new Error("A versioned personal data key is required for messaging.");
+  }
+  return encryptSensitiveValue(kind, value);
+}
+
+export function readProtectedMessage(ciphertext: string, kind: "message" | "messageReport" = "message") {
+  const text = decryptSensitiveValue(kind, ciphertext);
+  if (text === null) throw new Error("Missing message ciphertext.");
+  return text;
 }
 
 export function encryptTeamDraft(draft: unknown) {

@@ -87,6 +87,7 @@ export function buildSecurityAlerts(events: SecurityEventRecord[], recentActions
 
   const loginFailByIp = new Map<string, GroupAggregate>();
   const permissionDeniedByUserOrIp = new Map<string, GroupAggregate>();
+  const messageLimits = new Map<string, GroupAggregate>();
   const uploadRejectedByUser = new Map<string, GroupAggregate>();
   const suspiciousPathByIp = new Map<string, GroupAggregate>();
 
@@ -114,6 +115,10 @@ export function buildSecurityAlerts(events: SecurityEventRecord[], recentActions
           event,
         );
       }
+    }
+
+    if (event.eventType === "messaging.rate_limited" && event.userId && event.source === "app") {
+      addGroupEvent(messageLimits, event.userId, "user", event.userId, event);
     }
 
     if (event.eventType === "security.upload_rejected" && event.userId) {
@@ -188,6 +193,19 @@ export function buildSecurityAlerts(events: SecurityEventRecord[], recentActions
         group.firstSeenAt,
         TEN_MINUTES_MS,
       ),
+    });
+  }
+
+  for (const group of messageLimits.values()) {
+    if (group.count < 10) continue;
+    generatedAlerts.push({
+      alertType: "messaging_abuse", severity: "medium", ruleId: "MESSAGING_LIMIT_BURST",
+      targetType: "user", targetValue: group.targetValue,
+      summary: `同一用户在 10 分钟内触发私聊限流 ${group.count} 次`,
+      suggestedAction: "review_user", eventCount: group.count,
+      firstSeenAt: group.firstSeenAt, lastSeenAt: group.lastSeenAt,
+      evidence: { threshold: 10, windowMinutes: 10, samples: group.evidence },
+      fingerprint: buildFingerprint("MESSAGING_LIMIT_BURST", "user", group.targetValue, group.firstSeenAt, TEN_MINUTES_MS),
     });
   }
 
@@ -338,6 +356,7 @@ export async function processSecurityRuleBatch(now = new Date()) {
       if (event.eventType === "auth.login.failed" || event.eventType === "request.suspicious_path" ||
         SENSITIVE_PATH_PATTERNS.some(pattern => event.path?.toLowerCase().includes(pattern))) add("ip", event.ip);
       if (event.eventType === "security.permission_denied") add(event.userId ? "user" : "ip", event.userId ?? event.ip);
+      if (event.eventType === "messaging.rate_limited" && event.source === "app") add("user", event.userId);
       if (event.eventType === "security.upload_rejected" || event.eventType === "security.client.sensitive_action_debug_context") add("user", event.userId);
     }
     for (const action of pendingActions) add("user", action.createdBy);
