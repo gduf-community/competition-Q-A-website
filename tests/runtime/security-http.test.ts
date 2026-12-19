@@ -3033,8 +3033,10 @@ test("layered awards HTTP reconciles years, filters, bounded pages and revocatio
           const response = await request(route, { headers: cookie ? { cookie } : {} });
           assert.equal(response.status, 200);
           const html = await response.text();
-          const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-          assert.ok(main.includes(title)); assert.doesNotMatch(main, /<img\b/);
+          // A streamed loading fallback may have its own <main> before the resolved gallery.
+          const mains = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "").match(/<main\b[^>]*>[\s\S]*?<\/main>/gi) ?? [];
+          assert.ok(mains.some(main => main.includes(title)), route);
+          for (const main of mains) assert.doesNotMatch(main, /<img\b/);
         }
       }
       for (const route of ["/api/awards/years", "/api/awards/years/2030", base]) assert.equal((await request(route)).status, 404, "SSR access must not grant browser JSON capabilities");
