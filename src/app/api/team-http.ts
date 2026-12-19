@@ -30,7 +30,7 @@ export function teamId(value: string) { return z.uuid().parse(value).toLowerCase
 export function teamContext(request: Request, actor: SessionUser) {
   return { actor, idempotencyKey: request.headers.get("Idempotency-Key") ?? "", requestId: randomUUID() };
 }
-export async function readTeamJson(request: Request) {
+export async function readTeamJson(request: Request, maxBytes = 16_384) {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new TeamError("INVALID_INPUT", "请求须为 JSON。", 422);
   const reader = request.body?.getReader();
   if (!reader) throw new TeamError("INVALID_INPUT", "请求体不能为空。", 422);
@@ -41,7 +41,7 @@ export async function readTeamJson(request: Request) {
       const part = await reader.read();
       if (part.done) break;
       length += part.value.byteLength;
-      if (length > 16_384) { await reader.cancel(); throw new TeamError("INVALID_INPUT", "请求内容过长。", 422); }
+      if (length > maxBytes) { await reader.cancel(); throw new TeamError("INVALID_INPUT", "请求内容过长。", 422); }
       chunks.push(part.value);
     }
   } finally { reader.releaseLock(); }

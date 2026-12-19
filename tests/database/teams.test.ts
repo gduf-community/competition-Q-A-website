@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
-import { createTeam, commandTeam, reviewTeamApplication, teamDetail, listTeams, listTeamApplications, expireTeamApplicationsForCompetition } from "@/server/repositories/team-repository";
+import { createTeam, commandTeam, reviewTeamApplication, teamDetail, listTeams, myTeams, teamCompetitionOptions, listTeamApplications, expireTeamApplicationsForCompetition } from "@/server/repositories/team-repository";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 import { TeamError } from "@/lib/team-policy";
 
@@ -40,7 +40,8 @@ after(async () => {
 });
 async function user(name = "合成学生") {
   const id = randomUUID();
-  await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [id, name, id + "@example.invalid"]);
+  await pool.query(`INSERT INTO "user"(id,name,email,student_no,college,major,grade,phone)
+    VALUES($1,$2,$3,$4,'合成学院','数学','2026','13800001000')`, [id, name, id + "@example.invalid", id.replaceAll("-", "").slice(0, 9)]);
   return (await resolveCurrentSessionUser(id))!;
 }
 function context(actor: SessionUser, key = randomUUID()) { return { actor, idempotencyKey: key, requestId: randomUUID() }; }
@@ -85,27 +86,25 @@ test("create and join replay twenty times have one durable effect and mismatched
 test("twenty approvals for one final seat create exactly one confirmed member", async () => {
   const f = await fixture(2);
   const candidates = await Promise.all(Array.from({ length: 20 }, () => apply(f)));
-  await Promise.all(candidates.map(value => leaderApprove(f, value.application.applicationId!)));
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE team_id=$1 AND status='active'", [f.team.teamId])).rows[0].n, 1);
-  const results = await Promise.allSettled(candidates.map(value => reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin))));
+  const results = await Promise.allSettled(candidates.map(value => reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain))));
   assert.equal(results.filter(value => value.status === "fulfilled").length, 1);
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE team_id=$1 AND status='active'", [f.team.teamId])).rows[0].n, 2);
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_join_application WHERE team_id=$1 AND status='approved'", [f.team.teamId])).rows[0].n, 1);
-  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE team_id=$1 AND action='admin_approve'", [f.team.teamId])).rows[0].n, 1);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE team_id=$1 AND action='leader_approve'", [f.team.teamId])).rows[0].n, 1);
 });
-test("twenty retries of one administrator decision produce a single membership, log and applicant notification", async () => {
+test("twenty retries of one captain decision produce a single membership, log and applicant notification", async () => {
   const f = await fixture();
   const candidate = await apply(f);
   const id = candidate.application.applicationId!;
-  await leaderApprove(f, id);
   const key = randomUUID();
   const retries = await Promise.all(Array.from({ length: 20 }, () =>
-    reviewTeamApplication(id, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin, key))));
+    reviewTeamApplication(id, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain, key))));
   assert.ok(retries[0].membershipId);
   for (const receipt of retries) assert.deepEqual(receipt, retries[0]);
   const effects = await pool.query(`SELECT
     (SELECT count(*)::int FROM team_membership WHERE origin_application_id=$1) AS memberships,
-    (SELECT count(*)::int FROM team_action_log WHERE application_id=$1 AND action='admin_approve') AS approvals,
+    (SELECT count(*)::int FROM team_action_log WHERE application_id=$1 AND action='leader_approve') AS approvals,
     (SELECT count(*)::int FROM team_notification_outbox WHERE application_id=$1 AND user_id=$2 AND event_type='team.application.approved') AS notices`,
     [id, candidate.actor.id]);
   assert.deepEqual(effects.rows, [{ memberships: 1, approvals: 1, notices: 1 }]);
@@ -113,29 +112,42 @@ test("twenty retries of one administrator decision produce a single membership, 
 
 test("cancel and final approval race produces one terminal effect", async () => {
   const f = await fixture();
-  const value = await apply(f); await leaderApprove(f, value.application.applicationId!);
+  const value = await apply(f);
   const results = await Promise.allSettled([
-    reviewTeamApplication(value.application.applicationId!, "cancel", { expectedVersion: 2 }, context(value.actor)),
-    reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin)),
+    reviewTeamApplication(value.application.applicationId!, "cancel", { expectedVersion: 1 }, context(value.actor)),
+    reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)),
   ]);
   assert.equal(results.filter(value => value.status === "fulfilled").length, 1);
   const row = (await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0];
   assert.ok(["approved", "cancelled"].includes(row.status));
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].n, row.status === "approved" ? 1 : 0);
 });
-test("deny cross-team, cross-scope, self review, skip-first-review and revoked replay", async () => {
+test("only the current captain can review and read the full team queue", async () => {
   const f = await fixture(3); const other = await fixture(); const value = await apply(f);
-  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(other.captain)), code("FORBIDDEN"));
-  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 1, action: "approve" }, context(f.admin)), code("STATE_CONFLICT"));
-  await leaderApprove(f, value.application.applicationId!);
-  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(other.admin)), code("FORBIDDEN"));
-  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type,competition_id) VALUES($1,'competition_admin','competition',$2)", [value.actor.id, f.competitionId]);
-  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(value.actor)), code("FORBIDDEN"));
+  const id = value.application.applicationId!;
+  const approve = { expectedVersion: 1, action: "approve" };
+  for (const actor of [other.captain, f.admin, other.admin, value.actor]) {
+    await assert.rejects(reviewTeamApplication(id, "leader", approve, context(actor)), code("FORBIDDEN"));
+    await assert.rejects(listTeamApplications(actor, { role: "leader", teamId: f.team.teamId, page: 1 }), code("FORBIDDEN"));
+  }
   const key = randomUUID();
-  await reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin, key));
-  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE id=$1", [f.grantId]);
-  await assert.rejects(reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin, key)), code("FORBIDDEN"));
-  await assert.rejects(listTeamApplications(other.admin, { role: "admin", competitionId: f.competitionId, page: 1 }), code("FORBIDDEN"));
+  const decision = await reviewTeamApplication(id, "leader", approve, context(f.captain, key));
+  assert.equal(decision.status, "approved");
+  assert.ok(decision.membershipId);
+  const adminDetail = await teamDetail(f.team.teamId, f.admin);
+  assert.deepEqual([adminDetail.members, adminDetail.applications, adminDetail.logs], [[], [], []]);
+  await pool.query('UPDATE "user" SET status=$2 WHERE id=$1', [f.captain.id, "disabled"]);
+  await assert.rejects(reviewTeamApplication(id, "leader", approve, context(f.captain, key)), code("FORBIDDEN"));
+});
+test("legacy pending second reviews return to the captain without automatically adding anyone", async () => {
+  const f = await fixture(3);
+  for (const action of ["reject", "approve"]) {
+    const value = await commandTeam(f.team.teamId, "join", { expectedVersion: 1, message: "旧申请" }, context(await user()));
+    await pool.query("UPDATE team_join_application SET status='pending_admin_review',version=2 WHERE id=$1", [value.applicationId]);
+    const result = await reviewTeamApplication(value.applicationId!, "leader", { expectedVersion: 2, action, reason: "队长决定" }, context(f.captain));
+    assert.equal(result.status, action === "approve" ? "approved" : "rejected_by_leader");
+    assert.equal(Boolean(result.membershipId), action === "approve");
+  }
 });
 test("rejected attempts stay immutable and ordinary members cannot read another applicant review", async () => {
   const f = await fixture(3);
@@ -145,7 +157,6 @@ test("rejected attempts stay immutable and ordinary members cannot read another 
   assert.notEqual(second.application.applicationId, first.application.applicationId);
   assert.deepEqual((await pool.query("SELECT attempt_no,status FROM team_join_application WHERE applicant_user_id=$1 ORDER BY attempt_no", [first.actor.id])).rows, [{ attempt_no: 1, status: "rejected_by_leader" }, { attempt_no: 2, status: "pending_leader_review" }]);
   const accepted = await apply(f); await leaderApprove(f, accepted.application.applicationId!);
-  await reviewTeamApplication(accepted.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin));
   const detail = await teamDetail(f.team.teamId, accepted.actor);
   assert.ok(detail.logs.every(log => log.applicationId === accepted.application.applicationId));
   assert.ok(!JSON.stringify(detail).includes("只给申请人的原因"));
@@ -154,22 +165,22 @@ test("rejected attempts stay immutable and ordinary members cannot read another 
   assert.deepEqual(publicDetail.members, []); assert.deepEqual(publicDetail.applications, []); assert.deepEqual(publicDetail.logs, []);
 });
 test("log or outbox failure rolls back the complete approval", async () => {
-  const f = await fixture(); const value = await apply(f); await leaderApprove(f, value.application.applicationId!);
+  const f = await fixture(); const value = await apply(f);
   await pool.query("CREATE OR REPLACE FUNCTION fail_team_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$; CREATE TRIGGER synthetic_fail BEFORE INSERT ON team_notification_outbox FOR EACH ROW EXECUTE FUNCTION fail_team_outbox()");
-  try { await assert.rejects(reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin))); }
+  try { await assert.rejects(reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain))); }
   finally { await pool.query("DROP TRIGGER synthetic_fail ON team_notification_outbox; DROP FUNCTION fail_team_outbox()"); }
-  assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0].status, "pending_admin_review");
+  assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0].status, "pending_leader_review");
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].n, 0);
-  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE application_id=$1 AND action='admin_approve'", [value.application.applicationId])).rows[0].n, 0);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE application_id=$1 AND action='leader_approve'", [value.application.applicationId])).rows[0].n, 0);
 });
 test("waiting on team lock cannot approve after hard cutoff and captain cannot leave", async () => {
-  const f = await fixture(); const value = await apply(f); await leaderApprove(f, value.application.applicationId!);
+  const f = await fixture(); const value = await apply(f);
   await assert.rejects(commandTeam(f.team.teamId, "leave", { expectedVersion: 1 }, context(f.captain)), code("CAPTAIN_TRANSFER_REQUIRED"));
   await pool.query("UPDATE competition SET registration_end_at=clock_timestamp()+interval '0.8 seconds' WHERE id=$1", [f.competitionId]);
   const holder = await pool.connect();
   try {
     await holder.query("BEGIN"); await holder.query("SELECT id FROM competition_team WHERE id=$1 FOR UPDATE", [f.team.teamId]);
-    const pending = reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin));
+    const pending = reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain));
     await holder.query("SELECT pg_sleep(1.0)"); await holder.query("COMMIT");
     await assert.rejects(pending, code("REGISTRATION_CLOSED"));
   } finally { await holder.query("ROLLBACK"); holder.release(); }
@@ -189,10 +200,10 @@ test("same applicant with different command keys has at most one pending applica
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_join_application WHERE scope_key=$1 AND applicant_user_id=$2 AND status IN ('pending_leader_review','pending_admin_review')", [f.competitionId + ":", applicant.id])).rows[0].n, 1);
 });
 test("dissolve and final approval serialize to either expired empty team or a confirmed member", async () => {
-  const f = await fixture(); const value = await apply(f); await leaderApprove(f, value.application.applicationId!);
+  const f = await fixture(); const value = await apply(f);
   const results = await Promise.allSettled([
     commandTeam(f.team.teamId, "dissolve", { expectedVersion: 1 }, context(f.captain)),
-    reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin)),
+    reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)),
   ]);
   assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
   const team = (await pool.query("SELECT status FROM competition_team WHERE id=$1", [f.team.teamId])).rows[0];
@@ -212,13 +223,12 @@ test("subtracks remain independent while one scope keeps one confirmed membershi
   const requests = await Promise.all(teams.map(team => commandTeam(team.teamId, "join", { expectedVersion: 1, message: "分赛道申请" }, context(student))));
   for (let index = 0; index < requests.length; index++) {
     await reviewTeamApplication(requests[index].applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(captain));
-    await reviewTeamApplication(requests[index].applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin));
   }
   assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE user_id=$1 AND status='active'", [student.id])).rows[0].n, 2);
 });
 test("leave keeps approval history and permits a new attempt only while mutable", async () => {
-  const f = await fixture(3); const value = await apply(f); await leaderApprove(f, value.application.applicationId!);
-  await reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin));
+  const f = await fixture(3); const value = await apply(f);
+  await leaderApprove(f, value.application.applicationId!);
   const left = await commandTeam(f.team.teamId, "leave", { expectedVersion: 2 }, context(value.actor));
   assert.equal(left.teamVersion, 3);
   assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0].status, "approved");
@@ -235,7 +245,7 @@ test("explicit cutoff cleanup requires current scoped actor, expires pending and
   const expired = await expireTeamApplicationsForCompetition(f.competitionId, context(f.admin));
   assert.deepEqual(expired.expired, [value.application.applicationId]);
   const log = (await pool.query("SELECT effective_grant_id,reason FROM team_action_log WHERE application_id=$1 AND action='expire'", [value.application.applicationId])).rows[0];
-  assert.equal(log.effective_grant_id, f.grantId); assert.match(log.reason, /team-v1/);
+  assert.equal(log.effective_grant_id, f.grantId); assert.match(log.reason, /team-v2/);
   assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0].status, "expired");
 });
 test("disabling enrollment preserves public/private reads while every new write fails closed", async () => {
@@ -244,12 +254,12 @@ test("disabling enrollment preserves public/private reads while every new write 
   try {
     assert.equal((await teamDetail(f.team.teamId, f.captain)).team.id, f.team.teamId);
     assert.equal((await teamDetail(f.team.teamId, f.captain)).enabled, false);
+    assert.equal((await listTeams({ page: 1 })).total, 0);
     await assert.rejects(createTeam(f.body, context(await user())), code("SERVICE_UNAVAILABLE"));
     await assert.rejects(commandTeam(f.team.teamId, "join", { expectedVersion: 1, message: "" }, context(await user())), code("SERVICE_UNAVAILABLE"));
     await assert.rejects(commandTeam(f.team.teamId, "dissolve", { expectedVersion: 1 }, context(f.captain)), code("SERVICE_UNAVAILABLE"));
     await assert.rejects(reviewTeamApplication(value.application.applicationId!, "cancel", { expectedVersion: 1 }, context(value.actor)), code("SERVICE_UNAVAILABLE"));
     await assert.rejects(reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)), code("SERVICE_UNAVAILABLE"));
-    await assert.rejects(reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 1, action: "approve" }, context(f.admin)), code("SERVICE_UNAVAILABLE"));
   } finally { process.env.TEAM_ENROLLMENT_ENABLED = "true"; }
 });
 
@@ -271,15 +281,15 @@ test("cutoff housekeeping CLI defaults to read only and applies only for explici
   assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0].status, "expired");
 });
 
-test("a reviewer disabled while waiting on team lock cannot use its earlier session snapshot", async () => {
-  const f = await fixture(); const value = await apply(f); await leaderApprove(f, value.application.applicationId!);
+test("a captain disabled while waiting on team lock cannot use its earlier session snapshot", async () => {
+  const f = await fixture(); const value = await apply(f);
   const holder = await pool.connect();
   try {
     await holder.query("BEGIN"); await holder.query("SELECT id FROM competition_team WHERE id=$1 FOR UPDATE", [f.team.teamId]);
-    const pending = reviewTeamApplication(value.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin)).then(
+    const pending = reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)).then(
       () => null, error => error,
     );
-    await pool.query('UPDATE "user" SET status=$2 WHERE id=$1', [f.admin.id, "disabled"]);
+    await pool.query('UPDATE "user" SET status=$2 WHERE id=$1', [f.captain.id, "disabled"]);
     await holder.query("COMMIT");
     const result = await pending;
     assert.equal(result instanceof TeamError && result.code, "FORBIDDEN");
@@ -319,13 +329,11 @@ test("team creation rejects individual mode, unopened or expired windows, unknow
 test("shrinking capacity and final approval cannot leave more active members than available seats", async () => {
   const f = await fixture(3);
   const existing = await apply(f); await leaderApprove(f, existing.application.applicationId!);
-  await reviewTeamApplication(existing.application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin));
   const applicant = await user();
   const application = await commandTeam(f.team.teamId, "join", { expectedVersion: 2, message: "竞争剩余名额" }, context(applicant));
-  await leaderApprove(f, application.applicationId!);
   const outcomes = await Promise.allSettled([
     commandTeam(f.team.teamId, "update", { expectedVersion: 2, name: f.body.name, description: f.body.description, recruitmentText: f.body.recruitmentText, capacity: 2 }, context(f.captain)),
-    reviewTeamApplication(application.applicationId!, "admin", { expectedVersion: 2, action: "approve" }, context(f.admin)),
+    reviewTeamApplication(application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)),
   ]);
   assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
   const team = (await pool.query("SELECT capacity,version FROM competition_team WHERE id=$1", [f.team.teamId])).rows[0];
@@ -337,22 +345,20 @@ test("shrinking capacity and final approval cannot leave more active members tha
     assert.equal(members, 3); assert.equal(team.capacity, 3);
     await assert.rejects(commandTeam(f.team.teamId, "update", { expectedVersion: 3, name: f.body.name, description: "", recruitmentText: "", capacity: 2 }, context(f.captain)), code("INVALID_CAPACITY"));
   } else {
-    assert.equal(status, "pending_admin_review"); assert.equal(members, 2); assert.equal(team.capacity, 2);
+    assert.equal(status, "pending_leader_review"); assert.equal(members, 2); assert.equal(team.capacity, 2);
   }
 });
 
-test("leader approval and applicant cancellation have one winning state transition without membership", async () => {
-  const f = await fixture(); const value = await apply(f);
-  const outcomes = await Promise.allSettled([
-    reviewTeamApplication(value.application.applicationId!, "leader", { expectedVersion: 1, action: "approve" }, context(f.captain)),
-    reviewTeamApplication(value.application.applicationId!, "cancel", { expectedVersion: 1 }, context(value.actor)),
-  ]);
-  assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
-  const application = (await pool.query("SELECT status,version FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0];
-  assert.ok(["pending_admin_review", "cancelled"].includes(application.status));
-  assert.equal(application.version, 2);
-  assert.equal((await pool.query("SELECT count(*)::int n FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].n, 0);
-  assert.equal((await pool.query("SELECT count(*)::int n FROM team_action_log WHERE application_id=$1 AND action IN ('leader_approve','cancel')", [value.application.applicationId])).rows[0].n, 1);
+test("incomplete profiles cannot create, apply or be confirmed, but rejection still works", async () => {
+  const f = await fixture(); const applicant = await user();
+  await pool.query('UPDATE "user" SET phone=NULL WHERE id=$1', [applicant.id]);
+  await assert.rejects(createTeam(f.body, context(applicant)), code("PROFILE_INCOMPLETE"));
+  await assert.rejects(apply(f, applicant), code("PROFILE_INCOMPLETE"));
+  await pool.query('UPDATE "user" SET phone=$2 WHERE id=$1', [applicant.id, "13800000001"]);
+  const { application } = await apply(f, applicant);
+  await pool.query('UPDATE "user" SET student_no=NULL WHERE id=$1', [applicant.id]);
+  await assert.rejects(leaderApprove(f, application.applicationId!), code("PROFILE_INCOMPLETE"));
+  await reviewTeamApplication(application.applicationId!, "leader", { expectedVersion: 1, action: "reject", reason: "资料不全" }, context(f.captain));
 });
 
 test("another student cannot cancel and an administrator cannot impersonate the current captain", async () => {
@@ -381,7 +387,7 @@ test("one applicant racing two teams in the same scope enters exactly one leader
 test("recruitment orders recent edits first with a stable team ID tie breaker", async () => {
   const f = await fixture();
   const second = await createTeam(f.body, context(await user()));
-  const query = { competitionId: f.competitionId, recruiting: true, page: 1 };
+  const query = { competitionId: f.competitionId, page: 1 };
   await pool.query("UPDATE competition_team SET updated_at=now() - interval '1 hour' WHERE competition_id=$1", [f.competitionId]);
   const tied = await listTeams(query);
   assert.deepEqual(tied.items.map(team => team.id), [f.team.teamId, second.teamId].sort().reverse());
@@ -390,4 +396,54 @@ test("recruitment orders recent edits first with a stable team ID tie breaker", 
   }, context(f.captain));
   const result = await listTeams(query);
   assert.deepEqual(result.items.map(team => team.id), [f.team.teamId, second.teamId]);
+});
+
+test("registration draft respects advisor limits, stays encrypted and private, and clears on dissolution", async () => {
+  const f = await fixture(); const captain = await user();
+  await pool.query("UPDATE competition SET advisors_required=true,max_advisors=1 WHERE id=$1", [f.competitionId]);
+  const option = (await teamCompetitionOptions()).items.find(item => item.id === f.competitionId)!;
+  assert.ok(option.advisorsRequired); assert.equal(option.maxAdvisors, 1);
+  const advisor = { name: "合成导师", college: "测试学院", major: "数学", phone: "13800001009", email: "teacher@example.invalid" };
+  await assert.rejects(createTeam(f.body, context(captain)), code("INVALID_ADVISORS"));
+  await assert.rejects(createTeam({ ...f.body, registrationDraft: { statement: "", advisors: [advisor, advisor] } }, context(captain)), code("INVALID_ADVISORS"));
+  const registrationDraft = { statement: "未公开的说明", advisors: [advisor] };
+  const team = await createTeam({ ...f.body, registrationDraft }, context(captain));
+  const stored = async () => (await pool.query("SELECT registration_draft_ciphertext FROM competition_team WHERE id=$1", [team.teamId])).rows[0].registration_draft_ciphertext;
+  assert.ok(await stored());
+  assert.doesNotMatch(await stored(), /未公开的说明|合成导师|13800001009|teacher@/);
+  const detail = await teamDetail(team.teamId, captain);
+  assert.deepEqual(detail.registrationDraft, registrationDraft);
+  for (const data of [team, detail.team, await teamDetail(team.teamId, f.admin), await myTeams(captain), await listTeams({competitionId: f.competitionId, page: 1})])
+    assert.doesNotMatch(JSON.stringify(data), /registrationDraft|未公开的说明|合成导师|13800001009|teacher@/);
+  await commandTeam(team.teamId, "dissolve", { expectedVersion: 1 }, context(captain));
+  assert.equal(await stored(), null);
+});
+
+test("lobby count and pagination include only enabled open teams with a free seat", async () => {
+  const f = await fixture();
+  const list = () => listTeams({ competitionId: f.competitionId, page: 1 });
+  const value = await apply(f);
+  assert.equal((await list()).total, 1);
+  await leaderApprove(f, value.application.applicationId!);
+  assert.equal((await list()).total, 0);
+  assert.equal((await myTeams(value.actor)).teams.length, 1);
+  await commandTeam(f.team.teamId, "leave", { expectedVersion: 2 }, context(value.actor));
+  assert.equal((await list()).total, 1);
+  const second = await createTeam(f.body, context(await user()));
+  const { name, description, recruitmentText, capacity } = f.body;
+  await commandTeam(f.team.teamId, "update", { name, description, recruitmentText, capacity, expectedVersion: 3, status: "closed" }, context(f.captain));
+  assert.equal((await list()).total, 1);
+  await commandTeam(f.team.teamId, "dissolve", { expectedVersion: 4 }, context(f.captain));
+  assert.equal((await list()).total, 1);
+  const frozen = await createTeam(f.body, context(await user()));
+  await pool.query("UPDATE competition_team SET status='frozen' WHERE id=$1", [frozen.teamId]);
+  {
+    const page = await list();
+    assert.deepEqual(page.items.map(item => item.id), [second.teamId]);
+    assert.equal(page.total, 1);
+  }
+  for (const change of ["registration_start_at=now()+interval '1 hour'", "registration_start_at=null, registration_end_at=now()", "registration_end_at=null, status='finished'"]) {
+    await pool.query("UPDATE competition SET " + change + " WHERE id=$1", [f.competitionId]);
+    assert.equal((await list()).total, 0);
+  }
 });

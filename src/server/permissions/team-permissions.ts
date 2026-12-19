@@ -12,6 +12,6 @@ export function getTeamReviewScope(actor: Pick<SessionUser, "id" | "source" | "r
 }
 export function assertCanReviewTeam(actor: Pick<SessionUser, "id" | "source" | "registrationGrants">, competitionId: string, captainUserId?: string, now = new Date()) {
   const grant = getTeamReviewScope(actor, now).grants.find(grant => grant.scopeType === "global" || grant.competitionId === competitionId);
-  if (!grant || actor.id === captainUserId) throw new TeamError("FORBIDDEN", "无权复审该队伍申请。", 403);
+  if (!grant || actor.id === captainUserId) throw new TeamError("FORBIDDEN", "无权执行组队截止收尾。", 403);
   return grant;
 }

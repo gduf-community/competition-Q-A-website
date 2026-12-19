@@ -4036,7 +4036,7 @@ if (process.env.TEST_TEAM_BROWSER_FIXTURE) test("team browser verification fixtu
   }), { flag: "wx", mode: 0o600 });
 });
 
-test("team HTTP: two reviews, private inbox and immutable registration through export", async () => {
+test("team HTTP: captain approval, private inbox and immutable registration through export", async () => {
   const password = await teamHttpFixture();
   const captain = await phaseOneLogin("team-captain@example.invalid", password);
   const member = await phaseOneLogin("team-member@example.invalid", password);
@@ -4051,7 +4051,8 @@ test("team HTTP: two reviews, private inbox and immutable registration through e
     return response.json();
   }
   assert.equal((await read("/api/me/team-notifications")).status, 401);
-  const create = { competitionId: teamCompetitionId, name: "星河队", description: "数学", recruitmentText: "邀请同学组队", capacity: 3 };
+  const registrationDraft = { statement: "报名专用说明", advisors: [{ name: "合成导师", college: "测试学院", major: "数学", phone: "13800001111", email: "advisor@example.invalid" }] };
+  const create = { competitionId: teamCompetitionId, registrationDraft, name: "星河队", description: "数学", recruitmentText: "邀请同学组队", capacity: 3 };
   const key = randomUUID();
   const team = await result(await command("/api/teams", captain, create, key));
   assert.deepEqual(await result(await command("/api/teams", captain, create, key)), team);
@@ -4067,20 +4068,24 @@ test("team HTTP: two reviews, private inbox and immutable registration through e
   const leaderRoute = "/api/team-applications/" + application.applicationId + "/leader-review";
   const approve = { action: "approve", expectedVersion: application.version };
   await result(await command(leaderRoute, member, approve), 403);
-  await result(await command(reviewRoute, reviewer, approve), 409);
-  const first = await result(await command(leaderRoute, captain, approve));
-  assert.equal(first.status, "pending_admin_review");
-  assert.equal((await result(await read(route, captain))).team.memberCount, 1);
-  // Personal actions in detail cannot target the admin queue's applicants.
-  assert.deepEqual((await result(await read(route, reviewer))).applications, []);
-  const queue = await result(await read("/api/admin/team-applications?competitionId=" + teamCompetitionId, reviewer));
-  assert.equal(queue.items[0].id, application.applicationId);
-  await result(await command(reviewRoute, member, { ...approve, expectedVersion: first.version }), 403);
-  await result(await command(reviewRoute, reviewer, { action: "reject", expectedVersion: first.version }), 422);
+  await result(await command(leaderRoute, reviewer, approve), 403);
+  assert.ok([403, 404].includes((await command(reviewRoute, reviewer, approve)).status));
+  assert.ok([403, 404].includes((await read("/api/admin/team-applications", reviewer)).status));
+  const captainDetail = await result(await read(route, captain));
+  assert.deepEqual(captainDetail.registrationDraft, registrationDraft);
+  for (const cookie of ["", reviewer, member]) {
+    const detail = await result(await read(route, cookie));
+    assert.doesNotMatch(JSON.stringify(detail), /registrationDraft|报名专用说明|合成导师|advisor@/);
+    assert.equal(detail.members.length, 0);
+    if (cookie !== member) assert.deepEqual([detail.applications, detail.logs], [[], []]);
+  }
+  await result(await command(leaderRoute, captain, { action: "reject", expectedVersion: application.version }), 422);
   // A failed inbox write cannot undo a committed approval. Retry readers may race the worker.
   await pool.query("ALTER TABLE team_notification ADD CONSTRAINT synthetic_inbox_unavailable CHECK (event_type <> 'team.application.approved') NOT VALID");
-  const final = await result(await command(reviewRoute, reviewer, { ...approve, expectedVersion: first.version }));
+  const final = await result(await command(leaderRoute, captain, approve));
   assert.equal(final.status, "approved");
+  assert.equal((await result(await read(route, captain))).team.memberCount, 2);
+  assert.equal((await result(await read(route, member))).registrationDraft, undefined);
   try {
     await result(await read("/api/me/team-notifications", member), 503);
     const pending = await pool.query(`SELECT delivered_at FROM team_notification_outbox
@@ -4099,12 +4104,14 @@ test("team HTTP: two reviews, private inbox and immutable registration through e
   assert.equal((await pool.query("SELECT read_at FROM team_notification WHERE id=$1", [notice.id])).rows[0].read_at, null);
   await result(await command("/api/me/team-notifications/read", member, { ids: [notice.id] }));
   assert.ok((await pool.query("SELECT read_at FROM team_notification WHERE id=$1", [notice.id])).rows[0].read_at);
-  const submit = { competitionId: teamCompetitionId, mode: "team", teamId: team.teamId, expectedTeamVersion: final.teamVersion, statement: "正式报名" };
+  const submit = { competitionId: teamCompetitionId, mode: "team", teamId: team.teamId, expectedTeamVersion: final.teamVersion, ...captainDetail.registrationDraft };
   await result(await command("/api/applications", member, submit), 403);
   await result(await command("/api/applications", captain, { ...submit, teamMembers: [] }), 400);
   const submitted = await result(await command("/api/applications", captain, submit), 201);
   const registration = submitted.application.id;
   assert.equal((await result(await read(route, captain))).team.status, "frozen");
+  assert.equal((await result(await read("/api/teams?competitionId=" + teamCompetitionId))).total, 0);
+  assert.equal((await pool.query("SELECT registration_draft_ciphertext FROM competition_team WHERE id=$1", [team.teamId])).rows[0].registration_draft_ciphertext, null);
   await result(await command(route + "/leave", member, { expectedVersion: final.teamVersion + 1 }), 409);
   const review = "/api/admin/applications/" + registration + "/review";
   await result(await command(review, reviewer, { action: "reject", comment: "补充说明" }));

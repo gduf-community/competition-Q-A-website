@@ -229,7 +229,6 @@
         "src/app/api/team-applications/",
         "src/app/api/me/teams/",
         "src/app/api/me/team-applications/",
-        "src/app/api/admin/team-applications/",
         "src/app/api/me/team-notifications/"
       ],
       "publicPaths": [

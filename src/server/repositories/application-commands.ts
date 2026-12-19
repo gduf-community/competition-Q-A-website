@@ -1,7 +1,7 @@
-import { expireTeamPendingApplications } from "./team-repository";
+import { expireTeamPendingApplications, userApplicationFields } from "./team-repository";
 import { randomUUID } from "node:crypto";
 import { confirmedRosterSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
-import { assertTeamEnrollmentEnabled, isTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey } from "@/lib/team-policy";
+import { assertTeamEnrollmentEnabled, isTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey, TEAM_POLICY_VERSION } from "@/lib/team-policy";
 import { ensureCompetitionFormVersion, type RegistrationTransaction as DbTx } from "./application-form-repository";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { ApplicationSubmission } from "@/lib/contracts/applications";
@@ -59,10 +59,6 @@ async function findVerifiedReceipt(tx: DbTx, input: SubmitApplicationInput, oper
 async function recordVerifiedReceipt(tx: DbTx, input: SubmitApplicationInput, operation: string, registrationNo: string) {
   await tx.insert(registrationCommandReceipts).values({ actorId: input.applicantUserId!, operation,
     commandKey: input.commandKey!, requestHash: input.requestHash!, registrationNo });
-}
-function userApplicationFields(user: typeof users.$inferSelect) {
-  return { name: user.name, studentId: resolveStoredStudentNo(user) ?? "", college: user.college ?? "",
-    major: user.major ?? "", grade: user.grade ?? "", phone: resolveStoredPhone(user) ?? "", email: resolveStoredEmail(user) };
 }
 async function prepareVerifiedSubmission(tx: DbTx, input: SubmitApplicationInput) {
   const [team] = await tx.select().from(competitionTeams).where(eq(competitionTeams.id, input.teamId!)).for("update");
@@ -501,11 +497,11 @@ export async function submitApplication(input: SubmitApplicationInput) {
     });
 
     if (input.teamId) {
-      await tx.update(competitionTeams).set({ status: "frozen", version: sql`${competitionTeams.version} + 1`, updatedAt: now })
+      await tx.update(competitionTeams).set({ status: "frozen", registrationDraftCiphertext: null, version: sql`${competitionTeams.version} + 1`, updatedAt: now })
         .where(eq(competitionTeams.id, input.teamId));
       await tx.insert(teamActionLogs).values({ actorId: applicant.id, teamId: input.teamId,
         action: "registration.freeze", fromStatus: input.verifiedTeamStatus, toStatus: "frozen", reason: null,
-        requestId: randomUUID(), policyVersion: "team-v1" });
+        requestId: randomUUID(), policyVersion: TEAM_POLICY_VERSION });
       await expireTeamPendingApplications(tx, { actor: { id: applicant.id }, requestId: randomUUID() }, input.teamId,
         "队伍已提交正式报名，停止招募。", now);
       await recordVerifiedReceipt(tx, input, "submit", registrationNo);

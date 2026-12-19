@@ -112,9 +112,12 @@ export function assertApplicationInputForCompetition(
   } else if ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim()) {
     throw new RegistrationInputError("个人报名不能包含团队信息。");
   }
-  const advisorCount = input.advisors?.length ?? 0;
+  assertAdvisorCount(competition, input.advisors?.length ?? 0);
+  return maxTeamSize;
+}
+
+export function assertAdvisorCount(competition: { advisorsRequired: boolean | null; maxAdvisors: number | null }, advisorCount: number) {
   if (competition.advisorsRequired && advisorCount === 0) throw new RegistrationInputError("本比赛要求必须填写至少一位指导老师信息。");
   const maxAdvisors = competition.maxAdvisors ?? 2;
   if (advisorCount > maxAdvisors) throw new RegistrationInputError(`指导老师人数不能超过 ${maxAdvisors} 人。`);
-  return maxTeamSize;
 }
