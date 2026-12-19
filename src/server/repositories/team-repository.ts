@@ -375,11 +375,11 @@ export async function myTeams(actor: SessionUser) {
 }
 export async function teamDetail(id: string, actor: SessionUser) {
   const [row] = await getDb().select({ ...summarySelection, captainUserId: competitionTeams.captainUserId,
-    registrationDraftCiphertext: competitionTeams.registrationDraftCiphertext, inWindow: openTeamWindow(),
+    acceptsMessages: competitionTeams.acceptsMessages, registrationDraftCiphertext: competitionTeams.registrationDraftCiphertext, inWindow: openTeamWindow(),
   }).from(competitionTeams)
     .innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(and(eq(competitionTeams.id, id), publicCompetition())).limit(1);
   if (!row) notFound();
-  const { captainUserId, registrationDraftCiphertext, inWindow, ...publicRow } = row;
+  const { captainUserId, acceptsMessages, registrationDraftCiphertext, inWindow, ...publicRow } = row;
   const isCaptain = Boolean(actor.id && actor.id === captainUserId);
   const memberships = actor.id ? await getDb().select({ id: teamMemberships.id }).from(teamMemberships).where(and(eq(teamMemberships.teamId, id), eq(teamMemberships.userId, actor.id), eq(teamMemberships.status, "active"))).limit(1) : [];
   const isMember = Boolean(memberships.length);
@@ -396,6 +396,7 @@ export async function teamDetail(id: string, actor: SessionUser) {
     ? teamRegistrationDraftSchema.parse(decryptTeamDraft(registrationDraftCiphertext)) : undefined;
   return {
     team: summaryDto(publicRow), members, isCaptain, isMember, applications, registrationDraft,
+    acceptsMessages: isCaptain ? acceptsMessages : undefined,
     profileComplete: await ownProfileComplete(actor), inWindow, enabled: isTeamEnrollmentEnabled(row.competitionId),
     logs: logs.map(entry => ({ ...entry, createdAt: entry.createdAt.toISOString() })),
   };

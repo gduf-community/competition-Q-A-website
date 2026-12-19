@@ -32,6 +32,9 @@ const pool = new Pool({ connectionString: dbUrl.toString() });
 const port = Number(process.env.TEST_HTTP_PORT ?? 55440);
 if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new Error("Invalid TEST_HTTP_PORT");
 const teamCompetitionId = randomUUID();
+const messagingCompetitionId = randomUUID();
+const messagingMode = process.env.TEST_MESSAGING_MODE ?? "enabled";
+if (!["enabled", "off", "read-only"].includes(messagingMode)) throw new Error("Invalid TEST_MESSAGING_MODE");
 const browserIndividualCompetitionId = "00000000-0000-4000-8000-000000009998";
 const apiOrigin = `http://127.0.0.1:${port}`;
 const webDirectory = process.env.TEST_WEB_DIRECTORY;
@@ -235,7 +238,10 @@ before(async () => {
   const serverArgs = [...sampleArgs, apiServer];
   const apiSpawnOptions = {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
-    env: { ...inheritedEnv, TEAM_ENROLLMENT_ENABLED: "true", TEAM_ENROLLMENT_COMPETITION_IDS: teamCompetitionId, ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+    env: { ...inheritedEnv, TEAM_ENROLLMENT_ENABLED: "true", TEAM_ENROLLMENT_COMPETITION_IDS: [teamCompetitionId, messagingCompetitionId].join(","), ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
+      MESSAGING_ENABLED: String(messagingMode !== "off"), MESSAGING_READ_ONLY: String(messagingMode === "read-only"),
+      MESSAGING_TEAM_ENABLED: "true", MESSAGING_REGISTRATION_ENABLED: "true", MESSAGING_ADMIN_ENABLED: "true",
+      PERSONAL_DATA_ENCRYPTION_KEY_ID: "synthetic", PERSONAL_DATA_ENCRYPTION_KEYS: JSON.stringify({ synthetic: "b".repeat(64) }),
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
       UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${localRateAddress.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-local-rate-token",
@@ -4008,21 +4014,23 @@ test("phase one: analytics scopes do not inherit global access from a separate s
 
 
 const teamStudentNo = (index: number) => "20261200" + index;
-async function teamHttpFixture() {
+async function teamHttpFixture(competitionId = teamCompetitionId) {
   const { hash } = await import("bcryptjs");
-  const password = "synthetic-team-flow-49";
+  const messaging = competitionId === messagingCompetitionId;
+  const password = messaging ? randomUUID() : "synthetic-team-flow-49";
   const passwordHash = await hash(password, 10);
   const competition = { title: "合成组队挑战赛", category: "数学", department: "测试学院" };
   await pool.query(`INSERT INTO competition(id,slug,title,category,summary,department,status,registration_mode,max_team_size,search_text)
     VALUES($1,$2,$3,$4,'组队测试',$5,'registration_open','team',3,$6)`,
-    [teamCompetitionId, teamCompetitionId, competition.title, competition.category, competition.department, makeSearchProjection(competition)]);
+    [competitionId, competitionId, competition.title, competition.category, competition.department, makeSearchProjection(competition)]);
   for (const [i, role] of ["captain", "member", "reviewer"].entries()) {
     const id = randomUUID();
     await pool.query(`INSERT INTO "user"(id,name,email,password_hash,student_no,college,major,grade,phone)
       VALUES($1,$2,$3,$4,$5,'合成学院','数学','2026',$6)`,
-      [id, ["合成队长", "合成队员", "合成审核员"][i], "team-" + role + "@example.invalid", passwordHash, teamStudentNo(i), "1380000100" + i]);
+      [id, ["合成队长", "合成队员", "合成审核员"][i], (messaging ? "messaging-" : "team-") + role + "@example.invalid", passwordHash, teamStudentNo(messaging ? i + 4 : i), "1380000100" + i]);
+    if (messaging) await pool.query('UPDATE "user" SET email_verified=now() WHERE id=$1', [id]);
     if (role === "reviewer") await pool.query(
-      "INSERT INTO role_assignment(user_id, role, scope_type, competition_id) VALUES($1,'competition_admin','competition',$2)", [id, teamCompetitionId]);
+      "INSERT INTO role_assignment(user_id, role, scope_type, competition_id) VALUES($1,'competition_admin','competition',$2)", [id, competitionId]);
   }
   return password;
 }
@@ -4133,6 +4141,189 @@ test("team HTTP: captain approval, private inbox and immutable registration thro
     assert.match(body, /合成队员/);
     assert.doesNotMatch(body, /后来改名|memberIdentityRef|membershipId/);
   }
+});
+
+const messagePath = "/api/me/messages";
+function postMessaging(route: string, cookie: string, body: unknown, key: string = randomUUID()) {
+  return request(route, { method: "POST", headers: { cookie, origin, "x-csrf-token": csrf, "content-type": "application/json", "Idempotency-Key": key },
+    body: JSON.stringify(body) });
+}
+
+async function messagingResult(response: Response, expected = 200) {
+  assertSecurity(response, true);
+  const body = await response.json();
+  assert.equal(response.status, expected, `${new URL(response.url).pathname} returned ${response.status} (${body.code ?? "unknown"})`);
+  return body;
+}
+
+async function messagingFixture() {
+  const password = await teamHttpFixture(messagingCompetitionId);
+  const captain = "messaging-captain@example.invalid", member = "messaging-member@example.invalid", reviewer = "messaging-reviewer@example.invalid";
+  const admin = "messaging-admin@example.invalid";
+  const rows = await pool.query(`INSERT INTO "user" (name,email,password_hash,email_verified)
+    SELECT '合成私信管理员', $1, password_hash, now() FROM "user" WHERE email=$2 RETURNING id`, [admin, captain]);
+  await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [rows.rows[0].id]);
+  const leader = await phaseOneLogin(captain, password);
+  const team = await messagingResult(await postMessaging("/api/teams", leader, {
+    competitionId: messagingCompetitionId, name: "合成私聊队", description: "合成队伍简介", recruitmentText: "合成招募", capacity: 3,
+  }));
+  return { leader, team, accounts: { captain, member, reviewer, admin, password } };
+}
+
+if (process.env.TEST_MESSAGING_BROWSER_FIXTURE) test("messaging browser verification fixture", async () => {
+  if (!browserDoneFile || !webDirectory || messagingMode !== "enabled") throw new Error("Use the paired disposable messaging harness");
+  const { accounts, team } = await messagingFixture();
+  await writeFile(process.env.TEST_MESSAGING_BROWSER_FIXTURE!, JSON.stringify({
+    origin, teamId: team.teamId, competitionId: messagingCompetitionId, ...accounts,
+  }), { flag: "wx", mode: 0o600 });
+});
+
+test("messaging HTTP: team contacts and scoped personal messages", async () => {
+  const { leader, team, accounts } = await messagingFixture();
+  const member = await phaseOneLogin(accounts.member, accounts.password);
+  const source = { kind: "team", id: team.teamId };
+  const get = (path: string, cookie: string) => request(messagePath + path, { headers: { cookie } });
+  const post = (path: string, cookie: string, body: unknown, key?: string) => postMessaging(messagePath + path, cookie, body, key);
+  const ok = async (response: Promise<Response>) => messagingResult(await response);
+  const denied = async (response: Promise<Response>) => {
+    const reply = await response;
+    assert.ok([403, 404].includes(reply.status), `expected access denial, got ${reply.status}`);
+    assertSecurity(reply, true);
+  };
+  const flags = await ok(get("/unread", member));
+  assert.equal(flags.enabled, messagingMode !== "off");
+  assert.equal(flags.canContactUsers, false);
+  const admin = await phaseOneLogin(accounts.admin, accounts.password);
+  const current = (await ok(request("/api/me/session", { headers: { cookie: leader } }))).user.id;
+  const personal = { kind: "admin", id: current };
+  const foreign = await registrationPIIFixture();
+  await pool.query('UPDATE "user" SET email_verified=now() WHERE id=$1', [foreign.owner]);
+  const otherRegistration = { kind: "registration", id: foreign.number(foreign.a) };
+  if (messagingMode !== "enabled") {
+    const expected = messagingMode === "off" ? 404 : 409;
+    await messagingResult(await get("/threads", member), messagingMode === "off" ? 404 : 200);
+    await messagingResult(await post("/send", member, { source, text: "禁止写入" }), expected);
+    for (const target of [personal, otherRegistration]) {
+      await messagingResult(await post("/send", admin, { source: target, text: "管理员禁止写入" }), expected);
+    }
+    await messagingResult(await post("/preferences", leader, { teamId: team.teamId, acceptsMessages: false }), expected);
+    assert.equal((await pool.query("SELECT 1 FROM messaging_thread LIMIT 1")).rowCount, 0);
+    const untouched = await ok(request("/api/teams/" + team.teamId, { headers: { cookie: leader } }));
+    assert.equal(untouched.team.memberCount, 1);
+    assert.deepEqual(untouched.applications, []);
+    await ok(postMessaging("/api/teams/" + team.teamId + "/applications", member, { expectedVersion: team.teamVersion, message: "关停时仍能入队申请" }));
+    return;
+  }
+
+  const reviewer = await phaseOneLogin(accounts.reviewer, accounts.password);
+  assert.equal((await ok(get("/unread", admin))).canContactUsers, true);
+  await messagingResult(await get("/threads", ""), 401);
+  if (webDirectory) assert.equal((await fetch(previewOrigin + messagePath + "/threads", { headers: { cookie: member } })).status, 404);
+  await denied(request(messagePath + "/send", { method: "POST", headers: { origin, cookie: member, "content-type": "application/json" },
+    body: JSON.stringify({ source, text: "不能跳过同源校验" }) }));
+  await messagingResult(await request(messagePath + "/send", { method: "POST",
+    headers: { origin, cookie: member, "x-csrf-token": csrf, "content-type": "application/json" },
+    body: JSON.stringify({ source, text: "缺少幂等键" }) }), 422);
+  await messagingResult(await request(messagePath + "/threads", { headers: { cookie: member, "x-messaging-user-id": current } }), 409);
+  await denied(post("/resolve", member, { source: personal }));
+  await denied(post("/send", reviewer, { source: personal, text: "没有全站权限" }));
+  await denied(post("/preferences", member, { teamId: team.teamId, acceptsMessages: false }));
+  await ok(post("/preferences", leader, { teamId: team.teamId, acceptsMessages: false }));
+  await messagingResult(await post("/send", member, { source, text: "禁止新咨询" }), 409);
+  await ok(post("/preferences", leader, { teamId: team.teamId, acceptsMessages: true }));
+  assert.equal((await ok(post("/resolve", member, { source }))).thread.id, null);
+  assert.deepEqual((await ok(get("/threads", leader))).items, []);
+  await messagingResult(await post("/send", member, { source, text: "超".repeat(1001) }), 422);
+  await messagingResult(await post("/send", member, { source, text: "大".repeat(6000) }), 413);
+
+  const key = randomUUID(), marker = "synthetic-direct-" + randomUUID();
+  const start = () => ok(post("/send", member, { source, text: marker }, key));
+  const [first, retry] = await Promise.all([start(), start()]);
+  assert.equal(first.message.seq, 1);
+  assert.deepEqual(first, retry);
+  await messagingResult(await post("/send", member, { source, text: "同键不同内容" }, key), 409);
+  const threadId = first.threadId, path = "/threads/" + threadId;
+  await messagingResult(await post("/send", member, { source, threadId, text: "混合收件人" }), 422);
+  await denied(get(path, admin));
+  await denied(post(path + "/read", reviewer, { seq: 1 }));
+  await denied(post("/send", admin, { threadId, text: "非参与人" }));
+  await denied(post("/report", reviewer, { messageId: first.message.id, reason: "非参与人" }));
+  assert.equal((await ok(get("/unread", leader))).unread, 1);
+  const attempts = await Promise.all(["二", "三", "四"].map(text => post("/send", member, { threadId, text })));
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 200, 409]);
+  assert.deepEqual(await start(), first);
+  assert.deepEqual((await ok(get(path + "?before=3", leader))).items.map((item: { seq: number }) => item.seq), [1, 2]);
+  assert.deepEqual((await ok(get(path + "?after=1", leader))).items.map((item: { seq: number }) => item.seq), [2, 3]);
+  assert.equal((await ok(get("/unread", leader))).unread, 3);
+  await messagingResult(await post(path + "/read", leader, { seq: 4 }), 409);
+  for (const seq of [2, 1]) await ok(post(path + "/read", leader, { seq }));
+  assert.equal((await ok(get("/unread", leader))).unread, 1);
+  assert.equal((await ok(get(path, member))).thread.peerReadSeq, 2);
+
+  const application = await ok(postMessaging("/api/teams/" + team.teamId + "/applications", member, { expectedVersion: team.teamVersion, message: "申请加入" }));
+  const reply = await ok(post("/send", leader, { source: { kind: "application", id: application.applicationId }, text: "队长回复" }));
+  assert.equal(reply.threadId, threadId);
+  await ok(post("/send", member, { threadId, text: "回复后继续" }));
+  const approved = await ok(postMessaging("/api/team-applications/" + application.applicationId + "/leader-review", leader, { action: "approve", expectedVersion: application.version }));
+  assert.equal((await ok(post("/resolve", leader, { source: { kind: "membership", id: approved.membershipId } }))).thread.id, threadId);
+  const submit = await messagingResult(await postMessaging("/api/applications", leader, {
+    competitionId: messagingCompetitionId, mode: "team", teamId: team.teamId, expectedTeamVersion: approved.teamVersion,
+  }), 201);
+  const registration = { kind: "registration", id: submit.application.id };
+  assert.equal((await ok(post("/resolve", admin, { source: otherRegistration }))).thread.canSend, true);
+  await denied(post("/send", reviewer, { source: otherRegistration, text: "越界" }));
+  const review = await ok(post("/send", reviewer, { source: registration, text: "核对报名" }));
+  const official = await ok(post("/send", admin, { source: registration, text: "正式报名" }));
+  const directKey = randomUUID();
+  const contactUser = () => post("/send", admin, { source: personal, text: "全站联系" }, directKey);
+  const direct = await ok(contactUser());
+  assert.equal(new Set([review.threadId, official.threadId, direct.threadId, threadId]).size, 4);
+  const list = await ok(get("/threads", leader));
+  assert.ok(list.items.every((row: Record<string, unknown>) => !("canSend" in row) && !("sourceId" in row)));
+  assert.deepEqual(list.items.map((item: { kind: string }) => item.kind).sort(), ["admin", "registration", "registration", "team"]);
+  assert.doesNotMatch(JSON.stringify(list), /@example.invalid|1380000100/);
+  await ok(post("/send", leader, { threadId: direct.threadId, text: "学生回复管理员" }));
+  await denied(get("/threads/" + review.threadId, admin));
+  await pool.query(`UPDATE role_assignment SET revoked_at=now() WHERE user_id=(SELECT id FROM "user" WHERE email=$1)`, [accounts.reviewer]);
+  await denied(get("/threads/" + review.threadId, reviewer));
+  assert.deepEqual((await ok(get("/threads", reviewer))).items, []);
+  assert.equal((await ok(get("/threads/" + review.threadId, leader))).thread.canSend, false);
+
+  await ok(post(path + "/settings", member, { muted: true }));
+  assert.equal((await ok(get(path, member))).thread.muted, true);
+  await ok(post(path + "/settings", leader, { blocked: true }));
+  await messagingResult(await post("/send", member, { threadId, text: "拉黑后" }), 409);
+  await ok(post(path + "/settings", leader, { blocked: false }));
+  await ok(post("/report", leader, { messageId: first.message.id, reason: "合成举报" + marker }));
+  await ok(post("/report", leader, { messageId: direct.message.id, reason: "不能自行处理" }));
+  await denied(get("/reports", member));
+  const reports = (await ok(get("/reports", admin))).items;
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].text, marker);
+  assert.doesNotMatch(JSON.stringify(reports), /队长回复|回复后继续/);
+  await ok(post("/reports", admin, { id: reports[0].id, action: "restrict" }));
+  assert.deepEqual((await ok(get("/reports", admin))).items, []);
+  await messagingResult(await post("/send", member, { threadId, text: "禁言后" }), 409);
+  await pool.query(`UPDATE "user" SET status='disabled' WHERE email=$1`, [accounts.member]);
+  assert.ok([401, 403].includes((await get(path, member)).status));
+  assert.equal((await ok(get(path, leader))).thread.canSend, false);
+  // One denied send and two successful sends above. Retries consume rate budget but
+  // must not create a new message or audit receipt.
+  for (let attempt = 4; attempt <= 30; attempt++) assert.deepEqual(await ok(contactUser()), direct);
+  const stopped = await contactUser();
+  assert.ok(Number(stopped.headers.get("retry-after")) > 0);
+  await messagingResult(stopped, 429);
+  const limited = await pool.query(`SELECT 1 FROM security_events e JOIN "user" u ON e.user_id=u.id
+    WHERE e.event_type='messaging.rate_limited' AND e.source='app' AND u.email=$1 AND e.status=429`, [accounts.admin]);
+  assert.equal(limited.rowCount, 1);
+  assert.equal((await pool.query("SELECT status FROM registration WHERE registration_no=$1", [registration.id])).rows[0].status, "submitted");
+  const actions = await pool.query("SELECT action FROM messaging_audit WHERE target_id=$1 ORDER BY created_at", [current]);
+  assert.deepEqual(actions.rows.map(row => row.action), ["send", "send", "send"]);
+  for (const table of ["messaging_message", "messaging_report", "messaging_audit", "event_log", "api_error_log", "security_events"]) {
+    const records = await pool.query(`SELECT 1 FROM ${table} t WHERE strpos(to_jsonb(t)::text,$1)>0 LIMIT 1`, [marker]);
+    assert.equal(records.rowCount, 0, "Plaintext marker found in " + table);
+  }
+  assert.ok(!serverOutput.includes(marker));
 });
 
 // This fixture stops the shared API process and must remain the final test.

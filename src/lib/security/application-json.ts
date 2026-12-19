@@ -3,14 +3,19 @@ import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 export const APPLICATION_JSON_LIMIT = 1024 * 1024;
 
 export async function readApplicationJson(request: Request, label = "报名"): Promise<unknown> {
-  const oversized = () => jsonWithPrivateNoStore({ code: "BODY_LIMIT", message: `${label}请求正文不能超过 1 MiB。` }, { status: 413 });
+  return readLimitedJson(request, label, APPLICATION_JSON_LIMIT);
+}
+
+export async function readLimitedJson(request: Request, label: string, limit: number): Promise<unknown> {
+  const max = limit === APPLICATION_JSON_LIMIT ? "1 MiB" : `${limit} 字节`;
+  const oversized = () => jsonWithPrivateNoStore({ code: "BODY_LIMIT", message: `${label}请求正文不能超过 ${max}。` }, { status: 413 });
   const aborted = () => jsonWithPrivateNoStore({ code: "REQUEST_ABORTED", message: `${label}请求已中断，请重试。` }, { status: 408 });
   if (request.signal.aborted) {
     void request.body?.cancel().catch(() => undefined);
     return aborted();
   }
   const declared = request.headers.get("content-length");
-  if (declared !== null && /^\d+$/.test(declared) && Number(declared) > APPLICATION_JSON_LIMIT) {
+  if (declared !== null && /^\d+$/.test(declared) && Number(declared) > limit) {
     await request.body?.cancel().catch(() => undefined);
     return oversized();
   }
@@ -26,7 +31,7 @@ export async function readApplicationJson(request: Request, label = "报名"): P
       if (request.signal.aborted) return aborted();
       if (done) break;
       size += value.byteLength;
-      if (size > APPLICATION_JSON_LIMIT) {
+      if (size > limit) {
         await reader.cancel().catch(() => undefined);
         return oversized();
       }

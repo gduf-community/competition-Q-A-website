@@ -4,6 +4,8 @@
 
 浏览器 → Web → API → PostgreSQL / Object Storage。本仓不保留页面、客户端组件或 Server Actions。
 
+[站内私聊](./docs/modules/站内私聊.md)覆盖组队、正式报名及管理员单独联系。部署前先应用 0055，默认关闭。
+
 ## 本地开发
 
 使用 Node.js **22.24.0**、pnpm **10.34.5**；Next.js/eslint-config-next **16.4.6**、React/react-dom **19.2.3**。依赖以 [package.json](./package.json) 与唯一 [pnpm-lock.yaml](./pnpm-lock.yaml) 为准：

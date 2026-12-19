@@ -102,6 +102,16 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.user"].columns.session_version.type, "integer");
   assert.equal(tables["public.user"].columns.session_version.notNull, true);
   delete tables["public.user"].columns.session_version;
+  assert.equal(tables["public.competition_team"].columns.accepts_messages.notNull, true);
+  assert.equal(tables["public.competition_team"].columns.accepts_messages.default, true);
+  assert.equal(tables["public.messaging_message"].columns.ciphertext.notNull, true);
+  assert.equal(tables["public.messaging_report"].columns.reason_ciphertext.notNull, true);
+  assert.equal(tables["public.messaging_member"].columns.read_seq.notNull, true);
+  assert.equal(tables["public.messaging_audit"].columns.grant_id.notNull, true);
+  for (const name of ["thread", "member", "message", "block", "audit", "report"]) {
+    assert.ok(tables["public.messaging_" + name]);
+    delete tables["public.messaging_" + name];
+  }
   // Group enrollment adds independent entities; preserve the pre-existing schema digest.
   for (const name of ["competition_team", "team_join_application", "team_membership", "team_action_log", "team_command_receipt", "team_notification_outbox", "team_notification"]) {
     assert.ok(tables["public." + name]);

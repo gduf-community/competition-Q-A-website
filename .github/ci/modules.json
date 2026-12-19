@@ -50,7 +50,8 @@
     "tests/ci/security.test.mjs",
     "tests/database/participation.test.ts",
     "tests/database/participation-people.test.ts",
-    "tests/database/teams.test.ts"
+    "tests/database/teams.test.ts",
+    "tests/database/messaging-permissions.test.ts"
   ],
   "modules": {
     "core": {
@@ -257,6 +258,16 @@
           "canUserDownloadRegistrationAttachment"
         ]
       }
+    },
+    "messaging": {
+      "paths": [
+        "src/app/api/me/messages/",
+        "src/server/permissions/messaging-permissions.ts",
+        "src/server/services/messaging-service.ts"
+      ],
+      "publicPaths": [],
+      "dependsOn": ["core", "security", "registrations", "competitions"],
+      "unitTests": []
     },
     "clubs": {
       "paths": [
