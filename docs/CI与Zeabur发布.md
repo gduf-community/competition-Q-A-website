@@ -4,11 +4,9 @@
 
 API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运行。普通 CI 不部署，不接触生产凭据；独立 release 工作流仍遵循原有边界。
 
-组队与私聊的手动默认值、构建清单和配对 HTTP 检查均固定到 Web `d14b0ec5b593b9b45aa48f371200f82fd632f804`。远程检查前确认该提交可从 Web 仓库检出。若 Web 版本变动，应同步核对三个引用，手动运行可用 `companion_web_sha` 指定完整配套提交。
+配套 Web 提交以 [CI 工作流](../.github/workflows/ci.yml) 为准。更新时核对 `companion_web_sha` 的手动默认值、构建清单使用的 `COMPANION_WEB_SHA` 和 HTTP 测试检出的 `ref`，确保三处指向同一提交，并确认 Web 仓库能检出它。
 
 发布时先确认 API 的登录赛事详情已返回 `teamRegistration`，再部署对应 Web。新 Web 在缺少该字段时会关闭团队新增报名。配对检查还应覆盖工作台审批后刷新人数、赛事降额、私信只读和收件箱翻页。
-
-文档链接、源码生成的路由/Schema 索引与 Agent 文字预算由 `pnpm lint` 中的 `check:docs` 执行。报名安全证据只识别实际消费的拒绝结果、显式当前授权和 awaited 审计操作；[可执行反例](../tests/ci/security.test.mjs)验证未使用、未等待和局部同名绑定不能冒领安全能力。
 
 文档链接、源码生成的路由/Schema 索引与 Agent 文字预算由 `pnpm lint` 中的 `check:docs` 执行。报名安全证据只识别实际消费的拒绝结果、显式当前授权和 awaited 审计操作；[可执行反例](../tests/ci/security.test.mjs)验证未使用、未等待和局部同名绑定不能冒领安全能力。
 
@@ -22,26 +20,22 @@ API 在 PR review 获批准或手动触发后检查；Web 对 push/PR 自动运�
 
 PostgreSQL job 使用本次随机创建的 loopback 合成测试库，验证迁移、事务、身份、权限与对象边界；构建 API 和工作流内固定 companion Web SHA 后执行双进程 HTTP 回归。单独 API 的 Web 专项跳过须单列，不以单测替代 DB/HTTP 证据。CI 不读取生产密钥或连接。
 
-2026-10-27：默认 companion 更新为已包含官方获奖名单及受控下载 BFF 的 Web `2e0db1921b0bdf93047443960f8a98080f074863`，替换尚无这些路由的旧 `0b0d5949`，不以跳过下载检查处理 404。上传 transport 固定源码指纹仅将 CRLF 规范为 LF 后校验，覆盖 Windows 与 Linux checkout，仍拒绝其他源码字节变化。两项均为开发/CI 修复，不改变生产 Web/API 版本或授权规则。
+配套 Web 必须包含官方获奖名单及受控下载 BFF。若下载检查返回 404，先核对检出的 Web 版本，保留下载检查。上传 transport 的源码指纹仅将 CRLF 规范为 LF，仍拒绝其他源码字节变化。
 
 API standalone 打包保留环境文件/外部链接拒绝与解包探针。runtime manifest 记录 unit、仓库、精确 SHA、companion SHA、平台/架构、锁文件与 payload SHA256；只上传 runtime.tar.gz 和 manifest，保留 14 天。产物用于核验，上传不会部署。
 
 ## 手动检查
 
-2026-12-12 整合分支的默认配套版本、运行产物清单和 HTTP 测试均固定为 Web `f0753743ec1301b0fc30cf17923096055608f2be`。该版本包含参赛统计、组队、个人奖状比赛字段和公开搜索消费端。手动检查可显式传入 `base_sha` 和 `companion_web_sha`，批准检查和生产发布规则保持原样。
-
-2026-12-08 整合候选使用 setup-node 7.2.0 的官方固定 SHA，并将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为本轮 Web `41e726e73ba5120ab86c337d5844727a4b44166f`。手动 CI 显式传入本轮 API main 基线 `e3a7c25bf0e6e1a3fbe23ef716cf3d9eba203e67` 和该 Web SHA；来源 PR 保持开放，批准与发布门槛不变。
-
-2026-12-04 整合候选将默认 companion、runtime manifest 与配对 HTTP checkout 统一固定为 [Web #248](https://github.com/gduf-community/ai-data-competitions-ui/pull/248) 的 `8863546fdedf2fb16a7eeb19e838a0d11b8e4919`。保留批准或手动触发规则；手动运行使用真实 main 的完整 `base_sha`，执行合成 PostgreSQL、实际消费者合同，以及普通/显式 Regex 两套 HTTP。此配置影响开发与 CI，不部署生产。
+第一条命令检查全部模块。第二条用 API 基线分析影响范围，并指定本次配对的 Web 提交。两个 SHA 均填写对应仓库的完整 40 位提交号。省略 `companion_web_sha` 时使用工作流默认值。
 
 ```bash
-gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <branch>
-gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref <branch> -f base_sha=<full-40-char-sha>
+gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref "$branch"
+gh workflow run ci.yml --repo gduf-community/competition-Q-A-website --ref "$branch" -f base_sha="$api_base" -f companion_web_sha="$web_sha"
 ```
 
-此处命令中的分支与 SHA 需替换为实际对象；Windows 可用 `gh.exe`。工作流不接受 deploy 参数；API不因普通PR/main push自动触发，合并队列暂未启用。Web 的独立自动检查见 [Web CI 文档](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/CI与构建.md)。
+运行前设置 `branch`、`api_base` 和 `web_sha`，Windows 可用 `gh.exe`。API 普通 PR 和 main 推送不会自动触发这项检查。工作流不接受 deploy 参数。Web 的独立自动检查见 [Web CI 文档](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/CI与构建.md)。
 
-2026-11-17第六轮将手动默认companion、API runtime manifest与配对HTTP checkout统一锁定Web `284b1841358febfb5844b56a3bf5e618bd1eb911`，实际Schema/消费者对拍为强制步骤，缺配置或模块失败。该Web提交已推送并进入main，可供远端checkout；各API候选HEAD的required jobs结果仍需独立读取，不能沿用历史本地通过。见[第六轮记录](./代码治理第六轮-2026-11-17.md)。
+核对当前 API 候选提交的 `CI required` 结果，确认实际 Web 消费者契约、普通模式和显式开启正则的 HTTP 回归均已执行。缺少消费者配置或模块时契约检查应失败。历史验证见[第六轮记录](./代码治理第六轮-2026-11-17.md)。
 
 ## 停止 CD 与生产边界
 
