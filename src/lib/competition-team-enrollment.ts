@@ -26,7 +26,7 @@ export function isTeamWindowOpen(competition: TeamWindow, now = new Date()) {
     (!competition.registrationEndAt || now < new Date(competition.registrationEndAt));
 }
 
-export function teamRegistrationMode(competition: TeamWindow & { id: string; maxTeamSize?: number }) {
-  if (competition.registrationMode !== "team" || !isTeamEnrollmentEnabled(competition.id)) return "manual";
-  return isTeamWindowOpen(competition) && (competition.maxTeamSize ?? 5) >= 2 ? "required" : "closed";
+export function teamRegistrationMode(_competition: TeamWindow & { id: string; maxTeamSize?: number }) {
+  // 组队报名是可选便捷路径，不强制：原手动报名始终可用，已确认队伍仍可通过队伍详情进入报名。
+  return "manual";
 }

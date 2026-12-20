@@ -2,7 +2,6 @@ import { expireTeamPendingApplications, userApplicationFields } from "./team-rep
 import { randomUUID } from "node:crypto";
 import { confirmedRosterSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
 import { assertTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey, TEAM_POLICY_VERSION } from "@/lib/team-policy";
-import { isTeamEnrollmentEnabled } from "@/lib/competition-team-enrollment";
 import { ensureCompetitionFormVersion, type RegistrationTransaction as DbTx } from "./application-form-repository";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { ApplicationSubmission } from "@/lib/contracts/applications";
@@ -404,8 +403,6 @@ export async function submitApplication(input: SubmitApplicationInput) {
   const db = getDb();
   const insertedNo = await db.transaction(async (tx) => {
     const competition = await lockCompetitionForRegistration(tx, input.competitionId);
-    if (input.mode === "team" && !input.teamId && isTeamEnrollmentEnabled(input.competitionId))
-      verifiedError("VERIFIED_TEAM_REQUIRED", "该比赛须由已确认队伍的队长提交报名。", 422);
     if (input.teamId) {
       assertTeamEnrollmentEnabled(input.competitionId);
       await lockVerifiedApplicant(tx, input);
