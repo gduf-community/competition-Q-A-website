@@ -22,7 +22,7 @@ const fields = {
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(2000),
   recruitmentText: z.string().trim().max(2000),
-  capacity: z.number().int().min(2).max(100),
+  capacity: z.number().int().min(1).max(100),
 };
 export const teamRegistrationDraftSchema = z.object({
   statement: z.string().trim().max(10000),

@@ -113,6 +113,7 @@ function buildCompetition({
     registrationMode:
       row.registrationMode === "both" ? "team" : row.registrationMode,
     maxTeamSize: row.maxTeamSize,
+    minTeamSize: row.minTeamSize ?? 2,
     maxAdvisors: row.maxAdvisors ?? 2,
     advisorsRequired: row.advisorsRequired ?? false,
     registrationStartAt: row.registrationStartAt?.toISOString() ?? null,
@@ -145,6 +146,7 @@ export interface CompetitionWriteInput {
   department: string;
   registrationMode: RegistrationMode;
   maxTeamSize: number;
+  minTeamSize?: number;
   maxAdvisors?: number;
   advisorsRequired?: boolean;
   registrationStartAt?: Date | null;
@@ -640,6 +642,10 @@ export async function createCompetitionRecord(id: string, input: StoredCompetiti
       input.registrationMode === "team"
         ? Math.max(2, normalizeMaxTeamSize(input.maxTeamSize))
         : 1;
+    const normalizedMinTeamSize =
+      input.registrationMode === "team"
+        ? Math.min(normalizedMaxTeamSize, Math.max(1, normalizeMaxTeamSize(input.minTeamSize ?? 2)))
+        : 1;
 
     const inserted = await db
       .insert(competitionsTable)
@@ -657,6 +663,7 @@ export async function createCompetitionRecord(id: string, input: StoredCompetiti
         registrationMode:
           input.registrationMode === "team" ? "team" : "individual",
         maxTeamSize: normalizedMaxTeamSize,
+        minTeamSize: normalizedMinTeamSize,
         maxAdvisors: input.maxAdvisors ?? 2,
         advisorsRequired: input.advisorsRequired ?? false,
         registrationStartAt: input.registrationStartAt ?? null,
@@ -763,6 +770,13 @@ export async function updateCompetitionInTransaction(
         ? 1
         : normalizeMaxTeamSize(input.maxTeamSize);
     values.maxTeamSize = normalized;
+  }
+  if (input.minTeamSize !== undefined) {
+    const normalized =
+      input.registrationMode === "individual"
+        ? 1
+        : normalizeMaxTeamSize(input.minTeamSize);
+    values.minTeamSize = normalized;
   }
   if (input.maxAdvisors !== undefined) {
     values.maxAdvisors = input.maxAdvisors;

@@ -21,6 +21,7 @@ const competitionFields = z.object({
   department: nonempty.transform(cleanLine),
   registrationMode: z.enum(["individual", "team"]),
   maxTeamSize: z.number().int().min(1).max(20),
+  minTeamSize: z.number().int().min(1).max(20).optional(),
   maxAdvisors: z.number().int().min(1).max(10).optional(),
   advisorsRequired: z.boolean().optional(),
 });
@@ -70,9 +71,14 @@ export function competitionSchedule(
   mode: RegistrationMode,
   size: number,
   current?: Competition,
+  minSize?: number,
 ) {
   if (mode === "team" && size < 2) {
     return { error: "团队报名比赛的每队人数不能小于 2" };
+  }
+  const minTeam = minSize ?? 2;
+  if (mode === "team" && (minTeam < 1 || minTeam > size)) {
+    return { error: "最少人数必须在 1 到最大人数之间" };
   }
 
   function parseDate(value: string | undefined) {
@@ -99,7 +105,7 @@ export function competitionSchedule(
   if (invalidRange("eventStartAt", "eventEndAt")) {
     return { error: "比赛开始时间必须早于比赛结束时间" };
   }
-  return { dates, maxTeamSize: mode === "team" ? size : 1 };
+  return { dates, maxTeamSize: mode === "team" ? size : 1, minTeamSize: mode === "team" ? minTeam : 1 };
 }
 
 function externalUrl(value: string | undefined, label: string) {
