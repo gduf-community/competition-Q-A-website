@@ -147,7 +147,8 @@ export async function PATCH(
       const body = updateCompetitionSchema.parse(await guardedRequest.json());
       const mode = body.registrationMode ?? current.registrationMode;
       const size = body.maxTeamSize ?? current.maxTeamSize ?? (current.registrationMode === "team" ? 5 : 1);
-      const schedule = competitionSchedule(body, mode, size, current);
+      const minSize = body.minTeamSize ?? current.minTeamSize;
+      const schedule = competitionSchedule(body, mode, size, current, minSize);
       if (schedule.error !== undefined) {
         return NextResponse.json({ message: schedule.error }, { status: 400 });
       }
@@ -164,6 +165,9 @@ export async function PATCH(
         maxTeamSize: body.maxTeamSize === undefined && body.registrationMode === undefined
           ? undefined
           : schedule.maxTeamSize,
+        minTeamSize: body.minTeamSize === undefined && body.registrationMode === undefined
+          ? undefined
+          : schedule.minTeamSize,
         maxAdvisors: body.maxAdvisors,
         advisorsRequired: body.advisorsRequired,
       };

@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const body = createCompetitionSchema.parse(await guardedRequest.json());
-      const schedule = competitionSchedule(body, body.registrationMode, body.maxTeamSize);
+      const schedule = competitionSchedule(body, body.registrationMode, body.maxTeamSize, undefined, body.minTeamSize);
       if (schedule.error !== undefined) {
         return NextResponse.json({ message: schedule.error }, { status: 400 });
       }
@@ -104,6 +104,7 @@ export async function POST(request: Request) {
         ...content,
         ...schedule.dates,
         maxTeamSize: schedule.maxTeamSize,
+        minTeamSize: schedule.minTeamSize,
         maxAdvisors: body.maxAdvisors ?? 2,
         advisorsRequired: body.advisorsRequired ?? false,
         highlights: content.highlights ?? [],

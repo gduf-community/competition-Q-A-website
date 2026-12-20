@@ -145,6 +145,7 @@ export async function createTeam(input: unknown, context: CommandContext) {
     assertTeamWindow(competition, now);
     validateSubTrack(competition.subTracksJson, body);
     if (body.capacity > competition.maxTeamSize) throw new TeamError("INVALID_CAPACITY", "队伍容量超过比赛上限。", 422);
+    if (body.capacity < competition.minTeamSize) throw new TeamError("INVALID_CAPACITY", `队伍人数不能少于 ${competition.minTeamSize} 人。`, 422);
     const { registrationDraft, ...teamFields } = body;
     try {
       assertAdvisorCount(competition, registrationDraft?.advisors.length ?? 0);
@@ -351,7 +352,7 @@ export async function teamCompetitionOptions() {
   const allowedIds = teamCompetitionIds();
   if (!allowedIds.length) return { items: [], enabled };
   const rows = await getDb().select({ id: competitions.id, title: competitions.title, subTracks: competitions.subTracksJson, maxTeamSize: competitions.maxTeamSize,
-    advisorsRequired: competitions.advisorsRequired, maxAdvisors: competitions.maxAdvisors }).from(competitions)
+    minTeamSize: competitions.minTeamSize, advisorsRequired: competitions.advisorsRequired, maxAdvisors: competitions.maxAdvisors }).from(competitions)
     .where(and(openTeamWindow(), inArray(competitions.id, allowedIds), sql`${competitions.maxTeamSize} >= 2`)).orderBy(desc(competitions.createdAt), desc(competitions.id));
   return { items: rows, enabled };
 }

@@ -32,6 +32,7 @@ export const competitions = pgTable(
       .default("individual")
       .notNull(),
     maxTeamSize: integer("max_team_size").default(1).notNull(),
+    minTeamSize: integer("min_team_size").default(2).notNull(),
     maxAdvisors: integer("max_advisors").default(2).notNull(),
     advisorsRequired: boolean("advisors_required").default(false).notNull(),
     registrationStartAt: timestamp("registration_start_at", { withTimezone: true }),
