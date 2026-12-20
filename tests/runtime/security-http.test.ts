@@ -471,7 +471,7 @@ test("hall of fame 189 HTTP enforces current permission, bounds invites and prev
   const searchPath = `${adminPath}/candidates?q=${encodeURIComponent(name)}`;
   const newRequest = {
     userId: candidate.id, level: 1, memberStatus: "serving",
-    achievementYear: 2024, eventYear: 2025, inductionReason: "合成入选理由",
+    achievementYear: 2024, eventYear: 2025, inductionReason: "合成入选理由", memberNumber: "25-01-001",
   };
   const search = (cookie?: string, path = searchPath) => apiRequest(path, { headers: cookie ? { cookie } : undefined });
   const send = (cookie: string, body: object | string, path = adminPath, method = "POST") =>
@@ -494,6 +494,7 @@ test("hall of fame 189 HTTP enforces current permission, bounds invites and prev
     { ...newRequest, email: oldEmail }, { ...newRequest, level: 4 },
     { ...newRequest, achievementYear: 2101 }, { ...newRequest, userId: "invalid" },
     { ...newRequest, inductionReason: "" }, { email: oldEmail, status: "active" },
+    { ...newRequest, memberNumber: "25-1-001" },
   ]) {
     assert.equal((await send(manager.cookie, invalid)).status, 400);
   }
@@ -502,10 +503,12 @@ test("hall of fame 189 HTTP enforces current permission, bounds invites and prev
   assert.deepEqual(race.map((item) => item.status).sort(), [201, 409]);
   const saved = adminHallOfFameEntryResponseSchema.parse(await race.find((item) => item.status === 201)!.json()).data;
   assert.equal(saved.status, "invited");
+  assert.equal(saved.memberNumber, "25-01-001");
   assert.equal((await race.find((item) => item.status === 409)!.json()).code, "ALREADY_INVITED");
   const old = await send(adminCookie, { email: oldEmail, status: "candidate", tag: "合成标签" });
   assert.equal(old.status, 201, await old.clone().text());
   const oldEntry = adminHallOfFameEntryResponseSchema.parse(await old.json()).data;
+  assert.equal(oldEntry.memberNumber, null);
   assert.equal((await send(adminCookie, { status: "active" }, `${adminPath}/${oldEntry.id}`, "PUT")).status, 409);
   assert.equal((await apiRequest(`/api/profiles/${oldCandidate.id}`)).status, 404);
 

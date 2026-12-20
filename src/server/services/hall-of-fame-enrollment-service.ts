@@ -223,6 +223,7 @@ export async function activateHallOfFame(
       level: entry.level === 1 || entry.level === 2 || entry.level === 3 ? entry.level : null,
       memberStatus: entry.memberStatus, displayName: entry.displayName, displayGrade: entry.displayGrade,
       displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
+      memberNumber: entry.memberNumber,
       honorTitle: entry.honorTitle, awardProject: entry.awardProject,
       photoStatus: "published", publicConsentAt: entry.publicConsentAt?.toISOString() ?? null,
       displayOrder: entry.displayOrder, revision: entry.revision, updatedAt: entry.updatedAt.toISOString(),

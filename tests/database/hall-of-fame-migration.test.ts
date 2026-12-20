@@ -204,14 +204,19 @@ test("legacy database upgrades safely, preflight stops duplicates, failures roll
     await applyMigration(client, "0039_hall_of_fame_unique_user.sql");
     await applyMigration(client, "0050_hall_of_fame_honor_details.sql");
     await applyMigration(client, "0050_hall_of_fame_honor_details.sql");
+    await applyMigration(client, "0056_hall_of_fame_member_number.sql");
+    await applyMigration(client, "0056_hall_of_fame_member_number.sql");
     const hallHonorDetails = (await query(
-      "SELECT tag, bio, honor_title, award_project FROM hall_of_fame_entry WHERE id=$1",
+      "SELECT tag, bio, honor_title, award_project, member_number FROM hall_of_fame_entry WHERE id=$1",
       [oldEntryId],
     )).rows[0];
     assert.equal(hallHonorDetails.tag, "旧标签");
     assert.equal(hallHonorDetails.bio, "旧简介");
     assert.equal(hallHonorDetails.honor_title, null);
     assert.equal(hallHonorDetails.award_project, null);
+    assert.equal(hallHonorDetails.member_number, null);
+    await query("UPDATE hall_of_fame_entry SET member_number=$1 WHERE id=$2", ["25-01-001", oldEntryId]);
+    assert.equal((await query("SELECT member_number FROM hall_of_fame_entry WHERE id=$1", [oldEntryId])).rows[0].member_number, "25-01-001");
     await assert.rejects(
       () => query("INSERT INTO hall_of_fame_entry (user_id, tag, status) VALUES ($1, '再次重复', 'candidate')", [userId]),
       (error: unknown) => {

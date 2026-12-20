@@ -178,6 +178,9 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(hallColumns.honor_title.notNull, false);
   assert.equal(hallColumns.award_project.type, "varchar(255)");
   assert.equal(hallColumns.award_project.notNull, false);
+  assert.equal(hallColumns.member_number.type, "varchar(9)");
+  assert.equal(hallColumns.member_number.notNull, false);
+  delete hallColumns.member_number;
   delete hallColumns.honor_title;
   delete hallColumns.award_project;
   // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.

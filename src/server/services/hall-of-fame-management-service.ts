@@ -45,6 +45,7 @@ function toAdminEntry(
     level: toLevel(entry.level), memberStatus: entry.memberStatus,
     displayName: entry.displayName, displayGrade: entry.displayGrade,
     displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
+    memberNumber: entry.memberNumber,
     honorTitle: entry.honorTitle, awardProject: entry.awardProject,
     tag: entry.tag, bio: entry.bio, adminBio: entry.adminBio, displayOrder: entry.displayOrder,
     photoStatus: entry.portraitKey ? "published" : entry.pendingPortraitKey ? "pending" : "unsubmitted",
@@ -141,6 +142,7 @@ export async function editHallOfFameAdmin(id: string, actorId: string, input: Ed
     tag: input.tag === undefined ? undefined : sanitizePlainText(input.tag, { allowNewline: false }).trim(),
     bio: input.bio === undefined ? undefined : sanitizePlainText(input.bio),
     adminBio: input.adminBio == null ? input.adminBio : sanitizePlainText(input.adminBio),
+    memberNumber: input.memberNumber,
     honorTitle: input.honorTitle === undefined
       ? undefined
       : input.honorTitle == null

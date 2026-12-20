@@ -16,7 +16,7 @@ import {
 } from "@/server/repositories/hall-of-fame-repository";
 import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
 import { HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
-import { addHallOfFameMilestone } from "@/server/services/hall-of-fame-management-service";
+import { addHallOfFameMilestone, editHallOfFameAdmin } from "@/server/services/hall-of-fame-management-service";
 
 // 与既有 DB harness 一样，只接受 loopback 的可丢弃 *_test 库。
 const rawUrl = process.env.TEST_DATABASE_URL;
@@ -215,6 +215,23 @@ test("legacy active rows still render through the old repository and keep new co
   const forUser = await getForUser(first);
   assert.equal(forUser?.id, firstEntry);
   assert.equal(forUser?.tag, "更新后的旧标签");
+});
+
+test("admin invitation persists member number, supports revision-checked edits and clearing", async () => {
+  const actorId = await createUser("编号管理员");
+  const userId = await createUser("编号成员");
+  const created = await createHallOfFameEntry({
+    userId, level: 1, memberStatus: "serving", achievementYear: 2025,
+    eventYear: 2026, inductionReason: "合成竞赛获奖", memberNumber: "25-01-001",
+  }, actorId);
+  assert.equal(created.memberNumber, "25-01-001");
+  assert.equal((await getOneAdmin(created.id))?.memberNumber, "25-01-001");
+  const edited = await editHallOfFameAdmin(created.id, actorId, { memberNumber: "26-01-002" }, created.revision);
+  assert.equal(edited.memberNumber, "26-01-002");
+  await assert.rejects(() => editHallOfFameAdmin(created.id, actorId, { memberNumber: null }, created.revision));
+  const cleared = await editHallOfFameAdmin(created.id, actorId, { memberNumber: null }, edited.revision);
+  assert.equal(cleared.memberNumber, null);
+  assert.equal((await getOneAdmin(created.id))?.memberNumber, null);
 });
 
 async function entryIdForUser(userId: string) {

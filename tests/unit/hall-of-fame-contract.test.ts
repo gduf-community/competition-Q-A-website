@@ -121,6 +121,8 @@ test("candidate and invite contracts parse and reject unsafe shapes", () => {
   assertRejected(contract.hallOfFameCandidatesQuerySchema, { q: "张三", page: 1 }, "unknown query field");
 
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse(fixtures.syntheticInviteRequest).success, true);
+  assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, memberNumber: "25-01-001" }).success, true);
+  assertRejected(contract.hallOfFameInviteRequestSchema, { ...fixtures.syntheticInviteRequest, memberNumber: "25-1-1" }, "invalid member number");
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, achievementYear: 1990, eventYear: 1990 }).success, true);
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, achievementYear: 2100, eventYear: 2100 }).success, true);
   assertRejected(contract.hallOfFameInviteRequestSchema, { ...fixtures.syntheticInviteRequest, eventYear: undefined }, "missing eventYear");
@@ -170,6 +172,9 @@ test("admin entry, list and edit contracts keep CAS and forbid direct level edit
     adminBio: null,
   };
   assert.equal(contract.hallOfFameAdminUpdateRequestSchema.safeParse(update).success, true);
+  assert.equal(contract.hallOfFameAdminUpdateRequestSchema.parse({ ...update, memberNumber: " 25-01-001 " }).memberNumber, "25-01-001");
+  assert.equal(contract.hallOfFameAdminUpdateRequestSchema.parse({ ...update, memberNumber: null }).memberNumber, null);
+  assertRejected(contract.hallOfFameAdminUpdateRequestSchema, { ...update, memberNumber: "25-001" }, "invalid member number");
   assertRejected(contract.hallOfFameAdminUpdateRequestSchema, { ...update, level: 2 }, "level must go through milestones");
   assertRejected(contract.hallOfFameAdminUpdateRequestSchema, { ...update, expectedRevision: undefined }, "missing expectedRevision");
   assertRejected(contract.hallOfFameAdminUpdateRequestSchema, { ...update, displayName: "" }, "empty displayName");
@@ -230,7 +235,7 @@ test("me entry, first submission, active update and update response parse", () =
   assert.equal(contract.meHallOfFameActiveUpdateSchema.safeParse(active).success, true);
   assertRejected(contract.meHallOfFameActiveUpdateSchema, { ...active, displayName: "王现役" }, "active cannot edit snapshot");
   assertRejected(contract.meHallOfFameActiveUpdateSchema, { ...active, level: 2 }, "active cannot edit level");
-  for (const field of ["honorTitle", "awardProject"]) {
+  for (const field of ["honorTitle", "awardProject", "memberNumber"]) {
     assertRejected(contract.meHallOfFameFirstSubmissionSchema, { ...first, [field]: "本人试填" }, field);
     assertRejected(contract.meHallOfFameActiveUpdateSchema, { ...active, [field]: "本人试改" }, field);
   }
@@ -344,6 +349,7 @@ test("public DTOs never carry private keys, PII or internal review fields", () =
     "pendingPortraitUrl",
     "email",
     "studentNo",
+    "memberNumber",
     "phone",
     "adminBio",
     "revision",

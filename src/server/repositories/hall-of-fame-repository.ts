@@ -47,6 +47,7 @@ export interface HallOfFameAdminRow extends HallOfFameRow {
   displayGrade: ContractField<"displayGrade">;
   displayCollege: ContractField<"displayCollege">;
   displayMajor: ContractField<"displayMajor">;
+  memberNumber: ContractField<"memberNumber">;
   honorTitle: ContractField<"honorTitle">;
   awardProject: ContractField<"awardProject">;
   publicConsentAt: Date | null;
@@ -105,6 +106,7 @@ async function enrichRow(
     displayGrade: row.displayGrade,
     displayCollege: row.displayCollege,
     displayMajor: row.displayMajor,
+    memberNumber: row.memberNumber,
     honorTitle: row.honorTitle,
     awardProject: row.awardProject,
     publicConsentAt: row.publicConsentAt,
@@ -188,6 +190,7 @@ export async function createHallOfFameEntry(
       displayGrade: user.grade,
       displayCollege: user.college,
       displayMajor: user.major,
+      memberNumber: invite?.memberNumber ?? null,
       honorTitle,
       awardProject,
     }).onConflictDoNothing({ target: hallOfFameEntries.userId }).returning();
@@ -208,6 +211,7 @@ export async function createHallOfFameEntry(
       id: entry.id, userId: entry.userId, userName: user.name, college: user.college, tag: entry.tag,
       displayName: entry.displayName, displayGrade: entry.displayGrade,
       displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
+      memberNumber: entry.memberNumber,
       honorTitle: entry.honorTitle, awardProject: entry.awardProject,
       bio: entry.bio, adminBio: entry.adminBio, status: entry.status, level: normalizeLevel(entry.level),
       memberStatus: entry.memberStatus, photoStatus: "unsubmitted", displayOrder: entry.displayOrder,
