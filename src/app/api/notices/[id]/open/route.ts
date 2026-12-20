@@ -1,3 +1,4 @@
+import { readBoundedBody } from "@/lib/security/bounded-body";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -54,18 +55,9 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ message: "通知参数不合法。" }, { status: 400 });
     }
-    // The BFF may forward an empty stream for a body-less POST. Inspect at most
-    // one chunk and cancel immediately if any body is supplied; never buffer it.
-    if (request.body) {
-      const reader = request.body.getReader();
-      try {
-        if (!(await reader.read()).done) {
-          await reader.cancel();
-          return NextResponse.json({ message: "此操作不接受请求正文。" }, { status: 400 });
-        }
-      } finally {
-        reader.releaseLock();
-      }
+    // A body-less POST can arrive as an empty stream through the BFF.
+    if (typeof await readBoundedBody(request, 0) === "string") {
+      return NextResponse.json({ message: "此操作不接受请求正文。" }, { status: 400 });
     }
     const notice = await getNoticeById(parsed.data, { summary: true });
     if (!notice || notice.status !== "published" || !notice.competitionId ||

@@ -1,3 +1,4 @@
+import { readBoundedBody } from "@/lib/security/bounded-body";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { questionCommandSchema } from "@/lib/contracts/questions";
@@ -25,23 +26,11 @@ export async function POST(request: Request) {
     },
   }, async ({ request: guardedRequest, sessionUser }) => {
     // Read only after authentication/CSRF/rate limiting, including the legacy adapter.
-    const maxBytes = 256 * 1024;
-    const tooLarge = () => NextResponse.json({ message: "请求正文超出限额。" }, { status: 413 });
-    if (Number(guardedRequest.headers.get("content-length")) > maxBytes) return tooLarge();
-    const reader = guardedRequest.body?.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    try {
-      if (reader) for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > maxBytes) { await reader.cancel(); return tooLarge(); }
-        chunks.push(value);
-      }
-    } finally { reader?.releaseLock(); }
+    const bytes = await readBoundedBody(guardedRequest, 256 * 1024);
+    if (bytes === "BODY_LIMIT") return NextResponse.json({ message: "请求正文超出限额。" }, { status: 413 });
+    if (typeof bytes === "string") throw new SyntaxError("Invalid request body");
     let raw: string;
-    try { raw = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)); }
+    try { raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { throw new SyntaxError("Invalid UTF-8 JSON"); }
     const body = JSON.parse(raw);
     const legacy = new URL(guardedRequest.url).pathname === "/api/questions";

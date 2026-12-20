@@ -1,3 +1,4 @@
+import { readBoundedBody } from "@/lib/security/bounded-body";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -23,28 +24,13 @@ const filtersSchema = z.strictObject({
 });
 
 async function readInviteBody(request: Request): Promise<unknown> {
-  const reader = request.body?.getReader();
-  if (!reader) throw new SyntaxError();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let bytes = 0;
-  let text = "";
+  const bytes = await readBoundedBody(request, maxInviteBodyBytes);
+  if (bytes === "BODY_LIMIT") throw new HallOfFameInvitationError("PAYLOAD_TOO_LARGE", "邀请请求过大。");
+  if (typeof bytes === "string") throw new SyntaxError();
   try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > maxInviteBodyBytes) {
-        void reader.cancel().catch(() => undefined);
-        throw new HallOfFameInvitationError("PAYLOAD_TOO_LARGE", "邀请请求过大。");
-      }
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    return JSON.parse(text + decoder.decode());
-  } catch (error) {
-    if (error instanceof TypeError) throw new SyntaxError();
-    throw error;
-  } finally {
-    reader.releaseLock();
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new SyntaxError();
   }
 }
 

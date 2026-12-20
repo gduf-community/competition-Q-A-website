@@ -57,7 +57,7 @@ test("application JSON stops aborted streams without accepting a partial body or
       method: "POST", body, signal: controller.signal, duplex: "half",
     } as RequestInit);
     if (abortBeforeRead) controller.abort();
-    const pending = readApplicationJson(request).catch(() => ({}));
+    const pending = readApplicationJson(request, "报名", "empty-object");
     if (!abortBeforeRead) {
       await new Promise(resolve => setImmediate(resolve));
       controller.abort();
@@ -72,12 +72,48 @@ test("application JSON stops aborted streams without accepting a partial body or
   }
 });
 
+test("application JSON rejects unreadable, truncated and invalid UTF-8 input before withdrawal fallback", async () => {
+  const request = (body: BodyInit, length?: string) => new Request("https://fixture.invalid", {
+    method: "POST", body, duplex: "half", headers: length ? { "content-length": length } : {},
+  } as RequestInit);
+  const consumed = request("{}");
+  await consumed.text();
+  const broken = request(new ReadableStream({ pull(controller) { controller.error(new SyntaxError("private stream failure")); } }));
+  for (const input of [consumed, broken, request('{"comment":', "32"), request(Uint8Array.of(34, 255, 34))]) {
+    const alreadyLocked = input.body?.locked;
+    const result = await readApplicationJson(input, "报名", "empty-object");
+    assert.ok(result instanceof Response);
+    assert.equal(result.status, 400);
+    assert.match(result.headers.get("cache-control") ?? "", /private.*no-store/);
+    assert.doesNotMatch(await result.text(), /private stream failure/);
+    assert.equal(input.body?.locked, alreadyLocked);
+  }
+});
+
+test("application JSON bounds cancellation time even when upstream cleanup never completes", { timeout: 1500 }, async () => {
+  for (const declared of [true, false]) {
+    let cancelled = 0;
+    const body = new ReadableStream({
+      pull(controller) { controller.enqueue(new Uint8Array(APPLICATION_JSON_LIMIT + 1)); },
+      cancel() { cancelled++; return new Promise<void>(() => {}); },
+    });
+    const input = new Request("https://fixture.invalid", {
+      method: "POST", body, duplex: "half", headers: declared ? { "content-length": String(APPLICATION_JSON_LIMIT + 1) } : {},
+    } as RequestInit);
+    const response = await readApplicationJson(input);
+    assert.ok(response instanceof Response);
+    assert.equal(response.status, 413);
+    assert.equal(cancelled, 1);
+    assert.equal(body.locked, false);
+  }
+});
+
 test("application JSON keeps malformed-body semantics without swallowing an oversized withdrawal", async () => {
   for (const body of [undefined, "broken"]) {
     await assert.rejects(readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body })), SyntaxError);
-    assert.deepEqual(await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body })).catch(() => ({})), {});
+    assert.deepEqual(await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body }), "报名", "empty-object"), {});
   }
-  const oversized = await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body: " ".repeat(APPLICATION_JSON_LIMIT + 1) })).catch(() => ({}));
+  const oversized = await readApplicationJson(new Request("https://fixture.invalid", { method: "POST", body: " ".repeat(APPLICATION_JSON_LIMIT + 1) }), "报名", "empty-object");
   assert.ok(oversized instanceof Response);
   assert.equal(oversized.status, 413);
 });

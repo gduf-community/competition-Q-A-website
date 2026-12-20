@@ -1,3 +1,4 @@
+import { readBoundedBody } from "@/lib/security/bounded-body";
 import { z } from "zod";
 import type { SessionUser } from "@/lib/auth/session";
 import { OfficialAwardError } from "@/lib/contracts/official-awards";
@@ -32,19 +33,16 @@ export async function officialAwardRequest(request: Request, action: string, com
   return response;
 }
 
+export async function readOfficialAwardBody(request: Request, limit: number, overflow = "请求正文超出限额。") {
+  const bytes = await readBoundedBody(request, limit);
+  if (bytes === "BODY_LIMIT") throw new OfficialAwardError(bytes, 413, overflow);
+  if (typeof bytes === "string") throw new OfficialAwardError("INVALID_BODY", 400, "请求正文读取失败，请重试。");
+  if (!request.body) throw new OfficialAwardError("INVALID_BODY", 400, "请求正文不能为空。");
+  return bytes;
+}
+
 export async function readOfficialAwardJson(request: Request) {
   if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type") ?? "")) throw new OfficialAwardError("INVALID_CONTENT_TYPE", 400, "仅接受 JSON 请求。");
-  const reader = request.body?.getReader();
-  if (!reader) throw new OfficialAwardError("INVALID_BODY", 400, "请求正文不能为空。");
-  const chunks: Uint8Array[] = []; let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 256 * 1024) { await reader.cancel(); throw new OfficialAwardError("BODY_LIMIT", 413, "请求正文超出限额。"); }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+  const bytes = await readOfficialAwardBody(request, 256 * 1024);
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
