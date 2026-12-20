@@ -95,7 +95,7 @@ export function assertCompetitionRegistrationWindow(
 export class RegistrationInputError extends Error {}
 
 export function assertApplicationInputForCompetition(
-  competition: { registrationMode: string; maxTeamSize: number | null; maxAdvisors: number | null;
+  competition: { registrationMode: string; maxTeamSize: number | null; minTeamSize: number | null; maxAdvisors: number | null;
     advisorsRequired: boolean | null; subTracksJson: string[] | null },
   input: ApplicationSubmission,
 ) {
@@ -107,7 +107,8 @@ export function assertApplicationInputForCompetition(
   const maxTeamSize = competition.maxTeamSize ?? (expectedMode === "team" ? 5 : 1);
   if (input.mode === "team") {
     if (!input.teamName?.trim()) throw new RegistrationInputError("团队报名必须填写团队名称。");
-    if ((input.teamMembers?.length ?? 0) < 1) throw new RegistrationInputError("团队报名至少填写 1 名队员信息。");
+    const minTeamSize = competition.minTeamSize ?? 2;
+    if ((input.teamMembers?.length ?? 0) < minTeamSize - 1) throw new RegistrationInputError(`团队报名至少填写 ${minTeamSize - 1} 名队员信息。`);
     if (1 + (input.teamMembers?.length ?? 0) > maxTeamSize) throw new RegistrationInputError(`队伍总人数不能超过 ${maxTeamSize} 人。`);
   } else if ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim()) {
     throw new RegistrationInputError("个人报名不能包含团队信息。");
