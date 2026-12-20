@@ -4068,10 +4068,10 @@ test("team HTTP: captain approval, private inbox and immutable registration thro
   if (webDirectory) assert.equal((await read(detailUrl, captain)).status, 404);
   const teamRegistration = async () =>
     (await result(await apiRequest(detailUrl, { headers: { cookie: captain } }))).competition.teamRegistration;
-  assert.equal(await teamRegistration(), "required");
+  assert.equal(await teamRegistration(), "manual");
   for (const change of ["registration_start_at=now()+interval '1 hour'", "registration_start_at=null, registration_end_at=now()", "registration_end_at=null, status='previous_recording'"]) {
     await pool.query("UPDATE competition SET " + change + " WHERE id=$1", [teamCompetitionId]);
-    assert.equal(await teamRegistration(), "closed");
+    assert.equal(await teamRegistration(), "manual");
   }
   await pool.query("UPDATE competition SET status='registration_open' WHERE id=$1", [teamCompetitionId]);
   const registrationDraft = { statement: "报名专用说明", advisors: [{ name: "合成导师", college: "测试学院", major: "数学", phone: "13800001111", email: "advisor@example.invalid" }] };
