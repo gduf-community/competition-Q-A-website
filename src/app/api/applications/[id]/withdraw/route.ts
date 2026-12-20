@@ -52,7 +52,7 @@ export async function POST(request: Request, ctx: RouteContext) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const { id } = await ctx.params;
-      const input = await readApplicationJson(guardedRequest).catch(() => ({}));
+      const input = await readApplicationJson(guardedRequest, "报名", "empty-object");
       if (input instanceof Response) return input;
       const body = withdrawSchema.parse(input);
 

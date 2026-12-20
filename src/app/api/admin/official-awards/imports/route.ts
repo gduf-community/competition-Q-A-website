@@ -1,3 +1,4 @@
+import { readOfficialAwardBody } from "@/app/api/official-awards-command";
 import { z } from "zod";
 import { awardImportInput, awardUuid, OFFICIAL_AWARD_LIMITS as L, OfficialAwardError } from "@/lib/contracts/official-awards";
 import { withApiGuard } from "@/lib/security/api-guard";
@@ -9,21 +10,6 @@ import { awardSourceHash, parseOfficialAwardImport, validateAwardFile, persistOf
 import { getOfficialAwardImportPreview } from "@/server/repositories/official-awards-import-repository";
 
 export const runtime = "nodejs";
-async function readBoundedBody(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) throw new OfficialAwardError("INVALID_BODY", 400, "请求正文不能为空。");
-  const chunks: Uint8Array[] = []; let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > L.bodyBytes) { await reader.cancel(); throw new OfficialAwardError("BODY_LIMIT", 413, "导入正文超出限额。"); }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  return Buffer.concat(chunks);
-}
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)]));
@@ -47,7 +33,7 @@ export async function POST(request: Request) {
     assertCanManageOfficialAwards(sessionUser, query.competitionId);
     await enforceRateLimit({ namespace: "official-awards:imports", key: `${sessionUser.id}:${query.competitionId}`, limit: 10, windowMs: 60_000 });
     const idempotencyKey = awardUuid.parse(request.headers.get("idempotency-key"));
-    const raw = await readBoundedBody(request);
+    const raw = await readOfficialAwardBody(request, L.bodyBytes, "导入正文超出限额。");
     const contentType = request.headers.get("content-type") ?? "";
     let metadata: unknown, file: File | undefined;
     if (/^application\/json(?:;\s*charset=utf-8)?$/i.test(contentType)) {

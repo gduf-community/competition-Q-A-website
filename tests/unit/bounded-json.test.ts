@@ -63,6 +63,10 @@ function fixture(mode: Mode = "active", role = "super_admin", clubScopes: string
     "@/server/services/club-content-service": {
       createClubContent: write, updateClubContent: write, executeClubContentAction: write, updateClubAdminAssignment: write,
     },
+    "@/server/repositories/application-repository": {
+      getApplicationDetailForUser: async () => { state.targetReads++; return { accessRole: "owner", status: "submitted" }; },
+    },
+    "@/server/services/application-service": { withdrawApplicationService: write },
     "@/server/repositories/club-repository": {
       getClubContentWriteState: async () => ({ id: targetId, clubSlug, status: "draft" }),
       upsertClubContacts: write, getClubContacts: async () => [],
@@ -204,6 +208,66 @@ test("bounded JSON counts actual chunks with absent or forged Content-Length and
     assert.equal(tracked.cancellations(), 1);
     assert.ok(tracked.pulls() < 19);
   }
+});
+
+test("withdrawal accepts optional comments only after a complete body read", async () => {
+  const f = fixture();
+  const withdraw = f.load<Route>("src/app/api/applications/[id]/withdraw/route.ts").POST;
+  const broken = request("POST", [bytes("{")], { "content-length": "5" });
+  assert.equal((await withdraw(broken.req, context())).status, 400);
+  assert.equal(f.state.targetReads, 0);
+  assert.equal(f.state.writes, 0);
+  for (const body of ["", "{", '{"comment":"撤回"}']) {
+    assert.equal((await withdraw(request("POST", [bytes(body)]).req, context())).status, 200);
+  }
+  assert.equal(f.state.writes, 3);
+});
+
+test("bounded JSON rejects truncated inputs before club and user writes", async () => {
+  for (const kind of ["create", "contacts", "users"] as const) {
+    const f = fixture();
+    const body = bytes(validBodies[kind]);
+    const input = request(methods[kind], [body], { "content-length": String(body.length + 1) });
+    assert.equal((await f.handler(kind)(input.req, context())).status, 400);
+    assert.equal(f.state.writes, 0);
+  }
+});
+
+test("hall and award readers keep distinct byte limits and reject incomplete streams", async () => {
+  const f = fixture();
+  const { readEnrollmentJson } = f.load<{ readEnrollmentJson: Reader }>("src/server/services/hall-of-fame-enrollment-service.ts");
+  const { readOfficialAwardJson, readOfficialAwardBody } = f.load<{
+    readOfficialAwardJson: Reader;
+    readOfficialAwardBody: (req: Request, limit: number) => Promise<Buffer>;
+  }>("src/app/api/official-awards-command.ts");
+  for (const [read, cap, code] of [
+    [readEnrollmentJson, 32_768, "PAYLOAD_TOO_LARGE"],
+    [readOfficialAwardJson, 256 * 1024, "BODY_LIMIT"],
+  ] as const) {
+    const full = bytes("{}" + " ".repeat(cap - 2));
+    const headers = { "content-type": "application/json" };
+    assert.deepEqual(await read(request("POST", chunksOf(full), headers).req), {});
+    const overflow = request("POST", [full, bytes(" ")], headers);
+    await assert.rejects(read(overflow.req), { code });
+    assert.equal(overflow.cancellations(), 1);
+    await assert.rejects(read(request("POST", [bytes("{}")], { ...headers, "content-length": "3" }).req));
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = request("POST", [full], headers, controller.signal);
+    await assert.rejects(read(cancelled.req));
+    assert.equal(cancelled.pulls(), 0);
+  }
+  const binary = Uint8Array.of(0, 255, 17, 89);
+  assert.deepEqual(await readOfficialAwardBody(request("POST", chunksOf(binary, 1)).req, 4), Buffer.from(binary));
+});
+
+test("body-less notice clicks allow an empty stream and stop on the first supplied chunk", async () => {
+  const { readBoundedBody } = fixture().load<{ readBoundedBody: (req: Request, limit: number) => Promise<Buffer | string> }>("src/lib/security/bounded-body.ts");
+  assert.deepEqual(await readBoundedBody(request("POST", []).req, 0), Buffer.alloc(0));
+  const tracked = request("POST", [bytes("{}"), bytes("ignored")]);
+  assert.equal(await readBoundedBody(tracked.req, 0), "BODY_LIMIT");
+  assert.equal(tracked.pulls(), 1);
+  assert.equal(tracked.cancellations(), 1);
 });
 
 test("bounded JSON accepts exactly one MiB and rejects the next byte", async () => {
