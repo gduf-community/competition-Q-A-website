@@ -121,6 +121,8 @@ test("candidate and invite contracts parse and reject unsafe shapes", () => {
   assertRejected(contract.hallOfFameCandidatesQuerySchema, { q: "张三", page: 1 }, "unknown query field");
 
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse(fixtures.syntheticInviteRequest).success, true);
+  assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, memberNumber: "25-01-001" }).success, true);
+  assertRejected(contract.hallOfFameInviteRequestSchema, { ...fixtures.syntheticInviteRequest, memberNumber: "25-1-1" }, "invalid member number");
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, achievementYear: 1990, eventYear: 1990 }).success, true);
   assert.equal(contract.hallOfFameInviteRequestSchema.safeParse({ ...fixtures.syntheticInviteRequest, achievementYear: 2100, eventYear: 2100 }).success, true);
   assertRejected(contract.hallOfFameInviteRequestSchema, { ...fixtures.syntheticInviteRequest, eventYear: undefined }, "missing eventYear");

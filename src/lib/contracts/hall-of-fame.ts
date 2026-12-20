@@ -223,6 +223,7 @@ export const hallOfFameInviteRequestSchema = z
       .min(1, "请填写入选理由")
       .max(500, "入选理由最多 500 字"),
     tag: z.string().trim().max(120, "标签最多 120 字").optional(),
+    memberNumber: z.string().trim().regex(/^\d{2}-\d{2}-\d{3}$/, "学生编号格式应为 25-01-001").optional(),
     honorTitle: z.string().trim().max(120, "老师授予称号最多 120 字").optional(),
     awardProject: z.string().trim().max(255, "获奖项目最多 255 字").optional(),
   })
@@ -313,6 +314,7 @@ const adminHallOfFameEntryBaseSchema = z.strictObject({
   displayGrade: z.string().max(64).nullable().optional(),
   displayCollege: z.string().max(120).nullable().optional(),
   displayMajor: z.string().max(120).nullable().optional(),
+  memberNumber: z.string().nullable().optional(),
   honorTitle: z.string().max(120).nullable().optional(),
   awardProject: z.string().max(255).nullable().optional(),
   college: z.string().nullable(),
@@ -391,6 +393,7 @@ export const hallOfFameAdminUpdateRequestSchema = z.strictObject({
   displayGrade: z.string().trim().max(64).nullable().optional(),
   displayCollege: z.string().trim().max(120).nullable().optional(),
   displayMajor: z.string().trim().max(120).nullable().optional(),
+  memberNumber: z.string().trim().regex(/^\d{2}-\d{2}-\d{3}$/, "学生编号格式应为 25-01-001").nullable().optional(),
   honorTitle: z.string().trim().max(120).nullable().optional(),
   awardProject: z.string().trim().max(255).nullable().optional(),
   memberStatus: hallOfFameMemberStatusSchema,
