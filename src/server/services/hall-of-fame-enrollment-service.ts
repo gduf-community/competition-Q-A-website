@@ -75,7 +75,7 @@ export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry
     level: row.level === 1 || row.level === 2 || row.level === 3 ? row.level : null,
     memberStatus: row.memberStatus, displayName: row.displayName, displayGrade: row.displayGrade,
     displayCollege: row.displayCollege, displayMajor: row.displayMajor,
-    honorTitle: row.honorTitle, awardProject: row.awardProject,
+    awardProject: row.awardProject,
     achievementYear: inducted?.achievementYear, eventYear: inducted?.eventYear, inductionReason: inducted?.reason,
     photoStatus: row.portraitKey ? "published" : row.pendingPortraitKey ? "pending" : "unsubmitted",
     photoReviewStatus: latestPhotoRequest
@@ -224,7 +224,7 @@ export async function activateHallOfFame(
       memberStatus: entry.memberStatus, displayName: entry.displayName, displayGrade: entry.displayGrade,
       displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
       memberNumber: entry.memberNumber,
-      honorTitle: entry.honorTitle, awardProject: entry.awardProject,
+      awardProject: entry.awardProject,
       photoStatus: "published", publicConsentAt: entry.publicConsentAt?.toISOString() ?? null,
       displayOrder: entry.displayOrder, revision: entry.revision, updatedAt: entry.updatedAt.toISOString(),
     };

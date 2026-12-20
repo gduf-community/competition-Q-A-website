@@ -20,7 +20,6 @@ export interface UpdateHallOfFameInput {
   tag?: string;
   bio?: string;
   adminBio?: string | null;
-  honorTitle?: string | null;
   awardProject?: string | null;
   status?: HallOfFameStatus;
   displayOrder?: number;
@@ -48,7 +47,6 @@ export interface HallOfFameAdminRow extends HallOfFameRow {
   displayCollege: ContractField<"displayCollege">;
   displayMajor: ContractField<"displayMajor">;
   memberNumber: ContractField<"memberNumber">;
-  honorTitle: ContractField<"honorTitle">;
   awardProject: ContractField<"awardProject">;
   publicConsentAt: Date | null;
   revision: ContractField<"revision">;
@@ -107,7 +105,6 @@ async function enrichRow(
     displayCollege: row.displayCollege,
     displayMajor: row.displayMajor,
     memberNumber: row.memberNumber,
-    honorTitle: row.honorTitle,
     awardProject: row.awardProject,
     publicConsentAt: row.publicConsentAt,
     revision: row.revision,
@@ -158,7 +155,6 @@ export async function createHallOfFameEntry(
   const legacy = "email" in input ? input : null;
   const reason = invite ? sanitizePlainText(invite.inductionReason).trim() : null;
   const tag = sanitizePlainText(input.tag ?? "", { allowNewline: false }).trim();
-  const honorTitle = sanitizeOptionalText(invite?.honorTitle, { emptyToNull: true });
   const awardProject = sanitizeOptionalText(invite?.awardProject, { emptyToNull: true });
   if (invite && !reason) throw new HallOfFameInvitationError("INVALID_INPUT", "请填写有效的入选理由。");
   if (legacy?.status === "candidate" && !tag) {
@@ -191,7 +187,6 @@ export async function createHallOfFameEntry(
       displayCollege: user.college,
       displayMajor: user.major,
       memberNumber: invite?.memberNumber ?? null,
-      honorTitle,
       awardProject,
     }).onConflictDoNothing({ target: hallOfFameEntries.userId }).returning();
     if (!entry) throw new HallOfFameInvitationError("ALREADY_INVITED", "该账号已有名人堂记录。");
@@ -212,7 +207,7 @@ export async function createHallOfFameEntry(
       displayName: entry.displayName, displayGrade: entry.displayGrade,
       displayCollege: entry.displayCollege, displayMajor: entry.displayMajor,
       memberNumber: entry.memberNumber,
-      honorTitle: entry.honorTitle, awardProject: entry.awardProject,
+      awardProject: entry.awardProject,
       bio: entry.bio, adminBio: entry.adminBio, status: entry.status, level: normalizeLevel(entry.level),
       memberStatus: entry.memberStatus, photoStatus: "unsubmitted", displayOrder: entry.displayOrder,
       revision: entry.revision, updatedAt: entry.updatedAt.toISOString(),
@@ -229,7 +224,6 @@ export async function updateHallOfFameEntry(
   if (input.tag !== undefined) updates.tag = input.tag;
   if (input.bio !== undefined) updates.bio = input.bio;
   if (input.adminBio !== undefined) updates.adminBio = input.adminBio;
-  if (input.honorTitle !== undefined) updates.honorTitle = input.honorTitle;
   if (input.awardProject !== undefined) updates.awardProject = input.awardProject;
   if (input.status !== undefined) updates.status = input.status;
   if (input.displayOrder !== undefined) updates.displayOrder = input.displayOrder;
