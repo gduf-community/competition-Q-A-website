@@ -206,13 +206,14 @@ test("legacy database upgrades safely, preflight stops duplicates, failures roll
     await applyMigration(client, "0050_hall_of_fame_honor_details.sql");
     await applyMigration(client, "0056_hall_of_fame_member_number.sql");
     await applyMigration(client, "0056_hall_of_fame_member_number.sql");
+    await applyMigration(client, "0058_drop_hall_of_fame_honor_title.sql");
+    await applyMigration(client, "0058_drop_hall_of_fame_honor_title.sql");
     const hallHonorDetails = (await query(
-      "SELECT tag, bio, honor_title, award_project, member_number FROM hall_of_fame_entry WHERE id=$1",
+      "SELECT tag, bio, award_project, member_number FROM hall_of_fame_entry WHERE id=$1",
       [oldEntryId],
     )).rows[0];
     assert.equal(hallHonorDetails.tag, "旧标签");
     assert.equal(hallHonorDetails.bio, "旧简介");
-    assert.equal(hallHonorDetails.honor_title, null);
     assert.equal(hallHonorDetails.award_project, null);
     assert.equal(hallHonorDetails.member_number, null);
     await query("UPDATE hall_of_fame_entry SET member_number=$1 WHERE id=$2", ["25-01-001", oldEntryId]);

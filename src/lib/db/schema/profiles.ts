@@ -84,7 +84,6 @@ export const hallOfFameEntries = pgTable(
     displayCollege: varchar("display_college", { length: 120 }),
     displayMajor: varchar("display_major", { length: 120 }),
     memberNumber: varchar("member_number", { length: 9 }),
-    honorTitle: varchar("honor_title", { length: 120 }),
     awardProject: varchar("award_project", { length: 255 }),
     portraitKey: varchar("portrait_key", { length: 512 }),
     portraitThumbKey: varchar("portrait_thumb_key", { length: 512 }),

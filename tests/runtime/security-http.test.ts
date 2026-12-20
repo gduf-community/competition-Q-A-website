@@ -699,7 +699,7 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   const edit = {
     expectedRevision: 1, displayName: "合成维护成员", memberStatus: "honorary",
     status: "active", displayOrder: 50, tag: "合成标签", bio: "合成简介",
-    honorTitle: " 合成老师称号 ", awardProject: "合成代表奖项",
+    memberNumber: " 25-01-001 ", awardProject: "合成代表奖项",
   };
   assert.equal((await call(path, adminCookie, "PUT", { ...edit, level: 2 })).status, 400);
   assert.equal((await call(path, supervisor.cookie, "PUT", edit)).status, 403);
@@ -710,10 +710,10 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   assert.equal(active.revision, 2);
   assert.equal(active.level, 1);
   assert.equal(active.memberStatus, "honorary");
-  assert.equal(active.honorTitle, "合成老师称号");
+  assert.equal(active.memberNumber, "25-01-001");
   assert.equal(active.awardProject, "合成代表奖项");
   assert.equal((await call("/api/me/hall-of-fame", member.cookie, "PUT", {
-    tag: "合成标签", expectedRevision: 2, honorTitle: "越权修改",
+    tag: "合成标签", expectedRevision: 2, memberNumber: "25-01-002",
   })).status, 400);
   assert.equal(active.milestones?.length, 1);
   const list = await call("/api/admin/hall-of-fame?level=1&memberStatus=honorary&status=active", supervisor.cookie);
@@ -794,21 +794,21 @@ test("hall of fame 193 directory keeps three full groups and revalidates public 
   const { rows: [{ id }] } = await pool.query("SELECT id FROM hall_of_fame_entry WHERE user_id=$1", [member]);
   await pool.query(`INSERT INTO hall_of_fame_milestone(entry_id,event_type,from_level,to_level,achievement_year,event_year,reason)
     VALUES($1,'inducted',NULL,1,2023,2024,'合成履历一'),($1,'promoted',1,2,2024,2025,'合成历史晋级')`, [id]);
-  await pool.query("UPDATE hall_of_fame_entry SET honor_title='合成公开称号',award_project='合成公开项目' WHERE id=$1", [id]);
+  await pool.query("UPDATE hall_of_fame_entry SET member_number='25-01-003',award_project='合成公开项目' WHERE id=$1", [id]);
   const profilePath = `/api/profiles/${member}`;
   const profile = schemas.publicProfileResponseSchema.parse(await (await apiRequest(profilePath)).json()).profile;
   assert.equal(profile.college, "合成展示学院");
   assert.equal(profile.hallOfFame.milestones?.length, 2);
-  assert.equal(profile.hallOfFame.honorTitle, "合成公开称号");
+  assert.equal(profile.hallOfFame.memberNumber, "25-01-003");
   const publicCard = (await level()).members.find(item => item.userId === member);
-  assert.equal(publicCard?.honorTitle, "合成公开称号");
+  assert.equal(publicCard?.memberNumber, "25-01-003");
   assert.equal(publicCard?.awardProject, "合成公开项目");
   if (webDirectory) {
     const wall = await request("/hall-of-fame");
     assert.equal(wall.status, 200);
     const wallHtml = await wall.text();
     assert.match(wallHtml, /地英/);
-    assert.match(wallHtml, /合成公开称号/);
+    assert.match(wallHtml, /25-01-003/);
     assert.match(wallHtml, /合成公开项目/);
     const detail = await request(`/hall-of-fame/people/${member}`);
     assert.equal(detail.status, 200);
@@ -826,7 +826,7 @@ test("hall of fame 193 directory keeps three full groups and revalidates public 
   const privateProfile = schemas.publicProfileResponseSchema.parse(await (await apiRequest(profilePath)).json()).profile;
   assert.equal(privateProfile.college, null);
   assert.equal(privateProfile.hallOfFame.tag, "");
-  assert.equal(privateProfile.hallOfFame.honorTitle, null);
+  assert.equal(privateProfile.hallOfFame.memberNumber, null);
   assert.equal((await level()).members.find(m => m.userId === member)?.displayCollege, null);
   await pool.query("UPDATE hall_of_fame_entry SET status='hidden' WHERE id=$1", [id]);
   assert.equal((await apiRequest(profilePath)).status, 404);
