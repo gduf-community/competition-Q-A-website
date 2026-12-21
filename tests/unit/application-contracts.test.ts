@@ -51,7 +51,7 @@ const fields = { applicantName: "学生", studentId: "202600001", college: "金�
 const advisor = { name: "老师", college: "金融学院", major: "金融学", phone: "13800000001", email: "teacher@example.invalid" };
 
 test("competition policy exposes safe typed failures for both submission and resubmission", () => {
-  const competition = { registrationMode: "individual", maxTeamSize: 1, maxAdvisors: 1, advisorsRequired: true, subTracksJson: [] };
+  const competition = { registrationMode: "individual", minTeamSize: 1, maxTeamSize: 1, maxAdvisors: 1, advisorsRequired: true, subTracksJson: [] };
   const input = applicationSubmissionSchema.parse({ ...fields, competitionId: "competition", mode: "individual", advisors: [advisor] });
   const cases: Array<[Partial<ApplicationSubmission>, string]> = [
     [{ advisors: [advisor, advisor] }, "指导老师人数不能超过 1 人。"],
@@ -62,6 +62,20 @@ test("competition policy exposes safe typed failures for both submission and res
     assert.throws(() => assertApplicationInputForCompetition(competition, { ...input, ...changes }),
       (error: unknown) => error instanceof RegistrationInputError && error.message === message);
   }
+});
+
+test("manual team registration enforces the configured minimum including the captain", () => {
+  const competition = { registrationMode: "team", minTeamSize: 1, maxTeamSize: 3, maxAdvisors: 1, advisorsRequired: false, subTracksJson: [] };
+  const input = applicationSubmissionSchema.parse({ ...fields, mode: "team", competitionId: "competition", teamName: "合成队伍" });
+  assert.doesNotThrow(() => assertApplicationInputForCompetition(competition, input));
+  for (const minTeamSize of [null, 2, 3]) {
+    assert.throws(() => assertApplicationInputForCompetition({ ...competition, minTeamSize }, input), /团队报名至少填写/);
+  }
+  const member = applicationTeamMemberSchema.parse({ ...fields, name: "队员", studentId: "202600002" });
+  const pair = { ...input, teamMembers: [member] };
+  assert.doesNotThrow(() => assertApplicationInputForCompetition({ ...competition, minTeamSize: 2 }, pair));
+  assert.throws(() => assertApplicationInputForCompetition({ ...competition, minTeamSize: 3 }, pair), /至少填写 2 名队员/);
+  assert.throws(() => assertApplicationInputForCompetition({ ...competition, maxTeamSize: 1 }, pair), /不能超过 1 人/);
 });
 
 test("shared contract strips supplied identity and authorization while preserving advisors", () => {

@@ -160,6 +160,11 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.competition"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.competition"].columns.search_text.notNull, false);
   delete tables["public.competition"].columns.search_text;
+  const minTeamSize = tables["public.competition"].columns.min_team_size;
+  assert.equal(minTeamSize.type, "integer");
+  assert.equal(minTeamSize.notNull, true);
+  assert.equal(minTeamSize.default, 2);
+  delete tables["public.competition"].columns.min_team_size;
   assert.equal(tables["public.question"].columns.search_text.type, "jsonb");
   assert.equal(tables["public.question"].columns.search_text.notNull, false);
   delete tables["public.question"].columns.search_text;
@@ -174,6 +179,7 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   delete photoRequestColumns.restore_photo_key;
   delete photoRequestColumns.restore_photo_thumb_key;
   const hallColumns = tables["public.hall_of_fame_entry"].columns;
+  assert.equal("honor_title" in hallColumns, false);
   assert.equal(hallColumns.award_project.type, "varchar(255)");
   assert.equal(hallColumns.award_project.notNull, false);
   assert.equal(hallColumns.member_number.type, "varchar(9)");
