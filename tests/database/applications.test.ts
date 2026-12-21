@@ -3416,10 +3416,19 @@ test("verified registration rejects noncaptain, stale version, client identities
   await assert.rejects(submitApplicationService(f.request,{id:f.memberId},'member-submit-key'),/仅当前队长/);
   await assert.rejects(submitApplicationService({...f.request,expectedTeamVersion:1},{id:f.input.applicantUserId},'stale-submit-key'),/成员已变化/);
   await assert.rejects(submitApplicationService({...f.request,teamMembers:f.input.teamMembers},{id:f.input.applicantUserId},'forged-submit-key'));
-  await assert.rejects(submitApplicationService(f.input,{id:f.input.applicantUserId}),/已确认队伍/);
+  await assert.rejects(submitApplicationService({...f.input,teamId:f.teamId,expectedTeamVersion:2},{id:f.input.applicantUserId},'manual-roster-key'));
   await query("UPDATE competition SET registration_end_at=now() WHERE id=$1",[f.input.competitionId]);
   await assert.rejects(submitApplicationService(f.request,{id:f.input.applicantUserId},'closed-submit-key'),/组队开放时间/);
   assert.equal((await query('SELECT count(*)::int AS n FROM registration WHERE competition_id=$1',[f.input.competitionId])).rows[0].n,0);
+});
+
+test("optional manual registration cannot claim confirmed membership or freeze a team", async t => {
+  const f = await verifiedRegistrationFixture(t);
+  const saved = await submitApplicationService(f.input, { id: f.input.applicantUserId });
+  const { rows: [registration] } = await query("SELECT membership_source,team_id,team_version FROM registration WHERE registration_no=$1", [saved.id]);
+  assert.deepEqual(registration, { membership_source: "legacy_manual", team_id: null, team_version: null });
+  const { rows: [team] } = await query("SELECT status,version FROM competition_team WHERE id=$1", [f.teamId]);
+  assert.deepEqual(team, { status: "recruiting", version: 2 });
 });
 
 test("confirmed roster accepts a 200-character subtrack and never counts non-students", async t => {
