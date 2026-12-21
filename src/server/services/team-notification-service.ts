@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { teamNotificationOutbox as outbox, teamNotifications as inbox } from "@/lib/db/schema";
+import { competitionTeams, teamJoinApplications as application, teamNotificationOutbox as outbox, teamNotifications as inbox } from "@/lib/db/schema";
+import { pendingTeamStatuses } from "@/lib/team-policy";
 
 // Approval is already committed. Retry delivery independently, including after a worker restart.
 export async function deliverTeamNotifications(userId?: string) {
@@ -22,9 +23,23 @@ export async function deliverTeamNotifications(userId?: string) {
 export async function listTeamNotifications(userId: string) {
   await deliverTeamNotifications(userId);
   const rows = await getDb().select({
-    id: inbox.id, teamId: inbox.teamId, applicationId: inbox.applicationId, eventType: inbox.eventType,
+    id: inbox.id, teamId: inbox.teamId, teamName: competitionTeams.name, applicationId: inbox.applicationId, eventType: inbox.eventType,
     payload: inbox.payload, createdAt: inbox.createdAt, readAt: inbox.readAt,
-  }).from(inbox).where(eq(inbox.userId, userId)).orderBy(desc(inbox.createdAt), desc(inbox.id)).limit(50);
+  }).from(inbox)
+    .innerJoin(application, eq(application.id, inbox.applicationId))
+    .innerJoin(competitionTeams, eq(competitionTeams.id, application.teamId))
+    .where(and(eq(inbox.userId, userId), isNull(inbox.readAt),
+      eq(application.status, sql`${inbox.payload}->>'status'`),
+      or(
+        and(eq(competitionTeams.captainUserId, userId), inArray(application.status, pendingTeamStatuses)),
+        and(eq(application.applicantUserId, userId), inArray(application.status, ["approved", "rejected_by_leader", "rejected_by_admin", "expired"]),
+          sql`(${application.status} <> 'approved' or exists (select 1 from team_membership m
+            where m.origin_application_id = ${application.id} and m.status = 'active'))`,
+          sql`not exists (select 1 from team_join_application newer
+            where newer.team_id = ${application.teamId} and newer.applicant_user_id = ${application.applicantUserId}
+              and newer.attempt_no > ${application.attemptNo})`),
+      ),
+    )).orderBy(desc(inbox.createdAt), desc(inbox.id)).limit(50);
   return rows.map(({ payload, ...item }) => ({ ...item, status: payload.status, version: payload.version }));
 }
 

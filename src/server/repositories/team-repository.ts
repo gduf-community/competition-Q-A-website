@@ -371,7 +371,8 @@ export async function listTeamApplications(actor: SessionUser, options: { role: 
     const team = await loadTeamForWrite(options.teamId);
     if (team.captainUserId !== actor.id) denied();
   }
-  const filter = and(access, options.competitionId ? eq(teamJoinApplications.competitionId, options.competitionId) : undefined,
+  const filter = and(access, inArray(teamJoinApplications.status, pendingTeamStatuses),
+    options.competitionId ? eq(teamJoinApplications.competitionId, options.competitionId) : undefined,
     options.teamId ? eq(teamJoinApplications.teamId, options.teamId) : undefined, options.status ? eq(teamJoinApplications.status, options.status) : undefined);
   const query = () => getDb().select(applicationSelection).from(teamJoinApplications).innerJoin(competitionTeams, eq(competitionTeams.id, teamJoinApplications.teamId))
     .innerJoin(competitions, eq(competitions.id, teamJoinApplications.competitionId)).innerJoin(users, eq(users.id, teamJoinApplications.applicantUserId));
@@ -408,18 +409,13 @@ export async function teamDetail(id: string, actor: SessionUser) {
   const members = isMember ? await getDb().select({ id: teamMemberships.id, name: users.name, role: teamMemberships.role }).from(teamMemberships)
     .innerJoin(users, eq(users.id, teamMemberships.userId)).where(and(eq(teamMemberships.teamId, id), eq(teamMemberships.status, "active"))).orderBy(teamMemberships.joinedAt, teamMemberships.id).limit(100) : [];
   const applications = actor.id ? (await listTeamApplications(actor, { role: isCaptain ? "leader" : "applicant", teamId: id, page: 1 })).items : [];
-  const visibleApplicationIds = applications.map(application => application.id);
-  const logFilter = isCaptain ? eq(teamActionLogs.teamId, id) :
-    actor.id && visibleApplicationIds.length ? and(eq(teamActionLogs.teamId, id), inArray(teamActionLogs.applicationId, visibleApplicationIds)) : undefined;
-  const logs = logFilter ? await getDb().select({ id: teamActionLogs.id, applicationId: teamActionLogs.applicationId, action: teamActionLogs.action,
-    fromStatus: teamActionLogs.fromStatus, toStatus: teamActionLogs.toStatus, reason: teamActionLogs.reason, actorName: users.name, createdAt: teamActionLogs.createdAt })
-    .from(teamActionLogs).innerJoin(users, eq(users.id, teamActionLogs.actorId)).where(logFilter).orderBy(desc(teamActionLogs.createdAt), desc(teamActionLogs.id)).limit(100) : [];
   const registrationDraft = isCaptain && registrationDraftCiphertext
     ? teamRegistrationDraftSchema.parse(decryptTeamDraft(registrationDraftCiphertext)) : undefined;
   return {
     team: summaryDto(publicRow), members, isCaptain, isMember, applications, registrationDraft,
     acceptsMessages: isCaptain ? acceptsMessages : undefined,
     profileComplete: await ownProfileComplete(actor), inWindow, enabled: isTeamEnrollmentEnabled(row.competitionId),
-    logs: logs.map(entry => ({ ...entry, createdAt: entry.createdAt.toISOString() })),
+    // Older Web clients require this array. Audit records stay server-side.
+    logs: [],
   };
 }
