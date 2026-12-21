@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { createTeam, commandTeam, reviewTeamApplication, teamDetail, listTeams, myTeams, teamCompetitionOptions, listTeamApplications, expireTeamApplicationsForCompetition } from "@/server/repositories/team-repository";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 import { TeamError } from "@/lib/team-policy";
+import { listTeamNotifications } from "@/server/services/team-notification-service";
 
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL must name a disposable loopback *_test database.");
@@ -153,13 +154,31 @@ test("rejected attempts stay immutable and ordinary members cannot read another 
   const f = await fixture(3);
   const first = await apply(f);
   await reviewTeamApplication(first.application.applicationId!, "leader", { expectedVersion: 1, action: "reject", reason: "只给申请人的原因" }, context(f.captain));
+  const rejected = await teamDetail(f.team.teamId, first.actor);
+  assert.deepEqual(rejected.applications, []);
+  assert.deepEqual(rejected.logs, []);
+  assert.deepEqual((await listTeamNotifications(first.actor.id!)).map(item => item.status), ["rejected_by_leader"]);
+  assert.deepEqual(await listTeamNotifications(f.captain.id!), []);
+  assert.equal((await pool.query("SELECT reason FROM team_action_log WHERE application_id=$1 AND action='leader_reject'", [first.application.applicationId])).rows[0].reason, "只给申请人的原因");
   const second = await apply(f, first.actor);
   assert.notEqual(second.application.applicationId, first.application.applicationId);
   assert.deepEqual((await pool.query("SELECT attempt_no,status FROM team_join_application WHERE applicant_user_id=$1 ORDER BY attempt_no", [first.actor.id])).rows, [{ attempt_no: 1, status: "rejected_by_leader" }, { attempt_no: 2, status: "pending_leader_review" }]);
   const accepted = await apply(f); await leaderApprove(f, accepted.application.applicationId!);
-  const detail = await teamDetail(f.team.teamId, accepted.actor);
-  assert.ok(detail.logs.every(log => log.applicationId === accepted.application.applicationId));
-  assert.ok(!JSON.stringify(detail).includes("只给申请人的原因"));
+  assert.deepEqual(await listTeamNotifications(first.actor.id!), []);
+  assert.deepEqual((await listTeamNotifications(f.captain.id!)).map(item => item.applicationId), [second.application.applicationId]);
+  assert.deepEqual((await listTeamNotifications(accepted.actor.id!)).map(item => item.status), ["approved"]);
+  for (const actor of [f.captain, first.actor, accepted.actor]) {
+    const detail = await teamDetail(f.team.teamId, actor);
+    const expected = actor === accepted.actor ? [] : [second.application.applicationId];
+    assert.deepEqual(detail.logs, []);
+    assert.deepEqual(detail.applications.map(item => item.id), expected);
+    assert.ok(!JSON.stringify(detail).includes("只给申请人的原因"));
+    const role = actor === f.captain ? "leader" : "applicant";
+    const queue = await listTeamApplications(actor, { role, page: 1 });
+    assert.equal(queue.total, expected.length);
+    assert.deepEqual(queue.items.map(item => item.id), expected);
+    assert.equal((await listTeamApplications(actor, { role, page: 1, status: "rejected_by_leader" })).total, 0);
+  }
   const anonymous: SessionUser = { name: "访客", role: "student_user", roles: ["student_user"], scopedCompetitionIds: [], scopedClubSlugs: [], source: "anonymous" };
   const publicDetail = await teamDetail(f.team.teamId, anonymous);
   assert.deepEqual(publicDetail.members, []); assert.deepEqual(publicDetail.applications, []); assert.deepEqual(publicDetail.logs, []);
@@ -263,6 +282,7 @@ test("leave keeps approval history and permits a new attempt only while mutable"
   await leaderApprove(f, value.application.applicationId!);
   const left = await commandTeam(f.team.teamId, "leave", { expectedVersion: 2 }, context(value.actor));
   assert.equal(left.teamVersion, 3);
+  assert.deepEqual(await listTeamNotifications(value.actor.id!), []);
   assert.equal((await pool.query("SELECT status FROM team_join_application WHERE id=$1", [value.application.applicationId])).rows[0].status, "approved");
   assert.equal((await pool.query("SELECT status FROM team_membership WHERE origin_application_id=$1", [value.application.applicationId])).rows[0].status, "left");
   const again = await commandTeam(f.team.teamId, "join", { expectedVersion: 3, message: "重新申请" }, context(value.actor));

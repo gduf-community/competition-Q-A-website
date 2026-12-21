@@ -4033,7 +4033,7 @@ async function teamHttpFixture(competitionId = teamCompetitionId) {
     await pool.query(`INSERT INTO "user"(id,name,email,password_hash,student_no,college,major,grade,phone)
       VALUES($1,$2,$3,$4,$5,'合成学院','数学','2026',$6)`,
       [id, ["合成队长", "合成队员", "合成审核员"][i], (messaging ? "messaging-" : "team-") + role + "@example.invalid", passwordHash, teamStudentNo(messaging ? i + 4 : i), "1380000100" + i]);
-    if (messaging) await pool.query('UPDATE "user" SET email_verified=now() WHERE id=$1', [id]);
+    if (messaging && role !== "reviewer") await pool.query('UPDATE "user" SET email_verified=now() WHERE id=$1', [id]);
     if (role === "reviewer") await pool.query(
       "INSERT INTO role_assignment(user_id, role, scope_type, competition_id) VALUES($1,'competition_admin','competition',$2)", [id, competitionId]);
   }
@@ -4107,6 +4107,7 @@ test("team HTTP: captain approval, private inbox and immutable registration thro
   assert.ok([403, 404].includes((await read("/api/admin/team-applications", reviewer)).status));
   const captainDetail = await result(await read(route, captain));
   assert.deepEqual(captainDetail.registrationDraft, registrationDraft);
+  assert.deepEqual(captainDetail.logs, []);
   for (const cookie of ["", reviewer, member]) {
     const detail = await result(await read(route, cookie));
     assert.doesNotMatch(JSON.stringify(detail), /registrationDraft|报名专用说明|合成导师|advisor@/);
@@ -4118,6 +4119,12 @@ test("team HTTP: captain approval, private inbox and immutable registration thro
   await pool.query("ALTER TABLE team_notification ADD CONSTRAINT synthetic_inbox_unavailable CHECK (event_type <> 'team.application.approved') NOT VALID");
   const final = await result(await command(leaderRoute, captain, approve));
   assert.equal(final.status, "approved");
+  for (const [role, cookie] of [["leader", captain], ["applicant", member]]) {
+    const detail = await result(await read(route, cookie));
+    assert.deepEqual([detail.applications, detail.logs], [[], []]);
+    assert.equal((await result(await read("/api/me/team-applications?role=" + role + "&status=approved", cookie))).total, 0);
+  }
+  assert.equal((await result(await read(route + "/applications", captain))).total, 0);
   assert.equal((await result(await read(route, captain))).team.memberCount, 2);
   assert.equal((await result(await read(route, member))).registrationDraft, undefined);
   try {
@@ -4138,6 +4145,7 @@ test("team HTTP: captain approval, private inbox and immutable registration thro
   assert.equal((await pool.query("SELECT read_at FROM team_notification WHERE id=$1", [notice.id])).rows[0].read_at, null);
   await result(await command("/api/me/team-notifications/read", member, { ids: [notice.id] }));
   assert.ok((await pool.query("SELECT read_at FROM team_notification WHERE id=$1", [notice.id])).rows[0].read_at);
+  assert.deepEqual((await result(await read("/api/me/team-notifications", member))).items, []);
   const submit = { competitionId: teamCompetitionId, mode: "team", teamId: team.teamId, expectedTeamVersion: final.teamVersion, ...captainDetail.registrationDraft };
   await result(await command("/api/applications", member, submit), 403);
   await result(await command("/api/applications", captain, { ...submit, teamMembers: [] }), 400);
@@ -4186,8 +4194,9 @@ async function messagingFixture() {
   const password = await teamHttpFixture(messagingCompetitionId);
   const captain = "messaging-captain@example.invalid", member = "messaging-member@example.invalid", reviewer = "messaging-reviewer@example.invalid";
   const admin = "messaging-admin@example.invalid";
-  const rows = await pool.query(`INSERT INTO "user" (name,email,password_hash,email_verified)
-    SELECT '合成私信管理员', $1, password_hash, now() FROM "user" WHERE email=$2 RETURNING id`, [admin, captain]);
+  // Administrators provisioned by the platform can be active without a signup verification timestamp.
+  const rows = await pool.query(`INSERT INTO "user" (name,email,password_hash)
+    SELECT '合成私信管理员', $1, password_hash FROM "user" WHERE email=$2 RETURNING id`, [admin, captain]);
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [rows.rows[0].id]);
   const leader = await phaseOneLogin(captain, password);
   const team = await messagingResult(await postMessaging("/api/teams", leader, {
@@ -4224,7 +4233,6 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
   const current = (await ok(request("/api/me/session", { headers: { cookie: leader } }))).user.id;
   const personal = { kind: "admin", id: current };
   const foreign = await registrationPIIFixture();
-  await pool.query('UPDATE "user" SET email_verified=now() WHERE id=$1', [foreign.owner]);
   const otherRegistration = { kind: "registration", id: foreign.number(foreign.a) };
   if (messagingMode !== "enabled") {
     const expected = messagingMode === "off" ? 404 : 409;
@@ -4244,6 +4252,15 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
 
   const reviewer = await phaseOneLogin(accounts.reviewer, accounts.password);
   assert.equal((await ok(get("/unread", admin))).canContactUsers, true);
+  assert.equal((await ok(post("/resolve", admin, { source: otherRegistration }))).thread.canSend, true);
+  // A registration identifies only its own applicant. Unsolicited contact and team inquiries still require verified email.
+  await denied(post("/resolve", admin, { source: { kind: "admin", id: foreign.owner } }));
+  assert.equal((await ok(post("/resolve", reviewer, { source }))).thread.canSend, false);
+  for (const status of ["pending_verification", "disabled"]) {
+    await pool.query('UPDATE "user" SET status=$1 WHERE id=$2', [status, foreign.owner]);
+    await denied(post("/resolve", admin, { source: otherRegistration }));
+  }
+  await pool.query('UPDATE "user" SET status=\'active\' WHERE id=$1', [foreign.owner]);
   await messagingResult(await get("/threads", ""), 401);
   if (webDirectory) assert.equal((await fetch(previewOrigin + messagePath + "/threads", { headers: { cookie: member } })).status, 404);
   await denied(request(messagePath + "/send", { method: "POST", headers: { origin, cookie: member, "content-type": "application/json" },
@@ -4301,7 +4318,7 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
     competitionId: messagingCompetitionId, mode: "team", teamId: team.teamId, expectedTeamVersion: approved.teamVersion,
   }), 201);
   const registration = { kind: "registration", id: submit.application.id };
-  assert.equal((await ok(post("/resolve", admin, { source: otherRegistration }))).thread.canSend, true);
+  assert.equal((await ok(post("/resolve", reviewer, { source: registration }))).thread.canSend, true);
   await denied(post("/send", reviewer, { source: otherRegistration, text: "越界" }));
   const review = await ok(post("/send", reviewer, { source: registration, text: "核对报名" }));
   const official = await ok(post("/send", admin, { source: registration, text: "正式报名" }));
@@ -4314,6 +4331,7 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
   assert.deepEqual(list.items.map((item: { kind: string }) => item.kind).sort(), ["admin", "registration", "registration", "team"]);
   assert.doesNotMatch(JSON.stringify(list), /@example.invalid|1380000100/);
   await ok(post("/send", leader, { threadId: direct.threadId, text: "学生回复管理员" }));
+  await ok(post("/send", leader, { threadId: review.threadId, text: "学生回复赛事管理员" }));
   await denied(get("/threads/" + review.threadId, admin));
   await pool.query(`UPDATE role_assignment SET revoked_at=now() WHERE user_id=(SELECT id FROM "user" WHERE email=$1)`, [accounts.reviewer]);
   await denied(get("/threads/" + review.threadId, reviewer));

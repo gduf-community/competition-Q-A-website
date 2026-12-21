@@ -104,14 +104,22 @@ export async function unread(actor: Actor) {
 
 async function describe(tx: Tx, actor: Actor, contact: Context, thread?: Thread) {
   const other = otherId(contact, actor);
+  // A formal registration identifies its applicant. Provisioned administrators
+  // are verified by their current grant, even without a signup email timestamp.
+  const requireEmail = (id: string) => contact.kind === "team" || (contact.kind === "admin" && id === contact.peerId);
   const [peer] = await tx.select({
-    name: users.name, active: sql<boolean>`${users.status} = 'active' and ${users.emailVerified} is not null`,
-    verified: sql<boolean>`exists(select 1 from "user" u where u.id = ${actor.id} and u.email_verified is not null)`,
+    name: users.name, active: sql<boolean>`${users.status} = 'active'`,
+    emailVerified: sql<boolean>`${users.emailVerified} is not null`,
+    senderVerified: requireEmail(actor.id)
+      ? sql<boolean>`exists(select 1 from "user" u where u.id = ${actor.id} and u.email_verified is not null)`
+      : sql<boolean>`true`,
     restricted: sql<boolean>`exists(select 1 from messaging_audit where target_id = ${actor.id} and restricted_until > now())`,
     blocked: sql<boolean>`exists(select 1 from messaging_block where user_id = ${actor.id} and blocked_id = ${other})`,
     reverse: sql<boolean>`exists(select 1 from messaging_block where user_id = ${other} and blocked_id = ${actor.id})`,
   }).from(users).where(eq(users.id, other));
-  if (!peer || (!thread && !peer.active)) denied();
+  if (!peer) denied();
+  const available = peer.active && (!requireEmail(other) || peer.emailVerified);
+  if (!thread && !available) denied();
 
   const [state] = thread ? await tx.select({
     readSeq: members.readSeq, muted: members.muted, unread: unreadCount(actor),
@@ -127,7 +135,7 @@ async function describe(tx: Tx, actor: Actor, contact: Context, thread?: Thread)
   let reason = contact.reason;
   const flags = messagingFlags();
   if (!flags[contact.kind] || flags.readOnly) reason = "私聊暂时只读。";
-  else if (!peer.verified || !peer.active || peer.reverse || peer.blocked) reason = "当前无法向对方发送消息。";
+  else if (!peer.senderVerified || !available || peer.reverse || peer.blocked) reason = "当前无法向对方发送消息。";
   else if (peer.restricted) reason = "你的私聊发送权限暂时受限。";
   else if (remaining === 0) reason = "等待对方回复后再继续发送。";
   return {
