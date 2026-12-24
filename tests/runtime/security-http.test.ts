@@ -739,6 +739,28 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
   assert.equal((await pool.query("SELECT status FROM hall_of_fame_entry WHERE id=$1", [newEntry.id])).rows[0].status, "hidden");
   assert.equal((await pool.query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [newEntry.id])).rowCount, 1);
 
+  const pendingUser = await piiOperator([]);
+  const pending = await call("/api/admin/hall-of-fame", adminCookie, "POST", {
+    userId: pendingUser.id, level: 3, memberStatus: "serving", achievementYear: 2024, eventYear: 2025, inductionReason: "合成调级",
+  });
+  assert.equal(pending.status, 201);
+  const pendingPath = `/api/admin/hall-of-fame/${(await pending.json()).data.id}`;
+  assert.equal((await call(pendingPath, supervisor.cookie, "DELETE", { expectedRevision: 0 })).status, 403);
+  assert.equal((await call(pendingPath, adminCookie, "DELETE")).status, 400);
+  const adjusted = await call(`${pendingPath}/milestones`, adminCookie, "POST", {
+    ...induction, eventType: "promoted", fromLevel: 3, toLevel: 2,
+  });
+  assert.equal(adjusted.status, 201, await adjusted.clone().text());
+  assert.equal((await call(pendingPath, adminCookie, "DELETE", { expectedRevision: 0 })).status, 409);
+  assert.equal((await call(pendingPath, adminCookie, "DELETE", { expectedRevision: 1 })).status, 200);
+  const archived = (await (await call(pendingPath, adminCookie)).json()).data;
+  assert.equal(archived.status, "hidden");
+  assert.equal(archived.revision, 2);
+  assert.equal(archived.milestones.length, 2);
+  assert.equal((await call(`${pendingPath}/milestones`, adminCookie, "POST", {
+    ...induction, eventType: "promoted", fromLevel: 2, toLevel: 1, expectedRevision: 2,
+  })).status, 409);
+
   // Legacy invitation has no milestone, but its append-only audit still references
   // the entry. A hard delete would violate the audit trigger's FK protection.
   const legacyUser = await piiOperator([]);
