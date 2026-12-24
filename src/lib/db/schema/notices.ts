@@ -27,6 +27,12 @@ export const competitionNotices = pgTable(
     updatedBy: uuid("updated_by").references(() => users.id, {
       onDelete: "set null",
     }),
+    updatedByKind: varchar("updated_by_kind", {
+      length: 16,
+      enum: ["user", "system", "unknown"],
+    })
+      .default("unknown")
+      .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

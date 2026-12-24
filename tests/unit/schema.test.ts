@@ -186,6 +186,11 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(hallColumns.member_number.notNull, false);
   delete hallColumns.member_number;
   delete hallColumns.award_project;
+  const noticeUpdatedByKind = tables["public.competition_notice"].columns.updated_by_kind;
+  assert.equal(noticeUpdatedByKind.type, "varchar(16)");
+  assert.equal(noticeUpdatedByKind.notNull, true);
+  assert.equal(noticeUpdatedByKind.default, "'unknown'");
+  delete tables["public.competition_notice"].columns.updated_by_kind;
   // #73 deliberately adds club revision/creation hash and audit revisions; all other metadata is retained.
   assert.equal(createHash("sha256").update(JSON.stringify(canonical(snapshot))).digest("hex"), "e44b31b1a9e9f337e697e11f3796dde860e4bc43f7a7446e8e395faf86b8e4fa");
   assert.equal(tables["public.hall_of_fame_entry"].columns.revision.notNull, true);

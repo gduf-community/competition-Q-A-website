@@ -1,12 +1,23 @@
-import type { AdminNoticeRecord, PublishedNoticeRecord } from "@/lib/contracts/portal";
-export type { AdminNoticeRecord, PublishedNoticeRecord } from "@/lib/contracts/portal";
+import {
+  resolveNoticeLastOperator,
+  type AdminNoticeRecord,
+  type AdminNoticeSummaryRecord,
+  type NoticeOperatorKind,
+  type PublishedNoticeRecord,
+} from "@/lib/contracts/portal";
+export type {
+  AdminNoticeRecord,
+  AdminNoticeSummaryRecord,
+  NoticeLastOperator,
+  PublishedNoticeRecord,
+} from "@/lib/contracts/portal";
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import type { NoticeRecord } from "@/lib/types";
 import { notices as mockNotices } from "@/lib/mock-data";
-import { competitionNotices, competitions } from "@/lib/db/schema";
+import { competitionNotices, competitions, users } from "@/lib/db/schema";
 import {
   resolveRichTextContent,
   type StoredRichTextContent,
@@ -18,11 +29,14 @@ function toIso(value: string | Date | null | undefined) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
+const lastOperatorJoinCondition = sql`${users.id} = CASE WHEN ${competitionNotices.updatedBy} IS NOT NULL THEN ${competitionNotices.updatedBy} WHEN ${competitionNotices.updatedAt} = ${competitionNotices.createdAt} THEN ${competitionNotices.createdBy} ELSE NULL END`;
+
 function mapMockNotice(notice: NoticeRecord): AdminNoticeRecord {
   return {
     ...notice,
     publishedAt: toIso(notice.publishedAt),
     updatedAt: toIso(notice.updatedAt),
+    lastOperator: resolveNoticeLastOperator({}),
   };
 }
 
@@ -60,9 +74,13 @@ export async function listNotices() {
       expiresAt: competitionNotices.expiresAt,
       updatedAt: competitionNotices.updatedAt,
       competitionTitle: competitions.title,
+      updatedByKind: competitionNotices.updatedByKind,
+      lastOperatorId: users.id,
+      lastOperatorName: users.name,
     })
     .from(competitionNotices)
     .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .leftJoin(users, lastOperatorJoinCondition)
     .orderBy(desc(competitionNotices.updatedAt));
 
   const hydrated = await Promise.all(rows.map((row) => hydrateNoticeContent(row)));
@@ -80,10 +98,17 @@ export async function listNotices() {
     publishedAt: toIso(row.publishedAt),
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     updatedAt: row.updatedAt.toISOString(),
+    lastOperator: resolveNoticeLastOperator({
+      operatorId: row.lastOperatorId,
+      operatorName: row.lastOperatorName,
+      isSystem: row.updatedByKind === "system",
+    }),
   }));
 }
 
-export async function listNoticeSummaries(competitionIds: string[] | null) {
+export async function listNoticeSummaries(
+  competitionIds: string[] | null,
+): Promise<AdminNoticeSummaryRecord[]> {
   if (isDemoDataEnabled()) return mockNotices.filter(item => competitionIds === null || (item.competitionId && competitionIds.includes(item.competitionId)))
     .map(item => { const { content, ...summary } = mapMockNotice(item); return { ...summary, excerpt: (content ?? "").replace(/<[^>]*>/g, " ").slice(0, 120) }; });
   const rows = await getDb().select({
@@ -93,10 +118,24 @@ export async function listNoticeSummaries(competitionIds: string[] | null) {
     deliveryScope: competitionNotices.deliveryScope, allowPopup: competitionNotices.allowPopup,
     publishedAt: competitionNotices.publishedAt, expiresAt: competitionNotices.expiresAt,
     updatedAt: competitionNotices.updatedAt, competition: sql<string>`coalesce(${competitions.title}, '')`,
-  }).from(competitionNotices).leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    updatedByKind: competitionNotices.updatedByKind,
+    lastOperatorId: users.id, lastOperatorName: users.name,
+  }).from(competitionNotices)
+    .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .leftJoin(users, lastOperatorJoinCondition)
     .where(competitionIds === null ? undefined : competitionIds.length ? inArray(competitionNotices.competitionId, competitionIds) : sql`false`)
     .orderBy(desc(competitionNotices.updatedAt), desc(competitionNotices.id));
-  return rows.map(row => ({ ...row, publishedAt: toIso(row.publishedAt), expiresAt: row.expiresAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString() }));
+  return rows.map(({ updatedByKind, lastOperatorId, lastOperatorName, ...row }) => ({
+    ...row,
+    publishedAt: toIso(row.publishedAt),
+    expiresAt: row.expiresAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+    lastOperator: resolveNoticeLastOperator({
+      operatorId: lastOperatorId,
+      operatorName: lastOperatorName,
+      isSystem: updatedByKind === "system",
+    }),
+  }));
 }
 
 export async function listPublishedNotices(limit = 4, offset = 0) {
@@ -213,8 +252,12 @@ export async function getNoticeById(id: string, options: { summary?: boolean } =
     content: options.summary ? sql<string>`''` : competitionNotices.content,
     contentStorageKey: options.summary ? sql<null>`NULL` : competitionNotices.contentStorageKey,
     competitionTitle: competitions.title,
+    updatedByKind: competitionNotices.updatedByKind,
+    lastOperatorId: users.id,
+    lastOperatorName: users.name,
   }).from(competitionNotices)
     .leftJoin(competitions, eq(competitionNotices.competitionId, competitions.id))
+    .leftJoin(users, lastOperatorJoinCondition)
     .where(eq(competitionNotices.id, id)).limit(1);
   if (!row) return undefined;
   const content = options.summary ? "" : (await hydrateNoticeContent(row)).content;
@@ -224,6 +267,11 @@ export async function getNoticeById(id: string, options: { summary?: boolean } =
     deliveryScope: row.deliveryScope, allowPopup: row.allowPopup,
     publishedAt: toIso(row.publishedAt), expiresAt: row.expiresAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),
+    lastOperator: resolveNoticeLastOperator({
+      operatorId: row.lastOperatorId,
+      operatorName: row.lastOperatorName,
+      isSystem: row.updatedByKind === "system",
+    }),
   } satisfies AdminNoticeRecord;
 }
 
@@ -242,24 +290,39 @@ export async function getNoticeWriteState(id: string) {
   return row;
 }
 
-export async function createNoticeRecord(id: string, input: StoredNoticeInput, operatorUserId?: string) {
+export async function createNoticeRecord(
+  id: string,
+  input: StoredNoticeInput,
+  operatorUserId?: string,
+  operatorKind?: NoticeOperatorKind,
+) {
+  const kind: NoticeOperatorKind = operatorKind ?? (operatorUserId ? "user" : "unknown");
+  const actorId = kind === "system" ? null : (operatorUserId ?? null);
   await getDb().insert(competitionNotices).values({
     id, competitionId: input.competitionId, title: input.title, content: input.content.plainText,
     contentStorageKey: input.content.storageKey, status: input.status,
     deliveryScope: input.competitionId ? "competition" : "global",
     publishedAt: input.status === "published" ? new Date() : null,
-    createdBy: operatorUserId ?? null, updatedBy: operatorUserId ?? null,
+    createdBy: actorId, updatedBy: actorId, updatedByKind: kind,
   });
 }
 
-export async function updateNoticeRecord(id: string, version: string, input: Partial<StoredNoticeInput>, operatorUserId?: string) {
+export async function updateNoticeRecord(
+  id: string,
+  version: string,
+  input: Partial<StoredNoticeInput>,
+  operatorUserId?: string,
+  operatorKind?: NoticeOperatorKind,
+) {
+  const kind: NoticeOperatorKind = operatorKind ?? (operatorUserId ? "user" : "unknown");
+  const actorId = kind === "system" ? null : (operatorUserId ?? null);
   const updated = await getDb().update(competitionNotices).set({
     competitionId: input.competitionId,
     deliveryScope: input.competitionId === undefined ? undefined : input.competitionId ? "competition" : "global",
     title: input.title, content: input.content?.plainText, contentStorageKey: input.content?.storageKey,
     status: input.status,
     publishedAt: input.status === "published" ? new Date() : input.status === "draft" ? null : undefined,
-    updatedBy: operatorUserId ?? null, updatedAt: new Date(),
+    updatedBy: actorId, updatedByKind: kind, updatedAt: new Date(),
   }).where(and(eq(competitionNotices.id, id), sql`xmin::text = ${version}`)).returning({ id: competitionNotices.id });
   return updated.length > 0;
 }

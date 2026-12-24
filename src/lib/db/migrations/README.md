@@ -36,6 +36,7 @@
 | `0056_hall_of_fame_member_number.sql` | 新增可空的学生编号，上线新 API 前应用 |
 | `0057_competition_min_team_size.sql` | 组队报名按比赛配置的最少人数，默认 2，可设 1 允许单人成队 |
 | `0058_drop_hall_of_fame_honor_title.sql` | 退役名人堂「老师授予称号」列，改由学生编号承载 |
+| `0059_notice_last_operator_kind.sql` | 为通知表新增 `updated_by_kind`（`user`/`system`/`unknown`）列及检查约束，区分系统任务与历史未知 |
 | `0055_messaging.sql` | 增加队长新咨询开关与私聊六表，回退保留密文、密钥与审计 |
 | `0054_team_registration_draft.sql` | 新增可空的队伍报名草稿密文列，保留旧队伍及申请，无需回填 |
 | `0053_verified_team_participants.sql` | 以冻结的学生账号来源和正式成员引用核算参赛人，保留手填与来源缺失的记录 |
@@ -102,7 +103,7 @@
 本轮追加 [0030_add_competition_search_projection.sql](./0030_add_competition_search_projection.sql)：一个比赛搜索 JSONB 比较投影及 source 失效守卫；不回写业务原文，不自动发布。迁移后 `pnpm search:backfill` 分批补齐存量/SQL 导入，应用写入同步更新；未完成时新搜索503，legacy列表可用。开发/生产均需结构迁移，本轮没有生产执行确认。回退读路径时保留列/trigger，避免紧急删列。
 
 - 报名时间增量见 [0052_analytics_time_facts.sql](./0052_analytics_time_facts.sql)。按账本顺序发布，保留窗口与更正历史。
-- 当前最新 SQL：[0058_drop_hall_of_fame_honor_title.sql](./0058_drop_hall_of_fame_honor_title.sql)，当前源码共 71 份 SQL。
+- 当前最新 SQL：[0059_notice_last_operator_kind.sql](./0059_notice_last_operator_kind.sql)，当前源码共 72 份 SQL。
 - 0050 为名人堂条目增加可空的老师授予称号与单项获奖项目。发布新 API 前按账本应用，历史条目无需补填。应用回退时保留新增列。
 - 生产服务器状态：2026-09-14人工确认的旧33份SQL已迁移；0038/0039 及后续新增文件尚无本次生产执行确认。事实以[服务器记录](../../../../docs/服务器迁移说明.md)为准。
 - 本目录以手写 PostgreSQL SQL 为主，并与 `src/lib/db/schema/index.ts` 保持一致。
