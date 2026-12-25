@@ -378,6 +378,32 @@ test("team creation rejects individual mode, unopened or expired windows, unknow
   assert.equal((await pool.query("SELECT name,version FROM competition_team WHERE id=$1", [f.team.teamId])).rows[0].name, f.body.name);
 });
 
+test("creating and resizing a team respect the same competition limits without rewriting saved capacity", async () => {
+  const f = await fixture(4);
+  const { name, description, recruitmentText } = f.body;
+  const update = { expectedVersion: 1, name, description, recruitmentText, capacity: 2 };
+  await pool.query("UPDATE competition SET min_team_size=3,max_team_size=5 WHERE id=$1", [f.competitionId]);
+  const other = context(await user());
+  await assert.rejects(createTeam({ ...f.body, capacity: 2 }, other), code("INVALID_CAPACITY"));
+  await assert.rejects(commandTeam(f.team.teamId, "update", update, context(f.captain)), code("INVALID_CAPACITY"));
+  const detail = await teamDetail(f.team.teamId, f.captain);
+  assert.deepEqual([detail.minTeamSize, detail.maxTeamSize, detail.minCapacity, detail.team.version], [3, 5, 3, 1]);
+  await commandTeam(f.team.teamId, "update", { ...update, capacity: 3 }, context(f.captain));
+  await pool.query("UPDATE competition SET min_team_size=4 WHERE id=$1", [f.competitionId]);
+  await commandTeam(f.team.teamId, "update", { ...update, expectedVersion: 2, capacity: 3, status: "closed" }, context(f.captain));
+  assert.equal((await teamDetail(f.team.teamId, f.captain)).team.status, "closed");
+});
+
+test("solo registration still needs two recruitment seats and never reaches a database constraint error", async () => {
+  const f = await fixture();
+  await pool.query("UPDATE competition SET min_team_size=1 WHERE id=$1", [f.competitionId]);
+  await assert.rejects(createTeam({ ...f.body, capacity: 1 }, context(await user())), code("INVALID_CAPACITY"));
+  const option = (await teamCompetitionOptions()).items.find(item => item.id === f.competitionId);
+  assert.deepEqual([option?.minTeamSize, option?.minCapacity], [1, 2]);
+  const detail = await teamDetail(f.team.teamId, f.captain);
+  assert.deepEqual([detail.minTeamSize, detail.minCapacity], [1, 2]);
+});
+
 test("shrinking capacity and final approval cannot leave more active members than available seats", async () => {
   const f = await fixture(3);
   const existing = await apply(f); await leaderApprove(f, existing.application.applicationId!);

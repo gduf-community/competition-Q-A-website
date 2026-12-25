@@ -503,7 +503,7 @@ test("hall of fame 189 invite and audit are atomic even when two administrators 
   assert.equal((await query("SELECT id FROM hall_of_fame_milestone WHERE entry_id=$1", [old.id])).rowCount, 0);
 });
 
-function observeClubCollectionQueries(t: TestContext) {
+function observePoolQueries(t: TestContext) {
   const pool = getDb().$client as Pool;
   const execute = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rows: unknown[] }>;
   const observed: { text: string; values: unknown[]; rowCount: number }[] = [];
@@ -525,7 +525,7 @@ test("club content collections keep 1000 complete rows and reject overflow befor
     SELECT $1,$2,'announcement','边界内容-'||n,'<p>完整正文-'||n||'</p>','published',
       '2030-01-01'::timestamptz+n*interval '1 second','2030-01-01'::timestamptz+n*interval '1 second'
     FROM generate_series(1,1000) n`, [slug, input.applicantUserId]);
-  const observed = observeClubCollectionQueries(t);
+  const observed = observePoolQueries(t);
   const contents = await listClubContents(slug, "announcement", "published");
   const review = await listContentsForReview(slug, "published");
   assert.equal(contents.length, 1000); assert.equal(review.length, 1000);
@@ -561,7 +561,7 @@ test("club administrator collections keep 1000 complete decrypted rows and rejec
     SELECT '边界管理员-'||n,$1||n||'@example.invalid',$2 FROM generate_series(1,1000) n RETURNING id`, [prefix, protectedEmail.emailCiphertext]);
   await query(`INSERT INTO role_assignment(user_id,role,scope_type,club_slug)
     SELECT id,'club_admin','club',$2 FROM unnest($1::uuid[]) AS members(id)`, [members.rows.map(row => row.id), slug]);
-  const observed = observeClubCollectionQueries(t);
+  const observed = observePoolQueries(t);
   const admins = await listClubAdmins(slug);
   assert.equal(admins.length, 1000); assert.equal(new Set(admins.map(row => row.userId)).size, 1000);
   assert.ok(admins.every(row => row.userEmail === email));
@@ -582,7 +582,7 @@ test("club contact collections keep 50 complete rows and reject historical overf
   t.after(() => query("DELETE FROM club_contact WHERE club_slug=$1", [slug]));
   await query(`INSERT INTO club_contact(club_slug,contact_type,label,value,display_order)
     SELECT $1,'email','联系人-'||n,'contact-'||n||'@example.invalid',n FROM generate_series(1,50) n`, [slug]);
-  const observed = observeClubCollectionQueries(t);
+  const observed = observePoolQueries(t);
   const contacts = await getClubContacts(slug);
   assert.equal(contacts.length, 50); assert.equal(contacts[0].label, "联系人-1"); assert.equal(contacts[49].label, "联系人-50");
   await query("INSERT INTO club_contact(club_slug,contact_type,value,display_order) VALUES($1,'email','overflow@example.invalid',51)", [slug]);
@@ -613,6 +613,46 @@ async function fixture(): Promise<SubmitApplicationInput> {
     advisors: [{ name: "指导老师", college: "金融学院", major: "金融学", phone: "13800000002", email: "advisor@example.invalid" }],
   };
 }
+
+test("manual team routes apply the current competition minimum on first submission and every revision", async t => {
+  const { applicantUserId, ...input } = await fixture();
+  const { encode } = await import("next-auth/jwt");
+  const { POST } = await import("@/app/api/applications/route");
+  const { PUT } = await import("@/app/api/applications/[id]/route");
+  const origin = "http://localhost:3000";
+  const headers = new Headers({ origin, "content-type": "application/json", "x-csrf-token": "synthetic" });
+  const signIn = async (uid: string) => {
+    const jwt = await encode({ token: { uid }, secret: process.env.AUTH_SECRET!, salt: "authjs.session-token" });
+    headers.set("cookie", `authjs.session-token=${jwt}; competition_csrf_token=synthetic`);
+  };
+  await signIn(applicantUserId!);
+  // Supply only Next's request headers. The real guard resolves the signed account and current grants.
+  const { createRequire } = await import("node:module");
+  t.mock.method(createRequire(import.meta.url)("next/headers"), "headers", async () => headers);
+  const body = JSON.stringify({ ...input, teamMembers: [] });
+  const setMinimum = (minimum: number) => query("UPDATE competition SET min_team_size=$2 WHERE id=$1", [input.competitionId, minimum]);
+  await setMinimum(1);
+  const response = await POST(new Request(origin + "/api/applications", { method: "POST", headers, body }));
+  assert.equal(response.status, 201, await response.clone().text());
+  const id = (await response.json()).application.id;
+  await query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [id]);
+  const resubmit = () => PUT(new Request(origin + "/api/applications/" + id, { method: "PUT", headers, body }),
+    { params: Promise.resolve({ id }) });
+  const other = await fixture();
+  await signIn(other.applicantUserId!);
+  assert.equal((await resubmit()).status, 404);
+  await assert.rejects(updateApplicationService(id, input, { id: other.applicantUserId }), /无权修改/);
+  await signIn(applicantUserId!);
+  await setMinimum(3);
+  const invalid = await resubmit();
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).message, "团队报名至少填写 2 名队员信息。");
+  await setMinimum(1);
+  const accepted = await resubmit();
+  assert.equal(accepted.status, 200, await accepted.clone().text());
+  assert.deepEqual((await query("SELECT status,revision_no FROM registration WHERE registration_no=$1", [id])).rows[0],
+    { status: "submitted", revision_no: 2 });
+});
 
 test("submission commits canonical profile, encrypted members, revision and audit together", async () => {
   const input = await fixture();
@@ -3243,6 +3283,23 @@ test("notice lastOperator: tracks sequential admins, deactivated/deleted account
   assert.deepEqual((await getNoticeById(orphanId))?.lastOperator, { id: null, name: "系统", kind: "system" });
 });
 
+test("bulk review reuses the access lookup, deduplicates selected IDs and rechecks locked rows", async t => {
+  const { getApplicationAccessMetadataBatch } = await import("@/server/repositories/application-repository");
+  const a = await fixture(), b = await fixture();
+  const first = await submitApplicationService(a, { id: a.applicantUserId });
+  const second = await submitApplicationService(b, { id: b.applicantUserId });
+  const observed = observePoolQueries(t);
+  const metadata = await getApplicationAccessMetadataBatch([first.id, second.id]);
+  const batch = { ids: [first.id, first.id], action: "approve" as const, comment: "审核",
+    operator: reviewInput(a, first.id, "approve").operator };
+  assert.deepEqual(await bulkReviewApplicationsService(batch, metadata), { updated: 1 });
+  assert.equal(observed.filter(statement => statement.text.includes('from "registration"')).length, 1);
+  assert.equal((await query("SELECT status FROM registration WHERE registration_no=$1", [second.id])).rows[0].status, "submitted");
+  await withdrawApplicationService(second.id, undefined, { id: b.applicantUserId });
+  assert.deepEqual(await bulkReviewApplicationsService({ ...batch, ids: [second.id] }, metadata), { updated: 0 });
+  assert.equal((await query("SELECT status FROM registration WHERE registration_no=$1", [second.id])).rows[0].status, "withdrawn");
+});
+
 test("admin performance: bulk preflight rejects the whole selection before any writes", async () => {
   const a = await fixture(), b = await fixture();
   const first = await submitApplicationService(a, { id: a.applicantUserId });
@@ -3591,6 +3648,31 @@ test("verified team analytics count distinct teams and only confirmed students a
   const mixed = await overview();
   assert.deepEqual([mixed.counts.teamRegistrationRecordCount, mixed.counts.teamCount, mixed.teamCoverage,
     mixed.counts.participantCount], [2, null, "partial", 2]);
+});
+
+test("verified registration uses the competition minimum for both the confirmed roster and its frozen revision", async t => {
+  const { commandTeam } = await import("@/server/repositories/team-repository");
+  const f = await verifiedRegistrationFixture(t);
+  const actor = { id: f.input.applicantUserId };
+  const member = await resolveCurrentSessionUser(f.memberId);
+  assert.ok(member);
+  const left = await commandTeam(f.teamId, "leave", { expectedVersion: 2 },
+    { actor: member, idempotencyKey: "solo-leave", requestId: randomUUID() });
+  const request = { ...f.request, expectedTeamVersion: left.teamVersion };
+  await assert.rejects(submitApplicationService(request, actor, "solo-submit"), { code: "MEMBERS_INVALID", status: 422 });
+  await query("UPDATE competition SET min_team_size=1 WHERE id=$1", [request.competitionId]);
+  const saved = await submitApplicationService(request, actor, "solo-submit");
+  assert.equal(saved.membershipSource, "verified_team");
+  assert.equal((await query("SELECT status FROM competition_team WHERE id=$1", [f.teamId])).rows[0].status, "frozen");
+  await query("UPDATE registration SET status='rejected' WHERE registration_no=$1", [saved.id]);
+  await query("UPDATE competition SET min_team_size=3 WHERE id=$1", [request.competitionId]);
+  await assert.rejects(updateApplicationService(saved.id, request, actor, "solo-resubmit"), { code: "MEMBERS_INVALID", status: 422 });
+  await query("UPDATE competition SET min_team_size=1 WHERE id=$1", [request.competitionId]);
+  const updated = await updateApplicationService(saved.id, request, actor, "solo-resubmit");
+  assert.equal(updated.revisionNo, 2);
+  const members = await query(`SELECT member_user_id FROM registration_team_member m JOIN registration r ON r.id=m.registration_id
+    WHERE r.registration_no=$1 AND m.member_role<>'advisor'`, [saved.id]);
+  assert.deepEqual(members.rows, [{ member_user_id: actor.id }]);
 });
 
 test("verified registration resubmission retains identity snapshots and revisions after profile changes", async t => {

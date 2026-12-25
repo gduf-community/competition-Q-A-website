@@ -1,4 +1,4 @@
-import type { ApplicationSubmission } from "@/lib/contracts/applications";
+import { VerifiedTeamRegistrationError, type ApplicationSubmission } from "@/lib/contracts/applications";
 import { isCompetitionRegistrationAvailable } from "@/lib/competition-status";
 import type { ApplicationStatus } from "@/lib/types";
 
@@ -97,7 +97,7 @@ export class RegistrationInputError extends Error {}
 export function assertApplicationInputForCompetition(
   competition: { registrationMode: string; maxTeamSize: number | null; minTeamSize: number | null; maxAdvisors: number | null;
     advisorsRequired: boolean | null; subTracksJson: string[] | null },
-  input: ApplicationSubmission,
+  input: ApplicationSubmission & { teamId?: string },
 ) {
   const expectedMode = competition.registrationMode === "team" ? "team" : "individual";
   if (input.mode !== expectedMode) throw new RegistrationInputError("报名模式与比赛配置不一致。");
@@ -108,8 +108,12 @@ export function assertApplicationInputForCompetition(
   if (input.mode === "team") {
     if (!input.teamName?.trim()) throw new RegistrationInputError("团队报名必须填写团队名称。");
     const minTeamSize = competition.minTeamSize ?? 2;
-    if ((input.teamMembers?.length ?? 0) < minTeamSize - 1) throw new RegistrationInputError(`团队报名至少填写 ${minTeamSize - 1} 名队员信息。`);
-    if (1 + (input.teamMembers?.length ?? 0) > maxTeamSize) throw new RegistrationInputError(`队伍总人数不能超过 ${maxTeamSize} 人。`);
+    const size = 1 + (input.teamMembers?.length ?? 0);
+    if (size < minTeamSize) {
+      if (input.teamId) throw new VerifiedTeamRegistrationError(422, "MEMBERS_INVALID", `至少需要 ${minTeamSize} 名已确认成员（含队长）才能报名。`);
+      throw new RegistrationInputError(`团队报名至少填写 ${minTeamSize - 1} 名队员信息。`);
+    }
+    if (size > maxTeamSize) throw new RegistrationInputError(`队伍总人数不能超过 ${maxTeamSize} 人。`);
   } else if ((input.teamMembers?.length ?? 0) > 0 || input.teamName?.trim()) {
     throw new RegistrationInputError("个人报名不能包含团队信息。");
   }

@@ -12,7 +12,6 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { readApplicationJson } from "@/lib/security/application-json";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
-import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { listApplicationPage, getApplicationAccessMetadataBatch } from "@/server/repositories/application-repository";
 import { listCompetitionOptions } from "@/server/repositories/competition-repository";
 import { bulkReviewApplicationsService, BulkReviewUncertainCommitError } from "@/server/services/application-service";
@@ -25,8 +24,6 @@ const querySchema = z.object({
     .optional(),
   competitionId: z.uuid().optional(),
 });
-
-const bulkSchema = bulkApplicationReviewSchema;
 
 export async function GET(request: Request) {
   return withApiGuard(request, {
@@ -95,7 +92,7 @@ export async function POST(request: Request) {
     async ({ request: guardedRequest, sessionUser }) => {
       const input = await readApplicationJson(guardedRequest);
       if (input instanceof Response) return input;
-      const body = bulkSchema.parse(input);
+      const body = bulkApplicationReviewSchema.parse(input);
       const metadata = await getApplicationAccessMetadataBatch(body.ids);
       for (const item of metadata) assertCanReadRegistrationPII(sessionUser, item.competitionId);
 
@@ -136,7 +133,7 @@ export async function POST(request: Request) {
         ids: body.ids,
         competitionId: body.competitionId,
         action: body.action,
-        comment: sanitizePlainText(body.comment),
+        comment: body.comment,
         operator: {
           userId: operatorUserId,
           name: sessionUser.name,
@@ -146,7 +143,7 @@ export async function POST(request: Request) {
           sessionVersion: sessionUser.sessionVersion,
           sessionExpiresAt: sessionUser.sessionExpiresAt,
         },
-      });
+      }, metadata);
 
       return NextResponse.json(result);
     },

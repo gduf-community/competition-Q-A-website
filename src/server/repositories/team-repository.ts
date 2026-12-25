@@ -27,6 +27,15 @@ function assertRecruiting(team: Team) {
 function assertMutable(team: Team) {
   if (team.status === "frozen" || team.status === "dissolved") throw new TeamError("TEAM_FROZEN", "队伍已冻结或解散，不能直接修改。", 409);
 }
+// The database requires two recruitment seats even if the captain may register alone.
+function minCapacity(minTeamSize: number, members = 1) {
+  return Math.max(2, minTeamSize, members);
+}
+function assertCapacity(competition: typeof competitions.$inferSelect, capacity: number, members?: number) {
+  const minimum = minCapacity(competition.minTeamSize, members);
+  if (capacity < minimum) throw new TeamError("INVALID_CAPACITY", `队伍容量不能少于 ${minimum} 人。`, 422);
+  if (capacity > competition.maxTeamSize) throw new TeamError("INVALID_CAPACITY", "队伍容量超过比赛上限。", 422);
+}
 export function parseTeamPage(value: string | null) {
   if (value === null) return 1;
   if (!/^[1-9]\d{0,5}$/.test(value)) throw new TeamError("INVALID_PAGE", "页码不合法。", 422);
@@ -144,8 +153,7 @@ export async function createTeam(input: unknown, context: CommandContext) {
   return runCommand(context, "team.create", body, body.competitionId, async (tx, actor, now, competition) => {
     assertTeamWindow(competition, now);
     validateSubTrack(competition.subTracksJson, body);
-    if (body.capacity > competition.maxTeamSize) throw new TeamError("INVALID_CAPACITY", "队伍容量超过比赛上限。", 422);
-    if (body.capacity < competition.minTeamSize) throw new TeamError("INVALID_CAPACITY", `队伍人数不能少于 ${competition.minTeamSize} 人。`, 422);
+    assertCapacity(competition, body.capacity);
     const { registrationDraft, ...teamFields } = body;
     try {
       assertAdvisorCount(competition, registrationDraft?.advisors.length ?? 0);
@@ -216,9 +224,8 @@ export async function commandTeam(teamId: string, action: "update" | "join" | "l
         await expireTeamPendingApplications(tx, context, teamId, "队伍已解散。", now);
         await log(tx, context, teamId, "team.dissolve", team.status, "dissolved");
       } else if (update) {
-        // A lower competition limit constrains admission without changing the captain's saved limit.
-        if (update.capacity !== team.capacity && (update.capacity > competition.maxTeamSize || update.capacity < await activeCount(tx, teamId)))
-          throw new TeamError("INVALID_CAPACITY", "容量不能低于现有成员数或超过比赛上限。", 422);
+        // Captains can still close recruitment after the competition limits change.
+        if (update.capacity !== team.capacity) assertCapacity(competition, update.capacity, await activeCount(tx, teamId));
         await log(tx, context, teamId, "team.update", team.status, update.status ?? team.status);
       }
     }
@@ -354,7 +361,7 @@ export async function teamCompetitionOptions() {
   const rows = await getDb().select({ id: competitions.id, title: competitions.title, subTracks: competitions.subTracksJson, maxTeamSize: competitions.maxTeamSize,
     minTeamSize: competitions.minTeamSize, advisorsRequired: competitions.advisorsRequired, maxAdvisors: competitions.maxAdvisors }).from(competitions)
     .where(and(openTeamWindow(), inArray(competitions.id, allowedIds), sql`${competitions.maxTeamSize} >= 2`)).orderBy(desc(competitions.createdAt), desc(competitions.id));
-  return { items: rows, enabled };
+  return { items: rows.map(row => ({ ...row, minCapacity: minCapacity(row.minTeamSize) })), enabled };
 }
 const applicationSelection = {
   id: teamJoinApplications.id, teamId: teamJoinApplications.teamId, teamName: competitionTeams.name, competitionId: teamJoinApplications.competitionId,
@@ -398,11 +405,12 @@ export async function myTeams(actor: SessionUser, view: "overview" | "full" = "f
 }
 export async function teamDetail(id: string, actor: SessionUser) {
   const [row] = await getDb().select({ ...summarySelection, captainUserId: competitionTeams.captainUserId,
+    minTeamSize: competitions.minTeamSize, maxTeamSize: competitions.maxTeamSize,
     acceptsMessages: competitionTeams.acceptsMessages, registrationDraftCiphertext: competitionTeams.registrationDraftCiphertext, inWindow: openTeamWindow(),
   }).from(competitionTeams)
     .innerJoin(competitions, eq(competitions.id, competitionTeams.competitionId)).where(and(eq(competitionTeams.id, id), publicCompetition())).limit(1);
   if (!row) notFound();
-  const { captainUserId, acceptsMessages, registrationDraftCiphertext, inWindow, ...publicRow } = row;
+  const { captainUserId, acceptsMessages, registrationDraftCiphertext, inWindow, minTeamSize, maxTeamSize, ...publicRow } = row;
   const isCaptain = Boolean(actor.id && actor.id === captainUserId);
   const memberships = actor.id ? await getDb().select({ id: teamMemberships.id }).from(teamMemberships).where(and(eq(teamMemberships.teamId, id), eq(teamMemberships.userId, actor.id), eq(teamMemberships.status, "active"))).limit(1) : [];
   const isMember = Boolean(memberships.length);
@@ -413,6 +421,7 @@ export async function teamDetail(id: string, actor: SessionUser) {
     ? teamRegistrationDraftSchema.parse(decryptTeamDraft(registrationDraftCiphertext)) : undefined;
   return {
     team: summaryDto(publicRow), members, isCaptain, isMember, applications, registrationDraft,
+    minTeamSize, maxTeamSize, minCapacity: minCapacity(minTeamSize, row.memberCount),
     acceptsMessages: isCaptain ? acceptsMessages : undefined,
     profileComplete: await ownProfileComplete(actor), inWindow, enabled: isTeamEnrollmentEnabled(row.competitionId),
     // Older Web clients require this array. Audit records stay server-side.

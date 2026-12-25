@@ -170,20 +170,7 @@ async function queryApplications(filters: QueryFilters = {}) {
   const rows = await applicationListQuery(getDb()).where(applicationConditions(filters))
     .orderBy(desc(registrations.updatedAt), desc(registrations.id));
 
-  return rows.map((row) => mapQueryRowToApplication(row, "owner")); /*
-    id: row.registrationNo,
-    competitionId: row.competitionId,
-    competitionTitle: row.competitionTitle,
-    applicantName: row.applicantName,
-    college: row.applicantCollege ?? "-",
-    major: row.applicantMajor ?? "-",
-    grade: row.applicantGrade ?? "-",
-    submittedAt: formatAppDateTime(row.submittedAt, "未提交"),
-    mode: row.applyMode,
-    status: row.status,
-    reviewer: row.reviewerName ?? "待分配",
-    note: row.latestReviewComment ?? defaultNoteByStatus(row.status),
-  */
+  return rows.map(row => mapQueryRowToApplication(row, "owner"));
 }
 
 export async function getApplicationDetailForReview(
@@ -304,9 +291,15 @@ export async function canUserDownloadRegistrationAttachment(
   return Boolean(row);
 }
 
-export async function getApplicationAccessMetadata(id: string) {
-  const [row] = await getDb().select({ id: registrations.id, competitionId: registrations.competitionId, ownerId: registrations.applicantUserId })
-    .from(registrations).where(eq(registrations.registrationNo, id)).limit(1);
+export async function getApplicationAccessMetadata(id: string, ownerId?: string) {
+  if (isDemoDataEnabled()) return undefined;
+  const [row] = await getDb().select({
+    competitionId: registrations.competitionId, status: registrations.status,
+    mode: registrations.applyMode, membershipSource: registrations.membershipSource,
+  }).from(registrations).where(and(
+    eq(registrations.registrationNo, id),
+    ownerId === undefined ? undefined : eq(registrations.applicantUserId, ownerId),
+  )).limit(1);
   return row;
 }
 
