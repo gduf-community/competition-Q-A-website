@@ -434,7 +434,9 @@
         "competitions",
         "portal"
       ],
-      "unitTests": [],
+      "unitTests": [
+        "tests/unit/notice-last-operator.test.ts"
+      ],
       "publicSymbols": {
         "src/server/repositories/notice-repository.ts": [
           "listNotices",

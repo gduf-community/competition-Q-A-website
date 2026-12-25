@@ -3127,6 +3127,122 @@ test("admin performance: content summaries omit bodies while detail readers reta
   assert.ok((await getNoticeById(notice!.id))?.content.includes('合成内容'.repeat(100)));
 });
 
+test("notice lastOperator: tracks sequential admins, deactivated/deleted accounts, and legacy nulls without leaking PII", async () => {
+  const { listNoticeSummaries, listNotices, listPublishedNotices } = await import('@/server/repositories/notice-repository');
+  const f = await fixture();
+  const adminAId = randomUUID();
+  const adminBId = randomUUID();
+  await query(
+    `INSERT INTO "user"(id, name, email, status) VALUES ($1, '管理员甲', $2, 'active'), ($3, '管理员乙', $4, 'active')`,
+    [adminAId, `admin-a-${adminAId}@example.test`, adminBId, `admin-b-${adminBId}@example.test`],
+  );
+  const actorA = { id: adminAId, role: "super_admin" as const, roles: ["super_admin" as const], scopedCompetitionIds: [] };
+  const actorB = { id: adminBId, role: "super_admin" as const, roles: ["super_admin" as const], scopedCompetitionIds: [] };
+
+  const created = await createNoticeService(
+    { competitionId: f.competitionId, title: "操作人追踪通知", content: "<p>初稿</p>", status: "draft" },
+    actorA,
+  );
+  assert.deepEqual(created?.lastOperator, { id: adminAId, name: "管理员甲", kind: "user" });
+  assert.deepEqual(Object.keys(created!.lastOperator).sort(), ["id", "kind", "name"]);
+
+  const published = await updateNoticeService(created!.id, { status: "published" }, actorB);
+  assert.deepEqual(published?.lastOperator, { id: adminBId, name: "管理员乙", kind: "user" });
+
+  // Withdrawn by Admin A and then edited by Admin B must each reflect the latest successful operator.
+  const withdrawn = await updateNoticeService(created!.id, { status: "withdrawn" }, actorA);
+  assert.deepEqual(withdrawn?.lastOperator, { id: adminAId, name: "管理员甲", kind: "user" });
+
+  const edited = await updateNoticeService(
+    created!.id,
+    { title: "操作人追踪通知-修订", content: "<p>修订正文</p>", status: "published" },
+    actorB,
+  );
+  assert.deepEqual(edited?.lastOperator, { id: adminBId, name: "管理员乙", kind: "user" });
+  assert.ok(new Date(edited!.updatedAt).getTime() >= new Date(withdrawn!.updatedAt).getTime());
+
+  const summaryAfterB = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === created!.id);
+  assert.deepEqual(summaryAfterB?.lastOperator, { id: adminBId, name: "管理员乙", kind: "user" });
+  assert.equal(summaryAfterB?.updatedAt, edited!.updatedAt);
+
+  // Cross-scope isolation: unrelated competition scope and empty scope must not read this notice.
+  assert.equal(
+    (await listNoticeSummaries([randomUUID()])).some((row) => row.id === created!.id),
+    false,
+  );
+  assert.deepEqual(await listNoticeSummaries([]), []);
+  assert.deepEqual(
+    (await listNoticeSummaries(null)).find((row) => row.id === created!.id)?.lastOperator,
+    { id: adminBId, name: "管理员乙", kind: "user" },
+  );
+
+  // Public notice DTO must not expose internal operator metadata.
+  const pubRow = (await listPublishedNotices(20, 0)).find((row) => row.id === created!.id);
+  assert.ok(pubRow);
+  assert.equal("lastOperator" in pubRow, false);
+
+  // Deactivated account still retains traceable display name.
+  await query(`UPDATE "user" SET status = 'disabled' WHERE id = $1`, [adminBId]);
+  const summaryDisabled = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === created!.id);
+  assert.deepEqual(summaryDisabled?.lastOperator, { id: adminBId, name: "管理员乙", kind: "user" });
+
+  // Deleted updater (ON DELETE SET NULL with updated_at > created_at) must resolve to unknown, not fall back to creator A.
+  await query(`UPDATE competition_notice SET updated_at = created_at + interval '1 minute' WHERE id = $1`, [created!.id]);
+  await query(`DELETE FROM "user" WHERE id = $1`, [adminBId]);
+  const summaryDeleted = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === created!.id);
+  assert.deepEqual(summaryDeleted?.lastOperator, { id: null, name: "未知", kind: "unknown" });
+
+  // Deleted updater with updated_at = created_at and updated_by_kind='user' must also resolve to unknown, never creator A.
+  const adminCId = randomUUID();
+  await query(
+    `INSERT INTO "user"(id, name, email, status) VALUES ($1, '管理员丙', $2, 'active')`,
+    [adminCId, `admin-c-${adminCId}@example.test`],
+  );
+  const actorC = { id: adminCId, role: "super_admin" as const, roles: ["super_admin" as const], scopedCompetitionIds: [] };
+  const sameTsNotice = await createNoticeService(
+    { competitionId: f.competitionId, title: "等时间戳删除测试通知", content: "<p>初稿</p>", status: "draft" },
+    actorA,
+  );
+  await updateNoticeService(sameTsNotice!.id, { title: "等时间戳删除测试通知-丙改" }, actorC);
+  await query(`UPDATE competition_notice SET updated_at = created_at WHERE id = $1`, [sameTsNotice!.id]);
+  await query(`DELETE FROM "user" WHERE id = $1`, [adminCId]);
+  const sameTsSummary = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === sameTsNotice!.id);
+  assert.deepEqual(sameTsSummary?.lastOperator, { id: null, name: "未知", kind: "unknown" });
+  assert.deepEqual((await getNoticeById(sameTsNotice!.id))?.lastOperator, { id: null, name: "未知", kind: "unknown" });
+
+  // Legacy unedited row with updated_by = NULL and updated_at = created_at falls back to created_by.
+  const legacyId = randomUUID();
+  const legacyTs = new Date("2026-01-01T00:00:00.000Z");
+  await query(
+    `INSERT INTO competition_notice(id, competition_id, title, content, status, delivery_scope, created_by, updated_by, created_at, updated_at)
+     VALUES ($1, $2, '历史未改通知', '正文', 'draft', 'competition', $3, NULL, $4, $4)`,
+    [legacyId, f.competitionId, adminAId, legacyTs],
+  );
+  const legacyRow = (await listNotices()).find((row) => row.id === legacyId);
+  assert.deepEqual(legacyRow?.lastOperator, { id: adminAId, name: "管理员甲", kind: "user" });
+
+  // Legacy row with neither updated_by nor created_by resolves to unknown (not system).
+  const orphanId = randomUUID();
+  await query(
+    `INSERT INTO competition_notice(id, competition_id, title, content, status, delivery_scope, created_by, updated_by, created_at, updated_at)
+     VALUES ($1, $2, '历史无主通知', '正文', 'draft', 'competition', NULL, NULL, $3, $3)`,
+    [orphanId, f.competitionId, legacyTs],
+  );
+  const orphanRow = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === orphanId);
+  assert.deepEqual(orphanRow?.lastOperator, { id: null, name: "未知", kind: "unknown" });
+
+  // Explicit system-initiated update persists updated_by_kind='system' and resolves to 系统.
+  const writeState = await getNoticeWriteState(orphanId);
+  assert.ok(writeState);
+  assert.equal(
+    await updateNoticeRecord(orphanId, writeState!.version, { status: "withdrawn" }, undefined, "system"),
+    true,
+  );
+  const systemRow = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === orphanId);
+  assert.deepEqual(systemRow?.lastOperator, { id: null, name: "系统", kind: "system" });
+  assert.deepEqual((await getNoticeById(orphanId))?.lastOperator, { id: null, name: "系统", kind: "system" });
+});
+
 test("admin performance: bulk preflight rejects the whole selection before any writes", async () => {
   const a = await fixture(), b = await fixture();
   const first = await submitApplicationService(a, { id: a.applicantUserId });
