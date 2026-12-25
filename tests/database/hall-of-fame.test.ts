@@ -502,17 +502,28 @@ test("addHallOfFameMilestone promotes members only along configured directions",
     rejectsHall("VERSION_CONFLICT"),
   );
 
-  // 方向不在配置内（二级 → 一级）→ INVALID_INPUT。
-  const { rows: level2Rows } = await query(
+  // 已邀请的人杰可以改为天骄或地英，旧版本和相同等级都不能产生履历。
+  const { rows: [invited] } = await query(
     `INSERT INTO hall_of_fame_entry (user_id, tag, status, level, member_status, revision)
-     VALUES ($1, '二级成员', 'active', 2, 'serving', 0) RETURNING id`,
-    [await createUser("二级成员")],
+     VALUES ($1, '三级成员', 'invited', 3, 'honorary', 0) RETURNING id`,
+    [await createUser("三级成员")],
   );
-  const level2Id = level2Rows[0].id as string;
-  await assert.rejects(
-    () => addHallOfFameMilestone(level2Id, actorId, promotedInput({ fromLevel: 2, toLevel: 1 })),
-    rejectsHall("INVALID_INPUT"),
-  );
+  const adjust = (fromLevel: 1 | 2 | 3, toLevel: 1 | 2 | 3, expectedRevision: number) =>
+    addHallOfFameMilestone(invited.id, actorId, promotedInput({ fromLevel, toLevel, expectedRevision }));
+  assert.equal((await adjust(3, 1, 0)).level, 1);
+  await assert.rejects(() => adjust(1, 3, 0), rejectsHall("VERSION_CONFLICT"));
+  await assert.rejects(() => adjust(1, 1, 1), rejectsHall("INVALID_INPUT"));
+  await adjust(1, 3, 1);
+  await adjust(3, 2, 2);
+  await adjust(2, 3, 3);
+  await adjust(3, 2, 4);
+  const updated = await adjust(2, 1, 5);
+  assert.equal(updated.level, 1);
+  assert.equal(updated.memberStatus, "honorary");
+  assert.equal(updated.status, "invited");
+  assert.equal(updated.revision, 6);
+  assert.equal((await query("SELECT id FROM hall_of_fame_milestone WHERE entry_id = $1", [invited.id])).rowCount, 6);
+  assert.equal((await query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id = $1", [invited.id])).rowCount, 6);
 });
 
 test("photo request status, expected revision and one-pending-per-entry are enforced", async () => {

@@ -59,8 +59,8 @@ function assertPublicPortraitUrls(value: unknown, path = "root") {
 test("level config keeps order, confirmed honor names and explicit promotion targets", () => {
   assert.deepEqual([...config.HALL_OF_FAME_LEVEL_ORDER], [1, 2, 3]);
   assert.deepEqual([...config.getAllowedPromotionTargets(1)], [2, 3]);
-  assert.deepEqual([...config.getAllowedPromotionTargets(2)], [3]);
-  assert.deepEqual([...config.getAllowedPromotionTargets(3)], []);
+  assert.deepEqual([...config.getAllowedPromotionTargets(2)], [1, 3]);
+  assert.deepEqual([...config.getAllowedPromotionTargets(3)], [1, 2]);
   assert.deepEqual([...config.getAllowedPromotionTargets(null)], [1, 2, 3]);
   assert.deepEqual([...config.getAllowedPromotionTargets(2, { 2: [1, 3] })], [1, 3]);
   for (const level of config.HALL_OF_FAME_LEVEL_ORDER) {
