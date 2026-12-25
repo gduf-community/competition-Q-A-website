@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { applicationRequestSchema, VerifiedTeamRegistrationError, type ApplicationRequest } from "@/lib/contracts/applications";
 import type { SessionUser } from "@/lib/auth/session";
-import type { UserRole } from "@/lib/types";
 import {
   sanitizeOptionalText,
   sanitizePlainText,
@@ -10,14 +9,8 @@ import * as commands from "@/server/repositories/application-commands";
 export { BulkReviewUncertainCommitError } from "@/server/repositories/application-commands";
 import type { SubmitApplicationInput } from "@/server/repositories/application-commands";
 import { getApplicationById, getApplicationAccessMetadataBatch } from "@/server/repositories/application-repository";
-import {
-  assertCanReviewApplications,
-  type PermissionActor,
-} from "@/server/permissions/competition-permissions";
-import {
-  type ReviewAction,
-  toNextStatus,
-} from "@/server/services/application-status-service";
+import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
+import { toNextStatus } from "@/server/services/application-status-service";
 
 function normalizeApplicationInput(input: SubmitApplicationInput): SubmitApplicationInput {
   return {
@@ -105,49 +98,24 @@ export async function reviewApplicationService(input: commands.ReviewApplication
   return readCommittedApplication(await commands.reviewApplication({ ...input, comment: sanitizePlainText(input.comment) }));
 }
 
-interface BulkReviewServiceInput {
-  ids: string[];
-  competitionId?: string;
-  action: Extract<ReviewAction, "approve" | "reject" | "withdraw" | "cancel">;
-  operator: {
-    userId?: string;
-    name: string;
-    role: UserRole;
-    roles?: UserRole[];
-    scopedCompetitionIds?: string[];
-    sessionVersion?: number;
-    sessionExpiresAt?: number;
-  };
-  comment: string;
-}
-
-export async function bulkReviewApplicationsService(input: BulkReviewServiceInput) {
-  const actor: PermissionActor = {
-    role: input.operator.role,
-    roles: input.operator.roles,
-    scopedCompetitionIds: input.operator.scopedCompetitionIds,
-  };
-  assertCanReviewApplications(actor, input.competitionId);
-  const sanitizedComment = sanitizePlainText(input.comment);
-
-  const applications = new Map((await getApplicationAccessMetadataBatch(input.ids)).map(row => [row.registrationNo, row]));
-  for (const id of input.ids) {
-    const application = applications.get(id);
-    if (!application) {
-      throw new Error(`报名记录不存在：${id}`);
-    }
-
+export async function bulkReviewApplicationsService(
+  input: Omit<commands.ReviewApplicationCommandInput, "id"> & { ids: string[] },
+  metadata?: Awaited<ReturnType<typeof getApplicationAccessMetadataBatch>>,
+) {
+  assertCanReviewApplications(input.operator, input.competitionId);
+  const rows = metadata ?? await getApplicationAccessMetadataBatch(input.ids);
+  const byId = new Map(rows.map(row => [row.registrationNo, row]));
+  const preflight = [...new Set(input.ids)].map(id => {
+    const application = byId.get(id);
+    if (!application) throw new Error(`报名记录不存在：${id}`);
     if (input.competitionId && application.competitionId !== input.competitionId) {
       throw new Error(`报名 ${id} 不属于当前筛选比赛，已拒绝批量操作`);
     }
-
-    assertCanReviewApplications(actor, application.competitionId);
+    assertCanReviewApplications(input.operator, application.competitionId);
     toNextStatus(application.status, input.action);
-  }
-
+    return application;
+  });
   return commands.bulkReviewApplications({
-    ids: input.ids, competitionId: input.competitionId, action: input.action,
-    operator: input.operator, comment: sanitizedComment,
-    preflight: [...applications.values()],
+    preflight, action: input.action, operator: input.operator, comment: sanitizePlainText(input.comment),
   });
 }

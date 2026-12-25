@@ -7,12 +7,10 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { readApplicationJson } from "@/lib/security/application-json";
 import { safeEmitSecurityEventFromRequest } from "@/lib/security/security-event";
-import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { getApplicationById, getApplicationAccessMetadata } from "@/server/repositories/application-repository";
+import { getApplicationAccessMetadata } from "@/server/repositories/application-repository";
 import { assertCanReadRegistrationPII, getRegistrationDataScope, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 import { reviewApplicationService } from "@/server/services/application-service";
 
-const reviewSchema = applicationReviewSchema;
 
 export async function POST(
   request: Request,
@@ -47,14 +45,13 @@ export async function POST(
       const { id } = await params;
       const input = await readApplicationJson(guardedRequest);
       if (input instanceof Response) return input;
-      const body = reviewSchema.parse(input);
+      const body = applicationReviewSchema.parse(input);
 
-      const metadata = await getApplicationAccessMetadata(id);
-      if (metadata) assertCanReadRegistrationPII(sessionUser, metadata.competitionId);
-      const application = await getApplicationById(id);
+      const application = await getApplicationAccessMetadata(id);
       if (!application) {
         return NextResponse.json({ message: "报名记录不存在。" }, { status: 404 });
       }
+      assertCanReadRegistrationPII(sessionUser, application.competitionId);
 
       if (
         !hasGlobalDashboardScope(sessionUser) &&
@@ -94,7 +91,7 @@ export async function POST(
           sessionVersion: sessionUser.sessionVersion,
           sessionExpiresAt: sessionUser.sessionExpiresAt,
         },
-        comment: sanitizePlainText(body.comment),
+        comment: body.comment,
       });
 
       await reportEvent({

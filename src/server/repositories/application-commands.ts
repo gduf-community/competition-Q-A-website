@@ -13,7 +13,7 @@ import { isSessionExpired } from "@/lib/auth/operator-session";
 import { assertCanReadRegistrationPII } from "@/server/permissions/registration-data-permissions";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { competitions, registrationAuditLogs, registrations, registrationTeamMembers, registrationRevisions, users, competitionTeams, teamMemberships, teamActionLogs, registrationCommandReceipts } from "@/lib/db/schema";
-import { ACTIVE_REGISTRATION_STATUSES, normalizeSelectedSubTrackKey, assertRegistrationTransition, isActiveRegistration, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
+import { ACTIVE_REGISTRATION_STATUSES, normalizeSelectedSubTrackKey, assertRegistrationTransition, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
 import { buildProtectedSnapshotFields, buildProtectedTeamMemberFields,
   resolveStoredEmail, resolveStoredPhone, resolveStoredStudentNo, resolveSnapshotEmail, resolveSnapshotPhone, resolveSnapshotStudentNo } from "@/lib/security/personal-data";
 
@@ -72,8 +72,8 @@ async function prepareVerifiedSubmission(tx: DbTx, input: SubmitApplicationInput
     .innerJoin(users, eq(teamMemberships.userId, users.id)).where(and(eq(teamMemberships.teamId, team.id), eq(teamMemberships.status, "active")))
     .orderBy(teamMemberships.joinedAt, teamMemberships.id);
   const captain = members.find(row => row.membership.role === "captain" && row.user.id === input.applicantUserId);
-  if (!captain || members.some(row => row.user.status !== "active") || members.length < 2 || members.length > team.capacity)
-    verifiedError("MEMBERS_INVALID", "请确认至少两名有效成员及队伍人数后再报名。", 422);
+  if (!captain || members.some(row => row.user.status !== "active") || members.length > team.capacity)
+    verifiedError("MEMBERS_INVALID", "请核对队长、成员账号状态和队伍容量后再报名。", 422);
   const ordered = [captain, ...members.filter(row => row !== captain)];
   const leader = userApplicationFields(captain.user);
   const result = { ...input, ...leader, verifiedTeamStatus: team.status, applicantName: leader.name, teamName: team.name,
@@ -118,14 +118,18 @@ async function lockCompetitionForRegistration(tx: DbTx, competitionId: string) {
   if (!competition) throw new Error("比赛不存在。");
   return competition;
 }
-async function lockRegistrationForCommand(tx: DbTx, id: string) {
-  const [identity] = await tx.select({ competitionId: registrations.competitionId }).from(registrations)
-    .where(eq(registrations.registrationNo, id)).limit(1);
-  if (!identity) throw new Error("报名记录不存在。");
-  const competition = await lockCompetitionForRegistration(tx, identity.competitionId);
+async function lockRegistrationForCommand(tx: DbTx, id: string, competitionId?: string) {
+  if (!competitionId) {
+    const [identity] = await tx.select({ competitionId: registrations.competitionId }).from(registrations)
+      .where(eq(registrations.registrationNo, id)).limit(1);
+    if (!identity) throw new Error("报名记录不存在。");
+    competitionId = identity.competitionId;
+  }
+  const competition = await lockCompetitionForRegistration(tx, competitionId);
   const [current] = await tx.select().from(registrations)
     .where(eq(registrations.registrationNo, id)).limit(1).for("update");
   if (!current) throw new Error("报名记录不存在。");
+  if (current.competitionId !== competition.id) throw new Error("报名不属于当前筛选比赛。");
   return { competition, current };
 }
 
@@ -316,14 +320,51 @@ async function insertApplicationMembers(tx: DbTx, registrationId: string, input:
 
 }
 
-function matchSelectedSubTrack(selectedSubTrack: string | null | undefined) {
-  return sql`coalesce(${registrations.payloadJson} ->> 'selectedSubTrack', '') = ${normalizeSelectedSubTrackKey(selectedSubTrack)}`;
-}
-
-function duplicateRegistrationErrorMessage(selectedSubTrack: string | null | undefined) {
-  return normalizeSelectedSubTrackKey(selectedSubTrack)
+async function assertNoActiveRegistration(tx: DbTx, input: SubmitApplicationInput, applicantId: string, excludeId?: string) {
+  const track = normalizeSelectedSubTrackKey(input.selectedSubTrack);
+  const duplicate = await tx.query.registrations.findFirst({
+    columns: { id: true },
+    where: and(
+      eq(registrations.competitionId, input.competitionId),
+      eq(registrations.applicantUserId, applicantId),
+      excludeId ? ne(registrations.id, excludeId) : undefined,
+      inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
+      sql`coalesce(${registrations.payloadJson} ->> 'selectedSubTrack', '') = ${track}`,
+    ),
+  });
+  if (!duplicate) return;
+  const message = track
     ? "该比赛的该子赛道已存在一条活跃报名记录。"
     : "该比赛未选择子赛道的报名已存在一条活跃记录。";
+  if (input.teamId) verifiedError("ACTIVE_REGISTRATION_CONFLICT", message);
+  throw new Error(message);
+}
+
+const submissionColumns = {
+  id: registrations.id, applicantUserId: registrations.applicantUserId,
+  revisionNo: registrations.revisionNo, formVersionId: registrations.formVersionId,
+};
+
+async function recordSubmission(
+  tx: DbTx, registration: Pick<typeof registrations.$inferSelect, keyof typeof submissionColumns>, input: SubmitApplicationInput,
+  snapshots: ReturnType<typeof buildApplicationSnapshots>, now: Date, previousStatus?: RegistrationStatus,
+) {
+  const { id: registrationId, applicantUserId, revisionNo, formVersionId } = registration;
+  const action = previousStatus ? "resubmit" : "submit";
+  if (previousStatus) {
+    await tx.delete(registrationTeamMembers).where(eq(registrationTeamMembers.registrationId, registrationId));
+  }
+  await insertApplicationMembers(tx, registrationId, input, previousStatus ? "registration_update" : "registration_submit");
+  await tx.insert(registrationRevisions).values({
+    createdAt: now, registrationId, revisionNo, actionType: action, formVersionId, createdBy: applicantUserId,
+    payloadSnapshotJson: snapshots.payload, teamSnapshotJson: snapshots.teamSnapshot,
+    applicantSnapshotJson: snapshots.applicantSnapshot,
+  });
+  await tx.insert(registrationAuditLogs).values({
+    createdAt: now, registrationId, revisionNo, action, fromStatus: previousStatus ?? "submitted", toStatus: "submitted",
+    operatorUserId: applicantUserId, operatorRole: "student_user",
+    comment: previousStatus ? "学生修改报名信息后重新提交。" : "学生提交报名。",
+  });
 }
 
 function buildApplicationId(sequence: number) {
@@ -346,12 +387,12 @@ async function nextRegistrationNo(tx: DbTx) {
   return buildApplicationId(sequence);
 }
 
-async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput) {
+async function ensureApplicantUser(tx: DbTx, input: SubmitApplicationInput, locked?: typeof users.$inferSelect) {
   if (!input.applicantUserId) {
     throw new Error("登录会话已失效，请重新登录后重试。");
   }
 
-  const applicant = await tx.query.users.findFirst({
+  const applicant = locked ?? await tx.query.users.findFirst({
     where: eq(users.id, input.applicantUserId),
   });
   if (!applicant) {
@@ -387,14 +428,6 @@ function applyCanonicalApplicantProfile(
   };
 }
 
-function mapReviewAction(toStatus: RegistrationStatus) {
-  if (toStatus === "approved") return "approve";
-  if (toStatus === "rejected") return "reject";
-  if (toStatus === "withdrawn") return "withdraw";
-  if (toStatus === "cancelled") return "cancel";
-  return "submit";
-}
-
 export async function submitApplication(input: SubmitApplicationInput) {
   if (isDemoDataEnabled()) {
     throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
@@ -403,9 +436,10 @@ export async function submitApplication(input: SubmitApplicationInput) {
   const db = getDb();
   const insertedNo = await db.transaction(async (tx) => {
     const competition = await lockCompetitionForRegistration(tx, input.competitionId);
+    let verifiedApplicant;
     if (input.teamId) {
       assertTeamEnrollmentEnabled(input.competitionId);
-      await lockVerifiedApplicant(tx, input);
+      verifiedApplicant = await lockVerifiedApplicant(tx, input);
       const receipt = await findVerifiedReceipt(tx, input, "submit");
       if (receipt) return receipt;
       assertTeamWindow(competition);
@@ -416,21 +450,10 @@ export async function submitApplication(input: SubmitApplicationInput) {
     assertCompetitionRegistrationWindow(competition, "submit");
     const competitionMaxTeamSize = assertApplicationInputForCompetition(competition, input);
 
-    const applicant = await ensureApplicantUser(tx, input);
+    const applicant = await ensureApplicantUser(tx, input, verifiedApplicant);
     if (!input.teamId) input = applyCanonicalApplicantProfile(input, applicant);
 
-    const duplicated = await tx.query.registrations.findFirst({
-      where: and(
-        eq(registrations.competitionId, input.competitionId),
-        eq(registrations.applicantUserId, applicant.id),
-        inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
-        matchSelectedSubTrack(input.selectedSubTrack),
-      ),
-    });
-    if (duplicated && isActiveRegistration(duplicated.status)) {
-      if (input.teamId) verifiedError("ACTIVE_REGISTRATION_CONFLICT", duplicateRegistrationErrorMessage(input.selectedSubTrack));
-      throw new Error(duplicateRegistrationErrorMessage(input.selectedSubTrack));
-    }
+    await assertNoActiveRegistration(tx, input, applicant.id);
 
     const formVersionId = await ensureCompetitionFormVersion(
       tx,
@@ -442,58 +465,16 @@ export async function submitApplication(input: SubmitApplicationInput) {
     const registrationNo = await nextRegistrationNo(tx);
     const now = new Date();
 
-    const { payload, applicantSnapshot, teamSnapshot } = buildApplicationSnapshots(input, applicant.id, now, applicant.analyticsStudentKind);
-
-    const created = await tx
-      .insert(registrations)
-      .values({
-        registrationNo,
-        competitionId: input.competitionId,
-        formVersionId,
-        applicantUserId: applicant.id,
-        applyMode: input.mode,
-        teamId: input.teamId ?? null,
-        teamVersion: input.expectedTeamVersion ?? null,
-        membershipSource: input.teamId ? "verified_team" : "legacy_manual",
-        status: "submitted",
-        revisionNo: 1,
-        payloadJson: payload,
-        applicantSnapshotJson: applicantSnapshot,
-        submittedAt: now,
-        latestReviewComment: "已提交，待审核。",
-      })
-      .returning();
-
-    const registration = created[0];
-    if (!registration) {
-      throw new Error("创建报名记录失败。");
-    }
-
-    await insertApplicationMembers(tx, registration.id, input, "registration_submit");
-
-    await tx.insert(registrationRevisions).values({
-      createdAt: now,
-      registrationId: registration.id,
-      revisionNo: 1,
-      actionType: "submit",
-      payloadSnapshotJson: payload,
-      teamSnapshotJson: teamSnapshot,
-      applicantSnapshotJson: applicantSnapshot,
-      formVersionId,
-      createdBy: applicant.id,
-    });
-
-    await tx.insert(registrationAuditLogs).values({
-      createdAt: now,
-      revisionNo: 1,
-      registrationId: registration.id,
-      fromStatus: "submitted",
-      toStatus: "submitted",
-      action: "submit",
-      operatorUserId: applicant.id,
-      operatorRole: "student_user",
-      comment: "学生提交报名。",
-    });
+    const snapshots = buildApplicationSnapshots(input, applicant.id, now, applicant.analyticsStudentKind);
+    const [registration] = await tx.insert(registrations).values({
+      registrationNo, competitionId: input.competitionId, formVersionId, applicantUserId: applicant.id,
+      applyMode: input.mode, teamId: input.teamId ?? null, teamVersion: input.expectedTeamVersion ?? null,
+      membershipSource: input.teamId ? "verified_team" : "legacy_manual",
+      status: "submitted", revisionNo: 1, submittedAt: now, latestReviewComment: "已提交，待审核。",
+      payloadJson: snapshots.payload, applicantSnapshotJson: snapshots.applicantSnapshot,
+    }).returning(submissionColumns);
+    if (!registration) throw new Error("创建报名记录失败。");
+    await recordSubmission(tx, registration, input, snapshots, now);
 
     if (input.teamId) {
       await tx.update(competitionTeams).set({ status: "frozen", registrationDraftCiphertext: null, version: sql`${competitionTeams.version} + 1`, updatedAt: now })
@@ -521,22 +502,18 @@ export async function updateApplication(
 
   const db = getDb();
   await db.transaction(async (tx) => {
-    const [identity] = await tx.select().from(registrations).where(eq(registrations.registrationNo, id));
-    if (!identity) throw new Error("报名记录不存在。");
-    if (identity.teamId) {
-      await lockCompetitionForRegistration(tx, identity.competitionId);
-      assertTeamEnrollmentEnabled(identity.competitionId);
-      await lockVerifiedApplicant(tx, input);
-      const receipt = await findVerifiedReceipt(tx, input, "resubmit:" + id);
-      if (receipt) return;
-      input = await preserveVerifiedSubmission(tx, input, identity);
-    } else if (input.teamId) verifiedError("SOURCE_CONFLICT", "历史报名不能改为已确认队伍报名。", 422);
     const { current, competition } = await lockRegistrationForCommand(tx, id);
-
     if (!input.applicantUserId || current.applicantUserId !== input.applicantUserId) {
       throw new Error("无权修改该报名记录。");
     }
-
+    let verifiedApplicant;
+    if (current.teamId) {
+      assertTeamEnrollmentEnabled(current.competitionId);
+      verifiedApplicant = await lockVerifiedApplicant(tx, input);
+      const receipt = await findVerifiedReceipt(tx, input, "resubmit:" + id);
+      if (receipt) return;
+      input = await preserveVerifiedSubmission(tx, input, current);
+    } else if (input.teamId) verifiedError("SOURCE_CONFLICT", "历史报名不能改为已确认队伍报名。", 422);
     if (input.competitionId !== current.competitionId) {
       throw new Error("不得修改报名所属比赛。");
     }
@@ -550,79 +527,23 @@ export async function updateApplication(
     }
     assertRegistrationTransition(current.status, "submitted");
 
-
     if (input.teamId) { assertVerifiedSessionTime(input); assertTeamWindow(competition); }
     assertCompetitionRegistrationWindow(competition, "resubmit");
     assertApplicationInputForCompetition(competition, input);
 
-    const applicant = input.teamId ? await lockVerifiedApplicant(tx, input) : await ensureApplicantUser(tx, input);
+    const applicant = verifiedApplicant ?? await ensureApplicantUser(tx, input);
     if (!input.teamId) input = applyCanonicalApplicantProfile(input, applicant);
-
-    const duplicated = await tx.query.registrations.findFirst({
-      where: and(
-        eq(registrations.competitionId, current.competitionId),
-        eq(registrations.applicantUserId, applicant.id),
-        ne(registrations.id, current.id),
-        inArray(registrations.status, [...ACTIVE_REGISTRATION_STATUSES]),
-        matchSelectedSubTrack(input.selectedSubTrack),
-      ),
-    });
-    if (duplicated && isActiveRegistration(duplicated.status)) {
-      if (input.teamId) verifiedError("ACTIVE_REGISTRATION_CONFLICT", duplicateRegistrationErrorMessage(input.selectedSubTrack));
-      throw new Error(duplicateRegistrationErrorMessage(input.selectedSubTrack));
-    }
+    await assertNoActiveRegistration(tx, input, applicant.id, current.id);
 
     const now = new Date();
-    const newRevisionNo = current.revisionNo + 1;
-
-    const { payload, applicantSnapshot, teamSnapshot } = buildApplicationSnapshots(input, applicant.id, now, applicant.analyticsStudentKind);
-
-    // Update the registration record
-    await tx
-      .update(registrations)
-      .set({
-        payloadJson: payload,
-        applicantSnapshotJson: applicantSnapshot,
-        status: "submitted",
-        revisionNo: newRevisionNo,
-        submittedAt: now,
-        updatedAt: now,
-        latestReviewComment: "已更新报名信息，待审核。",
-      })
-      .where(eq(registrations.id, current.id));
-
-    // Delete existing team members and advisor, then re-insert
-    await tx
-      .delete(registrationTeamMembers)
-      .where(eq(registrationTeamMembers.registrationId, current.id));
-
-    await insertApplicationMembers(tx, current.id, input, "registration_update");
-
-    // Create revision snapshot
-    await tx.insert(registrationRevisions).values({
-      createdAt: now,
-      registrationId: current.id,
-      revisionNo: newRevisionNo,
-      actionType: "resubmit",
-      payloadSnapshotJson: payload,
-      teamSnapshotJson: teamSnapshot,
-      applicantSnapshotJson: applicantSnapshot,
-      formVersionId: current.formVersionId,
-      createdBy: applicant.id,
-    });
-
-    // Create audit log
-    await tx.insert(registrationAuditLogs).values({
-      createdAt: now,
-      revisionNo: newRevisionNo,
-      registrationId: current.id,
-      fromStatus: current.status,
-      toStatus: "submitted",
-      action: "resubmit",
-      operatorUserId: applicant.id,
-      operatorRole: "student_user",
-      comment: "学生修改报名信息后重新提交。",
-    });
+    const snapshots = buildApplicationSnapshots(input, applicant.id, now, applicant.analyticsStudentKind);
+    const [updated] = await tx.update(registrations).set({
+      payloadJson: snapshots.payload, applicantSnapshotJson: snapshots.applicantSnapshot,
+      status: "submitted", revisionNo: current.revisionNo + 1, submittedAt: now, updatedAt: now,
+      latestReviewComment: "已更新报名信息，待审核。",
+    }).where(eq(registrations.id, current.id)).returning(submissionColumns);
+    if (!updated) throw new Error("报名记录不存在。");
+    await recordSubmission(tx, updated, input, snapshots, now, current.status);
     if (input.teamId) await recordVerifiedReceipt(tx, input, "resubmit:" + id, id);
   });
 
@@ -751,49 +672,49 @@ export class BulkReviewUncertainCommitError extends Error {
   }
 }
 
-async function reviewApplicationInTransaction(tx: DbTx, input: ReviewApplicationCommandInput) {
+async function reviewApplicationInTransaction(tx: DbTx, input: ReviewApplicationCommandInput, preflightCompetitionId?: string) {
   const { id, operator, comment } = input;
-    const { current, competition } = await lockRegistrationForCommand(tx, id);
+  const { current, competition } = await lockRegistrationForCommand(tx, id, preflightCompetitionId);
+  if (input.competitionId && current.competitionId !== input.competitionId) throw new Error("报名不属于当前筛选比赛。");
 
-    if (input.competitionId && current.competitionId !== input.competitionId) throw new Error("报名不属于当前筛选比赛。");
-    let reviewer = operator;
-    // HTTP callers carry signed session claims; legacy trusted service callers
-    // retain their existing actor contract. Refresh on this connection after locks.
-    if (operator.sessionVersion !== undefined) {
-      if (!operator.userId || operator.sessionExpiresAt === undefined || isSessionExpired(operator)) throw new Error("登录会话已失效，请重新登录后重试。");
-      const actor = await resolveCurrentSessionUser(operator.userId, operator.sessionVersion, tx);
-      if (!actor) throw new Error("登录会话已失效，请重新登录后重试。");
-      assertCanReadRegistrationPII(actor, current.competitionId);
-      reviewer = { ...operator, ...actor };
-    }
-    assertCanReviewApplications(reviewer, current.competitionId);
-    if (competition.status === "archived") throw new Error("比赛已归档，不允许审核报名。");
-    const toStatus = toNextStatus(current.status, input.action);
+  let reviewer = operator;
+  // HTTP callers carry signed session claims; legacy trusted service callers
+  // retain their existing actor contract. Refresh on this connection after locks.
+  if (operator.sessionVersion !== undefined) {
+    if (!operator.userId || operator.sessionExpiresAt === undefined || isSessionExpired(operator)) throw new Error("登录会话已失效，请重新登录后重试。");
+    const actor = await resolveCurrentSessionUser(operator.userId, operator.sessionVersion, tx);
+    if (!actor) throw new Error("登录会话已失效，请重新登录后重试。");
+    assertCanReadRegistrationPII(actor, current.competitionId);
+    reviewer = { ...operator, ...actor };
+  }
+  assertCanReviewApplications(reviewer, current.competitionId);
+  if (competition.status === "archived") throw new Error("比赛已归档，不允许审核报名。");
+  const toStatus = toNextStatus(current.status, input.action);
 
-    const now = new Date();
-    await tx
-      .update(registrations)
-      .set({
-        status: toStatus,
-        lastReviewedAt: now,
-        lastReviewedBy: operator.userId ?? null,
-        latestReviewComment: comment,
-        approvedAt: toStatus === "approved" ? now : current.approvedAt,
-        updatedAt: now,
-      })
-      .where(eq(registrations.id, current.id));
+  const now = new Date();
+  await tx
+    .update(registrations)
+    .set({
+      status: toStatus,
+      lastReviewedAt: now,
+      lastReviewedBy: operator.userId ?? null,
+      latestReviewComment: comment,
+      approvedAt: toStatus === "approved" ? now : current.approvedAt,
+      updatedAt: now,
+    })
+    .where(eq(registrations.id, current.id));
 
-    await tx.insert(registrationAuditLogs).values({
-      createdAt: now,
-      registrationId: current.id,
-      revisionNo: current.revisionNo,
-      fromStatus: current.status,
-      toStatus,
-      action: mapReviewAction(toStatus),
-      operatorUserId: operator.userId ?? null,
-      operatorRole: reviewer.role,
-      comment,
-    });
+  await tx.insert(registrationAuditLogs).values({
+    createdAt: now,
+    registrationId: current.id,
+    revisionNo: current.revisionNo,
+    fromStatus: current.status,
+    toStatus,
+    action: input.action,
+    operatorUserId: operator.userId ?? null,
+    operatorRole: reviewer.role,
+    comment,
+  });
 }
 
 export async function reviewApplication(input: ReviewApplicationCommandInput) {
@@ -802,40 +723,32 @@ export async function reviewApplication(input: ReviewApplicationCommandInput) {
   return input.id;
 }
 
-export async function bulkReviewApplications(input: Omit<ReviewApplicationCommandInput, "id"> & {
-  ids: string[]; preflight: Array<{ registrationNo: string; competitionId: string }>;
+export async function bulkReviewApplications(input: Pick<ReviewApplicationCommandInput, "operator" | "action" | "comment"> & {
+  preflight: Array<{ registrationNo: string; competitionId: string }>;
 }) {
-  if (isDemoDataEnabled()) {
-    throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
-  }
-
-  if (input.ids.length === 0) {
-    return { updated: 0 };
-  }
+  if (isDemoDataEnabled()) throw new Error(MOCK_WRITE_DISABLED_MESSAGE);
 
   let updatedCount = 0;
-  const identities = new Map(input.preflight.map(row => [row.registrationNo, row.competitionId]));
-  const ids = [...new Set(input.ids)].sort((a, b) => {
-    const left = identities.get(a) ?? "", right = identities.get(b) ?? "";
-    return left < right ? -1 : left > right ? 1 : a < b ? -1 : a > b ? 1 : 0;
-  });
-  for (let offset = 0; offset < ids.length; offset += 25) {
+  const rows = [...input.preflight].sort((a, b) =>
+    a.competitionId < b.competitionId ? -1 : a.competitionId > b.competitionId ? 1 :
+      a.registrationNo < b.registrationNo ? -1 : a.registrationNo > b.registrationNo ? 1 : 0);
+  for (let offset = 0; offset < rows.length; offset += 25) {
     let committed = 0;
     let workFinished = false;
     try {
-    committed = await getDb().transaction(async tx => {
-      let updated = 0;
-      for (const id of ids.slice(offset, offset + 25)) {
-        try {
-          await tx.transaction(savepoint => reviewApplicationInTransaction(savepoint, { ...input, id }));
-          updated++;
-        } catch {
-          // Roll back this record and its audit, then continue the execution phase.
+      committed = await getDb().transaction(async tx => {
+        let updated = 0;
+        for (const { registrationNo, competitionId } of rows.slice(offset, offset + 25)) {
+          try {
+            await tx.transaction(savepoint => reviewApplicationInTransaction(savepoint, { ...input, id: registrationNo }, competitionId));
+            updated++;
+          } catch {
+            // Roll back this record and its audit, then continue the execution phase.
+          }
         }
-      }
-      workFinished = true;
-      return updated;
-    });
+        workFinished = true;
+        return updated;
+      });
     } catch (error) {
       const databaseError = error as { code?: string; cause?: { code?: string } };
       const code = databaseError.cause?.code ?? databaseError.code ?? "";
