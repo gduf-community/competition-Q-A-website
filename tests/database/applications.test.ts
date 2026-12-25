@@ -3192,6 +3192,24 @@ test("notice lastOperator: tracks sequential admins, deactivated/deleted account
   const summaryDeleted = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === created!.id);
   assert.deepEqual(summaryDeleted?.lastOperator, { id: null, name: "未知", kind: "unknown" });
 
+  // Deleted updater with updated_at = created_at and updated_by_kind='user' must also resolve to unknown, never creator A.
+  const adminCId = randomUUID();
+  await query(
+    `INSERT INTO "user"(id, name, email, status) VALUES ($1, '管理员丙', $2, 'active')`,
+    [adminCId, `admin-c-${adminCId}@example.test`],
+  );
+  const actorC = { id: adminCId, role: "super_admin" as const, roles: ["super_admin" as const], scopedCompetitionIds: [] };
+  const sameTsNotice = await createNoticeService(
+    { competitionId: f.competitionId, title: "等时间戳删除测试通知", content: "<p>初稿</p>", status: "draft" },
+    actorA,
+  );
+  await updateNoticeService(sameTsNotice!.id, { title: "等时间戳删除测试通知-丙改" }, actorC);
+  await query(`UPDATE competition_notice SET updated_at = created_at WHERE id = $1`, [sameTsNotice!.id]);
+  await query(`DELETE FROM "user" WHERE id = $1`, [adminCId]);
+  const sameTsSummary = (await listNoticeSummaries([f.competitionId])).find((row) => row.id === sameTsNotice!.id);
+  assert.deepEqual(sameTsSummary?.lastOperator, { id: null, name: "未知", kind: "unknown" });
+  assert.deepEqual((await getNoticeById(sameTsNotice!.id))?.lastOperator, { id: null, name: "未知", kind: "unknown" });
+
   // Legacy unedited row with updated_by = NULL and updated_at = created_at falls back to created_by.
   const legacyId = randomUUID();
   const legacyTs = new Date("2026-01-01T00:00:00.000Z");

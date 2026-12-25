@@ -29,7 +29,7 @@ function toIso(value: string | Date | null | undefined) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-const lastOperatorJoinCondition = sql`${users.id} = CASE WHEN ${competitionNotices.updatedBy} IS NOT NULL THEN ${competitionNotices.updatedBy} WHEN ${competitionNotices.updatedAt} = ${competitionNotices.createdAt} THEN ${competitionNotices.createdBy} ELSE NULL END`;
+const lastOperatorJoinCondition = sql`${users.id} = CASE WHEN ${competitionNotices.updatedBy} IS NOT NULL THEN ${competitionNotices.updatedBy} WHEN ${competitionNotices.updatedByKind} = 'unknown' AND ${competitionNotices.updatedAt} = ${competitionNotices.createdAt} THEN ${competitionNotices.createdBy} ELSE NULL END`;
 
 function mapMockNotice(notice: NoticeRecord): AdminNoticeRecord {
   return {
