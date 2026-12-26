@@ -66,14 +66,9 @@
 - [security-report](<./reports/security-report/security-report.md>)
 - [代码审计](<./reports/代码审计.md>)
 
-## 阶段记录与旧参考快照
-
-- [records/代码组织-2026-10-04前](<./records/代码组织-2026-10-04前.md>)
 
 ## Web/API 物理拆分前快照
 
-- [代码组织](./records/代码组织-物理拆分前.md)
 - [Web与API运行拆分](./records/Web与API运行拆分-物理拆分前.md)
 - [CI与Zeabur发布](./records/CI与Zeabur发布-物理拆分前.md)
 - [开源仓库同步说明](./records/开源仓库同步说明-物理拆分前.md)
-- [路由与接口索引](./records/路由与接口索引-物理拆分前.md)
