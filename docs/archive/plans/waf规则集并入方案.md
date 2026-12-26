@@ -1,6 +1,6 @@
 > 历史归档：2026-10-04 整理。本文保留早期方案/记录，不作为当前实现或上线结论。现行说明见[替代文档](../../modules/安全中心.md)；返回[归档目录](../README.md)。
 
-> 2026-10-16 归属整理：本稿保留 API 及跨仓业务决策；第3–5章页面、事件与告警呈现；第7章动作列表和手动交互；第10章前端交互。规则、数据、接口、权限及动作执行器留在 API。原稿的动作清单不是当前可执行能力清单。 Web 正文见[配套设计与调研](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/waf规则集并入方案.md)，来源哈希和行段见[迁移清单](./../../文档归属与迁移清单.md)。原日期与阶段状态不刷新为当前结论。
+> 2026-10-16 归属整理：本稿保留 API 及跨仓业务决策；第3–5章页面、事件与告警呈现；第7章动作列表和手动交互；第10章前端交互。规则、数据、接口、权限及动作执行器留在 API。原稿的动作清单不是当前可执行能力清单。 Web 正文见[配套设计与调研](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/archive/plans/waf规则集并入方案.md)，来源哈希和行段见[迁移清单](https://github.com/gduf-community/competition-Q-A-website/blob/f012e56a4d949e5984edd6090c0da3e76a4ff586/docs/文档归属与迁移清单.md)。原日期与阶段状态不刷新为当前结论。
 
 
 这个方案的定位应当是：

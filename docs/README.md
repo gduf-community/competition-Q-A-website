@@ -14,7 +14,7 @@
 2. [HTTP 接口索引](./路由与接口索引.md)：从源码生成当前路径与方法；完整页面/BFF 在 Web。
 3. [代码组织](./代码组织.md)、[API 技术栈](./技术选型与模板映射.md)。
 4. [Web/API 运行拆分](./Web与API运行拆分.md)、[公共边界](./公开门户运行边界.md)：来源、会话、素材、构建与精确版本证据。
-5. [文档维护约定](./文档维护约定.md)、[历史归档](./archive/README.md)、[文档归属与迁移清单](./文档归属与迁移清单.md)。
+5. [文档维护约定](./文档维护约定.md)、[历史归档](./archive/README.md)。
 
 ## 产品与可信业务
 
@@ -58,7 +58,7 @@
 
 ## Web 当前说明
 
-页面/组件、SSR/BFF、视觉和浏览器验收的事实源是 [Web 文档总入口](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/README.md)。Web 设计、调研、历史方案和社团意见原稿已按职责迁入 [Web 设计与调研](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/设计与调研.md)；搜索、重构、图片及安全看板混合稿按章节划分。完整盘点见[迁移清单](./文档归属与迁移清单.md)。本仓以下旧路径仅保留兼容导向：
+页面/组件、SSR/BFF、视觉和浏览器验收的事实源是 [Web 文档总入口](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/README.md)。Web 设计、调研、历史方案和社团意见原稿已按职责迁入 [Web 设计与调研](https://github.com/gduf-community/ai-data-competitions-ui/blob/main/docs/设计与调研.md)；搜索、重构、图片及安全看板混合稿按章节划分。本仓以下旧路径仅保留兼容导向：
 
 - [页面与流程](./页面结构与用户流程.md)、[管理台入口](./管理台使用手册.md)。
 - [组件约定](./组件选型与分层策略.md)、[视觉规范](./视觉与交互规范.md)、[UI 设计输入](./ui重写.md)。
