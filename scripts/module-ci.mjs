@@ -230,7 +230,7 @@ export async function main(args = process.argv.slice(2), root = process.cwd()) {
   if (command === "plan") {
     const result = planModules(root, manifest, process.env.CI_BASE_SHA, process.env.CI_HEAD_SHA);
     console.log(JSON.stringify(result, null, 2));
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ module: result.modules })}\n`);
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Affected modules: ${result.modules.join(", ")}\n`);
   } else if (command === "check" || command === "graph") {
     const result = checkModules(root, manifest);
     const base = process.env.CI_BASE_SHA || execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();

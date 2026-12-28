@@ -37,6 +37,21 @@ test("CI module checks compare against the planned base with full Git history", 
   const quality = workflow.split("  quality:")[1].split("  build:")[0];
   assert.match(quality, /fetch-depth: 0/);
   assert.match(quality, /CI_BASE_SHA: \$\{\{ needs\.plan\.outputs\.base_sha \}\}/);
+  assert.match(quality, /CI_HEAD_SHA: \$\{\{ needs\.plan\.outputs\.head_sha \}\}/);
+  assert.match(quality, /run: pnpm run ci:plan/);
+  assert.doesNotMatch(workflow, /run: pnpm run test:modules/);
+});
+
+test("full CI lints the source tree and runs every module-owned test", () => {
+  const { scripts } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+  assert.match(scripts.lint, /^eslint \. && /);
+  assert.match(scripts.test, /&& node --import tsx --test tests\/unit\/\*\.test\.ts && pnpm run test:ci$/);
+  assert.equal(scripts["test:ci"], "node --test tests/ci/*.test.mjs");
+  for (const { unitTests } of Object.values(manifest.modules)) {
+    for (const file of unitTests) {
+      assert.match(file, /^tests\/(unit\/[^/]+\.test\.ts|ci\/[^/]+\.test\.mjs)$/, `Not covered by pnpm test: ${file}`);
+    }
+  }
 });
 
 test("the real module command rejects a new cycle even when the candidate manifest permits it", async () => {
