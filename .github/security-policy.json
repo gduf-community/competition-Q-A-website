@@ -277,7 +277,7 @@
       {
         "file": "tests/ci/security.test.mjs",
         "name": "messaging body evidence requires a positive literal limit up to 16 KiB and a returned rejection",
-        "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+        "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
       }
     ],
     "upload-download": [
@@ -316,207 +316,207 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "security inheritance rejects uncovered entries and self-approved baselines",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "security inheritance rejects commented guards, unused functions and auth false",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "a session reader cannot prove authentication or current permissions",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "compound role guards must reject whenever the role predicate is false",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "trusted prior reviews inherit only exact snapshots, never candidate self-approval or changed dependencies",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema-only changes use one schema review instead of every route review",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema-only changes fail closed when the schema review is missing",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "route changes next to a schema change still require route security evidence",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "any schema or migration SQL change invalidates the previous schema review digest",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema review requires structured migration evidence and a database test",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "removing the whole schema directory requires an explicit schemaRemoval review",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "boolean role predicates prove authorization only when the rejected branch denies access",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "user administration predicates lose authorization credit when denial is bypassed",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "club review capabilities stay on the concrete called mechanism and HTTP method",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "guard options fail closed across aliases, overrides and mixed calls",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "security inheritance checks each HTTP method and changed helper closure",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "barrel re-exports retain HTTP methods, guards and transitive invalidation",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "ordinary entry and helper symbols cannot prove any security control",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "trusted schema-only approvals remain inheritable on a later unchanged PR",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema history cannot inherit unapproved entries or non-schema helper changes",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema history refuses stale approvals and deleted or skipped dedicated evidence",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema history requires the older route review's own negative evidence",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "reviewed shared security boundaries preserve only approved unchanged consumers",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared approval cannot hide changed route authorization or another dependency",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared boundary reviews require current code, consumer graph and concrete controls",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared reviews bind negative and consumer tests to executable current test files",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared digests cover dependencies without granting dependency or removal exemptions",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "new shared consumers and candidate baselines cannot inherit old route approval",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "trusted shared boundary approvals remain inheritable after merge and reject stale evidence",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared history preserves the older route review's dedicated negative tests",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared and schema changes together require both boundary reviews",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "shared history does not require a new review for unchanged unrelated schema",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "user update evidence requires a reachable transaction and invalidates bypassed commands",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "current session evidence requires explicit current authorization and the first adjacent id/401 guard",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration scope readers need a consumed empty-grant rejection and cannot borrow role capabilities",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration export audit evidence requires the actual awaited operation",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration evidence resolves each real method and never treats all session or schema readers as guards",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "local hoisted functions and aliases cannot impersonate reviewed security mechanisms",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "script witnesses follow called module functions without following unused bodies or local shadows",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "messaging body evidence requires a positive literal limit up to 16 KiB and a returned rejection",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         }
       ]
     },
@@ -3021,17 +3021,17 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema-only changes use one schema review instead of every route review",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "any schema or migration SQL change invalidates the previous schema review digest",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "schema review requires structured migration evidence and a database test",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/award-members.test.ts",
@@ -5235,7 +5235,7 @@
         {
           "file": "tests/ci/toolchain.test.mjs",
           "name": "framework gate rejects the vulnerable cache release even with matching exact pins",
-          "sha256": "2c8b2b9062aaf4eabf5b50e1cb958a65d2ab65c56fd572b9e593643763ba990d"
+          "sha256": "82ae9f15ccd04f633369f7e4dd39edccd10ea0e7991a029bc557e50c41d0d7de"
         }
       ]
     },
@@ -5741,7 +5741,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "current session evidence requires explicit current authorization and the first adjacent id/401 guard",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7118,7 +7118,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7273,7 +7273,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration export audit evidence requires the actual awaited operation",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -7382,12 +7382,12 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration scope readers need a consumed empty-grant rejection and cannot borrow role capabilities",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9885,7 +9885,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -9999,7 +9999,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10101,7 +10101,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "registration JSON evidence requires an awaited result and an immediate returned Response denial",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -12397,8 +12397,8 @@
     },
     {
       "entry": "scripts/module-ci.mjs",
-      "sha256": "9f5dc2f67d7c08a68df7aa7cebb5f20866513c7f8546a4d8a4ebd4e9aac2e5cf",
-      "scope": "2026-12-02 module-cycle gate: actual imports and ownership are read separately at the trusted base and candidate; CI uses the planned base and full Git history. Added cycles are rejected even if the candidate manifest permits them or the SCC membership is unchanged. Existing private/public symbol checks and change impact planning remain. This does not establish branch protection or remove existing cycles.",
+      "sha256": "9f2d9173c9e150ded5d5d2fefc5ec41473bf3f90a51c31506efa7da02f3fcd31",
+      "scope": "CI reports validated module identifiers in the Actions step summary. Full lint and tests cover every module. The base/head dependency analysis and rejection of new cycles stay in place.",
       "controls": {
         "authentication": "not-applicable: Local source-analysis CLI; no browser or user authentication surface.",
         "authorization": "not-applicable: Reads only repository-owned source, manifest and Git history; does not mutate production data or execute caller-selected shell fragments.",
@@ -12417,22 +12417,22 @@
         {
           "file": "tests/ci/module-ci.test.mjs",
           "name": "new dependencies cannot close a module cycle even when both modules already belong to the same SCC",
-          "sha256": "9a6a255b5878766b9a79767f7a0386bf43a6a1593e5521188e90918ddb065f10"
+          "sha256": "7dfe05ad04410cf15dd7f58724d25913f24d2c0fa05d76ceb5dce7259365fdbe"
         },
         {
           "file": "tests/ci/module-ci.test.mjs",
           "name": "removing cyclic dependencies and adding acyclic consumers is allowed",
-          "sha256": "9a6a255b5878766b9a79767f7a0386bf43a6a1593e5521188e90918ddb065f10"
+          "sha256": "7dfe05ad04410cf15dd7f58724d25913f24d2c0fa05d76ceb5dce7259365fdbe"
         },
         {
           "file": "tests/ci/module-ci.test.mjs",
           "name": "CI module checks compare against the planned base with full Git history",
-          "sha256": "9a6a255b5878766b9a79767f7a0386bf43a6a1593e5521188e90918ddb065f10"
+          "sha256": "7dfe05ad04410cf15dd7f58724d25913f24d2c0fa05d76ceb5dce7259365fdbe"
         },
         {
           "file": "tests/ci/module-ci.test.mjs",
           "name": "the real module command rejects a new cycle even when the candidate manifest permits it",
-          "sha256": "9a6a255b5878766b9a79767f7a0386bf43a6a1593e5521188e90918ddb065f10"
+          "sha256": "7dfe05ad04410cf15dd7f58724d25913f24d2c0fa05d76ceb5dce7259365fdbe"
         }
       ]
     },
@@ -12671,7 +12671,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "asset projection CLI refuses missing explicit database or unknown options before connecting",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/unit/storage-read-budget.test.ts",
@@ -14095,7 +14095,7 @@
         {
           "file": "tests/ci/security.test.mjs",
           "name": "messaging body evidence requires a positive literal limit up to 16 KiB and a returned rejection",
-          "sha256": "32c33b2b41458f03dee7e8ae7c5675208729efb27a06819379dd8f55c447f96d"
+          "sha256": "9f3c604023741f89e0554d6a6efbd4a715cfe8d7e99f6d4adb84156bf4b93eb3"
         },
         {
           "file": "tests/database/messaging-permissions.test.ts",
