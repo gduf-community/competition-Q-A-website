@@ -244,7 +244,7 @@
       {
         "file": "tests/runtime/security-http.test.ts",
         "name": "messaging HTTP: team contacts and scoped personal messages",
-        "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+        "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
       }
     ],
     "invalid-state": [
@@ -3574,17 +3574,17 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 190 portraits stay private until the current consented reference is published",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "hall of fame 194 private photo review protects ownership, current revision and a single decision",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "user update commands are atomic on invalid assignments and audit failures",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/database/applications.test.ts",
@@ -3630,12 +3630,12 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "admin profile edits are privileged, partial and preserve grants and protected fields",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "teacher registration grants public read-only access and links advisors without team access",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         }
       ]
     },
@@ -9910,7 +9910,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "submission and resubmission return actionable 400s for competition policy errors",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/unit/security-boundaries.test.ts",
@@ -9983,7 +9983,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "teacher registration grants public read-only access and links advisors without team access",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         }
       ],
       "reviewNotes": "The strict-current session and owner-constrained edit lookup supply persisted competition/mode. updateApplication locks registration and competition, rechecks owner, editable current status, window and input rules, and atomically writes replacement protected snapshots/members/revision/audit. The 1 MiB JSON reader Response denial is returned before parsing or writing; no arbitrary request-supplied identity or mode is trusted.\n2026-12-25 local review. The competition limits include the captain. Verified registration and resubmission use server identities and frozen snapshots. Ownership, idempotency, duplicate checks, revisions and audit remain transactional. The PUT lookup filters by owner before parsing. updateApplication compares the authenticated user to the locked row before reading any frozen roster."
@@ -10214,7 +10214,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "teacher registration grants public read-only access and links advisors without team access",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         }
       ],
       "reviewNotes": "The strict-current guarded session supplies applicantUserId after shared schema parsing. The transaction checks persisted applicant identity, canonical email/student number, current competition/window/form/team/advisor rules and active uniqueness, then commits protected snapshots/members/revision/audit together. The awaited 1 MiB JSON reader is followed immediately by the returned Response denial before parsing or writing. Request-supplied identity/authorization fields remain stripped.\n2026-12-25 local review. The competition limits include the captain. Verified registration and resubmission use server identities and frozen snapshots. Ownership, idempotency, duplicate checks, revisions and audit remain transactional."
@@ -10474,7 +10474,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "standalone HTTP session rechecks revoked grants and disabled identity",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/database/security-performance.test.ts",
@@ -10505,7 +10505,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "teacher registration grants public read-only access and links advisors without team access",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         }
       ]
     },
@@ -10799,7 +10799,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "teacher registration grants public read-only access and links advisors without team access",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         }
       ],
       "reviewNotes": "GET resolves live owner/team email membership before any detail/log read; only owners invoke the SQL owner-constrained getApplicationForEdit and receive decrypted edit data. DELETE requires owner at adapter and transaction, locks current row, denies archived competitions and any current status except draft/withdrawn, then commits cancellation/audit together. The command has its own constrained state guard rather than assertRegistrationTransition. No cross-object HTTP test is claimed to have run; the existing split-Web owner/member test has a conditional skip and is not used as executable gate evidence here."
@@ -10872,7 +10872,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "teacher registration grants public read-only access and links advisors without team access",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         }
       ],
       "reviewNotes": "The strict-current guarded identity supplies owner id/email; SQL unions current owner rows and email-matched team membership, deduplicates and excludes cancelled rows. Registration rows use the explicit safe metadata projection. The returned sessionUser is explicitly whitelisted to its original id/name/email/role/roles/scopedCompetitionIds/scopedClubSlugs/source fields, so strict-current server-only raw grants, session version and expiry never enter the response."
@@ -12677,7 +12677,7 @@
         {
           "file": "tests/runtime/security-http.test.ts",
           "name": "actual HTTP success and auth denial retain headers; legacy pages belong only to Web",
-          "sha256": "1e197439ce0d170a2bd7085e31fce97389a6a5808ffb5dbf26375d2b1b0c2792"
+          "sha256": "c8cb0333d0cafe161e0018d3fc07e37708dd8531f5bce57e6b26a842ec3174a3"
         },
         {
           "file": "tests/database/public-performance.test.ts",

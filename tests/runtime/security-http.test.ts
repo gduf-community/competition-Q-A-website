@@ -434,7 +434,7 @@ test("teacher registration grants public read-only access and links advisors wit
   });
   assert.equal(oversized.status, 413);
   const registered = await request("/api/auth/register/teacher", {
-    method: "POST", headers, body: JSON.stringify({ email, password: "SyntheticTeacher42", role: "super_admin" }),
+    method: "POST", headers, body: JSON.stringify({ email, password: "T9" + randomUUID(), role: "super_admin" }),
   });
   assert.equal(registered.status, 201, await registered.clone().text());
   const { user } = await registered.json();
