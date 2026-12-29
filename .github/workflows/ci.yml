@@ -44,7 +44,7 @@ jobs:
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          WEB_SHA: ${{ inputs.companion_web_sha || '4751bc734d486edea03c8537e863d0f4e44b14fc' }}
+          WEB_SHA: ${{ inputs.companion_web_sha || 'f52ab57e3ce75ea1e618c13857b4e19b41e5f1c2' }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';

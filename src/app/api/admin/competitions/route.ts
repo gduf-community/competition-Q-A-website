@@ -7,7 +7,7 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
-import { listAdminCompetitionPage, listCompetitionOptions, listCompetitionSchedules } from "@/server/repositories/competition-repository";
+import { listAdminCompetitionPage, listCompetitionOptions } from "@/server/repositories/competition-repository";
 import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
 import { createCompetitionService } from "@/server/services/competition-status-service";
 
@@ -56,7 +56,6 @@ export async function GET(request: Request) {
     if ([...params.keys()].some(key => !["q", "keyword", "mode", "page", "pageSize", "projection"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "比赛列表参数不合法。");
     const projection = searchParameter(params, "projection");
     if (projection === "options") return jsonWithPrivateNoStore({ competitions: await listCompetitionOptions(ids) });
-    if (projection === "schedule") return jsonWithPrivateNoStore({ competitions: await listCompetitionSchedules(ids) });
     if (projection !== null) throw new SearchQueryError("INVALID_QUERY", "比赛投影参数不合法。");
     return jsonWithPrivateNoStore(await listAdminCompetitionPage(ids, parseSearchQuery(params)));
   } catch (error) {
