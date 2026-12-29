@@ -38,6 +38,7 @@ export function assertCanAcceptAnswer(
   actor: PermissionActor & { userId?: string },
   questionAuthorId: string,
 ) {
+  if (hasRole(actor, "teacher_user")) throw new Error("教师账号仅可浏览公开内容。");
   if (isSuperAdminRole(actor)) return;
   if (actor.userId === questionAuthorId) return;
   throw new Error("只有提问者或管理员可以采纳回答。");

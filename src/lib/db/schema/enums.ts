@@ -17,6 +17,7 @@ export const userRoleEnum = pgEnum("user_role", [
   "supervisor",
   "student_user",
   "club_admin",
+  "teacher_user",
 ]);
 
 export const roleScopeEnum = pgEnum("role_scope", [

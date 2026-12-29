@@ -13,6 +13,7 @@ export const assignableUserRoles: AssignableUserRole[] = [
   "security_admin",
   "temporary_admin",
   "supervisor",
+  "teacher_user",
   "student_user",
 ];
 
@@ -24,10 +25,12 @@ export const roleLabelMap: Record<AssignableUserRole, string> = {
   security_admin: "安全权限",
   temporary_admin: "临时管理员",
   supervisor: "督导",
+  teacher_user: "教师用户",
   student_user: "学生用户",
 };
 
 const primaryRoleOrder: AssignableUserRole[] = [
+  "teacher_user",
   "super_admin",
   "temporary_admin",
   "business_admin",

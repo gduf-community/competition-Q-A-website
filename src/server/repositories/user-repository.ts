@@ -9,10 +9,13 @@ import { isDemoDataEnabled } from "@/lib/db/config";
 import { getRoleLabel, normalizeUserRole, pickPrimaryRole, type AssignableUserRole } from "@/lib/auth/role-utils";
 import { users as mockUsers } from "@/lib/mock-data";
 import {
+  buildProtectedUserFields,
   hashEmailLookup,
   maskEmail,
   resolveDisplayStudentNo,
   resolveStoredEmail,
+  resolveStoredPhone,
+  resolveStoredStudentNo,
 } from "@/lib/security/personal-data";
 import type { PlatformUser, UserRole } from "@/lib/types";
 import {
@@ -24,8 +27,10 @@ import {
   competitions,
   eventLogs,
   registrations,
+  registrationTeamMembers,
   roleAssignments,
   securityEvents,
+  userProfiles,
   users as usersTable,
 } from "@/lib/db/schema";
 
@@ -368,7 +373,7 @@ export async function listAdminUserPage(options: ListAdminUsersOptions, page: nu
       if (rawKeyword.includes("@")) keywordCondition = or(maskedMatch, emailMatch, fallbackMatch);
       else {
         const statuses = (Object.keys(adminUserStatusSearchMap) as PlatformUser["status"][]).filter(status => adminUserStatusSearchMap[status].some(textMatches));
-        const storedRoles: UserRole[] = ["super_admin", "business_admin", "competition_admin", "analytics_viewer", "security_admin", "temporary_admin", "content_editor", "supervisor", "student_user", "club_admin"];
+        const storedRoles: UserRole[] = ["super_admin", "business_admin", "competition_admin", "analytics_viewer", "security_admin", "temporary_admin", "content_editor", "supervisor", "teacher_user", "student_user", "club_admin"];
         const matchingRoles = storedRoles.flatMap(role => (["global", "competition", "club"] as const).filter(scopeType => {
           const normalizedRole = scopeType === "club" ? role : normalizeUserRole(role);
           return [normalizedRole, getRoleLabel(normalizedRole)].some(textMatches);
@@ -388,6 +393,25 @@ export async function listAdminUserPage(options: ListAdminUsersOptions, page: nu
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
+// Only the single-user editor may read these fields. Keep list and PATCH responses masked.
+export async function getAdminUserProfile(userId: string) {
+  const [row] = await getDb().select({
+    name: usersTable.name, college: usersTable.college, major: usersTable.major,
+    className: usersTable.className, grade: usersTable.grade,
+    studentNo: usersTable.studentNo, studentNoCiphertext: usersTable.studentNoCiphertext,
+    phone: usersTable.phone, phoneCiphertext: usersTable.phoneCiphertext,
+    nickname: userProfiles.nickname, gender: userProfiles.gender, birthday: userProfiles.birthday,
+  }).from(usersTable).leftJoin(userProfiles, eq(userProfiles.userId, usersTable.id))
+    .where(eq(usersTable.id, userId)).limit(1);
+  if (!row) return null;
+  return {
+    name: row.name, college: row.college ?? "", major: row.major ?? "",
+    className: row.className ?? "", grade: row.grade ?? "",
+    studentNo: resolveStoredStudentNo(row) ?? "", phone: resolveStoredPhone(row) ?? "",
+    nickname: row.nickname ?? "", gender: row.gender, birthday: row.birthday?.toISOString().slice(0, 10) ?? "",
+  };
+}
+
 export async function updateUserStatus(
   userId: string,
   status: PlatformUser["status"],
@@ -401,9 +425,10 @@ export async function replaceUserRoleAssignments(
   return updateAdminUser(input);
 }
 
-/** Status, non-club grants, bounded command snapshot and audit commit together. */
+/** Profile, status, non-club grants, bounded command snapshot and audit commit together. */
 export async function updateAdminUser(input: Omit<ReplaceUserRoleAssignmentsInput, "assignments"> & {
   assignments?: ReplaceUserRoleAssignmentsInput["assignments"];
+  profile?: Partial<NonNullable<Awaited<ReturnType<typeof getAdminUserProfile>>>>;
   status?: PlatformUser["status"];
   referrer?: string | null;
 }) {
@@ -443,6 +468,9 @@ export async function updateAdminUser(input: Omit<ReplaceUserRoleAssignmentsInpu
       }
     }
     const before = await getAdminUserById(input.userId, tx);
+    if (normalizedAssignments && (before?.primaryRole === "teacher_user" || normalizedAssignments.some(item => item.role === "teacher_user"))) {
+      throw new ClubValidationError("教师权限由教师注册入口授予，不能与其他权限互换或叠加。");
+    }
     for (const assignment of normalizedAssignments ?? []) {
       if (assignment.role === "competition_admin") {
         if (!assignment.competitionId) {
@@ -452,13 +480,29 @@ export async function updateAdminUser(input: Omit<ReplaceUserRoleAssignmentsInpu
           where: eq(competitions.id, assignment.competitionId),
         });
         if (!competition) {
-          throw new Error("指定的比赛不存在");
+          throw new ClubValidationError("指定的比赛不存在", "INVALID_INPUT", 400);
         }
       }
     }
 
     const now = new Date();
-    if (input.status) await tx.update(usersTable).set({ status: input.status, updatedAt: now }).where(eq(usersTable.id, input.userId));
+    const { name, studentNo, phone, college, major, grade, className, nickname, gender, birthday } = input.profile ?? {};
+    if (input.status || input.profile) {
+      await tx.update(usersTable).set({
+        status: input.status, name, college, major, grade, className, updatedAt: now,
+        ...buildProtectedUserFields({ studentNo, phone }),
+        ...(studentNo === "" && { studentNo: null, studentNoHash: null, studentNoCiphertext: null }),
+        ...(phone === "" && { phone: null, phoneHash: null, phoneCiphertext: null }),
+      }).where(eq(usersTable.id, input.userId));
+    }
+    if (nickname !== undefined || gender !== undefined || birthday !== undefined) {
+      const fields = {
+        nickname, gender, birthday: birthday === undefined ? undefined : birthday ? new Date(birthday) : null,
+        updatedAt: now,
+      };
+      await tx.insert(userProfiles).values({ userId: user.id, ...fields })
+        .onConflictDoUpdate({ target: userProfiles.userId, set: fields });
+    }
     if (normalizedAssignments) {
       await tx
         .update(roleAssignments)
@@ -503,6 +547,7 @@ export async function updateAdminUser(input: Omit<ReplaceUserRoleAssignmentsInpu
       userId: input.grantedBy, eventType: "admin.user.updated", targetType: "user", targetId: input.userId,
       sourcePage: "/api/admin/users/[id]", referrer: input.referrer?.slice(0, 255) ?? null,
       metadataJson: { method: "PATCH", fromStatus: user.status, toStatus: snapshot.status,
+        profileFields: Object.keys(input.profile ?? {}),
         fromRoles: before?.roleAssignments.map(item => item.role) ?? [], toRoles: snapshot.roleAssignments.map(item => item.role) },
     });
     return snapshot;
@@ -528,6 +573,9 @@ export async function deleteUserWithRelatedData(userId: string) {
 
   await db.transaction(async (tx) => {
     await tx.delete(registrations).where(eq(registrations.applicantUserId, userId));
+    await tx.update(registrationTeamMembers).set({ memberUserId: null }).where(and(
+      eq(registrationTeamMembers.memberRole, "advisor"), eq(registrationTeamMembers.memberUserId, userId),
+    ));
     await tx.delete(eventLogs).where(eq(eventLogs.userId, userId));
     await tx.delete(apiErrorLogs).where(eq(apiErrorLogs.userId, userId));
     await tx.delete(securityEvents).where(eq(securityEvents.userId, userId));

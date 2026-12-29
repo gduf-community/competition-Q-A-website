@@ -14,6 +14,10 @@ const {
 } = await import("../src/lib/auth/authorization.ts");
 const { hasPermission } = await import("../src/lib/admin-search/config.ts");
 const { getSessionCapabilities } = await import("../src/lib/auth/session-capabilities.ts");
+const teacherCapabilities = getSessionCapabilities("teacher_user");
+for (const [name, allowed] of Object.entries(teacherCapabilities)) {
+  if (name.startsWith("can")) assert.equal(allowed, false, name);
+}
 const { toNextStatus } = await import(
   "../src/server/services/application-status-service.ts"
 );

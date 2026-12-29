@@ -35,7 +35,9 @@ export async function resolveCurrentSessionUsers(userIds: readonly string[], rea
   for (const { user, records: joinedRecords } of grouped.values()) {
     // A pool/lock wait can cross an expiry after the SQL parameters were constructed.
     const records = joinedRecords.filter(item => !item.revokedAt && (!item.expiresAt || item.expiresAt.getTime() > Date.now()));
-    const validAssignments = records.filter((item) =>
+    // A teacher registration must never inherit a second grant, even from inconsistent legacy data.
+    const teacher = records.find(item => item.scopeType === "global" && item.role === "teacher_user");
+    const validAssignments = teacher ? [teacher] : records.filter((item) =>
       (item.scopeType === "global" && item.role !== "club_admin" && item.role !== "competition_admin") ||
       (item.scopeType === "competition" && item.role === "competition_admin" && item.competitionId) ||
       (item.scopeType === "club" && item.role === "club_admin" && clubsData.some(club => club.id === item.clubSlug)),
@@ -49,7 +51,7 @@ export async function resolveCurrentSessionUsers(userIds: readonly string[], rea
       scopedClubSlugs: [...new Set(validAssignments.filter((item) => item.scopeType === "club").map((item) => item.clubSlug!))],
       source: "authjs",
       sessionVersion: user.sessionVersion,
-      registrationGrants: records,
+      registrationGrants: teacher ? [teacher] : records,
     });
   }
   return result;
