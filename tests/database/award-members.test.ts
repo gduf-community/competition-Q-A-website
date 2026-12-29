@@ -593,8 +593,22 @@ test("public image candidates stay on selected records and preserve single-image
   const award = page!.awards.find(row => row.id === fixture.id)!;
   assert.deepEqual(award.imageSources?.map(source => source.maxDimension), [320, 960, 1920]);
   assert.ok(award.imageSources?.every(source => source.imageUrl.includes(fixture.id)));
-  assert.deepEqual((await getVisibleAwardById(fixture.id))?.imageSources, award.imageSources);
-  assert.deepEqual((await listVisibleAwards()).find(row => row.id === fixture.id)?.imageSources, award.imageSources);
+  const detail = await getVisibleAwardById(fixture.id);
+  const homepage = (await listVisibleAwards()).find(row => row.id === fixture.id);
+  const gallery = (await listApprovedAwardsForGallery()).find(row => row.id === fixture.id);
+  assert.ok(detail && homepage && gallery);
+  assert.deepEqual(detail.imageSources, award.imageSources);
+  assert.deepEqual(homepage.imageSources, award.imageSources);
+  assert.match(detail.imageUrl, /-large\.webp$/);
+  assert.match(homepage.imageUrl, /-thumb\.webp$/);
+  assert.equal(gallery.imageUrl, homepage.imageUrl);
+  assert.equal("imageLargeUrl" in homepage, false);
+  assert.equal("imageSources" in gallery, false);
+  for (const view of [detail, homepage, gallery]) {
+    for (const field of ["status", "reviewComment", "reviewerId", "displayOrder", "showOnHomepage", "userImage"]) {
+      assert.equal(field in view, false, field);
+    }
+  }
   assert.doesNotMatch(JSON.stringify(await listAwardCompetitionsByYear(2025)), /imageSources|imageUrl/);
   await query("UPDATE award_certificate SET image_thumb_url=NULL,image_large_url=NULL WHERE id=$1", [fixture.id]);
   assert.deepEqual((await getVisibleAwardById(fixture.id))?.imageSources?.map(source => source.maxDimension), [960]);
