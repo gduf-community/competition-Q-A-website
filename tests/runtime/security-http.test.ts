@@ -2357,11 +2357,27 @@ test("split Web question pages show current commands, scoped capabilities and pa
   await unavailablePage(await request(`/competitions/${competitionId}/questions`));
 });
 
+test("admin competitions reject the retired schedule projection and keep selector options", async () => {
+  const headers = { cookie: adminCookie };
+  const retired = await request("/api/admin/competitions?projection=schedule", { headers });
+  assert.equal(retired.status, 400);
+  assertSecurity(retired, true);
+  const id = randomUUID();
+  await pool.query("INSERT INTO competition(id,slug,title,category,summary,department) VALUES ($1,$2,'选项比赛','数学','摘要','学院')", [id, id]);
+  const options = await request("/api/admin/competitions?projection=options", { headers });
+  assert.equal(options.status, 200);
+  assertSecurity(options, true);
+  const { competitions } = await options.json();
+  assert.deepEqual(competitions.find((item: { id: string }) => item.id === id), { id, title: "选项比赛" });
+});
+
 test("split management Web preserves all existing page routes and API-owned capabilities", {skip: !webDirectory}, async () => {
-  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/schedule", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation"]) {
+  assert.equal((await request("/admin/schedule", { headers: { cookie: adminCookie } })).status, 404);
+  for (const route of ["/admin", "/admin/competitions", "/admin/applications", "/admin/users", "/admin/notices", "/admin/award-reviews", "/admin/experience-reviews", "/admin/hall-of-fame", "/admin/clubs", "/admin/analytics", "/admin/analytics/competitions", "/admin/analytics/funnel", "/admin/analytics/users", "/admin/analytics/notifications", "/admin/analytics/risk", "/admin/security/events", "/admin/security/alerts", "/admin/security/actions", "/admin/security/situation"]) {
     const response = await request(route, {headers: {cookie: adminCookie}});
     assert.equal(response.status, 200, route); assertSecurity(response, true);
     const html = await response.text(); assert.ok(!html.includes("服务暂不可用"), route);
+    assert.ok(!html.includes("/admin/schedule"), route);
   }
   // Legacy URLs must resolve to the one current workbench, including streamed redirects.
   for (const [route, target] of [["/me/clubs", "/admin/clubs"], ["/admin/clubs/reviews", "/admin/clubs"],

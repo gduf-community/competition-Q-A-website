@@ -549,14 +549,6 @@ export async function listAdminCompetitionPage(competitionIds: string[] | null, 
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-export async function listCompetitionSchedules(competitionIds: string[] | null) {
-  if (isDemoDataEnabled()) return mockCompetitions.filter(item => competitionIds === null || competitionIds.includes(item.id))
-    .map(({id, title, timeline}) => ({id, title, timeline}));
-  return getDb().select({ id: competitionsTable.id, title: competitionsTable.title, timeline: competitionsTable.timelineJson }).from(competitionsTable)
-    .where(competitionIds === null ? undefined : competitionIds.length ? inArray(competitionsTable.id, competitionIds) : sql`false`)
-    .orderBy(desc(competitionsTable.registrationStartAt), desc(competitionsTable.eventStartAt), desc(competitionsTable.createdAt));
-}
-
 export async function listCompetitions() {
   if (isDemoDataEnabled()) {
     return [...mockCompetitions].sort(compareCompetitionByRecent);
