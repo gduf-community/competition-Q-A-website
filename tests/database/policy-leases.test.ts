@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import ts from "typescript";
 import * as schema from "@/lib/db/schema";
 import * as shared from "@/server/repositories/security-situation-shared";
+import * as repositoryShared from "@/server/repositories/security-repository-shared";
 import * as ipUtils from "@/lib/security/ip-utils";
 import { getDb } from "@/lib/db/client";
 import type * as policyRepository from "@/server/repositories/security-access-policy-repository";
@@ -53,6 +54,7 @@ function instance(options: { database?: () => ReturnType<typeof getDb>; now?: ()
     "@/lib/db/config": { isDemoDataEnabled: () => false },
     "@/lib/db/client": { getDb: options.database ?? getDb },
     "./security-situation-shared": shared,
+    "./security-repository-shared": repositoryShared,
     "@/lib/security/ip-utils": ipUtils,
   };
   new Function("require", "module", "exports", "performance", source)(

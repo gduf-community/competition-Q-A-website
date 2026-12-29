@@ -11,7 +11,7 @@ export type AwardStatus = "pending" | "approved" | "rejected";
 /** Existing generated tiers; maxDimension is a cap, not the intrinsic image width. */
 export interface AwardImageSource { maxDimension: 320 | 960 | 1920; imageUrl: string }
 
-export interface AwardShowcaseRow {
+export interface AwardSummary {
   id: string;
   userId: string;
   userName: string;
@@ -22,55 +22,27 @@ export interface AwardShowcaseRow {
   awardLevel: string | null;
   awardLevelText: string | null;
   awardYear: number | null;
+}
+
+export interface AwardShowcaseRow extends AwardSummary {
   imageUrl: string;
   imageSources?: AwardImageSource[];
 }
 
-export interface PublicAwardDetail {
-  id: string;
-  userId: string;
-  userName: string;
-  memberNames: string[];
-  competitionId: string;
-  competitionTitle: string;
-  awardScope: string | null;
-  awardLevel: string | null;
-  awardLevelText: string | null;
-  awardYear: number | null;
-  imageUrl: string;
-  imageSources?: AwardImageSource[];
+export interface PublicAwardDetail extends AwardShowcaseRow {
   imageLargeUrl: string | null;
   createdAt: string;
 }
 
-export interface AwardGalleryRow {
-  id: string;
-  userId: string;
-  userName: string;
-  memberNames: string[];
-  competitionId: string;
-  competitionTitle: string;
+export interface AwardGalleryRow extends AwardSummary {
   competitionYear: number;
-  awardScope: string | null;
-  awardLevel: string | null;
-  awardLevelText: string | null;
-  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   createdAt: string;
 }
 
-export interface AwardForReviewRow {
-  id: string;
-  userId: string;
-  userName: string;
+export interface AwardForReviewRow extends AwardSummary {
   userImage: string | null;
-  competitionId: string;
-  competitionTitle: string;
-  awardScope: string | null;
-  awardLevel: string | null;
-  awardLevelText: string | null;
-  awardYear: number | null;
   imageUrl: string;
   imageLargeUrl: string | null;
   status: string;
@@ -78,7 +50,6 @@ export interface AwardForReviewRow {
   reviewComment: string | null;
   displayOrder: number;
   createdAt: string;
-  memberNames: string[];
 }
 
 export interface AwardMemberRow {

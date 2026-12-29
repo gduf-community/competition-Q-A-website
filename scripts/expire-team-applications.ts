@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { and, count, eq, inArray } from "drizzle-orm";
-import { resolveCurrentSessionUser } from "../src/lib/auth/session";
+import { resolveCurrentSessionUser } from "../src/lib/auth/operator-session";
 import { getDb } from "../src/lib/db/client";
 import { teamJoinApplications } from "../src/lib/db/schema";
 import { assertTeamEnrollmentEnabled } from "../src/lib/team-policy";

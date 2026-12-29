@@ -118,6 +118,7 @@
     "security": {
       "paths": [
         "src/lib/security/",
+        "src/server/permissions/security-permissions.ts",
         "src/server/services/security-",
         "src/server/repositories/security-",
         "src/app/api/security/",

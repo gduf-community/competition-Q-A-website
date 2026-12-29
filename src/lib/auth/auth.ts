@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
 import { users } from "@/lib/db/schema";
-import { resolveCurrentSessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { clearLoginRateLimits } from "@/lib/auth/login-rate-limit";
 import { reportEvent } from "@/lib/server/observability";
 import { hashEmailLookup, resolveStoredEmail } from "@/lib/security/personal-data";

@@ -27,7 +27,8 @@ const mocks:Record<string,string>={
  '@/lib/storage/storage-driver':'export async function readUploadedFile(){if(!process.env.FIXTURE_DOWNLOAD)throw Error("Unexpected read");process.env.FIXTURE_READ_COUNT=String(Number(process.env.FIXTURE_READ_COUNT||0)+1);return Buffer.from("%PDF-1.7 synthetic private bytes")};export async function saveUploadedFile(input){if(process.env.FIXTURE_S3_FAIL)throw Error("SyntheticStorageFailure");const b=await input.file.arrayBuffer();if(process.env.FIXTURE_STORAGE_WAIT){await new Promise((resolve,reject)=>{const timer=setTimeout(resolve,1000);const abort=()=>{clearTimeout(timer);reject(new Error("SyntheticAbort"))};input.signal.addEventListener("abort",abort,{once:true});if(input.signal.aborted)abort();});input.signal.throwIfAborted();}return {sizeBytes:b.byteLength,storageKey:"synthetic",publicUrl:"synthetic",originalName:"synthetic",storedName:"synthetic",mimeType:"application/pdf"}}',
 
  'next-auth/jwt':'export async function getToken(){return process.env.FIXTURE_TRANSPORT_USER?{uid:"synthetic-user",sessionVersion:0}:null}',
- '@/lib/auth/session':'export async function resolveCurrentSessionUser(){process.env.FIXTURE_IDENTITY_READS=String(Number(process.env.FIXTURE_IDENTITY_READS||0)+1);const role=process.env.FIXTURE_TRANSPORT_USER;return role?{id:"synthetic-user",role,roles:[role],scopedCompetitionIds:[],scopedClubSlugs:[],source:"authjs"}:undefined};export async function getSessionUser(options={}){process.env.FIXTURE_CURRENT_AUTH=String(options.requireCurrentAuthorization??false);const role=process.env.FIXTURE_ROLE;return {id:role?"synthetic-user":undefined,name:"synthetic-user",email:"student@example.invalid",role:role||"student_user",roles:role?[role]:[],source:"authjs",sessionVersion:9,sessionExpiresAt:Date.now()+60000,registrationGrants:process.env.FIXTURE_REGISTRATION_GRANT==="true"?[{id:"synthetic-grant",role:"business_admin",scopeType:"global",competitionId:null,clubSlug:null,expiresAt:null,revokedAt:null}]:[],scopedCompetitionIds:(process.env.FIXTURE_COMPETITIONS||"").split(",").filter(Boolean),scopedClubSlugs:(process.env.FIXTURE_CLUBS||"").split(",").filter(Boolean)}}',
+ '@/lib/auth/operator-session':'export async function resolveCurrentSessionUser(){process.env.FIXTURE_IDENTITY_READS=String(Number(process.env.FIXTURE_IDENTITY_READS||0)+1);const role=process.env.FIXTURE_TRANSPORT_USER;return role?{id:"synthetic-user",role,roles:[role],scopedCompetitionIds:[],scopedClubSlugs:[],source:"authjs"}:undefined}',
+ '@/lib/auth/session':'export async function getSessionUser(options={}){process.env.FIXTURE_CURRENT_AUTH=String(options.requireCurrentAuthorization??false);const role=process.env.FIXTURE_ROLE;return {id:role?"synthetic-user":undefined,name:"synthetic-user",email:"student@example.invalid",role:role||"student_user",roles:role?[role]:[],source:"authjs",sessionVersion:9,sessionExpiresAt:Date.now()+60000,registrationGrants:process.env.FIXTURE_REGISTRATION_GRANT==="true"?[{id:"synthetic-grant",role:"business_admin",scopeType:"global",competitionId:null,clubSlug:null,expiresAt:null,revokedAt:null}]:[],scopedCompetitionIds:(process.env.FIXTURE_COMPETITIONS||"").split(",").filter(Boolean),scopedClubSlugs:(process.env.FIXTURE_CLUBS||"").split(",").filter(Boolean)}}',
  '@/lib/security/situation-geo':'export function resolveSituationGeo(){return {country:"fiction",province:"fiction"}}; export function isGuangdongRegion(){return false}',
  '@/lib/security/situation-policy':'export function evaluateSituationAccessDecision({policy,isAdmin}){return {allowed:policy.allow||(isAdmin&&policy.adminBypass),reason:"fixture",riskLevel:"low"}}',
  '@/lib/security/security-event':'export async function safeEmitSecurityEvent(){};export function resolveClientIp(){return "203.0.113.8"}',
@@ -68,6 +69,8 @@ test('transport retains the reviewed surrounding baseline and explicit session-v
  const current=readFileSync('src/lib/security/transport-guard.ts','utf8').replaceAll('\r\n','\n');
  const versionCheck='resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0)';
  assert.ok(current.includes(versionCheck));
+ const resolverImport='import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";';
+ assert.ok(current.includes(resolverImport));
  // #162 deliberately adds current session-version validation; retain the prior
  // transport snapshot after excluding precisely that call-site change.
  assert.ok(current.includes('cookieName, salt: cookieName'));
@@ -90,6 +93,7 @@ test('transport retains the reviewed surrounding baseline and explicit session-v
   });
 `;
  const source=(current.slice(0,start)+originalDecision+current.slice(end)).replace(versionCheck,'resolveCurrentSessionUser(userId)')
+  .replace(resolverImport,'import { resolveCurrentSessionUser } from "@/lib/auth/session";')
   .replace('  const cookieName = process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token";\n','')
   .replace(', cookieName, salt: cookieName','');
  // Digest is from the main baseline, normalized to LF on every platform.

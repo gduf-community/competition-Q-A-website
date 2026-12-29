@@ -22,7 +22,7 @@ function live() {
     clearTimeout(id: number) { timers.delete(id); },
     require(name: string) {
       if (name === "@/lib/auth/authorization") return { canManageSecurityCenter: (user: SessionUser) => user.roles.includes("security_admin") };
-      if (name === "@/lib/auth/session") return { async resolveCurrentSessionUsers(ids: string[]) {
+      if (name === "@/lib/auth/operator-session") return { async resolveCurrentSessionUsers(ids: string[]) {
         authorizations++; return new Map(ids.flatMap(id => users.has(id) ? [[id, users.get(id)]] : []));
       } };
       if (name === "@/lib/security/ip-utils") return { maskIp: (ip: string) => ip };

@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
 
-import {
-  emitSecurityEvent,
-  type SecurityEventInput,
-} from "@/server/repositories/security-repository";
+import { emitSecurityEvent } from "@/server/repositories/security-event-repository";
+import type { SecurityEventInput } from "@/lib/security/types";
 import { resolveClientIpFromHeaders } from "@/lib/security/ip-utils";
 
 function sanitizeIp(value: string | null | undefined) {

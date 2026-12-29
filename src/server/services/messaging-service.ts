@@ -4,8 +4,8 @@ import { messagingFlags } from "@/lib/messaging-flags";
 import { messageThreads as threads, messageMembers as members, messages, messageBlocks as blocks,
   messageAudit as audit, messageReports as reports, roleAssignments, users, registrations,
   competitionTeams, competitions } from "@/lib/db/schema";
-import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
-import { isSessionExpired } from "@/lib/auth/operator-session";
+import type { SessionUser } from "@/lib/auth/session";
+import { isSessionExpired, resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { protectMessage, readProtectedMessage } from "@/lib/security/personal-data";
 import { canContactUsers, checkContact, moderationGrant, resolveContact, setContactPreference, visibleThreads,
   type Context, type Source } from "@/server/permissions/messaging-permissions";

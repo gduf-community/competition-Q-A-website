@@ -1,5 +1,6 @@
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
-import { resolveCurrentSessionUsers, type SessionUser } from "@/lib/auth/session";
+import type { SessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUsers } from "@/lib/auth/operator-session";
 import { maskIp } from "@/lib/security/ip-utils";
 import { jsonWithPrivateNoStore, withSecurityHeaders } from "@/lib/security/response-headers";
 import { hydrateSituationGeoSnapshot, isGuangdongRegion } from "@/lib/security/situation-geo";

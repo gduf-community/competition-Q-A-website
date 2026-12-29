@@ -22,6 +22,7 @@ assert.deepEqual(edges("fixture.ts", 'import { storeRichTextContent as save } fr
 
 const modules = new Map(walk(root).map(file => [file, edges(file, fs.readFileSync(file, "utf8"))]));
 const errors = new Set();
+const runtime = new Map();
 const fail = (file, edge, reason) => errors.add(`${relative(file)}:${edge.line} ${reason}: ${edge.value}`);
 // This repository is the HTTP API. Reject Web implementations even when unused.
 for (const directory of ["components", "actions", "contexts", "hooks", "styles", "fonts", "assets"]) {
@@ -37,11 +38,14 @@ if (fs.existsSync(manifestFile)) {
 }
 for (const [file, module] of modules) {
   const name = relative(file);
+  const dependencies = [];
+  runtime.set(file, dependencies);
   if (module.client) errors.add(`${name}: API repository forbids client graph (use client)`);
   if (module.action) errors.add(`${name}: API repository forbids Server Action (use server)`);
   if (/(^|\/)(page|layout|loading|not-found)\.[jt]sx?$/.test(name)) errors.add(`${name}: API repository forbids Web route`);
   for (const edge of module.imports) {
     const target = resolve(root, file, edge.value), targetName = target ? relative(target) : null;
+    if (target && !edge.typeOnly) dependencies.push(target);
     if ((edge.value.startsWith("@/") || edge.value.startsWith(".")) && !target) fail(file, edge, "unresolved API dependency");
     if (targetName?.startsWith("../")) fail(file, edge, "dependency outside API source");
     if (name.startsWith("server/") && targetName?.startsWith("components/")) fail(file, edge, "server implementation must not import UI components");
@@ -58,6 +62,22 @@ for (const [file, module] of modules) {
     if (edge.hasTypes && targetName === "lib/mock-data.ts") fail(file, edge, "business types belong to lib/types");
   }
 }
+// Dynamic imports still couple modules. Type references do not load the other side.
+const complete = new Set(), stack = new Set();
+function checkCycles(file) {
+  if (complete.has(file)) return;
+  if (stack.has(file)) {
+    const path = [...stack, file];
+    errors.add(`runtime dependency cycle: ${path.slice(path.indexOf(file)).map(relative).join(" -> ")}`);
+    return;
+  }
+  stack.add(file);
+  for (const target of runtime.get(file) ?? []) checkCycles(target);
+  stack.delete(file);
+  complete.add(file);
+}
+for (const file of modules.keys()) checkCycles(file);
+
 // Check transitive dependencies too: a shared helper must not hide I/O behind an extra import.
 const pureVisited = new Set();
 function visitPure(file) {

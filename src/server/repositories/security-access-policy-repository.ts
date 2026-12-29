@@ -4,16 +4,11 @@ import type {
   AccessPolicyRecord,
 } from "@/lib/security/types";
 import { randomUUID } from "node:crypto";
-import {
-  asRecord,
-  defaultAccessPolicyConfig,
-  toIso,
-  memoryState,
-  normalizeUuid,
-} from "./security-situation-shared";
+import { asRecord, normalizeUuid, toIso } from "./security-repository-shared";
+import { defaultAccessPolicyConfig, memoryState, POLICY_TYPE } from "./security-situation-shared";
 import { ipWhitelist, accessPolicy, securityEvents } from "@/lib/db/schema";
-import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
-import { canManageSecurityCenter } from "@/lib/auth/authorization";
+import type { SessionUser } from "@/lib/auth/session";
+import { resolveSecurityOperator } from "@/server/permissions/security-permissions";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getDb } from "@/lib/db/client";
 import { eq, desc, and, or, isNull, gte, gt, inArray, sql } from "drizzle-orm";
@@ -22,8 +17,6 @@ import {
   normalizeIp,
   cidrContainsIp,
 } from "@/lib/security/ip-utils";
-
-import { POLICY_TYPE } from "./security-situation-shared";
 
 const WHITELIST_CACHE_TTL_MS = 30_000;
 
@@ -220,10 +213,7 @@ export async function updateAccessPolicy(input: {
     await tx.execute(sql`set local statement_timeout = '10s'`);
     const [fresh] = await tx.select().from(accessPolicy).where(eq(accessPolicy.id, current.id)).for("update");
     if (!fresh) throw new Error("Access policy unavailable.");
-    if (input.actor) {
-      const actor = input.actor.id ? await resolveCurrentSessionUser(input.actor.id, input.actor.sessionVersion ?? 0, tx) : undefined;
-      if (!actor || !canManageSecurityCenter(actor) || (input.actor.sessionExpiresAt !== undefined && input.actor.sessionExpiresAt <= Date.now())) throw new Error("Forbidden.");
-    }
+    if (input.actor && !await resolveSecurityOperator(input.actor, tx)) throw new Error("Forbidden.");
     const [row] = await tx
       .update(accessPolicy)
       .set({
@@ -329,8 +319,7 @@ export async function deleteIpWhitelistEntry(id: number, actor?: SessionUser) {
     await tx.execute(sql`set local statement_timeout = '10s'`);
     if (actor) {
       await tx.select({ id: ipWhitelist.id }).from(ipWhitelist).where(eq(ipWhitelist.id, id)).for("update");
-      const current = actor.id ? await resolveCurrentSessionUser(actor.id, actor.sessionVersion ?? 0, tx) : undefined;
-      if (!current || !canManageSecurityCenter(current) || (actor.sessionExpiresAt !== undefined && actor.sessionExpiresAt <= Date.now())) throw new Error("Forbidden.");
+      if (!await resolveSecurityOperator(actor, tx)) throw new Error("Forbidden.");
     }
     const rows = await tx
       .delete(ipWhitelist)

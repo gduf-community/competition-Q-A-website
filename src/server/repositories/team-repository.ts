@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { SessionUser } from "@/lib/auth/session";
-import { resolveCurrentSessionUser } from "@/lib/auth/session";
-import { isSessionExpired } from "@/lib/auth/operator-session";
+import { isSessionExpired, resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { getDb, type Database } from "@/lib/db/client";
 import { competitions, competitionTeams, roleAssignments, teamActionLogs, teamCommandReceipts, teamJoinApplications, teamMemberships, teamNotificationOutbox, users } from "@/lib/db/schema";
 import type { CreateTeamInput, TeamApplication, TeamApplicationStatus, TeamCommandResult, TeamSummary } from "@/lib/contracts/teams";

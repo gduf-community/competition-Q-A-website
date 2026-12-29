@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { getDb } from "@/lib/db/client";
-import { resolveCurrentSessionUser, resolveCurrentSessionUsers } from "@/lib/auth/session";
+import { resolveCurrentSessionUser, resolveCurrentSessionUsers } from "@/lib/auth/operator-session";
 import { getSituationMap, getSituationOverview, listRecentSituationAccessLogs } from "@/server/repositories/security-situation-repository";
 import { buildMapPayload, calculateOverview, type SituationMetricRow } from "@/server/repositories/security-situation-metrics";
 import { buildSecurityAlerts, processSecurityRuleBatch } from "@/server/services/security-rule-engine";
@@ -36,6 +36,12 @@ test("security actions require a different current administrator and fail closed
   const timestamps = (await pool.query("SELECT expires_at = created_at + ttl_seconds * interval '1 second' AS exact_ttl, updated_at = created_at AS same_snapshot FROM security_actions WHERE id=$1", [action.id])).rows[0];
   assert.equal(timestamps.exact_ttl, true, "expiry and creation must use the same clock snapshot");
   assert.equal(timestamps.same_snapshot, true);
+  for (const sessionExpiresAt of [NaN, Infinity, 0]) {
+    await assert.rejects(
+      applySecurityAction({ id: action.id, operation: "execute", actor: { ...reviewerSession, sessionExpiresAt } }),
+      (error: unknown) => error instanceof SecurityActionExecutionError && error.status === 403,
+    );
+  }
   await assert.rejects(applySecurityAction({ id: action.id, operation: "execute", actor: creatorSession }), (error: unknown) => error instanceof SecurityActionExecutionError && error.status === 403);
   const trigger = async () => {
     await pool.query("CREATE FUNCTION issue162_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic mandatory audit failure'; END $$");
@@ -92,6 +98,10 @@ test("security configuration and whitelist removal roll back when mandatory audi
   const actor = (await resolveCurrentSessionUser(id, 0))!;
   const before = await getAccessPolicy();
   const entry = await createIpWhitelistEntry({ ipCidr: "192.0.2.165/32", createdBy: id });
+  for (const stale of [{ ...actor, sessionExpiresAt: NaN }, { ...actor, sessionVersion: 1 }]) {
+    await assert.rejects(updateAccessPolicy({ enabled: !before.enabled, actor: stale }), /Forbidden/);
+    await assert.rejects(deleteIpWhitelistEntry(entry.id, stale), /Forbidden/);
+  }
   await pool.query("CREATE FUNCTION issue162_event_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic security audit failure'; END $$");
   await pool.query("CREATE TRIGGER issue162_event_failure BEFORE INSERT ON security_events FOR EACH ROW WHEN (NEW.event_type IN ('security.access_policy.updated','security.ip_whitelist.deleted')) EXECUTE FUNCTION issue162_event_failure()");
   try {

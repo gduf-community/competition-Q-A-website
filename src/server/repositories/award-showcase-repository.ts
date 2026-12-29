@@ -1,4 +1,4 @@
-import type { AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
+import type { AwardSummary, AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
 export type { AwardStatus, AwardImageSource, AwardShowcaseRow, PublicAwardDetail, AwardGalleryRow, AwardForReviewRow, MyAwardRow, AwardMemberRow, AwardMemberCandidate } from "@/lib/contracts/profiles";
 import { and, asc, desc, eq, exists, inArray, ne, or, sql } from "drizzle-orm";
 
@@ -88,26 +88,52 @@ export async function listMemberNamesByAwardIds(
   return namesByAward;
 }
 
+const awardColumns = {
+  id: awardCertificates.id,
+  userId: awardCertificates.userId,
+  competitionId: awardCertificates.competitionId,
+  competitionTitle: awardCertificates.competitionTitle,
+  awardScope: awardCertificates.awardScope,
+  awardLevel: awardCertificates.awardLevel,
+  awardLevelText: awardCertificates.awardLevelText,
+  awardYear: awardCertificates.awardYear,
+  imageUrl: awardCertificates.imageUrl,
+  imageLargeUrl: awardCertificates.imageLargeUrl,
+};
+
+const publicAwardColumns = {
+  ...awardColumns,
+  userName: users.name,
+  imageThumbUrl: awardCertificates.imageThumbUrl,
+};
+
+const reviewColumns = {
+  ...awardColumns,
+  status: awardCertificates.status,
+  showOnHomepage: awardCertificates.showOnHomepage,
+  reviewComment: awardCertificates.reviewComment,
+  displayOrder: awardCertificates.displayOrder,
+  createdAt: awardCertificates.createdAt,
+};
+
+// 只映射各视图共用的字段。成员可见性、图片规格和审核信息由调用方决定。
+function toAwardSummary(row: Omit<AwardSummary, "memberNames">, memberNames: string[] = []): AwardSummary {
+  return {
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName ?? "匿名",
+    memberNames,
+    competitionId: row.competitionId,
+    competitionTitle: row.competitionTitle,
+    awardScope: row.awardScope,
+    awardLevel: row.awardLevel,
+    awardLevelText: row.awardLevelText,
+    awardYear: row.awardYear,
+  };
+}
+
 function awardReviewQuery(db: Database) {
-  return db.select({
-    id: awardCertificates.id,
-    userId: awardCertificates.userId,
-    userName: users.name,
-    userImage: users.image,
-    competitionId: awardCertificates.competitionId,
-    competitionTitle: awardCertificates.competitionTitle,
-    awardScope: awardCertificates.awardScope,
-    awardLevel: awardCertificates.awardLevel,
-    awardLevelText: awardCertificates.awardLevelText,
-    awardYear: awardCertificates.awardYear,
-    imageUrl: awardCertificates.imageUrl,
-    imageLargeUrl: awardCertificates.imageLargeUrl,
-    status: awardCertificates.status,
-    showOnHomepage: awardCertificates.showOnHomepage,
-    reviewComment: awardCertificates.reviewComment,
-    displayOrder: awardCertificates.displayOrder,
-    createdAt: awardCertificates.createdAt,
-  })
+  return db.select({ ...reviewColumns, userName: users.name, userImage: users.image })
     .from(awardCertificates)
     .innerJoin(users, eq(users.id, awardCertificates.userId));
 }
@@ -117,16 +143,8 @@ function toAwardForReviewRow(
   memberNames: string[] = [],
 ): AwardForReviewRow {
   return {
-    id: row.id,
-    userId: row.userId,
-    userName: row.userName ?? "匿名",
+    ...toAwardSummary(row, memberNames),
     userImage: row.userImage,
-    competitionId: row.competitionId,
-    competitionTitle: row.competitionTitle,
-    awardScope: row.awardScope,
-    awardLevel: row.awardLevel,
-    awardLevelText: row.awardLevelText,
-    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -136,7 +154,6 @@ function toAwardForReviewRow(
     reviewComment: row.reviewComment,
     displayOrder: row.displayOrder,
     createdAt: row.createdAt.toISOString(),
-    memberNames,
   };
 }
 
@@ -147,20 +164,7 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
 
   const db = getDb();
   const rows = await db
-    .select({
-      id: awardCertificates.id,
-      userId: awardCertificates.userId,
-      userName: users.name,
-      competitionId: awardCertificates.competitionId,
-      competitionTitle: awardCertificates.competitionTitle,
-      awardScope: awardCertificates.awardScope,
-      awardLevel: awardCertificates.awardLevel,
-      awardLevelText: awardCertificates.awardLevelText,
-      awardYear: awardCertificates.awardYear,
-      imageThumbUrl: awardCertificates.imageThumbUrl,
-      imageUrl: awardCertificates.imageUrl,
-      imageLargeUrl: awardCertificates.imageLargeUrl,
-    })
+    .select(publicAwardColumns)
     .from(awardCertificates)
     .innerJoin(users, eq(users.id, awardCertificates.userId))
     .where(
@@ -182,21 +186,11 @@ export async function listVisibleAwards(limit = 20): Promise<AwardShowcaseRow[]>
 
   return rows
     .map((row) => ({
-      id: row.id,
-      userId: row.userId,
-      userName: row.userName ?? "匿名",
-      memberNames: memberNamesByAward.get(row.id) ?? [],
-      competitionId: row.competitionId,
-      competitionTitle: row.competitionTitle,
-      awardScope: row.awardScope,
-      awardLevel: row.awardLevel,
-      awardLevelText: row.awardLevelText,
-      awardYear: row.awardYear,
+      ...toAwardSummary(row, memberNamesByAward.get(row.id)),
       imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
       imageSources: buildAwardImageSources(row),
     }))
     .filter((row) => row.imageUrl);
-
 }
 
 export async function getVisibleAwardById(
@@ -208,21 +202,7 @@ export async function getVisibleAwardById(
 
   const db = getDb();
   const rows = await db
-    .select({
-      id: awardCertificates.id,
-      userId: awardCertificates.userId,
-      userName: users.name,
-      competitionId: awardCertificates.competitionId,
-      competitionTitle: awardCertificates.competitionTitle,
-      awardScope: awardCertificates.awardScope,
-      awardLevel: awardCertificates.awardLevel,
-      awardLevelText: awardCertificates.awardLevelText,
-      awardYear: awardCertificates.awardYear,
-      imageThumbUrl: awardCertificates.imageThumbUrl,
-      imageUrl: awardCertificates.imageUrl,
-      imageLargeUrl: awardCertificates.imageLargeUrl,
-      createdAt: awardCertificates.createdAt,
-    })
+    .select({ ...publicAwardColumns, createdAt: awardCertificates.createdAt })
     .from(awardCertificates)
     .innerJoin(users, eq(users.id, awardCertificates.userId))
     .where(
@@ -251,16 +231,7 @@ export async function getVisibleAwardById(
   });
 
   return {
-    id: row.id,
-    userId: row.userId,
-    userName: row.userName ?? "匿名",
-    memberNames: memberNamesByAward.get(row.id) ?? [],
-    competitionId: row.competitionId,
-    competitionTitle: row.competitionTitle,
-    awardScope: row.awardScope,
-    awardLevel: row.awardLevel,
-    awardLevelText: row.awardLevelText,
-    awardYear: row.awardYear,
+    ...toAwardSummary(row, memberNamesByAward.get(row.id)),
     imageUrl,
     imageSources: buildAwardImageSources(row),
     imageLargeUrl: row.imageLargeUrl
@@ -268,7 +239,6 @@ export async function getVisibleAwardById(
       : null,
     createdAt: row.createdAt.toISOString(),
   };
-
 }
 
 export async function listApprovedAwardsForGallery(): Promise<
@@ -281,19 +251,8 @@ export async function listApprovedAwardsForGallery(): Promise<
   const db = getDb();
   const rows = await db
     .select({
-      id: awardCertificates.id,
-      userId: awardCertificates.userId,
-      userName: users.name,
-      competitionId: awardCertificates.competitionId,
-      competitionTitle: awardCertificates.competitionTitle,
+      ...publicAwardColumns,
       competitionYear: competitions.competitionYear,
-      awardScope: awardCertificates.awardScope,
-      awardLevel: awardCertificates.awardLevel,
-      awardLevelText: awardCertificates.awardLevelText,
-      awardYear: awardCertificates.awardYear,
-      imageThumbUrl: awardCertificates.imageThumbUrl,
-      imageUrl: awardCertificates.imageUrl,
-      imageLargeUrl: awardCertificates.imageLargeUrl,
       createdAt: awardCertificates.createdAt,
     })
     .from(awardCertificates)
@@ -316,17 +275,8 @@ export async function listApprovedAwardsForGallery(): Promise<
   );
 
   return rows.map((row) => ({
-    id: row.id,
-    userId: row.userId,
-    userName: row.userName ?? "匿名",
-    memberNames: memberNamesByAward.get(row.id) ?? [],
-    competitionId: row.competitionId,
-    competitionTitle: row.competitionTitle,
+    ...toAwardSummary(row, memberNamesByAward.get(row.id)),
     competitionYear: row.competitionYear,
-    awardScope: row.awardScope,
-    awardLevel: row.awardLevel,
-    awardLevelText: row.awardLevelText,
-    awardYear: row.awardYear,
     imageUrl: normalizeAwardImageUrl(row.imageThumbUrl ?? row.imageUrl),
     imageLargeUrl: row.imageLargeUrl
       ? normalizeAwardImageUrl(row.imageLargeUrl)
@@ -461,27 +411,9 @@ export async function listMyAwards(userId: string): Promise<MyAwardRow[]> {
   const db = assertDb();
   // 用 select API 而非 db.query：drizzle 的 query API 在 dev server 首次创建客户端时固化 schema，
   // 新增列后热重载不会重建该缓存，db.query.awardCertificates 会一直缺失 award_scope 列。
-  const awardColumns = {
-    id: awardCertificates.id,
-    userId: awardCertificates.userId,
-    competitionId: awardCertificates.competitionId,
-    competitionTitle: awardCertificates.competitionTitle,
-    awardScope: awardCertificates.awardScope,
-    awardLevel: awardCertificates.awardLevel,
-    awardLevelText: awardCertificates.awardLevelText,
-    awardYear: awardCertificates.awardYear,
-    imageUrl: awardCertificates.imageUrl,
-    imageLargeUrl: awardCertificates.imageLargeUrl,
-    status: awardCertificates.status,
-    showOnHomepage: awardCertificates.showOnHomepage,
-    reviewComment: awardCertificates.reviewComment,
-    displayOrder: awardCertificates.displayOrder,
-    createdAt: awardCertificates.createdAt,
-  };
-
   // Compare the legacy varchar key as text. Missing or unavailable competitions never drop history.
   const combined = await db.select({
-    ...awardColumns,
+    ...reviewColumns,
     competitionYear: competitions.competitionYear,
     linkedCompetitionId: competitions.id,
   }).from(awardCertificates)

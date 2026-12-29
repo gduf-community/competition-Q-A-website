@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { resolveCurrentSessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { canAccessDashboard } from "@/lib/auth/authorization";
 import { secureResponse } from "@/lib/security/response-headers";
 import { hasValidServiceToken } from "@/lib/security/service-auth";
