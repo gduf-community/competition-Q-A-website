@@ -8,6 +8,7 @@ import { isDatabaseConfigured } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
 import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
+import { readLimitedJson } from "@/lib/security/application-json";
 import {
   buildProtectedUserFields,
   hashEmailLookup,
@@ -81,7 +82,9 @@ export async function POST(request: Request) {
         }
 
         const db = getDb();
-        const body = teacherRegisterSchema.parse(await guardedRequest.json());
+        const payload = await readLimitedJson(guardedRequest, "教师注册", 16_384);
+        if (payload instanceof Response) return payload;
+        const body = teacherRegisterSchema.parse(payload);
 
         await enforceRateLimit({
           namespace: "auth:register:teacher:email",
@@ -109,43 +112,31 @@ export async function POST(request: Request) {
 
         const teacherName = body.email.split("@")[0] ?? "教师用户";
         const passwordHash = await hash(body.password, 12);
-        const protectedUser = buildProtectedUserFields({
-          email: body.email,
-          studentNo: "123456789",
-        });
-        const created = await db
-          .insert(users)
-          .values({
+        const protectedUser = buildProtectedUserFields({ email: body.email });
+        const createdUser = await db.transaction(async (tx) => {
+          const [user] = await tx.insert(users).values({
             name: teacherName,
             analyticsStudentKind: "teacher",
             email: protectedUser.email!,
             emailHash: protectedUser.emailHash!,
+            emailMasked: protectedUser.emailMasked,
             emailCiphertext: protectedUser.emailCiphertext!,
-            studentNo: protectedUser.studentNo!,
-            studentNoHash: protectedUser.studentNoHash!,
-            studentNoCiphertext: protectedUser.studentNoCiphertext!,
-            college: "001",
-            className: "001",
-            grade: "2024",
             passwordHash,
             status: "active",
-          })
-          .returning({
+          }).returning({
             id: users.id,
             name: users.name,
             email: users.email,
             emailCiphertext: users.emailCiphertext,
           });
 
-        const createdUser = created[0];
-        if (!createdUser) {
-          throw new Error("创建账号失败");
-        }
-
-        await db.insert(roleAssignments).values({
-          userId: createdUser.id,
-          role: "student_user",
-          scopeType: "global",
+          if (!user) throw new Error("创建账号失败");
+          await tx.insert(roleAssignments).values({
+            userId: user.id,
+            role: "teacher_user",
+            scopeType: "global",
+          });
+          return user;
         });
 
         const resolvedEmail = resolveStoredEmail(createdUser);
@@ -192,7 +183,9 @@ export async function POST(request: Request) {
           return NextResponse.json({ message }, { status: 400 });
         }
 
-        console.error("[register/teacher] failed:", error);
+        if (error instanceof SyntaxError) {
+          return NextResponse.json({ message: "请求体格式不正确。" }, { status: 400 });
+        }
         await logTeacherRegisterEvent({
           request: guardedRequest,
           eventType: "auth.register.rejected",

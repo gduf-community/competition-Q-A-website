@@ -13,6 +13,8 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   const snapshot = JSON.parse(JSON.stringify(generateDrizzleJson(schema))) as Record<string, unknown>;
   delete snapshot.id;
   delete snapshot.prevId;
+  const roles = (snapshot.enums as Record<string, { values: string[] }>)["public.user_role"].values;
+  assert.equal(roles.pop(), "teacher_user");
   const tables = snapshot.tables as Record<string, { columns: Record<string, { type: string; notNull: boolean; default?: unknown }>; indexes: Record<string, { isUnique: boolean }>; uniqueConstraints: Record<string, { columns: string[] }>; foreignKeys: Record<string, { columnsFrom: string[]; tableTo: string; onDelete: string }>; checkConstraints: Record<string, unknown> }>;
   // #151 appends verified participant slots and identity corrections to existing submissions.
   const studentKind = tables["public.user"].columns.analytics_student_kind;

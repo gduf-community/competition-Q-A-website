@@ -269,6 +269,27 @@ test("application list and export share literal keyword filters without widening
   assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
 });
 
+test("teacher migration only converts untouched registrations and teacher grants cannot inherit admin access", async () => {
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [index, id] of ids.entries()) {
+    await testPool.query(`INSERT INTO "user"(id,name,email,analytics_student_kind) VALUES($1,'测试老师',$2,$3)`,
+      [id, id + "@example.invalid", index === 1 ? "student" : "teacher"]);
+    await testPool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'student_user','global')", [id]);
+  }
+  await testPool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'business_admin','global')", [ids[2]]);
+  const migration = await readFile(new URL("../../src/lib/db/migrations/0062_teacher_registrations.sql", import.meta.url), "utf8");
+  await testPool.query(migration);
+  await testPool.query(migration);
+  assert.deepEqual((await resolveCurrentSessionUser(ids[0]))?.roles, ["teacher_user"]);
+  assert.deepEqual((await resolveCurrentSessionUser(ids[1]))?.roles, ["student_user"]);
+  assert.equal((await resolveCurrentSessionUser(ids[2]))?.role, "business_admin");
+  await testPool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [ids[0]]);
+  const actor = (await resolveCurrentSessionUser(ids[0]))!;
+  assert.deepEqual(actor.roles, ["teacher_user"]);
+  assert.equal(getSessionCapabilities(actor).canAccessDashboard, false);
+  assert.equal(getSessionCapabilities(actor).canReadOfficialAwards, false);
+});
+
 test("application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering", async () => {
   const { listApplicationsVisibleToUser, listApplicationsWithFilters } = await import("@/server/repositories/application-repository");
   const { formatAppDateTime } = await import("@/lib/date-time");

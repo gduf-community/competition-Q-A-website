@@ -352,6 +352,7 @@ async function queryApplicationsByTeamMembership(userId: string, email?: string)
     .where(
       and(
         eq(registrationTeamMembers.isLeader, false),
+        sql`${registrationTeamMembers.memberRole} is distinct from 'advisor'`,
         or(
           and(eq(registrations.membershipSource, "verified_team"), eq(registrationTeamMembers.memberUserId, userId)),
           normalizedEmail ? and(eq(registrations.membershipSource, "legacy_manual"), isNull(registrationTeamMembers.memberUserId), or(
@@ -416,6 +417,7 @@ async function resolveApplicationAccessRole(input: {
     where: and(
       eq(registrationTeamMembers.registrationId, registration.id),
       eq(registrationTeamMembers.isLeader, false),
+      sql`${registrationTeamMembers.memberRole} is distinct from 'advisor'`,
       registration.membershipSource === "verified_team"
         ? eq(registrationTeamMembers.memberUserId, input.userId)
         : normalizedEmail ? and(isNull(registrationTeamMembers.memberUserId), or(
@@ -792,6 +794,7 @@ export async function getApplicationForEdit(
       and(
         eq(registrationTeamMembers.registrationId, reg.id),
         eq(registrationTeamMembers.isLeader, false),
+        sql`${registrationTeamMembers.memberRole} is distinct from 'advisor'`,
       ),
     )
     .orderBy(asc(registrationTeamMembers.sortOrder));

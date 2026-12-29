@@ -426,6 +426,99 @@ if (process.env.TEST_CLUB_BROWSER_FIXTURE) test("club browser verification fixtu
   await writeFile(process.env.TEST_CLUB_BROWSER_FIXTURE!, JSON.stringify({ origin, clubSlug, contentId: data.id }));
 });
 
+test("teacher registration grants public read-only access and links advisors without team access", async () => {
+  const email = randomUUID() + "@example.invalid";
+  const headers = { origin, "content-type": "application/json", "x-csrf-token": csrf, cookie: "competition_csrf_token=" + csrf };
+  const oversized = await request("/api/auth/register/teacher", {
+    method: "POST", headers, body: JSON.stringify({ email, password: "Synthetic42".repeat(1600) }),
+  });
+  assert.equal(oversized.status, 413);
+  const registered = await request("/api/auth/register/teacher", {
+    method: "POST", headers, body: JSON.stringify({ email, password: "T9" + randomUUID(), role: "super_admin" }),
+  });
+  assert.equal(registered.status, 201, await registered.clone().text());
+  const { user } = await registered.json();
+  const cookie = `${cookieName}=${await encode({ token: { uid: user.id }, secret, salt: cookieName })}; ${headers.cookie}`;
+  const session = await request("/api/me/session", { headers: { cookie } });
+  assert.equal(session.status, 200);
+  const teacher = (await session.json()).user;
+  assert.deepEqual(teacher.roles, ["teacher_user"]);
+  assert.equal(teacher.role, "teacher_user");
+  assert.equal(teacher.capabilities.canAccessDashboard, false);
+  assert.equal((await request("/api/admin/users", { headers: { cookie } })).status, 403);
+  for (const [method, route] of [
+    ["POST", "/api/applications"], ["POST", "/api/teams"], ["POST", "/api/questions/commands"],
+    ["POST", "/api/me/notices/read"], ["PUT", "/api/me/profile"], ["POST", "/api/uploads"],
+    ["PATCH", "/api/admin/users/" + user.id], ["DELETE", "/api/admin/users/" + studentId],
+  ]) {
+    const denied = await request(route, { method, headers: { ...headers, cookie }, body: "{}" });
+    assert.equal(denied.status, 403, route);
+    assert.equal((await denied.json()).code, "FORBIDDEN", route);
+  }
+  const admin = { ...headers, cookie: adminCookie };
+  const list = await request("/api/admin/users?q=" + encodeURIComponent("教师"), { headers: admin });
+  assert.ok((await list.json()).users.some((item: { id: string }) => item.id === user.id));
+  const edit = (body: unknown) => request("/api/admin/users/" + user.id, { method: "PATCH", headers: admin, body: JSON.stringify(body) });
+  assert.equal((await edit({ roleAssignments: [{ role: "super_admin" }] })).status, 422);
+  assert.equal((await edit({ clubAssignment: { clubSlug: clubsData[0].id, action: "grant", expectedAssignmentId: null } })).status, 422);
+  assert.equal((await edit({ profile: { name: "合成老师", college: "合成学院" } })).status, 200);
+  const competitionId = randomUUID();
+  await pool.query(`INSERT INTO competition (id,slug,title,category,status,summary,department,registration_mode,max_team_size,max_advisors)
+    VALUES ($1,$2,'教师关联测试','数学','registration_open','摘要','学院','individual',1,2)`, [competitionId, competitionId]);
+  assert.equal((await apiRequest("/api/portal/competitions/" + competitionId, { headers: { cookie } })).status, 200);
+  const advisor = { name: "合成老师", college: "合成学院", major: "数学", phone: "13800000001", email: email.toUpperCase() };
+  const student = await piiOperator([{ role: "student_user" }]);
+  const created = await request("/api/applications", { method: "POST", headers: { ...headers, cookie: student.cookie },
+    body: JSON.stringify({ competitionId, mode: "individual", applicantName: "合成学生", email: student.id + "@example.invalid",
+      studentId: "202600001", college: "合成学院", major: "数学", grade: "2026", phone: "13800000000",
+      advisors: [advisor, { ...advisor, email: studentId + "@example.invalid", memberUserId: user.id }] }),
+  });
+  assert.equal(created.status, 201, await created.clone().text());
+  const id = (await created.json()).application.id;
+  const rows = await pool.query(`SELECT m.member_user_id FROM registration_team_member m JOIN registration r ON m.registration_id=r.id
+    WHERE r.registration_no=$1 AND m.member_role='advisor' ORDER BY m.sort_order`, [id]);
+  assert.deepEqual(rows.rows.map(row => row.member_user_id), [user.id, null]);
+  for (const viewer of [cookie, studentCookie]) {
+    assert.equal((await request("/api/me/applications/" + id, { headers: { cookie: viewer } })).status, 404);
+    const mine = await request("/api/me/applications", { headers: { cookie: viewer } });
+    assert.equal((await mine.json()).applications.some((item: { id: string }) => item.id === id), false);
+  }
+});
+
+test("admin profile edits are privileged, partial and preserve grants and protected fields", async () => {
+  const target = await piiOperator([{ role: "temporary_admin", expiresAt: new Date(Date.now() + 3600000) }]);
+  const path = "/api/admin/users/" + target.id;
+  const read = (cookie: string) => request(path, { headers: { cookie } });
+  const save = (body: unknown) => request(path, { method: "PATCH",
+    headers: { cookie: adminCookie, origin, "x-csrf-token": csrf, "content-type": "application/json" }, body: JSON.stringify(body) });
+  for (const role of ["supervisor", "security_admin"]) {
+    const viewer = await piiOperator([{ role }]);
+    assert.equal((await read(viewer.cookie)).status, 403);
+  }
+  const profile = { name: "合成姓名", studentNo: "2026Ab123", major: "数学", phone: "13800000055", nickname: "合成昵称", birthday: "2001-04-03", gender: "female" };
+  const saved = await save({ profile });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  const result = await saved.json();
+  assert.equal(result.user.roleAssignments[0].id, target.grantIds[0]);
+  assert.ok(!JSON.stringify(result).includes(profile.phone));
+  const response = await read(adminCookie);
+  assertSecurity(response, true);
+  const actual = (await response.json()).profile;
+  assert.deepEqual(actual, { ...profile, college: "", grade: "", className: "" });
+  const stored = (await pool.query('SELECT phone,phone_hash,phone_ciphertext,student_no,student_no_hash,student_no_ciphertext FROM "user" WHERE id=$1', [target.id])).rows[0];
+  assert.ok(stored.phone_hash && stored.phone_ciphertext && stored.student_no_hash && stored.student_no_ciphertext);
+  assert.notEqual(stored.phone, profile.phone);
+  assert.notEqual(stored.student_no, profile.studentNo);
+  for (const invalid of [{ name: "  " }, { studentNo: "1234" }, { email: "other@example.invalid" }, { birthday: "2025-02-30" }]) {
+    assert.equal((await save({ profile: invalid })).status, 422);
+  }
+  assert.equal((await save({ profile: { phone: "", studentNo: "", nickname: "新昵称" }, status: "disabled", roleAssignments: [{ role: "supervisor" }] })).status, 200);
+  const reloaded = (await (await read(adminCookie)).json()).profile;
+  assert.deepEqual(reloaded, { ...actual, phone: "", studentNo: "", nickname: "新昵称" });
+  const audit = await pool.query(`SELECT metadata_json FROM event_log WHERE event_type='admin.user.updated' AND target_id=$1`, [target.id]);
+  assert.ok(!JSON.stringify(audit.rows).includes(profile.phone));
+});
+
 test("user update commands are atomic on invalid assignments and audit failures", async () => {
   const target = await piiOperator([]);
   const send = (body: unknown) => apiRequest(`/api/admin/users/${target.id}`, {
@@ -440,8 +533,11 @@ test("user update commands are atomic on invalid assignments and audit failures"
     BEGIN IF NEW.event_type='admin.user.updated' THEN RAISE EXCEPTION 'synthetic_user_audit_failure'; END IF; RETURN NEW; END $$`);
   await pool.query("CREATE TRIGGER reject_user_update_audit BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION reject_user_update_audit()");
   try {
-    const rejected = await send({ status: "disabled", roleAssignments: [{ role: "business_admin" }] });
-    assert.equal(rejected.status, 400, await rejected.text());
+    const rejected = await send({ status: "disabled", profile: { name: "应回滚", nickname: "应回滚" }, roleAssignments: [{ role: "business_admin" }] });
+    assert.equal(rejected.status, 400, await rejected.clone().text());
+    assert.deepEqual(await rejected.json(), { message: "更新用户失败，请稍后重试。" });
+    assert.notEqual((await pool.query('SELECT name FROM "user" WHERE id=$1', [target.id])).rows[0].name, "应回滚");
+    assert.equal((await pool.query("SELECT 1 FROM user_profile WHERE user_id=$1", [target.id])).rowCount, 0);
     assert.equal((await pool.query('SELECT status FROM "user" WHERE id=$1', [target.id])).rows[0].status, "active");
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM role_assignment WHERE user_id=$1 AND revoked_at IS NULL AND role='business_admin'", [target.id])).rows[0].n, 0);
   } finally {
