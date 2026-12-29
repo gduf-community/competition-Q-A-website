@@ -12,7 +12,7 @@ const id = z.uuid().transform(s => s.toLowerCase());
 const seq = z.number().int().min(0).max(2147483647);
 const cursor = z.string().regex(/^(0|[1-9]\d{0,9})$/).transform(Number).pipe(seq);
 const source = z.union([
-  z.strictObject({ kind: z.enum(["team", "application", "membership", "admin"]), id }),
+  z.strictObject({ kind: z.enum(["team", "application", "membership", "admin", "site"]), id }),
   z.strictObject({ kind: z.literal("registration"), id: z.string().trim().min(1).max(32) }),
 ]);
 const plain = (limit: number) => z.string().max(limit)
@@ -23,7 +23,7 @@ const settings = z.union([z.strictObject({ muted: z.boolean() }), z.strictObject
 const paging = z.strictObject({ before: cursor.optional(), after: cursor.optional() })
   .refine(input => input.before === undefined || input.after === undefined);
 const beforeThread = z.union([id, z.templateLiteral([z.uuid(), "~", z.iso.datetime({ precision: 6 })])]);
-const listing = z.strictObject({ before: beforeThread.optional(), kind: z.enum(["team", "admin"]).optional() });
+const listing = z.strictObject({ before: beforeThread.optional(), kind: z.enum(["team", "admin", "site"]).optional() });
 
 const missing = () => json({ code: "NOT_FOUND", message: "未找到私聊入口。" }, { status: 404 });
 const invalid = () => json({ code: "INVALID_INPUT", message: "请检查消息内容和请求参数。" }, { status: 422 });

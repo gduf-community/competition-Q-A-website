@@ -8,7 +8,7 @@ import { parseSearchQuery } from "@/lib/search";
 import { listAnswerPage, listAnswersByQuestion } from "@/server/repositories/answer-repository";
 import { countCommentsByAnswer, listCommentPage, listCommentsByQuestion } from "@/server/repositories/question-comment-repository";
 import { countPublishedClubContentsByType, listPublishedClubContents } from "@/server/repositories/club-repository";
-import { searchPublicCompetitions } from "@/server/repositories/competition-repository";
+import { listPublicCalendar, searchPublicCompetitions } from "@/server/repositories/competition-repository";
 
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) throw new Error("TEST_DATABASE_URL is required for disposable public paging regression.");
@@ -95,4 +95,23 @@ test("latest year is explicit, returns its resolved value, and leaves the legacy
   const explicit = await searchPublicCompetitions(query, { defaultYear: "latest", year: 9996 });
   assert.equal(explicit.resolvedYear, 9996);
   assert.equal(explicit.total, 1);
+});
+
+test("public calendar groups milestones by Shanghai month, excluding drafts, archives and private fields", async () => {
+  const id = randomUUID(), second = randomUUID();
+  await pool.query(`INSERT INTO competition(id,slug,title,category,summary,department,status,
+      registration_start_at,registration_end_at,event_start_at,event_end_at) VALUES
+    ($1::uuid,$1::text,'跨年','测试','测试','测试','upcoming',
+      '2095-12-31 15:59Z','2095-12-31 16:00Z','2096-01-01 05:00Z','2096-01-31 16:00Z'),
+    ($2::uuid,$2::text,'同日','测试','测试','测试','upcoming',null,null,'2096-01-01 01:00Z',null),
+    (gen_random_uuid(),'draft','草稿','测试','测试','测试','draft',null,null,'2096-01-01 01:00Z',null),
+    (gen_random_uuid(),'archived','归档','测试','测试','测试','archived',null,null,'2096-01-01 01:00Z',null)`, [id, second]);
+  assert.deepEqual(await listPublicCalendar("2096-01"), [
+    { id, title: "跨年", kind: "registrationEndAt", at: "2095-12-31T16:00:00.000Z" },
+    { id: second, title: "同日", kind: "eventStartAt", at: "2096-01-01T01:00:00.000Z" },
+    { id, title: "跨年", kind: "eventStartAt", at: "2096-01-01T05:00:00.000Z" },
+  ]);
+  assert.deepEqual((await listPublicCalendar("2095-12")).map(event => event.kind), ["registrationStartAt"]);
+  assert.deepEqual((await listPublicCalendar("2096-02")).map(event => event.kind), ["eventEndAt"]);
+  assert.deepEqual(await listPublicCalendar("2096-03"), []);
 });

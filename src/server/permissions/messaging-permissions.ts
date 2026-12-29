@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { SessionUser } from "@/lib/auth/session";
 import type { Database } from "@/lib/db/client";
-import { competitions, competitionTeams, messageThreads, registrations, roleAssignments, teamJoinApplications, teamMemberships, users } from "@/lib/db/schema";
+import { competitions, competitionTeams, messageThreads, registrations, roleAssignments, siteTeamMembers, teamJoinApplications, teamMemberships, users } from "@/lib/db/schema";
 import { isActiveRegistration } from "@/lib/registration-policy";
 import { isTeamWindowOpen, isTeamEnrollmentEnabled, teamCapacity, teamCompetitionIds } from "@/lib/competition-team-enrollment";
 import { pendingTeamStatuses } from "@/lib/team-policy";
@@ -9,9 +9,9 @@ import { assertCanReviewApplications } from "./competition-permissions";
 import { getRegistrationDataScope } from "./registration-data-permissions";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-export type Source = { kind: "team" | "application" | "membership" | "registration" | "admin"; id: string };
+export type Source = { kind: "team" | "application" | "membership" | "registration" | "admin" | "site"; id: string };
 export type Context = {
-  kind: "team" | "registration" | "admin";
+  kind: "team" | "registration" | "admin" | "site";
   sourceId: string;
   ownerId: string;
   peerId: string;
@@ -51,6 +51,8 @@ export function visibleThreads(actor: SessionUser) {
     (${t.kind} = 'team' and exists (
       select 1 from competition_team where id = ${t.sourceId} and captain_user_id = ${t.ownerId}))
     or (${t.kind} = 'admin' and ${t.sourceId} = ${t.peerId} and (${peer} or ${adminPermission}))
+    or (${t.kind} = 'site' and ${t.sourceId} = ${t.ownerId} and (${peer} or exists (
+      select 1 from site_team_member where user_id = ${t.ownerId})))
     or (${t.kind} = 'registration' and exists (
       select 1 from registration r where r.id = ${t.sourceId} and r.applicant_user_id = ${t.peerId}
         and r.status <> 'draft' and (${peer} or ${registrationPermission})))
@@ -168,8 +170,21 @@ async function teamContact(tx: Tx, actorId: string, source: Source, thread: Thre
     grantId: null, canSend: !reason, reason, activeMember: Boolean(team.memberId), hasApplication: pending, acceptsMessages: team.accepts };
 }
 
+async function siteContact(tx: Tx, ownerId: string, peerId: string, forWrite: boolean, existing: boolean): Promise<Context | null> {
+  if (ownerId === peerId) return null;
+  const query = tx.select().from(siteTeamMembers).where(eq(siteTeamMembers.userId, ownerId));
+  const [member] = await (forWrite ? query.for("share") : query);
+  if (!existing && !member?.acceptsMessages) return null;
+  return {
+    kind: "site", ownerId, peerId, sourceId: ownerId, title: "网站团队咨询", grantId: null,
+    canSend: Boolean(member?.acceptsMessages),
+    reason: member?.acceptsMessages ? null : "该成员已停止接受咨询，仅可查看历史。",
+  };
+}
+
 export async function resolveContact(tx: Tx, actor: SessionUser, source: Source, forWrite = false): Promise<Context | null> {
   if (actor.source !== "authjs" || !actor.id) return null;
+  if (source.kind === "site") return siteContact(tx, source.id, actor.id, forWrite, false);
   return source.kind === "registration" || source.kind === "admin"
     ? managementContact(tx, actor.id, source, undefined, forWrite)
     : teamContact(tx, actor.id, source, undefined, forWrite);
@@ -177,6 +192,10 @@ export async function resolveContact(tx: Tx, actor: SessionUser, source: Source,
 
 export async function checkContact(tx: Tx, actor: SessionUser, thread: Thread, forWrite = false): Promise<Context | null> {
   if (actor.source !== "authjs" || !actor.id || (actor.id !== thread.ownerId && actor.id !== thread.peerId)) return null;
+  if (thread.kind === "site") {
+    if (thread.sourceId !== thread.ownerId) return null;
+    return siteContact(tx, thread.ownerId, thread.peerId, forWrite, true);
+  }
   const source = { kind: thread.kind, id: thread.sourceId };
   return thread.kind === "team"
     ? teamContact(tx, actor.id, source, thread, forWrite)

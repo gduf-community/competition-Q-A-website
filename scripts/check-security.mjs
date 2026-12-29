@@ -285,6 +285,10 @@ const mechanismControls = new Map([
   ["src/server/services/messaging-service.ts#inbox", ["responseLimit", "sensitiveData"]],
   ["src/server/services/messaging-service.ts#describe", ["sensitiveData"]],
   ["src/server/services/messaging-service.ts#send", ["authorization", "audit", "stateMachine"]],
+  // Public calendar and opt-in team directory use bounded, explicit database projections.
+  ["src/app/api/competitions/calendar/route.ts#calendarMonth", ["schema"]],
+  ["src/server/repositories/competition-repository.ts#listPublicCalendar", ["responseLimit", "sensitiveData"]],
+  ["src/server/repositories/profile-repository.ts#listSiteTeamMembers", ["responseLimit", "sensitiveData"]],
 ]);
 const code = /\.(?:[cm]?[jt]sx?)$/;
 const sha256 = value => createHash("sha256").update(value).digest("hex");

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/lib/db/client";
+import { messagingFlags } from "@/lib/messaging-flags";
 import { messageThreads as threads, messageMembers as members, messages, messageBlocks as blocks,
   messageAudit as audit, messageReports as reports, roleAssignments, users, registrations,
   competitionTeams, competitions } from "@/lib/db/schema";
@@ -19,15 +20,7 @@ export class MessagingError extends Error {
 }
 function denied(): never { throw new MessagingError(403, "FORBIDDEN", "无法访问该会话或联系人。"); }
 function conflict(reason: string): never { throw new MessagingError(409, "UNAVAILABLE", reason); }
-export function messagingFlags() {
-  const enabled = process.env.MESSAGING_ENABLED === "true";
-  return {
-    enabled, readOnly: enabled && process.env.MESSAGING_READ_ONLY === "true",
-    team: enabled && process.env.MESSAGING_TEAM_ENABLED === "true",
-    registration: enabled && process.env.MESSAGING_REGISTRATION_ENABLED === "true",
-    admin: enabled && process.env.MESSAGING_ADMIN_ENABLED === "true",
-  };
-}
+export { messagingFlags };
 
 export function assertMessagingWritable(flags = messagingFlags()) {
   if (flags.readOnly) throw new MessagingError(409, "READ_ONLY", "私聊暂时只读。");
@@ -106,7 +99,7 @@ async function describe(tx: Tx, actor: Actor, contact: Context, thread?: Thread)
   const other = otherId(contact, actor);
   // A formal registration identifies its applicant. Provisioned administrators
   // are verified by their current grant, even without a signup email timestamp.
-  const requireEmail = (id: string) => contact.kind === "team" || (contact.kind === "admin" && id === contact.peerId);
+  const requireEmail = (id: string) => contact.kind === "team" || (["admin", "site"].includes(contact.kind) && id === contact.peerId);
   const [peer] = await tx.select({
     name: users.name, active: sql<boolean>`${users.status} = 'active'`,
     emailVerified: sql<boolean>`${users.emailVerified} is not null`,
@@ -130,7 +123,8 @@ async function describe(tx: Tx, actor: Actor, contact: Context, thread?: Thread)
     .where(and(eq(threads.id, thread.id), eq(members.userId, actor.id))) : [];
   if (thread && !state) denied();
 
-  const remaining = contact.kind === "team" && !contact.activeMember && !state?.replied
+  const remaining = ((contact.kind === "team" && !contact.activeMember) ||
+    (contact.kind === "site" && actor.id === contact.peerId)) && !state?.replied
     ? Math.max(0, 3 - (thread?.lastSeq ?? 0)) : null;
   let reason = contact.reason;
   const flags = messagingFlags();
@@ -141,7 +135,7 @@ async function describe(tx: Tx, actor: Actor, contact: Context, thread?: Thread)
   return {
     id: thread?.id ?? null, kind: contact.kind, title: contact.title,
     sourceId: contact.kind === "admin" ? null : contact.registrationNo ?? contact.sourceId,
-    peer: { name: peer.name, role: other === contact.peerId ? "student" : contact.kind === "team" ? "captain" : "admin" },
+    peer: { name: peer.name, role: other === contact.peerId ? "student" : contact.kind === "team" ? "captain" : contact.kind === "site" ? "staff" : "admin" },
     canSend: contact.canSend && !reason, reason, remaining, blocked: peer.blocked, muted: state?.muted ?? false,
     unread: state?.unread ?? 0, readSeq: state?.readSeq ?? 0, peerReadSeq: state?.peerReadSeq ?? 0,
     updatedAt: (thread?.updatedAt ?? new Date()).toISOString(),
@@ -156,7 +150,7 @@ export async function preview(actor: Actor, source: Source) {
   });
 }
 
-export async function inbox(actor: Actor, filter: { before?: string; kind?: "team" | "admin" }) {
+export async function inbox(actor: Actor, filter: { before?: string; kind?: "team" | "admin" | "site" }) {
   return getDb().transaction(async tx => {
     const [beforeId, beforeTime] = filter.before?.split("~") ?? [];
     const cursor = beforeId ? await byId(tx, actor, beforeId) : undefined;
@@ -180,14 +174,14 @@ export async function inbox(actor: Actor, filter: { before?: string; kind?: "tea
       .leftJoin(registrations, and(eq(threads.kind, "registration"), eq(registrations.id, threads.sourceId)))
       .leftJoin(competitions, eq(competitions.id, sql`coalesce(${competitionTeams.competitionId}, ${registrations.competitionId})`))
       .where(and(visibleThreads(actor),
-      filter.kind === "team" ? eq(threads.kind, "team") : filter.kind === "admin" ? ne(threads.kind, "team") : undefined,
+      filter.kind === "admin" ? inArray(threads.kind, ["admin", "registration"]) : filter.kind ? eq(threads.kind, filter.kind) : undefined,
       cursor ? sql`(${threads.updatedAt},${threads.id}) < (${timestamp},${cursor.id}::uuid)` : undefined,
     )).orderBy(desc(threads.updatedAt), desc(threads.id)).limit(21);
     const items = rows.slice(0, 20).map(row => ({
       id: row.id, kind: row.kind, muted: row.muted, unread: row.unread, updatedAt: row.updatedAt.toISOString(),
       title: row.kind === "team" ? row.team + " · " + row.competition :
-        row.kind === "registration" ? row.competition + " · 报名 " + row.registration : "平台管理员联系",
-      peer: { name: row.name, role: row.owner ? "student" : row.kind === "team" ? "captain" : "admin" },
+        row.kind === "registration" ? row.competition + " · 报名 " + row.registration : row.kind === "site" ? "网站团队咨询" : "平台管理员联系",
+      peer: { name: row.name, role: row.owner ? "student" : row.kind === "team" ? "captain" : row.kind === "site" ? "staff" : "admin" },
       lastText: readProtectedMessage(row.last).slice(0, 100),
     }));
     const last = rows[19];
@@ -249,7 +243,7 @@ export async function send(actor: Actor, target: Target, text: string, clientId:
       threadId, seq: current.lastSeq, senderId: actor.id, clientId, requestRef,
       ciphertext: protectMessage(text), createdAt: current.updatedAt,
     }).returning();
-    if (kind !== "team" && ownerId === actor.id) {
+    if ((kind === "admin" || kind === "registration") && ownerId === actor.id) {
       if (!contact.grantId) denied();
       await tx.insert(audit).values({ actorId: ownerId, grantId: contact.grantId, targetId: peerId, subjectId: message.id, action: "send" });
     }

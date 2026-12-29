@@ -8,7 +8,7 @@ import { getHallOfFameLevelMeta, HALL_OF_FAME_LEVEL_ORDER, type HallOfFameLevel 
 import type { PublicHallOfFameLevelDetail, PublicHallOfFameNamesOverview, PublicProfile as HallProfile } from "@/lib/contracts/hall-of-fame";
 import { getDb } from "@/lib/db/client";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { users, userProfiles, hallOfFameEntries, hallOfFameMilestones } from "@/lib/db/schema";
+import { users, userProfiles, hallOfFameEntries, hallOfFameMilestones, siteTeamMembers } from "@/lib/db/schema";
 import { normalizeUploadPublicUrl } from "@/lib/storage/public-url";
 import type { ExperiencePostRow } from "@/lib/contracts/profiles";
 import { getPublishedPostsForUser, getPublishedPostById } from "@/server/repositories/experience-post-repository";
@@ -171,6 +171,15 @@ export async function getHallOfFameLevel(level: HallOfFameLevel): Promise<Public
   const serving = members.filter(row => row.memberStatus === "serving").length;
   const { name, description } = getHallOfFameLevelMeta(level);
   return { level, name, description, counts: { total: members.length, serving, honorary: members.length - serving }, members };
+}
+
+export async function listSiteTeamMembers() {
+  if (isDemoDataEnabled()) return [];
+  return getDb().select({
+    key: siteTeamMembers.memberKey, userId: siteTeamMembers.userId,
+    acceptsMessages: siteTeamMembers.acceptsMessages,
+  }).from(siteTeamMembers).innerJoin(users, eq(users.id, siteTeamMembers.userId))
+    .where(eq(users.status, "active")).orderBy(asc(siteTeamMembers.memberKey)).limit(100);
 }
 
 export async function getPublicProfile(
