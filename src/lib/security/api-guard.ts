@@ -26,6 +26,7 @@ interface ApiGuardOptions {
   scope: string;
   auth?: boolean;
   requireCurrentAuthorization?: boolean;
+  includeStudentNo?: boolean;
   redactErrorDetails?: boolean;
   rateLimit?: ApiGuardRateLimitOption;
   bypassOriginCheck?: (request: Request) => boolean;
@@ -90,7 +91,10 @@ async function runApiGuard(
   const logApiError: typeof reportApiError = (error, context) => reportApiError(options.redactErrorDetails ? new Error("Sensitive request failed; details redacted.") : error, context);
   let sessionUser: SessionUser;
   try {
-    sessionUser = await getSessionUser({ requireCurrentAuthorization: options.requireCurrentAuthorization });
+    sessionUser = await getSessionUser({
+      requireCurrentAuthorization: options.requireCurrentAuthorization,
+      includeStudentNo: options.includeStudentNo,
+    });
   } catch (error) {
     await logApiError(error, { scope: options.scope, request, statusCode: 503 });
     return NextResponse.json({ message: "授权服务暂不可用，请稍后重试。" }, { status: 503 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   buildProtectedUserFields, buildProtectedSnapshotFields, hashEmailLookup,
-  resolveStoredEmail, resolveStoredPhone, resolveSnapshotEmail,
+  resolveDisplayStudentNo, resolveStoredEmail, resolveStoredPhone, resolveSnapshotEmail,
 } from "../../src/lib/security/personal-data";
 
 const envNames = ["AUTH_SECRET", "PERSONAL_DATA_ENCRYPTION_KEY", "PERSONAL_DATA_ENCRYPTION_KEYS", "PERSONAL_DATA_ENCRYPTION_KEY_ID", "NODE_ENV"] as const;
@@ -20,6 +20,31 @@ function configure() {
   delete process.env.PERSONAL_DATA_ENCRYPTION_KEY_ID;
   process.env.PERSONAL_DATA_ENCRYPTION_KEYS = JSON.stringify({ old: "12".repeat(32), current: "34".repeat(32) });
 }
+
+test("display student numbers require a student source and never fall back from damaged ciphertext", t => {
+  configure();
+  const studentNo = "Ab123xy09";
+  const legacy = { analyticsStudentKind: "student", studentNo, studentNoCiphertext: null };
+  assert.equal(resolveDisplayStudentNo(legacy), studentNo);
+  for (const value of [null, "", "shadow-123456789", "12345678", "123456789\n", "１２３４５６７８９"]) {
+    assert.equal(resolveDisplayStudentNo({ ...legacy, studentNo: value }), null);
+  }
+  for (const analyticsStudentKind of ["teacher", "unknown", "test"]) {
+    assert.equal(resolveDisplayStudentNo({ ...legacy, analyticsStudentKind, studentNo: "123456789" }), null);
+  }
+  for (const keyId of ["", "current"]) {
+    process.env.PERSONAL_DATA_ENCRYPTION_KEY_ID = keyId;
+    const encrypted = buildProtectedUserFields({ studentNo });
+    assert.equal(resolveDisplayStudentNo({ ...legacy, studentNo: encrypted.studentNo!, studentNoCiphertext: encrypted.studentNoCiphertext! }), studentNo);
+    assert.equal(resolveDisplayStudentNo({ ...legacy, analyticsStudentKind: "teacher", studentNoCiphertext: encrypted.studentNoCiphertext! }), null);
+  }
+  const warn = t.mock.method(console, "warn", () => {});
+  for (const studentNoCiphertext of ["", "damaged-ciphertext"]) {
+    assert.equal(resolveDisplayStudentNo({ ...legacy, studentNoCiphertext }), null);
+  }
+  assert.equal(warn.mock.callCount(), 1);
+  assert.doesNotMatch(JSON.stringify(warn.mock.calls[0].arguments), /Ab123xy09|damaged-ciphertext/);
+});
 
 test("key rotation keeps legacy, prior version, snapshots and lookup identities readable", () => {
   configure();
