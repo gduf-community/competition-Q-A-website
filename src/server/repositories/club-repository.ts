@@ -289,6 +289,9 @@ export async function bindClubAdmin(
       throw new ClubNotFoundError("用户不存在。");
     }
     const before = await getAdminUserById(userId, tx);
+    if (command.action === "grant" && before?.primaryRole === "teacher_user") {
+      throw new ClubValidationError("教师账号不能授予社团管理权限。");
+    }
     const existing = await tx.query.roleAssignments.findFirst({
       where: and(
         eq(roleAssignments.scopeType, "club"),

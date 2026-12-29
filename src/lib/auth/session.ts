@@ -37,6 +37,7 @@ const validRoles: UserRole[] = [
   "temporary_admin",
   "content_editor",
   "supervisor",
+  "teacher_user",
   "student_user",
 ];
 
