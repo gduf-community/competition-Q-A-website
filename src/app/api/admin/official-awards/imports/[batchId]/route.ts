@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ batc
     if (new Set(searchParams.keys()).size !== [...searchParams.keys()].length) throw new OfficialAwardError("INVALID_INPUT", 400, "不允许重复查询参数。");
     const query = awardPageQuery.parse(Object.fromEntries(searchParams));
     assertCanManageOfficialAwards(sessionUser, await getAwardImportCompetition(batchId));
-    return jsonWithPrivateNoStore(await getOfficialAwardImportPreview(sessionUser, batchId, query.cursor, query.limit));
+    return jsonWithPrivateNoStore(await getOfficialAwardImportPreview(sessionUser, batchId, query.cursor, query.limit, true));
   });
   if (!response.ok) {
     const body = await response.clone().json();
