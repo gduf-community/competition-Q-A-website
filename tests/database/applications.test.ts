@@ -2553,6 +2553,30 @@ test('official resolution maps student originals explicitly after deleting, reor
   }
 });
 
+test('official resolution reloads masked choices, preserves corrected numbers by original index and isolates new recipients', async () => {
+  const originals = [{ officialName: "同名", studentNo: "10000001" }, { officialName: "同名", studentNo: "20000002" }];
+  const f = await awardResolutionFixture([{ awardKind: "team", recipients: originals, levelRaw: "金奖" }]);
+  const rowId = f.preview.rows[0].rowId;
+  const save = (expectedVersion: number, order: (number | null)[], numbers: (string | undefined)[]) =>
+    patchOfficialAwardRow(f.actor, f.batchId, rowId, {
+      decision: "resolve", note: "仅审计可见的核对原因", expectedVersion,
+      recipients: order.map((sourceRecipientIndex, recipientIndex) => ({ decision: "manual", recipientIndex, sourceRecipientIndex })),
+      fields: { recipients: order.map((_, i) => ({ officialName: "同名", studentNo: numbers[i] })) },
+      advisors: [{ decision: "manual", displayName: "合成导师" }],
+    });
+  await save(1, [1, 0], ["30000003"]);
+  await save(2, [0, null, 1], []);
+  const row = (await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0];
+  assert.deepEqual(row.originalFields.recipients?.map(v => v.studentNoMasked), ["10****01", "20****02"]);
+  assert.deepEqual(row.fields.recipients?.map(v => v.studentNoMasked), ["10****01", undefined, "30****03"]);
+  assert.deepEqual(row.recipientSelections.map(v => v.sourceRecipientIndex), [0, null, 1]);
+  assert.deepEqual(row.advisorSelections, [{ decision: "manual", displayName: "合成导师" }]);
+  assert.doesNotMatch(JSON.stringify(row), /10000001|20000002|30000003|核对原因|Ciphertext/);
+  await save(3, [1], [""]);
+  await save(4, [1], []);
+  assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0].fields.recipients?.[0].studentNoMasked, undefined);
+});
+
 test('official resolution never borrows a student original for a new manual recipient', async () => {
   const f = await awardResolutionFixture([{ officialName: '原始学生', college: '共同学院', awardKind: 'individual', levelRaw: '二等奖' }]);
   const rowId = f.preview.rows[0].rowId;

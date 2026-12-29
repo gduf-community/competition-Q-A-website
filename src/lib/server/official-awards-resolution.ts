@@ -12,7 +12,7 @@ export function redactedAwardFields(fields: AwardFields) {
 }
 export type AwardStudentCandidate = AwardPointer & {
   name: string; studentNo: string | null; school: string | null; college: string | null;
-  major: string | null; grade: string | null; accountUserId: string | null;
+  major: string | null; grade: string | null; accountUserId: string | null; subTrack: string | null;
 };
 export const normalizeAwardMatch = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ");
 const text = (value: unknown) => typeof value === "string" && value.trim() ? value : null;
@@ -31,7 +31,7 @@ export function awardRevisionCandidates(registration: { id: string; applicantUse
   const applicant = revision.applicantSnapshotJson;
   const candidate = (snapshot: Record<string, unknown>, memberKind: "applicant" | "team_member", memberPosition: number): AwardStudentCandidate => ({
     registrationId: registration.id, revisionNo: revision.revisionNo, memberKind, memberPosition, historical: false,
-    name: text(snapshot.name) ?? "", studentNo: studentNumber(snapshot), school: text(snapshot.school),
+    name: text(snapshot.name) ?? "", studentNo: studentNumber(snapshot), school: text(snapshot.school), subTrack: text(revision.payloadSnapshotJson.selectedSubTrack),
     college: text(snapshot.college), major: text(snapshot.major), grade: text(snapshot.grade),
     accountUserId: memberKind === "applicant" && applicant.userId === registration.applicantUserId ? registration.applicantUserId : null,
   });

@@ -17,6 +17,9 @@ import sharp from "sharp";
 import * as XLSX from "xlsx";
 
 const browserDoneFile = process.env.TEST_BROWSER_DONE_FILE;
+const awardStoragePort = process.env.TEST_OFFICIAL_AWARDS_S3_PORT;
+const awardBucket = "synthetic-awards-" + randomUUID();
+let verifyPrivateSources: (() => Promise<void>) | undefined;
 const testRegexEnabled = process.env.TEST_SEARCH_REGEX_ENABLED === "true";
 const runtimeDirectory = path.join(process.cwd(), "build/api");
 const rawUrl = process.env.TEST_DATABASE_URL;
@@ -210,6 +213,38 @@ before(async () => {
   const inheritedEnv = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${address.port}`, UPSTASH_REDIS_REST_TOKEN: "synthetic-redis-token" };
 
   let diagnosticStorage: Record<string, string> = {};
+  if (awardStoragePort) {
+    const secretAccessKey = process.env.TEST_OFFICIAL_AWARDS_S3_SECRET;
+    if (!process.env.TEST_OFFICIAL_AWARDS_BROWSER_FIXTURE || !browserDoneFile || !webDirectory || faultFile ||
+        !/^\d+$/.test(awardStoragePort) || +awardStoragePort < 1024 || +awardStoragePort > 65535 || !secretAccessKey) {
+      throw new Error("Private bucket testing requires the disposable loopback awards fixture");
+    }
+    const endpoint = "http://127.0.0.1:" + awardStoragePort;
+    const { S3Client, CreateBucketCommand, GetObjectCommand, ListObjectsV2Command } = await import("@aws-sdk/client-s3");
+    const credentials = { accessKeyId: "synthetic-awards", secretAccessKey };
+    const store = new S3Client({ endpoint, region: "us-east-1", forcePathStyle: true, credentials });
+    await store.send(new CreateBucketCommand({ Bucket: awardBucket }));
+    diagnosticStorage = { UPLOAD_STORAGE_DRIVER: "s3", S3_PROVIDER: "s3", S3_ENDPOINT: endpoint, S3_FORCE_PATH_STYLE: "true",
+      S3_REGION: "us-east-1", S3_BUCKET: awardBucket, S3_ACCESS_KEY_ID: credentials.accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey, S3_OBJECT_PREFIX: "uploads" };
+    verifyPrivateSources = async () => {
+      try {
+        const listing = await store.send(new ListObjectsV2Command({ Bucket: awardBucket }));
+        const { rows } = await pool.query("SELECT source_file_key FROM official_award_import_batch");
+        assert.equal(rows.length, 5);
+        assert.deepEqual(listing.Contents?.map(item => item.Key).sort(), rows.map(row => row.source_file_key).sort());
+        for (const { source_file_key: Key } of rows) {
+          assert.match(Key, /^uploads\/private\/official-awards\/[a-f0-9-]{36}\.source$/);
+          const result = await store.send(new GetObjectCommand({ Bucket: awardBucket, Key }));
+          assert.match(result.CacheControl ?? "", /private, no-store/);
+          assert.ok((await result.Body!.transformToByteArray()).byteLength > 0);
+          const anonymous = await fetch(endpoint + "/" + awardBucket + "/" + Key, { redirect: "manual" });
+          assert.ok([401, 403, 404].includes(anonymous.status));
+          await anonymous.body?.cancel();
+        }
+        console.log("PASS five private S3 objects, matching database references, anonymous reads denied");
+      } finally { store.destroy(); }
+    };
+  }
   if (faultFile) {
     const objectServer = createServer(async (incoming, response) => {
       try {
@@ -348,8 +383,13 @@ after(async () => {
   if (faultFile) await writeFile(faultFile + ".events.json", JSON.stringify({ events: faultEvents, truncated: faultEventsTruncated }));
   const globals = globalThis as typeof globalThis & { __competitionPool?: Pool; __competitionDb?: unknown };
   await globals.__competitionPool?.end(); delete globals.__competitionPool; delete globals.__competitionDb;
+  let storageFailure: unknown;
+  try { await verifyPrivateSources?.(); } catch (error) { storageFailure = error; }
   await pool.end();
-  try { if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`); }
+  try {
+    if (databaseCreated) await setupPool.query(`DROP DATABASE "${databaseName}"`);
+    if (storageFailure) throw storageFailure;
+  }
   finally {
     await setupPool.end();
     if (storageRoot) {
@@ -3741,6 +3781,61 @@ test("official award imports enforce scope before parsing and advertise only cur
   assert.equal((await apiRequest(route, { method: 'POST', headers: { ...headers, cookie: allowed.cookie }, body: '{}' })).status, 401);
 });
 
+test("official source previews and competition progress reject foreign grants, malformed scope and failed audit without exposing drafts", async () => {
+  const f = await registrationPIIFixture();
+  const actor = await piiOperator([{ role: "competition_admin", competitionId: f.a }]);
+  const headers = { cookie: actor.cookie, origin, "x-csrf-token": csrf, "content-type": "application/json" };
+  const prefix = "/api/admin/official-awards/";
+  const progress = prefix + "competitions?ids=" + f.a;
+  const route = prefix + "imports/preview?competitionId=" + f.a;
+  const body = JSON.stringify({ competitionId: f.a, sourceKind: "paste", sourceLabel: "合成草稿", rowLayout: "award_per_row",
+    text: "姓名\t学号\n" + Array.from({ length: 101 }, (_, i) => "测试" + i + "\t0000135799").join("\n") });
+  const preview = { method: "POST", headers, body };
+  for (const [url, options] of [[route, preview], [progress, { headers }]] as const) {
+    const direct = await fetch(apiOrigin + url, options);
+    assert.equal(direct.status, 403); assertSecurity(direct, true);
+    assert.equal((await apiRequest(url, { ...options, headers: { ...headers, cookie: `competition_csrf_token=${csrf}` } })).status, 401);
+    assert.equal((await apiRequest(url.replace(f.a, f.b), options)).status, 403);
+    assert.equal((await apiRequest(url + "&unexpected=1", options)).status, 400);
+  }
+  for (const changes of [{ origin: "https://foreign.invalid" }, { "x-csrf-token": "wrong" }]) {
+    assert.equal((await apiRequest(route, { ...preview, headers: { ...headers, ...changes } })).status, 403);
+  }
+  assert.equal((await apiRequest(progress + "," + f.b, { headers })).status, 403);
+  assert.equal((await apiRequest(progress + "&draftsFor=" + f.b, { headers })).status, 400);
+  const oversized = await apiRequest(route, { ...preview, body: JSON.stringify({ competitionId: f.a, sourceKind: "manual",
+    sourceLabel: "合成大批次", rowLayout: "award_per_row", rows: Array(1001).fill({ officialName: "合成" }) }) });
+  assert.equal(oversized.status, 413);
+  const result = await apiRequest(route, preview);
+  assert.equal(result.status, 200); assertSecurity(result, true);
+  const page = await result.json();
+  assert.equal(page.total, 101); assert.equal(page.rows.length, 100); assert.equal(page.nextCursor, 101);
+  assert.doesNotMatch(JSON.stringify(page), /0000135799|Ciphertext|sourceFileKey/);
+  assert.equal((await (await apiRequest(route + "&cursor=101", preview)).json()).rows[0].rowNo, 102);
+  const read = async () => (await apiRequest(progress + "&draftsFor=" + f.a, { headers })).json();
+  assert.equal((await read()).items[0].lastImport, null);
+  const created = await apiRequest(route.replace("/preview?", "?"), { ...preview, headers: { ...headers, "idempotency-key": randomUUID() } });
+  assert.equal(created.status, 201);
+  const { batchId } = await created.json();
+  const stats = await read();
+  assert.equal(stats.items[0].confirmed, 0); assert.equal(stats.items[0].pending, 101);
+  assert.equal(stats.drafts.length, 1); assert.equal(stats.drafts[0].batchId, batchId);
+  assert.deepEqual((await (await apiRequest(route, preview)).json()).duplicateBatchIds, [batchId]);
+  const batch = await apiRequest(prefix + "imports/" + batchId, { headers });
+  assert.deepEqual((await batch.json()).rows[0].matchStatuses, ["unmatched"]);
+  await pool.query("CREATE FUNCTION fail_award_read() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type IN ('admin.official_awards.progress','admin.official_awards.source_previewed') THEN RAISE EXCEPTION 'synthetic audit failure'; END IF; RETURN NEW; END $$");
+  try {
+    await pool.query("CREATE TRIGGER fail_award_read BEFORE INSERT ON event_log FOR EACH ROW EXECUTE FUNCTION fail_award_read()");
+    for (const failed of [await apiRequest(route, preview), await apiRequest(progress, { headers })]) {
+      assert.equal(failed.status, 503); assertSecurity(failed, true);
+      assert.doesNotMatch(await failed.text(), /合成草稿|0000135799|测试0|synthetic audit failure/);
+    }
+  } finally { await pool.query("DROP TRIGGER IF EXISTS fail_award_read ON event_log"); await pool.query("DROP FUNCTION fail_award_read()"); }
+  await pool.query("UPDATE role_assignment SET revoked_at=now() WHERE user_id=$1", [actor.id]);
+  assert.equal((await apiRequest(route, preview)).status, 403);
+  assert.equal((await apiRequest(progress, { headers })).status, 403);
+});
+
 test("official award JSON/CSV/XLSX/manual/reference HTTP create only recoverable private drafts with scoped preview", async () => {
   const f = await registrationPIIFixture();
   const route = `/api/admin/official-awards/imports?competitionId=${f.a}`;
@@ -4159,6 +4254,34 @@ async function teamHttpFixture(competitionId = teamCompetitionId) {
   }
   return password;
 }
+
+if (process.env.TEST_OFFICIAL_AWARDS_BROWSER_FIXTURE) test("official awards browser verification fixture", async () => {
+  if (!browserDoneFile || !webDirectory || !storageRoot) throw new Error("Use the paired disposable browser harness");
+  const competitionId = randomUUID();
+  const password = await teamHttpFixture(competitionId);
+  const form = (await pool.query("INSERT INTO registration_form(competition_id) VALUES ($1) RETURNING id", [competitionId])).rows[0].id;
+  const version = (await pool.query("INSERT INTO registration_form_version(form_id,version_no) VALUES ($1,1) RETURNING id", [form])).rows[0].id;
+  for (const [index, college] of ["合成甲学院", "合成乙学院"].entries()) {
+    const email = index ? "team-member@example.invalid" : "team-captain@example.invalid";
+    const userId = (await pool.query('SELECT id FROM "user" WHERE email=$1', [email])).rows[0].id;
+    const applicant = { userId, name: "合成队长", studentNo: teamStudentNo(index), college, major: "数学", grade: "2026" };
+    await pool.query(`INSERT INTO registration(registration_no,competition_id,form_version_id,applicant_user_id,apply_mode,status,payload_json,applicant_snapshot_json,revision_no,submitted_at)
+      VALUES ($1,$2,$3,$4,'team','submitted',$5,$6,1,now())`, ["AWARD" + index, competitionId, version, userId, { selectedSubTrack: "合成赛道" }, applicant]);
+  }
+  await pool.query(`INSERT INTO registration_revision(registration_id,revision_no,action_type,payload_snapshot_json,applicant_snapshot_json,form_version_id)
+    SELECT id,1,'submit',payload_json,applicant_snapshot_json,form_version_id FROM registration WHERE competition_id=$1`, [competitionId]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["请选第二张表"]]), "说明");
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ["姓名", "组号", "学院", "指导老师"], ["合成成员甲", "G1", "合成甲学院", "合成导师甲;合成导师乙"], ["合成成员乙", "", "合成乙学院", ""],
+  ]), "合成名单");
+  const xlsxPath = path.join(storageRoot, "synthetic.xlsx");
+  await writeFile(xlsxPath, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  await writeFile(process.env.TEST_OFFICIAL_AWARDS_BROWSER_FIXTURE!, JSON.stringify({
+    origin, competitionId, xlsxPath, captain: "team-captain@example.invalid", password,
+    admin: "browser-admin@example.invalid", adminPassword: "synthetic-browser-password-99",
+  }), { flag: "wx", mode: 0o600 });
+});
 
 if (process.env.TEST_TEAM_BROWSER_FIXTURE) test("team browser verification fixture", async () => {
   if (!browserDoneFile || !webDirectory) throw new Error("Use the paired disposable browser harness");

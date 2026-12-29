@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, max, ne, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { officialAwardImportBatches as batches, officialAwardImportRows as rows, officialAwardAuditLogs as audits, users, roleAssignments, eventLogs, competitions } from "@/lib/db/schema";
+import { officialAwardImportBatches as batches, officialAwardImportRows as rows, officialAwardAuditLogs as audits, officialAwards as awards, eventLogs, competitions } from "@/lib/db/schema";
+import { authorizeAwardActor, awardMatcher, effectiveOfficialAward, previewAwardResolution } from "./official-awards-repository";
 import type { SessionUser } from "@/lib/auth/session";
 import { awardBatchPreview, OfficialAwardError, type AwardImportInput } from "@/lib/contracts/official-awards";
 import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
@@ -25,10 +26,7 @@ export async function createOfficialAwardImport(args: { actor: SessionUser; inpu
       await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
       await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
       // Lock current authorization through this write, including a revocation while parsing the file.
-      const [user] = await tx.select({ status: users.status }).from(users).where(eq(users.id, actor.id!)).for("share");
-      const grants = await tx.select().from(roleAssignments).where(eq(roleAssignments.userId, actor.id!)).for("share");
-      if (!user || user.status !== "active") throw new OfficialAwardError("AWARD_SCOPE_DENIED", 403, "账号不可用。");
-      assertCanManageOfficialAwards({ id: actor.id, source: actor.source, registrationGrants: grants }, input.competitionId);
+      await authorizeAwardActor(tx, actor, input.competitionId);
       if (!(await tx.select({ id: competitions.id }).from(competitions).where(eq(competitions.id, input.competitionId)).for("key share")).length) throw new OfficialAwardError("COMPETITION_NOT_FOUND", 404, "比赛不存在。");
       const [created] = await tx.insert(batches).values({
         id, competitionId: input.competitionId, sourceKind: input.sourceKind, sourceLabel: input.sourceLabel,
@@ -52,24 +50,66 @@ export async function createOfficialAwardImport(args: { actor: SessionUser; inpu
     });
 }
 
-export async function getOfficialAwardImportPreview(actor: SessionUser, batchId: string, cursor = 0, limit = 50) {
+export async function listAwardProgress(actor: SessionUser, ids: string[], draftsFor?: string, page = 1) {
+  return getDb().transaction(async tx => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '10s'`);
+    const current = await authorizeAwardActor(tx, actor, ids[0]);
+    const grantIds = ids.map(id => assertCanManageOfficialAwards(current, id).id);
+    if (draftsFor && !ids.includes(draftsFor)) throw new OfficialAwardError("INVALID_INPUT", 400, "草稿必须属于本页比赛。");
+    const events = await tx.select({ id: competitions.id, competitionYear: competitions.competitionYear }).from(competitions).where(inArray(competitions.id, ids));
+    const confirmed = await tx.select({ id: awards.competitionId, total: count() }).from(awards)
+      .where(and(inArray(awards.competitionId, ids), effectiveOfficialAward)).groupBy(awards.competitionId);
+    const recent = await tx.select({ id: batches.competitionId, lastImport: max(batches.createdAt) }).from(batches)
+      .where(inArray(batches.competitionId, ids)).groupBy(batches.competitionId);
+    const open = inArray(batches.status, ["draft", "partially_confirmed"]);
+    const pending = await tx.select({ id: batches.competitionId, total: count() }).from(batches).innerJoin(rows, eq(rows.batchId, batches.id))
+      .where(and(inArray(batches.competitionId, ids), open, notInArray(rows.rowStatus, ["ignored", "confirmed"]))).groupBy(batches.competitionId);
+    const drafts = draftsFor ? await tx.select({ batchId: batches.id, sourceLabel: batches.sourceLabel, createdAt: batches.createdAt }).from(batches)
+      .where(and(eq(batches.competitionId, draftsFor), open)).orderBy(desc(batches.createdAt), desc(batches.id)).offset((page - 1) * 10).limit(11) : [];
+    await tx.insert(eventLogs).values({ userId: actor.id!, eventType: "admin.official_awards.progress", targetType: "official_awards",
+      sourcePage: "/api/admin/official-awards/competitions", metadataJson: { grantIds: [...new Set(grantIds)], ids, draftsFor, page, requestId: randomUUID() } });
+    return {
+      items: events.map(event => ({ ...event, confirmed: confirmed.find(item => item.id === event.id)?.total ?? 0,
+        pending: pending.find(item => item.id === event.id)?.total ?? 0, lastImport: recent.find(item => item.id === event.id)?.lastImport ?? null })),
+      drafts: drafts.slice(0, 10), hasMore: drafts.length > 10,
+    };
+  }, { isolationLevel: "repeatable read" });
+}
+
+export async function previewAwardSource(actor: SessionUser, competitionId: string, sourceSha256: string, total: number, cursor: number) {
+  return getDb().transaction(async tx => {
+    const current = await authorizeAwardActor(tx, actor, competitionId);
+    const grant = assertCanManageOfficialAwards(current, competitionId);
+    if (!(await tx.select({ id: competitions.id }).from(competitions).where(eq(competitions.id, competitionId))).length) throw new OfficialAwardError("COMPETITION_NOT_FOUND", 404, "比赛不存在。");
+    const matches = await tx.select({ id: batches.id }).from(batches).where(and(eq(batches.competitionId, competitionId), eq(batches.sourceSha256, sourceSha256)))
+      .orderBy(asc(batches.createdAt), asc(batches.id)).limit(20);
+    await tx.insert(eventLogs).values({ userId: actor.id!, eventType: "admin.official_awards.source_previewed", targetType: "competition", targetId: competitionId,
+      sourcePage: "/api/admin/official-awards/imports/preview", metadataJson: { grantId: grant.id, requestId: randomUUID(), total, cursor } });
+    return matches.map(b => b.id);
+  });
+}
+
+export async function getOfficialAwardImportPreview(actor: SessionUser, batchId: string, cursor = 0, limit = 50, withMatches = false) {
   const db = getDb();
   return db.transaction(async tx => {
     const [batch] = await tx.select().from(batches).where(eq(batches.id, batchId)).for("share");
     if (!batch) throw new OfficialAwardError("BATCH_NOT_FOUND", 404, "批次不存在。");
-    const grant = assertCanManageOfficialAwards(actor, batch.competitionId); // only writers may preview official source
-    const allRows = await tx.select({ id: rows.id, rowNo: rows.rowNo, version: rows.version, rowStatus: rows.rowStatus, groupKey: rows.groupKey, parsedJson: rows.parsedJson }).from(rows).where(eq(rows.batchId, batchId)).orderBy(asc(rows.rowNo));
-    const counts: Record<string, number> = { total: allRows.length, pending: 0, suggested: 0, ambiguous: 0, unmatched: 0, ready: 0, confirmed: 0, ignored: 0 };
-    for (const row of allRows) counts[row.rowStatus] = (counts[row.rowStatus] ?? 0) + 1;
-    const page = allRows.filter(r => r.rowNo > cursor).slice(0, limit);
+    const current = await authorizeAwardActor(tx, actor, batch.competitionId);
+    const grant = assertCanManageOfficialAwards(current, batch.competitionId);
+    const statuses = await tx.select({ status: rows.rowStatus, total: count() }).from(rows).where(eq(rows.batchId, batchId)).groupBy(rows.rowStatus);
+    const counts: Record<string, number> = { total: 0, pending: 0, suggested: 0, ambiguous: 0, unmatched: 0, ready: 0, confirmed: 0, ignored: 0 };
+    for (const row of statuses) { counts[row.status] = row.total; counts.total += row.total; }
+    const results = await tx.select().from(rows).where(and(eq(rows.batchId, batchId), gt(rows.rowNo, cursor))).orderBy(asc(rows.rowNo)).limit(limit + 1);
+    const page = results.slice(0, limit);
+    const match = withMatches && page.some(row => row.rowStatus === "pending") ? await awardMatcher(tx, batch.competitionId) : undefined;
     const duplicateBatchIds = batch.sourceSha256 ? (await tx.select({ id: batches.id }).from(batches).where(and(eq(batches.competitionId, batch.competitionId), eq(batches.sourceSha256, batch.sourceSha256), ne(batches.id, batchId))).orderBy(asc(batches.createdAt), asc(batches.id)).limit(20)).map(b => b.id) : [];
     const preview = awardBatchPreview.parse({
       batchId: batch.id, competitionId: batch.competitionId, version: batch.version, sourceKind: batch.sourceKind, sourceLabel: batch.sourceLabel, rowLayout: batch.rowLayout, status: batch.status,
       counts, rows: page.map(row => {
         const parsed = row.parsedJson as { fields: object; errors: string[]; warnings: string[] };
-        return { rowId: row.id, rowNo: row.rowNo, rowStatus: row.rowStatus, version: row.version, groupKey: row.groupKey, fields: parsed.fields, errors: parsed.errors, warnings: parsed.warnings };
+        return { rowId: row.id, rowNo: row.rowNo, rowStatus: row.rowStatus, version: row.version, groupKey: row.groupKey, fields: parsed.fields, ...previewAwardResolution(row, match), errors: parsed.errors, warnings: parsed.warnings };
       }),
-      nextCursor: allRows.some(r => r.rowNo > (page[page.length - 1]?.rowNo ?? cursor)) ? page[page.length - 1]?.rowNo ?? null : null,
+      nextCursor: results.length > limit ? page[page.length - 1].rowNo : null,
       duplicateBatchIds,
     });
     // Named read audit persists before any DTO leaves the transaction. Failure returns no PII.

@@ -105,7 +105,8 @@ export function inspectAwardArchive(bytes: Buffer, kind: "xlsx" | "docx") {
   return entries;
 }
 
-async function readWorkbook(bytes: Buffer, input: AwardImportInput): Promise<{ cells: string[]; raw: string; rowNo: number }[]> {
+type SourceInfo = { sheets: string[]; sheet: string | null; columns: string[]; columnMapping: NonNullable<AwardImportInput["columnMapping"]>; total: number };
+async function readWorkbook(bytes: Buffer, input: AwardImportInput, info?: SourceInfo): Promise<{ cells: string[]; raw: string; rowNo: number }[]> {
   inspectAwardArchive(bytes, "xlsx");
   // A real worker deadline bounds the existing XLSX parser, including shared-string/range expansion.
   const modulePath = createRequire(path.join(process.cwd(), "package.json")).resolve("xlsx");
@@ -115,7 +116,6 @@ async function readWorkbook(bytes: Buffer, input: AwardImportInput): Promise<{ c
       try {
         const X = require(d.modulePath);
         const book = X.read(Buffer.from(d.bytes), { type: 'buffer', cellFormula: true, cellHTML: false, cellDates: false, cellNF: true, dense: false });
-        if (!d.sheet && book.SheetNames.length !== 1) throw Error('SHEET_REQUIRED');
         if (book.SheetNames.length > 20) throw Error('CELL_LIMIT');
         let cells = 0;
         for (const sheet of Object.values(book.Sheets)) {
@@ -127,24 +127,34 @@ async function readWorkbook(bytes: Buffer, input: AwardImportInput): Promise<{ c
             if (c.t === 'n' && c.z && c.z !== 'General') throw Error('FORMATTED_NUMBER');
           }
         }
-        const sheet = book.Sheets[d.sheet || book.SheetNames[0]];
-        if (!sheet) throw Error('SHEET_REQUIRED');
-        const range = X.utils.decode_range(sheet['!ref'] || 'A1');
-        if (range.e.r >= d.rowLimit + 100 || range.e.c >= 32) throw Error('CELL_LIMIT');
-        const rows = [];
-        for (let r = 0; r <= range.e.r; r++) {
-          const row = [];
-          for (let c = 0; c <= range.e.c; c++) {
-            const v = sheet[X.utils.encode_cell({r,c})];
-            row.push(v == null ? '' : v.t === 'n' ? String(v.v) : String(v.v ?? ''));
+        if (!d.sheet && book.SheetNames.length > 1 && d.preview) {
+          parentPort.postMessage({ sheets: book.SheetNames, sheet: null, rows: [] });
+        } else {
+          const name = d.sheet || (book.SheetNames.length === 1 && book.SheetNames[0]);
+          if (!book.SheetNames.includes(name)) throw Error('SHEET_REQUIRED');
+          const sheet = book.Sheets[name];
+          const range = X.utils.decode_range(sheet['!ref'] || 'A1');
+          if (range.e.r >= d.rowLimit + 100 || range.e.c >= 32) throw Error('CELL_LIMIT');
+          const rows = [];
+          for (let r = 0; r <= range.e.r; r++) {
+            const row = [];
+            for (let c = 0; c <= range.e.c; c++) {
+              const v = sheet[X.utils.encode_cell({r,c})];
+              row.push(v == null ? '' : v.t === 'n' ? String(v.v) : String(v.v ?? ''));
+            }
+            rows.push({ cells: row, raw: JSON.stringify(row), rowNo: r + 1 });
           }
-          rows.push({ cells: row, raw: JSON.stringify(row), rowNo: r + 1 });
+          parentPort.postMessage({ rows, sheets: book.SheetNames, sheet: name });
         }
-        parentPort.postMessage({ rows });
       } catch (e) { parentPort.postMessage({ error: String(e.message) }); }
-    `, { eval: true, workerData: { bytes, modulePath, sheet: input.sheet, rowLimit: L.rows, cellLimit: L.cells }, resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 32 } });
+    `, { eval: true, workerData: { bytes, modulePath, preview: Boolean(info), sheet: input.sheet, rowLimit: L.rows, cellLimit: L.cells }, resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 32 } });
     const timer = setTimeout(() => { void worker.terminate(); reject(new OfficialAwardError("PARSER_TIMEOUT", 413, "工作簿处理超时。")); }, L.parseMs);
-    worker.once("message", result => { clearTimeout(timer); void worker.terminate(); if (result.error) reject(new OfficialAwardError(["SHEET_REQUIRED", "CELL_LIMIT", "UNSAFE_CELL", "FORMATTED_NUMBER"].includes(result.error) ? result.error : "INVALID_XLSX", result.error === "CELL_LIMIT" ? 413 : 422, "工作簿格式、工作表或单元格不合法。")); else resolve(result.rows); });
+    worker.once("message", result => {
+      clearTimeout(timer); void worker.terminate();
+      if (result.error) return reject(new OfficialAwardError(["SHEET_REQUIRED", "CELL_LIMIT", "UNSAFE_CELL", "FORMATTED_NUMBER"].includes(result.error) ? result.error : "INVALID_XLSX", result.error === "CELL_LIMIT" ? 413 : 422, "工作簿格式、工作表或单元格不合法。"));
+      if (info) { info.sheets = result.sheets; info.sheet = result.sheet; }
+      resolve(result.rows);
+    });
     worker.once("error", () => { clearTimeout(timer); reject(new OfficialAwardError("INVALID_XLSX", 422, "工作簿无法安全解析。")); });
     worker.once("exit", code => { if (code) { clearTimeout(timer); reject(new OfficialAwardError("INVALID_XLSX", 422, "工作簿处理失败。")); } });
   });
@@ -179,13 +189,25 @@ export async function validateAwardFile(file: File, input: AwardImportInput) {
   return bytes;
 }
 
-export async function parseOfficialAwardImport(input: AwardImportInput, bytes?: Buffer): Promise<ImportRow[]> {
+export async function previewOfficialAwardImport(input: AwardImportInput, bytes: Buffer | undefined, cursor: number) {
+  const info: SourceInfo = { sheets: [], sheet: null, columns: [], columnMapping: [], total: 0 };
+  const parsed = await parseOfficialAwardImport(input, bytes, info);
+  const remaining = parsed.filter(row => row.rowNo > cursor);
+  const rows = remaining.slice(0, L.pageSize).map(({ rowNo, fields, errors, warnings }) => ({ rowNo, fields: redactedAwardFields(fields), errors, warnings }));
+  return { ...info, total: parsed.length || info.total, rows, nextCursor: remaining.length > rows.length ? rows[rows.length - 1].rowNo : null };
+}
+
+export async function parseOfficialAwardImport(input: AwardImportInput, bytes?: Buffer, info?: SourceInfo): Promise<ImportRow[]> {
   let source: { cells: string[]; raw: string; rowNo: number }[] = [];
   let mappings = input.columnMapping;
   if (input.sourceKind === "manual") {
     return finishRows(input.rows!.map((fields, i) => ({ rowNo: i + 1, raw: JSON.stringify(fields), fields, groupKey: fields.groupKey ?? null, errors: [], warnings: [] })), input);
   }
-  if (input.sourceKind === "xlsx") { if (!bytes) return invalid(); source = await readWorkbook(bytes, input); }
+  if (input.sourceKind === "xlsx") {
+    if (!bytes) return invalid();
+    source = await readWorkbook(bytes, input, info);
+    if (info && !info.sheet) return [];
+  }
   else {
     let text = input.text!;
     if (input.sourceKind === "csv") {
@@ -197,14 +219,28 @@ export async function parseOfficialAwardImport(input: AwardImportInput, bytes?: 
     if (["paste", "reference"].includes(input.sourceKind) && !mappings && source.every(row => row.cells.length === 1)) mappings = [{ column: 0, field: "official_name" }];
   }
   const usesHeader = input.hasHeader && (["csv", "xlsx"].includes(input.sourceKind) || (source[0]?.cells.length ?? 0) > 1);
+  if (info) {
+    info.total = source.length - (usesHeader ? input.headerRow : 0);
+    if (info.total > L.rows) invalid("ROW_LIMIT", 413);
+    if (info.total <= 0) invalid("EMPTY_IMPORT");
+    info.columns = Array.from({ length: Math.max(...source.map(row => row.cells.length)) }, (_, i) => `第 ${i + 1} 列`);
+    info.columnMapping = mappings ?? [];
+    if (!usesHeader && !mappings) return [];
+  }
   if (!mappings && !usesHeader) invalid("MAPPING_REQUIRED");
   if (usesHeader) {
     const header = source[input.headerRow - 1];
     if (!header) invalid("HEADER_REQUIRED");
     const normalized = header.cells.map(c => c.normalize("NFC").trim());
-    if (new Set(normalized).size !== normalized.length || normalized.some(c => !c)) invalid("DUPLICATE_HEADER");
+    if (info) info.columns = info.columns.map((label, i) => normalized[i]?.slice(0, 100).replace(/\d{5,}/g, "***") || label);
+    if (info && !mappings) {
+      const fields = normalized.map(c => Object.prototype.hasOwnProperty.call(chinese, c) ? chinese[c] : awardFields.find(field => field === c));
+      info.columnMapping = fields.flatMap((field, column) => field && fields.indexOf(field) === fields.lastIndexOf(field) ? [{ column, field }] : []);
+      if (info.columnMapping.length !== normalized.length || !info.columnMapping.some(m => m.field === "official_name" || m.field === "recipients")) return [];
+    }
+    if (!mappings && (new Set(normalized).size !== normalized.length || normalized.some(c => !c))) invalid("DUPLICATE_HEADER");
     if (!mappings) {
-      mappings = normalized.map((c, column) => ({ column, field: chinese[c] ?? (awardFields.includes(c as AwardField) ? c as AwardField : invalid("UNKNOWN_COLUMN")) }));
+      mappings = normalized.map((c, column) => ({ column, field: Object.prototype.hasOwnProperty.call(chinese, c) ? chinese[c] : awardFields.find(field => field === c) ?? invalid("UNKNOWN_COLUMN") }));
       if (new Set(mappings.map(m => m.field)).size !== mappings.length) invalid("DUPLICATE_HEADER");
     }
     source = source.slice(input.headerRow);
