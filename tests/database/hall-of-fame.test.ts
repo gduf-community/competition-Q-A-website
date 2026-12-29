@@ -16,7 +16,7 @@ import {
 } from "@/server/repositories/hall-of-fame-repository";
 import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
 import { HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
-import { addHallOfFameMilestone, editHallOfFameAdmin } from "@/server/services/hall-of-fame-management-service";
+import { addHallOfFameMilestone, changeHallInvitation, editHallOfFameAdmin, getHallOfFameAdmin, listHallOfFameAdmin, withdrawUnpublishedHallEntry } from "@/server/services/hall-of-fame-management-service";
 
 // 与既有 DB harness 一样，只接受 loopback 的可丢弃 *_test 库。
 const rawUrl = process.env.TEST_DATABASE_URL;
@@ -232,6 +232,88 @@ test("admin invitation persists member number, supports revision-checked edits a
   const cleared = await editHallOfFameAdmin(created.id, actorId, { memberNumber: null }, edited.revision);
   assert.equal(cleared.memberNumber, null);
   assert.equal((await getOneAdmin(created.id))?.memberNumber, null);
+});
+
+test("invitation correction, withdrawal and reissue are scoped, atomic and versioned", async () => {
+  const admin = await createUser("邀请管理员");
+  const userId = await createUser("纠错成员");
+  const invitation = { userId, level: 3 as const, memberStatus: "serving" as const,
+    achievementYear: 2024, eventYear: 2025, inductionReason: "原入选理由" };
+  const { id } = await createHallOfFameEntry(invitation, admin);
+  const correct = { action: "correctLevel" as const, expectedRevision: 0, toLevel: 1 as const };
+  const reissue = { action: "reinvite" as const, expectedRevision: 2,
+    invitation: { ...invitation, level: 2 as const, memberStatus: "honorary" as const, inductionReason: "重新入选" } };
+  const read = () => getHallOfFameAdmin(id, true);
+  assert.equal((await read())?.canCorrectLevel, true);
+  await assert.rejects(changeHallInvitation(id, admin, { ...correct, toLevel: 3 }), /不同/);
+  await changeHallInvitation(id, admin, correct);
+  await assert.rejects(changeHallInvitation(id, admin, correct), /记录已变化/);
+  const fixed = await read();
+  assert.equal(fixed?.level, 1);
+  assert.equal(fixed?.status, "invited");
+  assert.deepEqual(fixed?.milestones?.map(m => [m.toLevel, m.reason, m.eventYear]), [[1, "原入选理由", 2025]]);
+  await query("UPDATE hall_of_fame_entry SET status = 'candidate', public_consent_at = now() WHERE id = $1", [id]);
+  await query(`INSERT INTO hall_of_fame_photo_request (entry_id,applicant_id,photo_key,status,expected_revision)
+    VALUES ($1,$2,'old.jpg','approved',1), ($1,$2,'pending.jpg','pending',1)`, [id, userId]);
+  await withdrawUnpublishedHallEntry({ id, expectedRevision: 1 }, admin);
+  assert.equal((await read())?.canReinvite, true);
+  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status <> 'withdrawn'", [id])).rowCount, 0);
+  assert.equal((await listHallOfFameAdmin({ status: "hidden" })).find(e => e.id === id)?.canReinvite, true);
+  await assert.rejects(changeHallInvitation(id, admin, { ...correct, expectedRevision: 2 }), /仅可纠正/);
+  await assert.rejects(changeHallInvitation(id, admin, { ...reissue, invitation: { ...invitation, userId: admin } }), /原有效账号/);
+  const results = await Promise.allSettled([changeHallInvitation(id, admin, reissue), changeHallInvitation(id, admin, reissue)]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const sent = await read();
+  assert.equal(sent?.status, "invited");
+  assert.equal(sent?.level, 2);
+  assert.equal(sent?.memberStatus, "honorary");
+  assert.equal(sent?.publicConsentAt, null);
+  assert.equal(sent?.photoReviewStatus, "unsubmitted");
+  assert.equal(sent?.revision, 3);
+  assert.deepEqual(sent?.milestones?.map(m => m.reason), ["重新入选"]);
+  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status <> 'withdrawn'", [id])).rowCount, 0);
+  assert.equal((await query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1 AND action IN ('correct_level','reinvite')", [id])).rowCount, 2);
+  await withdrawUnpublishedHallEntry({ userId }, userId);
+  assert.equal((await read())?.canReinvite, false);
+  await assert.rejects(changeHallInvitation(id, admin, { ...reissue, expectedRevision: 4 }), /原有效账号/);
+});
+
+test("stale promotion and correction preserve both year pairs and do not duplicate history", async () => {
+  const admin = await createUser("调级管理员");
+  const userId = await createUser("履历核对成员");
+  const { id } = await createHallOfFameEntry({
+    userId, level: 2, memberStatus: "serving", achievementYear: 2023, eventYear: 2024, inductionReason: "省赛一等奖",
+  }, admin);
+  const read = () => getHallOfFameAdmin(id, true);
+  const original = await read();
+  const correction = { action: "correctLevel", toLevel: 3, expectedRevision: 0 } as const;
+  const promotion = {
+    eventType: "promoted", fromLevel: 2, toLevel: 1, expectedRevision: 0,
+    achievementYear: 2025, eventYear: 2026, reason: "全国竞赛一等奖",
+  } as const;
+
+  await changeHallInvitation(id, admin, correction);
+  await assert.rejects(addHallOfFameMilestone(id, admin, promotion), { code: "VERSION_CONFLICT" });
+  const corrected = await read();
+  assert.equal(corrected?.revision, 1);
+  assert.equal(corrected?.level, 3);
+  assert.deepEqual(corrected?.milestones, [{ ...original?.milestones?.[0], toLevel: 3 }]);
+
+  await addHallOfFameMilestone(id, admin, { ...promotion, fromLevel: 3, expectedRevision: 1 });
+  await assert.rejects(changeHallInvitation(id, admin, { ...correction, toLevel: 2, expectedRevision: 1 }), { code: "VERSION_CONFLICT" });
+  await assert.rejects(changeHallInvitation(id, admin, { ...correction, toLevel: 2, expectedRevision: 2 }), { code: "INVALID_STATE" });
+  const saved = await read();
+  assert.equal(saved?.revision, 2);
+  assert.equal(saved?.level, 1);
+  assert.equal(saved?.canCorrectLevel, false);
+  assert.equal(saved?.status, "invited");
+  assert.equal(saved?.memberStatus, "serving");
+  assert.deepEqual(saved?.milestones?.map(m => [
+    m.eventType, m.fromLevel, m.toLevel, m.achievementYear, m.eventYear, m.reason,
+  ]), [
+    ["inducted", null, 3, 2023, 2024, "省赛一等奖"],
+    ["promoted", 3, 1, 2025, 2026, "全国竞赛一等奖"],
+  ]);
 });
 
 async function entryIdForUser(userId: string) {

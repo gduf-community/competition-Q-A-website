@@ -305,7 +305,23 @@ export type HallOfFameMilestoneCreateRequest = z.infer<
 // 管理端 DTO
 // ---------------------------------------------------------------------------
 
+export const hallInvitationChangeSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("correctLevel"),
+    expectedRevision: hallOfFameRevisionSchema,
+    toLevel: hallOfFameLevelSchema,
+  }),
+  z.strictObject({
+    action: z.literal("reinvite"),
+    expectedRevision: hallOfFameRevisionSchema,
+    invitation: hallOfFameInviteRequestSchema.refine(value => z.uuid().safeParse(value.userId).success, { message: "邀请对象无效。" }),
+  }),
+]);
+export type HallInvitationChange = z.infer<typeof hallInvitationChangeSchema>;
+
 const adminHallOfFameEntryBaseSchema = z.strictObject({
+  canReinvite: z.boolean().optional(),
+  canCorrectLevel: z.boolean().optional(),
   id: z.string(),
   userId: z.string(),
   userName: z.string(),

@@ -1,5 +1,5 @@
 import { readBoundedBody } from "@/lib/security/bounded-body";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import type {
   AdminHallOfFameEntry,
@@ -61,7 +61,7 @@ export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry
     db.query.hallOfFameMilestones.findFirst({
       where: and(eq(hallOfFameMilestones.entryId, row.id), eq(hallOfFameMilestones.eventType, "inducted")),
       columns: { achievementYear: true, eventYear: true, reason: true },
-      orderBy: [asc(hallOfFameMilestones.eventYear), asc(hallOfFameMilestones.createdAt), asc(hallOfFameMilestones.id)],
+      orderBy: [desc(hallOfFameMilestones.createdAt), desc(hallOfFameMilestones.id)],
     }),
     db.query.hallOfFamePhotoRequests.findFirst({
       where: eq(hallOfFamePhotoRequests.entryId, row.id),

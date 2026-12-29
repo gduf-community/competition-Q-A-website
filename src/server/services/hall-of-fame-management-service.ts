@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import type {
   AdminHallOfFameEntry,
+  HallInvitationChange,
   HallOfFameAdminUpdateRequest,
   HallOfFameMilestoneCreateRequest,
 } from "@/lib/contracts/hall-of-fame";
 import { getAllowedPromotionTargets } from "@/lib/constants/hall-of-fame";
-import { getDb } from "@/lib/db/client";
+import { getDb, type Database } from "@/lib/db/client";
 import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, hallOfFamePhotoRequests, users } from "@/lib/db/schema";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
@@ -75,9 +76,92 @@ function auditState(entry: Entry) {
   return { status: entry.status, level: entry.level, memberStatus: entry.memberStatus, revision: entry.revision };
 }
 
+// Only a withdrawal by an administrator can be reversed. An archive or a
+// member's own withdrawal must stay hidden, including for legacy audit rows.
+const entry = hallOfFameEntries;
+const audit = hallOfFameAuditLogs;
+const milestone = hallOfFameMilestones;
+const invitationActions = {
+  canReinvite: sql<boolean>`${users.status} = 'active' and ${entry.status} = 'hidden' and ${entry.portraitKey} is null
+    and exists (select 1 from ${audit} where ${audit.entryId} = ${entry.id}
+      and ${audit.action} = 'withdraw'
+      and ${audit.after}->>'revision' = ${entry.revision}::text
+      and coalesce((${audit.after}->>'byAdmin')::boolean, ${audit.actorId} <> ${entry.userId}))`,
+  canCorrectLevel: sql<boolean>`${entry.status} in ('invited', 'candidate') and ${entry.level} is not null
+    and coalesce((select ${milestone.eventType} = 'inducted' and ${milestone.toLevel} = ${entry.level}
+      from ${milestone} where ${milestone.entryId} = ${entry.id}
+      order by ${milestone.createdAt} desc, ${milestone.id} desc limit 1), false)`,
+};
+
+async function retireInvitationPhotos(tx: Pick<Database, "update">, id: string) {
+  await tx.update(hallOfFamePhotoRequests).set({ status: "withdrawn" }).where(and(
+    eq(hallOfFamePhotoRequests.entryId, id), inArray(hallOfFamePhotoRequests.status, ["pending", "approved"]),
+  ));
+}
+
+export async function changeHallInvitation(id: string, actorId: string, change: HallInvitationChange) {
+  return getDb().transaction(async tx => {
+    const invite = change.action === "reinvite" ? change.invitation : null;
+    const [account] = invite ? await tx.select({
+      id: users.id, name: users.name, grade: users.grade, college: users.college, major: users.major,
+    }).from(users)
+      .where(and(eq(users.id, invite.userId), eq(users.status, "active"))).for("share") : [];
+    const [current] = await tx.select().from(entry).where(eq(entry.id, id)).for("update");
+    if (!current) throw new HallEnrollmentError("NOT_FOUND", "条目不存在。");
+    if (change.expectedRevision !== current.revision) throw conflict();
+    // Keep the same joined projection as list/detail so correlated columns stay qualified.
+    const [allowed] = await tx.select(invitationActions).from(entry)
+      .innerJoin(users, eq(users.id, entry.userId)).where(eq(entry.id, id));
+    const [latest] = await tx.select().from(milestone).where(eq(milestone.entryId, id))
+      .orderBy(desc(milestone.createdAt), desc(milestone.id)).limit(1);
+    const revision = current.revision + 1;
+    const before = { ...auditState(current), invitation: latest?.eventType === "inducted" ? {
+      achievementYear: latest.achievementYear, eventYear: latest.eventYear, reason: latest.reason,
+    } : null };
+    if (change.action === "correctLevel") {
+      if (!allowed.canCorrectLevel || latest?.eventType !== "inducted") {
+        throw blocked("仅可纠正尚未公开且没有后续调级的入选等级。");
+      }
+      if (change.toLevel === current.level) throw blocked("请选择不同的等级。");
+      await tx.update(milestone).set({ toLevel: change.toLevel }).where(eq(milestone.id, latest.id));
+      await tx.update(entry).set({ level: change.toLevel, revision, updatedAt: new Date() }).where(eq(entry.id, id));
+      await tx.insert(audit).values({
+        entryId: id, entryUserId: current.userId, actorId, action: "correct_level", before,
+        after: { ...auditState(current), level: change.toLevel, revision },
+      });
+      return;
+    }
+    if (!allowed.canReinvite || !account || !invite || account.id !== current.userId) {
+      throw blocked("仅可向管理员已撤回邀请的原有效账号重新发送邀请。");
+    }
+    const reason = sanitizePlainText(invite.inductionReason).trim();
+    if (!reason) throw new HallEnrollmentError("INVALID_INPUT", "请填写有效的入选理由。");
+    // Never reuse a previous round's approval or consent, including legacy withdrawals.
+    await retireInvitationPhotos(tx, id);
+    const [updated] = await tx.update(entry).set({
+      status: "invited", revision, updatedAt: new Date(), level: invite.level, memberStatus: invite.memberStatus,
+      displayName: account.name, displayGrade: account.grade, displayCollege: account.college, displayMajor: account.major,
+      publicConsentAt: null, pendingPortraitKey: null, pendingPortraitThumbKey: null, bio: "",
+      memberNumber: invite.memberNumber ?? null,
+      tag: sanitizePlainText(invite.tag ?? "", { allowNewline: false }).trim(),
+      awardProject: sanitizePlainText(invite.awardProject ?? "", { allowNewline: false }).trim() || null,
+    }).where(eq(entry.id, id)).returning();
+    const induction = { toLevel: invite.level, achievementYear: invite.achievementYear,
+      eventYear: invite.eventYear, reason, createdBy: actorId };
+    if (latest?.eventType === "inducted") {
+      await tx.update(milestone).set(induction).where(eq(milestone.id, latest.id));
+    } else {
+      await tx.insert(milestone).values({ ...induction, entryId: id, eventType: "inducted" });
+    }
+    await tx.insert(audit).values({
+      entryId: id, entryUserId: current.userId, actorId, action: "reinvite", before, after: auditState(updated),
+    });
+  });
+}
+
 export async function listHallOfFameAdmin(filters: AdminFilters) {
   const db = getDb();
-  const rows = await db.select({ entry: hallOfFameEntries, userName: users.name, college: users.college })
+  const rows = await db.select({ ...invitationActions, entry: hallOfFameEntries, userName: users.name, college: users.college })
     .from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
     .where(and(
       filters.level != null ? eq(hallOfFameEntries.level, filters.level) : undefined,
@@ -100,15 +184,17 @@ export async function listHallOfFameAdmin(filters: AdminFilters) {
     }
   }
 
-  return rows.map(({ entry, userName, college }) => toAdminEntry(entry, { userName, college }, undefined, {
-    latest: latestByEntry.get(entry.id),
-    approved: approvedByEntry.get(entry.id),
+  return rows.map(({ entry, userName, college, canReinvite, canCorrectLevel }) => ({
+    canReinvite, canCorrectLevel, ...toAdminEntry(entry, { userName, college }, undefined, {
+      latest: latestByEntry.get(entry.id),
+      approved: approvedByEntry.get(entry.id),
+    }),
   }));
 }
 
 export async function getHallOfFameAdmin(id: string, canManage: boolean) {
   const db = getDb();
-  const [row] = await db.select({ entry: hallOfFameEntries, userName: users.name, college: users.college })
+  const [row] = await db.select({ ...invitationActions, entry: hallOfFameEntries, userName: users.name, college: users.college })
     .from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId)).where(eq(hallOfFameEntries.id, id));
   if (!row) return null;
   const history = await db.select().from(hallOfFameMilestones).where(eq(hallOfFameMilestones.entryId, id))
@@ -128,7 +214,7 @@ export async function getHallOfFameAdmin(id: string, canManage: boolean) {
   if (canManage && pending) {
     data.pendingPortraitUrl = buildUploadPublicUrlFromKey(pending);
   }
-  return data;
+  return { ...data, canReinvite: row.canReinvite, canCorrectLevel: row.canCorrectLevel };
 }
 
 export async function editHallOfFameAdmin(id: string, actorId: string, input: EditorInput, expectedRevision?: number) {
@@ -195,6 +281,7 @@ export async function withdrawUnpublishedHallEntry(target: { id: string; expecte
     if (entry.status === "active" || entry.portraitKey) {
       throw blocked("该成员已公开，请使用隐藏或归档流程。");
     }
+    await retireInvitationPhotos(tx, entry.id);
     const removedKeys = [entry.pendingPortraitKey, entry.pendingPortraitThumbKey]
       .filter((key): key is string => Boolean(key));
     // The audit log is immutable and retains an entry_id FK. Deleting even a
@@ -207,7 +294,7 @@ export async function withdrawUnpublishedHallEntry(target: { id: string; expecte
     }).where(eq(hallOfFameEntries.id, entry.id));
     await tx.insert(hallOfFameAuditLogs).values({
       entryId: entry.id, entryUserId: entry.userId, actorId, action: "withdraw",
-      before: auditState(entry), after: { status: "hidden", revision: entry.revision + 1 },
+      before: auditState(entry), after: { status: "hidden", revision: entry.revision + 1, byAdmin },
     });
     return { pendingKeys: removedKeys, result: undefined };
   });

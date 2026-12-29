@@ -29,6 +29,7 @@ const policyPath = ".github/security-policy.json";
 // when a rejecting guard consumes it, never merely because the call is reachable.
 const guardedRolePredicates = new Set([
   "src/lib/auth/authorization.ts#isAdminRole",
+  "src/lib/auth/authorization.ts#isSuperAdminRole",
   "src/lib/auth/authorization.ts#canAccessDashboard",
   "src/lib/auth/authorization.ts#canReadPrivateUserUploads",
   "src/lib/auth/authorization.ts#canManageUserRoles",
@@ -159,6 +160,9 @@ const mechanismControls = new Map([
   ["src/server/services/participation-service.ts#auditParticipationDisclosure", ["audit"]],
   ["src/server/services/participation-service.ts#participationRequest", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
   ["src/lib/admin/participation-query.ts#parseParticipationQuery", ["schema"]],
+  ["src/lib/contracts/hall-of-fame.ts#hallInvitationChangeSchema", ["schema"]],
+  ["src/server/services/hall-of-fame-enrollment-service.ts#readEnrollmentJson", ["bodyLimit"]],
+  ["src/server/services/hall-of-fame-management-service.ts#changeHallInvitation", ["stateMachine", "audit"]],
   // Team commands parse strict inputs, check the locked object, and append their action in the same transaction.
   ...["createTeam", "commandTeam", "reviewTeamApplication"].map(symbol =>
     [`src/server/repositories/team-repository.ts#${symbol}`, ["schema", "authorization", "stateMachine", "audit"]]),

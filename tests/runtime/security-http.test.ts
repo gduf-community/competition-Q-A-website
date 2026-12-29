@@ -761,6 +761,25 @@ test("hall of fame 192 concurrent edits and withdrawal preserve current records 
     ...induction, eventType: "promoted", fromLevel: 2, toLevel: 1, expectedRevision: 2,
   })).status, 409);
 
+  const reinvite = { action: "reinvite", expectedRevision: 2, invitation: {
+    userId: pendingUser.id, level: 3, memberStatus: "honorary", achievementYear: 2024,
+    eventYear: 2025, inductionReason: "重新核对邀请",
+  } };
+  assert.equal(archived.canReinvite, true);
+  assert.equal((await call(pendingPath, supervisor.cookie, "PUT", reinvite)).status, 403);
+  assert.equal((await call(pendingPath, adminCookie, "PUT", reinvite)).status, 200);
+  assert.equal((await call(pendingPath, adminCookie, "PUT", reinvite)).status, 409);
+  const correction = { action: "correctLevel", toLevel: 1, expectedRevision: 3 };
+  assert.equal((await call(pendingPath, supervisor.cookie, "PUT", correction)).status, 403);
+  assert.equal((await call(pendingPath, adminCookie, "PUT", { ...correction, status: "active" })).status, 400);
+  assert.equal((await call(pendingPath, adminCookie, "PUT", correction)).status, 200);
+  const corrected = (await (await call(pendingPath, adminCookie)).json()).data;
+  assert.equal(corrected.level, 1);
+  assert.equal(corrected.status, "invited");
+  assert.equal(corrected.milestones.length, 3);
+  assert.equal(corrected.milestones.find((m: { reason: string }) => m.reason === "重新核对邀请").toLevel, 1);
+  assert.equal((await (await call("/api/me/hall-of-fame", pendingUser.cookie)).json()).entry.inductionReason, "重新核对邀请");
+
   // Legacy invitation has no milestone, but its append-only audit still references
   // the entry. A hard delete would violate the audit trigger's FK protection.
   const legacyUser = await piiOperator([]);
