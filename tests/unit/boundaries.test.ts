@@ -7,6 +7,8 @@ import { test } from "node:test";
 
 test("API boundary CLI rejects Web implementations and architectural regressions", () => {
   const fixtures: Array<{ files: Record<string, string>; expected: string | null }> = [
+    { files: { "lib/auth/session.ts": 'export const load = () => import("./auth");', "lib/auth/auth.ts": 'export * from "@/lib/auth/session";' }, expected: "runtime dependency cycle" },
+    { files: { "lib/auth/session.ts": 'import "./operator-session"; export type SessionUser = object;', "lib/auth/operator-session.ts": 'import type { SessionUser } from "./session";' }, expected: null },
     { files: { "view.ts": '"use client"; import type { Row } from "./helper";', "helper.ts": 'export type { Row } from "@/server/repositories/rows";', "server/repositories/rows.ts": "export type Row = string;" }, expected: "client graph" },
     { files: { "view.ts": '"use client"; import type { Row } from "@/server/repositories/rows";', "server/repositories/rows.ts": "export type Row = string;" }, expected: "client graph" },
     { files: { "view.ts": '"use client"; import "./helper";', "helper.ts": 'export * from "./lib/db/client";', "lib/db/client.ts": "" }, expected: "client graph" },
