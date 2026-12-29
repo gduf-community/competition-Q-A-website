@@ -16,6 +16,7 @@ export interface SessionUser {
   id?: string;
   name: string;
   email?: string;
+  studentNo?: string | null;
   role: UserRole;
   roles: UserRole[];
   scopedCompetitionIds: string[];
@@ -78,7 +79,7 @@ function getAnonymousSessionUser(): SessionUser {
   };
 }
 
-export async function getSessionUser(options: { requireCurrentAuthorization?: boolean } = {}): Promise<SessionUser> {
+export async function getSessionUser(options: { requireCurrentAuthorization?: boolean; includeStudentNo?: boolean } = {}): Promise<SessionUser> {
   if (options.requireCurrentAuthorization) {
     // Auth.js callbacks mask authorization-store errors as anonymous sessions.
     // For sensitive reads, verify the same Auth.js cookie and read current grants directly.
@@ -90,7 +91,7 @@ export async function getSessionUser(options: { requireCurrentAuthorization?: bo
     const userId = token?.uid ?? token?.sub;
     if (typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return getAnonymousSessionUser();
     if (!isDatabaseConfigured() || isDemoDataEnabled()) throw new Error("Authorization store unavailable.");
-    const current = await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0);
+    const current = await resolveCurrentSessionUser(userId, token?.sessionVersion ?? 0, undefined, options.includeStudentNo);
     return current ? { ...current, sessionExpiresAt: typeof token?.exp === "number" ? token.exp * 1000 : 0 } : getAnonymousSessionUser();
   }
   if (isDemoDataEnabled()) return getAnonymousSessionUser();

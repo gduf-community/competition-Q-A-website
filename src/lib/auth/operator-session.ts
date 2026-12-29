@@ -6,18 +6,18 @@ import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
 import { roleAssignments, users } from "@/lib/db/schema";
-import { resolveStoredEmail } from "@/lib/security/personal-data";
+import { resolveDisplayStudentNo, resolveStoredEmail } from "@/lib/security/personal-data";
 import type { UserRole } from "@/lib/types";
 
 /** Rebuild authorization from persisted active assignments, never from client/JWT role claims. */
-export async function resolveCurrentSessionUser(userId: string, sessionVersion?: unknown, reader?: Pick<ReturnType<typeof getDb>, "select">): Promise<SessionUser | undefined> {
+export async function resolveCurrentSessionUser(userId: string, sessionVersion?: unknown, reader?: Pick<ReturnType<typeof getDb>, "select">, includeStudentNo = false): Promise<SessionUser | undefined> {
   if (sessionVersion !== undefined && !Number.isSafeInteger(sessionVersion)) return undefined;
-  const current = (await resolveCurrentSessionUsers([userId], reader)).get(userId);
+  const current = (await resolveCurrentSessionUsers([userId], reader, includeStudentNo)).get(userId);
   return current && (sessionVersion === undefined || sessionVersion === current.sessionVersion) ? current : undefined;
 }
 
 /** One fresh database snapshot per batch; callers still check each connection's signed version. */
-export async function resolveCurrentSessionUsers(userIds: readonly string[], reader?: Pick<ReturnType<typeof getDb>, "select">): Promise<Map<string, SessionUser>> {
+export async function resolveCurrentSessionUsers(userIds: readonly string[], reader?: Pick<ReturnType<typeof getDb>, "select">, includeStudentNo = false): Promise<Map<string, SessionUser>> {
   const result = new Map<string, SessionUser>();
   if (!userIds.length || isDemoDataEnabled() || !isDatabaseConfigured()) return result;
   const db = reader ?? getDb();
@@ -45,6 +45,7 @@ export async function resolveCurrentSessionUsers(userIds: readonly string[], rea
     const roles: UserRole[] = [...new Set(validAssignments.map((item) => item.role))];
     result.set(user.id, {
       id: user.id, name: user.name, email: resolveStoredEmail(user),
+      ...(includeStudentNo ? { studentNo: resolveDisplayStudentNo(user) } : {}),
       role: pickPrimaryRole(roles), roles: roles.length ? roles : ["student_user"],
       scopedCompetitionIds: [...new Set(validAssignments.filter((item) => item.scopeType === "competition").map((item) => item.competitionId!))],
       scopedClubSlugs: [...new Set(validAssignments.filter((item) => item.scopeType === "club").map((item) => item.clubSlug!))],
