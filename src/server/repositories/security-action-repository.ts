@@ -1,7 +1,6 @@
 import { securityActions, securityActionReceipts, ipWhitelist } from "@/lib/db/schema";
-import { canManageSecurityCenter } from "@/lib/auth/authorization";
 import type { SessionUser } from "@/lib/auth/session";
-import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
+import { resolveSecurityOperator } from "@/server/permissions/security-permissions";
 import { normalizeCidrInput } from "@/lib/security/ip-utils";
 import { invalidateIpWhitelistCache } from "./security-access-policy-repository";
 import type {
@@ -79,8 +78,8 @@ export async function applySecurityAction(input: {
     await tx.execute(sql`set local statement_timeout = '10s'`);
     const [row] = await tx.select().from(securityActions).where(eq(securityActions.id, input.id)).for("update");
     if (!row) throw new SecurityActionExecutionError(404, "动作不存在");
-    const actor = input.actor.id ? await resolveCurrentSessionUser(input.actor.id, input.actor.sessionVersion ?? 0, tx) : undefined;
-    if (!actor || !canManageSecurityCenter(actor) || (input.actor.sessionExpiresAt !== undefined && input.actor.sessionExpiresAt <= Date.now())) {
+    const actor = await resolveSecurityOperator(input.actor, tx);
+    if (!actor) {
       throw new SecurityActionExecutionError(403, "当前会话无权执行安全动作。");
     }
     if (row.actionType !== "allow_ip" || row.targetType !== "ip") {
