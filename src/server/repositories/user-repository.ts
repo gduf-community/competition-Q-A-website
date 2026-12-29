@@ -11,6 +11,7 @@ import { users as mockUsers } from "@/lib/mock-data";
 import {
   hashEmailLookup,
   maskEmail,
+  resolveDisplayStudentNo,
   resolveStoredEmail,
 } from "@/lib/security/personal-data";
 import type { PlatformUser, UserRole } from "@/lib/types";
@@ -45,6 +46,7 @@ export interface AdminUserRecord {
   id: string;
   name: string;
   email: string;
+  studentNo?: string | null;
   college: string;
   status: PlatformUser["status"];
   primaryRole: UserRole;
@@ -167,6 +169,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
         id: item.id,
         name: item.name,
         email: maskEmail(item.email),
+        studentNo: null,
         college: item.college,
         status: item.status,
         primaryRole: normalizedRole,
@@ -193,6 +196,9 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
         email: usersTable.email,
         emailHash: usersTable.emailHash,
         emailCiphertext: usersTable.emailCiphertext,
+        analyticsStudentKind: usersTable.analyticsStudentKind,
+        studentNo: usersTable.studentNo,
+        studentNoCiphertext: usersTable.studentNoCiphertext,
         college: usersTable.college,
         status: usersTable.status,
       })
@@ -296,6 +302,8 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
       id: item.raw.id,
       name: item.raw.name,
       email: item.maskedEmail,
+      // Only the paginated list needs an identifier. Keep it out of command snapshots.
+      ...(options.userIds ? { studentNo: resolveDisplayStudentNo(item.raw) } : {}),
       college: item.raw.college ?? "-",
       status: item.raw.status,
       primaryRole: pickPrimaryRole(item.roleList.map((role) => role.role)),

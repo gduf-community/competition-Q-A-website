@@ -1142,6 +1142,50 @@ function assertSecurity(response: Response, privateResponse = false) {
   }
 }
 
+test("only the confirmed session and authorized user page expose display student numbers", async () => {
+  const account = await piiOperator([{ role: "super_admin" }, { role: "student_user" }]);
+  const email = account.id + "@example.invalid";
+  const session = () => request("/api/me/session", { headers: { cookie: account.cookie } });
+  const list = (cookie = adminCookie) => request("/api/admin/users?q=" + encodeURIComponent(email), { headers: { cookie } });
+  async function check(expected: string | null) {
+    const own = await session();
+    const page = await list();
+    assert.equal(own.status, 200); assertSecurity(own, true);
+    assert.equal(page.status, 200); assertSecurity(page, true);
+    const { users } = await page.json();
+    assert.equal(users.length, 1);
+    assert.equal(users[0].id, account.id);
+    assert.notEqual(users[0].email, email);
+    for (const user of [(await own.json()).user, users[0]]) {
+      assert.equal(user.studentNo, expected);
+      assert.doesNotMatch(JSON.stringify(user), /studentNoCiphertext|studentNoHash|analyticsStudentKind|shadow-/);
+    }
+  }
+  await check(null);
+  await pool.query(`UPDATE "user" SET analytics_student_kind='student', student_no='Old000001' WHERE id=$1`, [account.id]);
+  await check("Old000001");
+  const headers = { origin, cookie: account.cookie, "x-csrf-token": csrf, "content-type": "application/json" };
+  const saved = await request("/api/me/profile", { method: "PUT", headers, body: JSON.stringify({ studentNo: "New000002" }) });
+  assert.equal(saved.status, 200);
+  await check("New000002");
+  const denied = await list(studentCookie);
+  assert.equal(denied.status, 403); assertSecurity(denied, true);
+  assert.doesNotMatch(await denied.text(), /New000002/);
+  const supervisor = await piiOperator([{ role: "supervisor" }]);
+  const restricted = await (await list(supervisor.cookie)).json();
+  assert.equal(restricted.permissions.canSearchExactEmail, false);
+  assert.equal(restricted.total, 0);
+  const auth = await request("/api/auth/session", { headers });
+  assert.equal(auth.status, 200);
+  assert.doesNotMatch(await auth.text(), /studentNo|New000002/);
+  await pool.query(`UPDATE "user" SET analytics_student_kind='teacher' WHERE id=$1`, [account.id]);
+  await check(null);
+  await pool.query(`UPDATE "user" SET analytics_student_kind='student', student_no='Old000001', student_no_ciphertext='broken' WHERE id=$1`, [account.id]);
+  await check(null);
+  await pool.query(`UPDATE "user" SET student_no='shadow-123456789', student_no_ciphertext=NULL WHERE id=$1`, [account.id]);
+  await check(null);
+});
+
 test("actual HTTP success and auth denial retain headers; legacy pages belong only to Web", async () => {
   const session = await request("/api/me/session", { headers: { cookie: adminCookie } });
   assert.equal(session.status, 200); assertSecurity(session, true);
@@ -1363,7 +1407,9 @@ test("actual content routes create, update and read the stored competition and n
   }) });
   assert.equal(noticeResponse.status, 201); assertSecurity(noticeResponse, true);
   const { notice } = await noticeResponse.json();
-  const updated = await request(`/api/admin/notices/${notice.id}`, { method: "PATCH", headers,
+  assert.deepEqual(notice.lastOperator, { id: adminId, name: "HTTP管理员", kind: "user" });
+  const editor = await piiOperator([{ role: "super_admin" }]);
+  const updated = await request(`/api/admin/notices/${notice.id}`, { method: "PATCH", headers: { ...headers, cookie: editor.cookie },
     body: JSON.stringify({ competitionId: null, content: "<p>更新正文</p>" }) });
   assert.equal(updated.status, 200); assertSecurity(updated, true);
   const result = (await updated.json()).notice;
@@ -1371,6 +1417,8 @@ test("actual content routes create, update and read the stored competition and n
   const fresh = await request("/api/admin/notices", { headers: { cookie: adminCookie } });
   const summary = (await fresh.json()).notices.find((item: { id: string }) => item.id === notice.id);
   assert.equal("content" in summary, false);
+  assert.deepEqual(summary.lastOperator, { id: editor.id, name: "合成PII操作者", kind: "user" });
+  assert.equal(summary.updatedAt, result.updatedAt);
   const detail = await request(`/api/admin/notices?id=${notice.id}`, { headers: { cookie: adminCookie } });
   assert.equal(detail.status, 200);
   assert.equal((await detail.json()).notice.content, "<p>更新正文</p>");
@@ -2567,6 +2615,15 @@ test("award upload validates members transactionally and leaves no orphan certif
   };
   const headers = { origin, cookie: studentCookie, "x-csrf-token": csrf };
   const before = await listing();
+
+  const overLimit = uploadForm();
+  overLimit.set("awardLevelText", "🏅".repeat(60) + "奖");
+  const files = await readdir(storageRoot!, { recursive: true });
+  const rejected = await apiRequest("/api/me/award-certificates", { method: "POST", headers, body: overLimit });
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).message, /显示奖项等级.*120/);
+  assert.equal((await listing()).length, before.length);
+  assert.deepEqual(await readdir(storageRoot!, { recursive: true }), files);
 
   // 合法 UUID 但账号不存在 → 400，奖状与成员行整体回滚。
   const invalid = uploadForm();

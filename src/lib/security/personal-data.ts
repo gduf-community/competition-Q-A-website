@@ -267,6 +267,24 @@ export function resolveStoredStudentNo(row: {
   return decryptSensitiveValue("studentNo", row.studentNoCiphertext) ?? row.studentNo ?? null;
 }
 
+/** Only the account source distinguishes students from teachers with a legacy placeholder. */
+export function resolveDisplayStudentNo(row: {
+  analyticsStudentKind: string;
+  studentNo: string | null;
+  studentNoCiphertext: string | null;
+}) {
+  if (row.analyticsStudentKind !== "student") return null;
+  try {
+    const value = row.studentNoCiphertext === null
+      ? row.studentNo
+      : decryptSensitiveValue("studentNo", row.studentNoCiphertext);
+    return value && /^[A-Za-z0-9]{9}$/.test(value) ? value : null;
+  } catch {
+    console.warn("[personal-data] Student number unavailable for display.");
+    return null;
+  }
+}
+
 export function resolveStoredPhone(row: {
   phone?: string | null;
   phoneCiphertext?: string | null;
