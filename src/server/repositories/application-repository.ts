@@ -21,7 +21,8 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import type { SessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { getRegistrationDataScope, RegistrationDataError } from "@/server/permissions/registration-data-permissions";
 
 import { getDb, type Database } from "@/lib/db/client";

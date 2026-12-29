@@ -5,7 +5,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { createTeam, commandTeam, reviewTeamApplication, teamDetail, listTeams, myTeams, teamCompetitionOptions, listTeamApplications, expireTeamApplicationsForCompetition } from "@/server/repositories/team-repository";
-import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import type { SessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { TeamError } from "@/lib/team-policy";
 import { listTeamNotifications } from "@/server/services/team-notification-service";
 

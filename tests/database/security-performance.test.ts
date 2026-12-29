@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { getDb } from "@/lib/db/client";
-import { resolveCurrentSessionUser, resolveCurrentSessionUsers } from "@/lib/auth/session";
+import { resolveCurrentSessionUser, resolveCurrentSessionUsers } from "@/lib/auth/operator-session";
 import { getSituationMap, getSituationOverview, listRecentSituationAccessLogs } from "@/server/repositories/security-situation-repository";
 import { buildMapPayload, calculateOverview, type SituationMetricRow } from "@/server/repositories/security-situation-metrics";
 import { buildSecurityAlerts, processSecurityRuleBatch } from "@/server/services/security-rule-engine";

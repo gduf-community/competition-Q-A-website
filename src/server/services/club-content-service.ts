@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from "node:crypto";
-import { resolveCurrentSessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import sharp from "sharp";
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";

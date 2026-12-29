@@ -74,7 +74,8 @@ test("demo authentication ignores valid DATABASE_URL and PG parts without creati
       await require('./src/instrumentation.ts').register();
       assert.equal(require('./src/lib/db/pool-metrics.ts').getDatabasePoolMetrics(), null);
       require('./src/lib/auth/auth.ts');
-      const { resolveCurrentSessionUser, getSessionUser } = require('./src/lib/auth/session.ts');
+      const { getSessionUser } = require('./src/lib/auth/session.ts');
+      const { resolveCurrentSessionUser } = require('./src/lib/auth/operator-session.ts');
       assert.equal(await resolveCurrentSessionUser('00000000-0000-0000-0000-000000000001'), undefined);
       assert.equal((await getSessionUser()).source, 'anonymous');
       assert.equal(globalThis.__competitionPool, undefined);

@@ -1,6 +1,7 @@
 import { securityActions, securityActionReceipts, ipWhitelist } from "@/lib/db/schema";
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
-import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import type { SessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { normalizeCidrInput } from "@/lib/security/ip-utils";
 import { invalidateIpWhitelistCache } from "./security-access-policy-repository";
 import type {

@@ -61,7 +61,8 @@ import { saveUploadedFile } from "@/lib/storage/storage-driver";
 
 import { bulkReviewApplicationsService, reviewApplicationService, submitApplicationService, updateApplicationService, withdrawApplicationService } from "@/server/services/application-service";
 import { getApplicationDetailForUser, canUserDownloadRegistrationAttachment, type SubmitApplicationInput } from "@/server/repositories/application-repository";
-import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
+import type { SessionUser } from "@/lib/auth/session";
+import { resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 
 // Never read .env files or accept the application's DATABASE_URL as a fallback.
 const rawUrl = process.env.TEST_DATABASE_URL;
