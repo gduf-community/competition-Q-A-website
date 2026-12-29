@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 import * as messaging from "@/server/services/messaging-service";
+import { listSiteTeamMembers } from "@/server/repositories/profile-repository";
 import { processSecurityRuleBatch } from "@/server/services/security-rule-engine";
 import { readProtectedMessage } from "@/lib/security/personal-data";
 import * as schema from "@/lib/db/schema";
@@ -69,6 +70,52 @@ async function persistThread({ kind, sourceId, ownerId, peerId }: Context) {
   const [{ id }] = await db.insert(schema.messageThreads).values({ kind, sourceId, ownerId, peerId }).returning();
   await db.insert(schema.messageMembers).values([ownerId, peerId].map(userId => ({ threadId: id, userId })));
 }
+
+test("site consultations require explicit opt-in, stay private and grant no admin privileges", async () => {
+  const member = await user(), student = await user(), stranger = await user();
+  const source = { kind: "site", id: member.id } as const;
+  process.env.MESSAGING_SITE_ENABLED = "true";
+  assert.equal(await resolve(student, source), null);
+  await pool.query("INSERT INTO site_team_member(member_key,user_id) VALUES ('example',$1)", [member.id]);
+  assert.equal(await resolve(student, source), null);
+  await pool.query("UPDATE site_team_member SET accepts_messages=true WHERE user_id=$1", [member.id]);
+  assert.deepEqual(await listSiteTeamMembers(), [{ key: "example", userId: member.id, acceptsMessages: true }]);
+  await pool.query(`UPDATE "user" SET status='disabled' WHERE id=$1`, [member.id]);
+  assert.deepEqual(await listSiteTeamMembers(), []);
+  await assert.rejects(messaging.send(student, { source }, "停用账号", randomUUID()), { status: 403 });
+  await pool.query(`UPDATE "user" SET status='active' WHERE id=$1`, [member.id]);
+  await assert.rejects(pool.query("INSERT INTO site_team_member(member_key,user_id) VALUES ('duplicate',$1)", [member.id]), { code: "23505" });
+  await assert.rejects(pool.query("INSERT INTO messaging_thread(kind,source_id,owner_id,peer_id) VALUES ('site',$1,$2,$3)",
+    [stranger.id, member.id, student.id]), { code: "23514" });
+  assert.equal(await resolve(member, source), null);
+  assert.equal(canContactUsers(member), false);
+  assert.equal(await resolve(member, { kind: "admin", id: student.id }), null);
+  process.env.MESSAGING_SITE_ENABLED = "false";
+  await assert.rejects(messaging.preview(student, source), { status: 409 });
+  process.env.MESSAGING_SITE_ENABLED = "true";
+  assert.equal((await messaging.preview(student, source)).thread.peer.role, "staff");
+  await pool.query(`UPDATE "user" SET email_verified=NULL WHERE id=$1`, [student.id]);
+  await assert.rejects(messaging.send(student, { source }, "未验证账号", randomUUID()), { status: 409 });
+  await pool.query(`UPDATE "user" SET email_verified=now() WHERE id=$1`, [student.id]);
+  const { threadId } = await messaging.send(student, { source }, "咨询", randomUUID());
+  assert.deepEqual(await inbox(member), ["site"]);
+  assert.deepEqual(await inbox(stranger), []);
+  await assert.rejects(messaging.history(stranger, threadId, {}), { status: 403 });
+  await assert.rejects(messaging.send(stranger, { threadId }, "第三方", randomUUID()), { status: 403 });
+  for (let i = 0; i < 2; i++) await messaging.send(student, { threadId }, "补充", randomUUID());
+  await assert.rejects(messaging.send(student, { source }, "超额", randomUUID()), { status: 409 });
+  await messaging.send(member, { threadId }, "回复", randomUUID());
+  await messaging.send(student, { threadId }, "谢谢", randomUUID());
+  await messaging.updateMember(member, threadId, { blocked: true });
+  await assert.rejects(messaging.send(student, { threadId }, "拉黑后", randomUUID()), { status: 409 });
+  await messaging.updateMember(member, threadId, { blocked: false });
+  await pool.query("DELETE FROM site_team_member WHERE user_id=$1", [member.id]);
+  assert.deepEqual(await inbox(member), []);
+  await assert.rejects(messaging.history(member, threadId, {}), { status: 403 });
+  assert.equal((await messaging.history(student, threadId, {})).thread.canSend, false);
+  await assert.rejects(messaging.send(student, { threadId }, "解绑后", randomUUID()), { status: 409 });
+  process.env.MESSAGING_SITE_ENABLED = "false";
+});
 
 test("team contact follows the real applicant and active membership through rejection, reapplication, freeze and departure", async () => {
   const captain = await user(), applicant = await user(), other = await user();

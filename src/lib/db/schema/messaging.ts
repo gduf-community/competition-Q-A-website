@@ -7,7 +7,7 @@ const created = () => timestamp("created_at", { withTimezone: true }).notNull().
 
 export const messageThreads = pgTable("messaging_thread", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["team", "registration", "admin"] }).notNull(),
+  kind: text("kind", { enum: ["team", "registration", "admin", "site"] }).notNull(),
   sourceId: uuid("source_id").notNull(), ownerId: userRef("owner_id"), peerId: userRef("peer_id"),
   lastSeq: integer("last_seq").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -15,7 +15,7 @@ export const messageThreads = pgTable("messaging_thread", {
   unique().on(t.kind, t.sourceId, t.ownerId, t.peerId),
   index("messaging_owner_idx").on(t.ownerId, t.updatedAt, t.id),
   index("messaging_peer_idx").on(t.peerId, t.updatedAt, t.id),
-  check("messaging_thread_check", sql`${t.ownerId} <> ${t.peerId} and ${t.lastSeq} >= 0 and ${t.kind} in ('team','registration','admin')`),
+  check("messaging_thread_check", sql`${t.ownerId} <> ${t.peerId} and ${t.lastSeq} >= 0 and ${t.kind} in ('team','registration','admin','site') and (${t.kind} <> 'site' or ${t.sourceId} = ${t.ownerId})`),
 ]);
 
 const threadRef = () => uuid("thread_id").notNull().references(() => messageThreads.id, { onDelete: "cascade" });

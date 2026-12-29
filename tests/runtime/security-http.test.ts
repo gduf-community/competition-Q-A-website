@@ -240,7 +240,7 @@ before(async () => {
     windowsHide: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
     env: { ...inheritedEnv, TEAM_ENROLLMENT_ENABLED: "true", TEAM_ENROLLMENT_COMPETITION_IDS: [teamCompetitionId, messagingCompetitionId].join(","), ...(sampleDirectory ? { PERF_SAMPLE_DIR: sampleDirectory, PERF_ROLE: "api" } : {}), HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" as const, DATABASE_URL: dbUrl.toString(), PG_SSL: "false", PG_POOL_MAX: process.env.PG_POOL_MAX ?? "5", AUTH_SECRET: secret, EMAIL_CODE_HASH_SECRET: secret, AUTH_URL: origin,
       MESSAGING_ENABLED: String(messagingMode !== "off"), MESSAGING_READ_ONLY: String(messagingMode === "read-only"),
-      MESSAGING_TEAM_ENABLED: "true", MESSAGING_REGISTRATION_ENABLED: "true", MESSAGING_ADMIN_ENABLED: "true",
+      MESSAGING_TEAM_ENABLED: "true", MESSAGING_REGISTRATION_ENABLED: "true", MESSAGING_ADMIN_ENABLED: "true", MESSAGING_SITE_ENABLED: "true",
       PERSONAL_DATA_ENCRYPTION_KEY_ID: "synthetic", PERSONAL_DATA_ENCRYPTION_KEYS: JSON.stringify({ synthetic: "b".repeat(64) }),
       NEXT_PUBLIC_APP_URL: origin, WEB_TRUSTED_ORIGIN: origin, API_SERVICE_TOKEN: serviceToken, PERSONAL_DATA_ENCRYPTION_KEY: "http-regression-synthetic-key", MVP_ALLOW_ENV_SESSION_FALLBACK: "false",
       // Explicit synthetic configuration prevents dotenv restoring external credentials.
@@ -1355,6 +1355,24 @@ test("actual content routes create, update and read the stored competition and n
   const detail = await request(`/api/admin/notices?id=${notice.id}`, { headers: { cookie: adminCookie } });
   assert.equal(detail.status, 200);
   assert.equal((await detail.json()).notice.content, "<p>更新正文</p>");
+});
+
+test("calendar HTTP rejects ambiguous months and never returns hidden competition data", async () => {
+  const path = "/api/competitions/calendar";
+  for (const query of ["", "?month=2027-13", "?month=2200-01", "?month=2027-01&month=2027-02", "?month=2027-01&status=draft"]) {
+    assert.equal((await request(path + query)).status, 400);
+  }
+  const slug = randomUUID();
+  const rows = await pool.query(`INSERT INTO competition(slug,title,category,summary,department,status,event_start_at)
+    VALUES ($1,'跨月','合成','摘要','合成','upcoming','2098-12-31 16:00Z'),
+           ($2,'隐藏','合成','隐藏','合成','draft','2098-12-31 16:00Z') RETURNING id`, [slug, slug + "-hidden"]);
+  const response = await request(path + "?month=2099-01");
+  assert.equal(response.status, 200);
+  assertSecurity(response, true);
+  assert.deepEqual(await response.json(), {
+    events: [{ id: rows.rows[0].id, title: "跨月", kind: "eventStartAt", at: "2098-12-31T16:00:00.000Z" }],
+  });
+  assert.equal((await apiRequest("/api/profiles/site-team?userId=" + studentId)).status, 400);
 });
 
 test("public competition HTTP returns bounded summaries, excludes hidden totals and rejects invalid filters", async () => {
@@ -4261,13 +4279,17 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
   const admin = await phaseOneLogin(accounts.admin, accounts.password);
   const current = (await ok(request("/api/me/session", { headers: { cookie: leader } }))).user.id;
   const personal = { kind: "admin", id: current };
+  const site = { kind: "site", id: current };
+  const directory = () => apiRequest("/api/profiles/site-team").then(reply => reply.json());
+  await pool.query("INSERT INTO site_team_member(member_key,user_id,accepts_messages) VALUES ('test-host',$1,true)", [current]);
+  assert.deepEqual(await directory(), { members: [{ key: "test-host", userId: current, acceptsMessages: messagingMode === "enabled" }] });
   const foreign = await registrationPIIFixture();
   const otherRegistration = { kind: "registration", id: foreign.number(foreign.a) };
   if (messagingMode !== "enabled") {
     const expected = messagingMode === "off" ? 404 : 409;
     await messagingResult(await get("/threads", member), messagingMode === "off" ? 404 : 200);
     await messagingResult(await post("/send", member, { source, text: "禁止写入" }), expected);
-    for (const target of [personal, otherRegistration]) {
+    for (const target of [personal, otherRegistration, site]) {
       await messagingResult(await post("/send", admin, { source: target, text: "管理员禁止写入" }), expected);
     }
     await messagingResult(await post("/preferences", leader, { teamId: team.teamId, acceptsMessages: false }), expected);
@@ -4366,6 +4388,20 @@ test("messaging HTTP: team contacts and scoped personal messages", async () => {
   await denied(get("/threads/" + review.threadId, reviewer));
   assert.deepEqual((await ok(get("/threads", reviewer))).items, []);
   assert.equal((await ok(get("/threads/" + review.threadId, leader))).thread.canSend, false);
+
+  await denied(post("/resolve", leader, { source: site }));
+  await denied(post("/resolve", member, { source: { kind: "site", id: randomUUID() } }));
+  const inquiry = await ok(post("/send", member, { source: site, text: "网站咨询" }));
+  assert.notEqual(inquiry.threadId, threadId);
+  const inquiryPath = "/threads/" + inquiry.threadId;
+  assert.equal((await ok(get(inquiryPath, member))).thread.peer.role, "staff");
+  assert.equal((await ok(get("/threads?kind=site", leader))).items.length, 1);
+  await denied(get(inquiryPath, admin));
+  await ok(post("/send", leader, { threadId: inquiry.threadId, text: "网站答复" }));
+  await pool.query("DELETE FROM site_team_member WHERE user_id=$1", [current]);
+  assert.deepEqual(await directory(), { members: [] });
+  await denied(get(inquiryPath, leader));
+  await messagingResult(await post("/send", member, { threadId: inquiry.threadId, text: "解绑后" }), 409);
 
   await ok(post(path + "/settings", member, { muted: true }));
   assert.equal((await ok(get(path, member))).thread.muted, true);

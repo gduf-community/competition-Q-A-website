@@ -3,6 +3,13 @@ import { users } from "./users";
 import { awardMemberStatusEnum, awardStatusEnum, experiencePostStatusEnum, genderEnum, hallOfFameMemberStatusEnum, hallOfFameMilestoneEventTypeEnum, hallOfFamePhotoRequestStatusEnum, hallOfFameStatusEnum, inSchoolStatusEnum } from "./enums";
 import { sql } from "drizzle-orm";
 
+// Only explicitly published directory entries may link a team card to an account.
+export const siteTeamMembers = pgTable("site_team_member", {
+  memberKey: varchar("member_key", { length: 64 }).primaryKey(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  acceptsMessages: boolean("accepts_messages").notNull().default(false),
+});
+
 export const userProfiles = pgTable("user_profile", {
   userId: uuid("user_id")
     .primaryKey()

@@ -108,6 +108,13 @@ test("domain schema retains all baseline PostgreSQL metadata and shared object i
   assert.equal(tables["public.messaging_report"].columns.reason_ciphertext.notNull, true);
   assert.equal(tables["public.messaging_member"].columns.read_seq.notNull, true);
   assert.equal(tables["public.messaging_audit"].columns.grant_id.notNull, true);
+  const directory = tables["public.site_team_member"];
+  assert.equal(directory.columns.user_id.notNull, true);
+  assert.equal(directory.columns.accepts_messages.default, false);
+  assert.deepEqual(Object.values(directory.uniqueConstraints).map(key => key.columns), [["user_id"]]);
+  assert.ok(Object.values(directory.foreignKeys).some(key => key.tableTo === "user" && key.onDelete === "cascade"));
+  assert.match(JSON.stringify(tables["public.messaging_thread"].checkConstraints), /'site'.*source_id.*owner_id/);
+  delete tables["public.site_team_member"];
   for (const name of ["thread", "member", "message", "block", "audit", "report"]) {
     assert.ok(tables["public.messaging_" + name]);
     delete tables["public.messaging_" + name];

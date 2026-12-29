@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { makeSearchProjection, searchScoreSQL, searchCandidatesSQL, SearchServiceError, withPublicSearch, searchDeadline, assertRegexDataBudget } from "@/lib/server/search-sql";
 import { matchSearchText, scoreSearchItem, searchInMemory, type SearchQuery, type SearchField } from "@/lib/search";
 import { recordCompetitionRegistrationHistory } from "./competition-registration-history";
@@ -388,6 +388,31 @@ function publicCompetitionWhere(query: PublicCompetitionQuery) {
     keyword ? or(...[competitionsTable.title, competitionsTable.category, competitionsTable.department]
       .map(column => ilike(column, `%${keyword.replace(/[\\%_]/g, "\\$&")}%`))) : undefined,
   );
+}
+
+// Calendar months follow the campus time zone, independent of the server's TZ.
+export async function listPublicCalendar(month: string) {
+  const start = new Date(month + "-01T00:00:00+08:00");
+  const [year, number] = month.split("-").map(Number);
+  const end = new Date(Date.UTC(year, number, 1, -8));
+  const { id, title, registrationStartAt, registrationEndAt, eventStartAt, eventEndAt } = competitionsTable;
+  const dates = { registrationStartAt, registrationEndAt, eventStartAt, eventEndAt };
+  const rows = isDemoDataEnabled() ? filterDemoSummaries({}) : await getDb()
+    .select({ id, title, ...dates }).from(competitionsTable)
+    .where(and(publicCompetitionWhere({}), or(...Object.values(dates).map(date =>
+      and(gte(date, start), lt(date, end)))))).limit(1001);
+  // Never render a partial month as a complete schedule.
+  if (rows.length > 1000) throw new Error("Calendar month exceeds the competition limit.");
+  const events = [];
+  for (const row of rows) {
+    for (const kind of Object.keys(dates) as (keyof typeof dates)[]) {
+      const value = row[kind];
+      if (!value) continue;
+      const at = new Date(value);
+      if (at >= start && at < end) events.push({ id: row.id, title: row.title, kind, at: at.toISOString() });
+    }
+  }
+  return events.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
 }
 
 function boundedPublicQuery(query: PublicCompetitionQuery) {
