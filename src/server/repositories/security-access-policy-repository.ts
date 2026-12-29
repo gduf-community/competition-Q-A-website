@@ -4,13 +4,8 @@ import type {
   AccessPolicyRecord,
 } from "@/lib/security/types";
 import { randomUUID } from "node:crypto";
-import {
-  asRecord,
-  defaultAccessPolicyConfig,
-  toIso,
-  memoryState,
-  normalizeUuid,
-} from "./security-situation-shared";
+import { asRecord, normalizeUuid, toIso } from "./security-repository-shared";
+import { defaultAccessPolicyConfig, memoryState, POLICY_TYPE } from "./security-situation-shared";
 import { ipWhitelist, accessPolicy, securityEvents } from "@/lib/db/schema";
 import { resolveCurrentSessionUser, type SessionUser } from "@/lib/auth/session";
 import { canManageSecurityCenter } from "@/lib/auth/authorization";
@@ -22,8 +17,6 @@ import {
   normalizeIp,
   cidrContainsIp,
 } from "@/lib/security/ip-utils";
-
-import { POLICY_TYPE } from "./security-situation-shared";
 
 const WHITELIST_CACHE_TTL_MS = 30_000;
 

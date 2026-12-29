@@ -7,13 +7,8 @@ import type {
   AccessLogInput,
   AccessLogFilter,
 } from "@/lib/security/types";
-import {
-  asRecord,
-  normalizeUuid,
-  memoryState,
-  normalizePage,
-  normalizePageSize,
-} from "./security-situation-shared";
+import { asRecord, normalizePage, normalizePageSize, normalizeUuid } from "./security-repository-shared";
+import { memoryState } from "./security-situation-shared";
 import { normalizeValidIp } from "@/lib/security/ip-utils";
 import { isDemoDataEnabled } from "@/lib/db/config";
 import { getDb } from "@/lib/db/client";

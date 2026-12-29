@@ -4,7 +4,7 @@ import type {
   SituationMapPayload,
   SituationMapPoint,
 } from "@/lib/security/types";
-import { asRecord } from "./security-situation-shared";
+import { asRecord } from "./security-repository-shared";
 import {
   hydrateSituationGeoSnapshot,
   isGuangdongRegion,
