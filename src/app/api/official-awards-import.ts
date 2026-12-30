@@ -5,7 +5,7 @@ import { withApiGuard } from "@/lib/security/api-guard";
 import { hasValidServiceToken } from "@/lib/security/service-auth";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
-import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { assertCanManageOfficialAwards, assertOfficialAwardWritesEnabled } from "@/server/permissions/official-awards-permissions";
 import { awardSourceHash, previewOfficialAwardImport, parseOfficialAwardImport, validateAwardFile, persistOfficialAwardImport } from "@/server/services/official-awards-import-service";
 import { getOfficialAwardImportPreview, previewAwardSource } from "@/server/repositories/official-awards-import-repository";
 
@@ -30,6 +30,7 @@ export async function awardImportRequest(request: Request, preview: boolean) {
     if (new Set(searchParams.keys()).size !== [...searchParams.keys()].length) throw new OfficialAwardError("INVALID_INPUT", 400, "不允许重复查询参数。");
     const query = z.strictObject({ competitionId: awardUuid, cursor: preview ? awardPageQuery.shape.cursor : z.never().optional() }).parse(Object.fromEntries(searchParams));
     assertCanManageOfficialAwards(sessionUser, query.competitionId);
+    if (!preview) assertOfficialAwardWritesEnabled();
     await enforceRateLimit({ namespace: preview ? "official-awards:source-preview" : "official-awards:imports", key: `${sessionUser.id}:${query.competitionId}`, limit: preview ? 30 : 10, windowMs: 60_000 });
     const idempotencyKey = preview ? null : awardUuid.parse(request.headers.get("idempotency-key"));
     const raw = await readOfficialAwardBody(request, L.bodyBytes, "导入正文超出限额。");

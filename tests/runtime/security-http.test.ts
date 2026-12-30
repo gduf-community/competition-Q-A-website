@@ -3849,6 +3849,29 @@ test('official award commands HTTP: read/write audit failure is 503 with no fact
   }
 });
 
+if (process.env.OFFICIAL_AWARDS_WRITES_ENABLED === "false") test("official awards read-only HTTP retains scope, preview and downloads but refuses new drafts before parsing", async () => {
+  const { a, b } = await registrationPIIFixture();
+  const actor = await piiOperator([{ role: "competition_admin", competitionId: a }]);
+  const headers = { cookie: actor.cookie, origin, "x-csrf-token": csrf, "content-type": "application/json" };
+  const capabilities = (await (await apiRequest("/api/me/session", { headers })).json()).user.capabilities;
+  assert.equal(capabilities.canReadOfficialAwards, true);
+  assert.equal(capabilities.canManageOfficialAwards, false);
+  const prefix = "/api/admin/official-awards/";
+  const post = { method: "POST", headers, body: "{broken" };
+  assert.equal((await request(prefix + "imports?competitionId=" + b, post)).status, 403);
+  const blocked = await request(prefix + "imports?competitionId=" + a, post);
+  assert.equal(blocked.status, 503); assertSecurity(blocked, true);
+  assert.equal((await blocked.json()).code, "AWARD_READ_ONLY");
+  const body = JSON.stringify({ competitionId: a, sourceKind: "paste", sourceLabel: "合成只读预览", rowLayout: "award_per_row", text: "合成姓名" });
+  assert.equal((await request(prefix + "imports/preview?competitionId=" + a, { ...post, body })).status, 200);
+  const roster = prefix + "competitions/" + a;
+  assert.deepEqual((await (await request(roster, { headers })).json()).permissions, { canExport: true, canCorrect: false, canVoid: false });
+  const download = await request(roster + "/export?format=csv&view=award", { headers });
+  assert.equal(download.status, 200); assertSecurity(download, true);
+  assert.equal(Buffer.from(await download.arrayBuffer()).subarray(0, 3).toString("hex"), "efbbbf");
+  assert.equal((await pool.query("SELECT id FROM official_award_import_batch WHERE competition_id=$1", [a])).rowCount, 0);
+});
+
 test("official award imports enforce scope before parsing and advertise only current scoped capabilities", async () => {
   const f = await registrationPIIFixture();
   const route = `/api/admin/official-awards/imports?competitionId=${f.a}`;

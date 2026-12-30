@@ -8,7 +8,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { awardCandidateQuery, awardCandidatesResult, awardCommitInput, awardDraftInput, awardPatchInput, awardRowPatchInput, awardVoidInput, awardUuid, awardListQuery, awardExportQuery, escapeOfficialAwardLike, officialAwardListDto, OFFICIAL_AWARD_LIMITS, OfficialAwardError } from "@/lib/contracts/official-awards";
 import { decryptAwardSource, encryptAwardSource, awardStudentNoHmac } from "@/lib/security/official-awards";
 import { hashStudentNoLookup, maskStudentNo } from "@/lib/security/personal-data";
-import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { assertCanManageOfficialAwards, assertOfficialAwardWritesEnabled, officialAwardWritesEnabled } from "@/server/permissions/official-awards-permissions";
 import { awardCandidateConflicts, awardRecipients, awardRevisionCandidates, awardSnapshot, normalizeAwardMatch, validateAwardGroups, redactedAwardFields, type AwardFields, type AwardPointer, type AwardStudentCandidate } from "@/lib/server/official-awards-resolution";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -58,6 +58,7 @@ async function batchFor(tx: Tx, actor: SessionUser, batchId: string, write: bool
   const [batch] = await tx.select().from(batches).where(eq(batches.id, batchId)).for(write ? "update" : "share");
   if (!batch) fail("BATCH_NOT_FOUND", 404, "批次不存在。");
   const current = await authorizeAwardActor(tx, actor, batch.competitionId);
+  if (write) assertOfficialAwardWritesEnabled();
   if (batch.status === "voided") fail("BATCH_VOIDED", 409, "批次已撤销。");
   return { batch, current };
 }
@@ -403,6 +404,7 @@ export async function changeOfficialAward(actor: SessionUser, awardId: string, o
     const [award] = await tx.select().from(awards).where(eq(awards.id, awardId)).for("update");
     if (!award) fail("AWARD_NOT_FOUND", 404, "奖项不存在。");
     const current = await authorizeAwardActor(tx, actor, award.competitionId);
+    assertOfficialAwardWritesEnabled();
     if (award.version !== input.expectedVersion || award.status !== "confirmed") fail("AWARD_VERSION_CONFLICT", 409, "奖项已改变或已撤销，请刷新核对。");
     const beforeMembers = await tx.select().from(members).where(eq(members.awardId, awardId)).orderBy(asc(members.sortOrder));
     const beforeAdvisors = await tx.select().from(advisors).where(eq(advisors.awardId, awardId)).orderBy(asc(advisors.sortOrder));
@@ -525,10 +527,10 @@ export async function readOfficialAwards<T>(actor: SessionUser, competitionId: s
 }
 
 export async function listOfficialAwards(actor: SessionUser, competitionId: string, query: unknown) {
+  const writable = officialAwardWritesEnabled();
   return readOfficialAwards(actor, competitionId, query, "list", data => officialAwardListDto.parse({
     competitionId, rowCount: data.awards.length, summary: data.summary, hasMore: data.hasMore, nextCursor: data.nextCursor,
-    // Current policy uses the same current raw manage grant for named reads, exports and corrections.
-    permissions: { canExport: true, canCorrect: true, canVoid: true },
+    permissions: { canExport: true, canCorrect: writable, canVoid: writable },
     items: data.awards.map(award => ({
       awardId: award.id, competitionId, originBatchId: award.originBatchId, version: award.version, confirmedAt: award.confirmedAt.toISOString(), updatedAt: award.updatedAt.toISOString(),
       awardKind: award.awardKind, awardTitleRaw: award.awardTitleRaw, levelRaw: award.levelRaw, levelCode: award.levelCode, awardYear: award.awardYear, awardDate: award.awardDate, teamName: award.teamName, subTrack: award.subTrack, externalAwardNo: award.externalAwardNo, status: award.status,
