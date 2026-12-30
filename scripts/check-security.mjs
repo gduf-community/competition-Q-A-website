@@ -289,6 +289,7 @@ const mechanismControls = new Map([
   ["src/app/api/competitions/calendar/route.ts#calendarMonth", ["schema"]],
   ["src/server/repositories/competition-repository.ts#listPublicCalendar", ["responseLimit", "sensitiveData"]],
   ["src/server/repositories/profile-repository.ts#listSiteTeamMembers", ["responseLimit", "sensitiveData"]],
+  ["src/server/services/hall-of-fame-enrollment-service.ts#getMyHallOfFame", ["sensitiveData"]],
 ]);
 const code = /\.(?:[cm]?[jt]sx?)$/;
 const sha256 = value => createHash("sha256").update(value).digest("hex");

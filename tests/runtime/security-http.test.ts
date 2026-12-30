@@ -53,6 +53,7 @@ const secret = "http-regression-synthetic-secret-32-characters";
 const serviceToken = "c".repeat(64);
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
+const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
 let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
@@ -196,7 +197,6 @@ before(async () => {
   }
   await pool.query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3),($4,$5,$6)', [adminId, "HTTP管理员", `${adminId}@example.invalid`, studentId, "HTTP学生", `${studentId}@example.invalid`]);
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [adminId]);
-  const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
   adminCookie = await cookieFor(adminId);
   studentCookie = await cookieFor(studentId);
   storageRoot = await mkdtemp(path.join(tmpdir(), "competition-http-storage-"));
@@ -667,8 +667,6 @@ test("hall of fame 190 portraits stay private until the current consented refere
     await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [user, "合成成员", `${user}@example.invalid`]);
   }
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'supervisor','global'),($2,'temporary_admin','global')", [supervisor, reviewer]);
-  const cookieFor = async (user: string) =>
-    `${cookieName}=${await encode({ token: { uid: user }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
   const ownerCookie = await cookieFor(uid);
   const supervisorCookie = await cookieFor(supervisor);
   const reviewerCookie = await cookieFor(reviewer);
@@ -2060,6 +2058,25 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
     assert.doesNotMatch(html, /隐藏学院|隐藏头衔/);
   }
   const profile=await apiRequest(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
+  assert.equal(entry.bio, "合成公开简介");
+  assert.equal(value.hallOfFame.bio, entry.bio);
+  await pool.query("UPDATE hall_of_fame_entry SET admin_bio='仅管理员记录' WHERE id=$1", [hofId]);
+  const directory = await apiRequest("/api/hall-of-fame");
+  const homepage = await apiRequest("/api/homepage");
+  const detail = await apiRequest(`/api/profiles/${userId}`);
+  const own = await apiRequest("/api/me/hall-of-fame", { headers: { cookie: await cookieFor(userId) } });
+  for (const response of [directory, homepage, detail, own]) assert.equal(response.status, 200);
+  assert.doesNotMatch(await homepage.text(), /仅管理员记录|合成公开简介|adminBio/);
+  const listed = (await directory.json()).entries.find((item: { userId: string }) => item.userId === userId);
+  const published = (await detail.json()).profile.hallOfFame;
+  const mine = (await own.json()).entry;
+  assert.doesNotMatch(JSON.stringify([listed, published, mine]), /仅管理员记录|adminBio/);
+  assert.equal(listed.bio, "");
+  assert.equal(published.bio, "");
+  assert.equal(mine.bio, "合成公开简介");
+  for (const q of ["仅管理员记录", "合成公开简介"]) {
+    assert.ok(!(await searchHall(q)).items.some((hit: { item: { userId: string } }) => hit.item.userId === userId));
+  }
   const competitionId=randomUUID(); await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'不可公开比赛','数学','archived','摘要','学院','individual',1)",[competitionId]);
   assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}`)).status,404);
   assert.equal((await apiRequest(`/api/competitions/${competitionId}/showcase`)).status,404);

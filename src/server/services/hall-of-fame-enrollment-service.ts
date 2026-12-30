@@ -55,7 +55,9 @@ export async function readEnrollmentJson(request: Request): Promise<unknown> {
 
 export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry | null> {
   const db = getDb();
-  const row = await db.query.hallOfFameEntries.findFirst({ where: eq(hallOfFameEntries.userId, userId) });
+  const row = await db.query.hallOfFameEntries.findFirst({
+    where: eq(hallOfFameEntries.userId, userId), columns: { adminBio: false },
+  });
   if (!row || row.status === "hidden") return null;
   const [inducted, latestPhotoRequest] = await Promise.all([
     db.query.hallOfFameMilestones.findFirst({
@@ -71,7 +73,7 @@ export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry
   const preview = (key: string | null) => key ? buildUploadPublicUrlFromKey(key) : null;
   return {
     id: row.id, status: row.status, tag: row.tag,
-    bio: row.status === "active" ? row.adminBio ?? row.bio : row.bio,
+    bio: row.bio,
     level: row.level === 1 || row.level === 2 || row.level === 3 ? row.level : null,
     memberStatus: row.memberStatus, displayName: row.displayName, displayGrade: row.displayGrade,
     displayCollege: row.displayCollege, displayMajor: row.displayMajor,
