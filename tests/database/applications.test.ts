@@ -7,6 +7,7 @@ import { generateDrizzleJson } from "drizzle-kit/api";
 import * as awardSchema from "@/lib/db/schema/official-awards";
 import { awardImportInput } from "@/lib/contracts/official-awards";
 import { decryptAwardSource } from "@/lib/security/official-awards";
+import { getOfficialAwardsCapabilities } from "@/server/permissions/official-awards-permissions";
 import { parseOfficialAwardImport, persistOfficialAwardImport, awardSourceHash } from "@/server/services/official-awards-import-service";
 import { getOfficialAwardImportPreview } from "@/server/repositories/official-awards-import-repository";
 import { getOfficialAwardCandidates, patchOfficialAwardRow, commitOfficialAwards, changeOfficialAward, effectiveOfficialAward, listOfficialAwards, readOfficialAwards } from "@/server/repositories/official-awards-repository";
@@ -2789,6 +2790,39 @@ async function officialAwardRosterFixture() {
   const committed = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 4, selectedRowIds: f.preview.rows.map(r => r.rowId), grouping: f.preview.rows.map(row => ({ kind: row.fields.awardKind, rowIds: [row.rowId], levelRaw: row.fields.levelRaw })) });
   return { ...f, ids: committed.createdAwardIds };
 }
+
+test('official awards write switch blocks all mutations while preserving audited reads, files and history', async () => {
+  const roster = await officialAwardRosterFixture();
+  const draft = await awardResolutionFixture();
+  const body = await draft.ready();
+  const id = roster.ids[0], competition = roster.f.competitionId;
+  const before = await listOfficialAwards(roster.actor, competition, {});
+  const original = process.env.OFFICIAL_AWARDS_WRITES_ENABLED;
+  try {
+    process.env.OFFICIAL_AWARDS_WRITES_ENABLED = 'false';
+    const denied = { status: 503, code: 'AWARD_READ_ONLY' };
+    assert.equal(getOfficialAwardsCapabilities(roster.actor).canManageOfficialAwards, false);
+    assert.equal(getOfficialAwardsCapabilities(roster.actor).canReadOfficialAwards, true);
+    await assert.rejects(draft.persist(), denied);
+    await assert.rejects(patchOfficialAwardRow(draft.actor, draft.batchId, body.selectedRowIds[0], { expectedVersion: 2, decision: 'ignore', note: '合成排除验证' }), denied);
+    await assert.rejects(commitOfficialAwards(draft.actor, draft.batchId, randomUUID(), body), denied);
+    await assert.rejects(changeOfficialAward(roster.actor, id, 'patch', { expectedVersion: 1, reason: '合成更正', fields: { teamName: '合成更正' } }), denied);
+    await assert.rejects(changeOfficialAward(roster.actor, id, 'void', { expectedVersion: 1, reason: '合成撤销' }), denied);
+    const current = await listOfficialAwards(roster.actor, competition, {});
+    assert.deepEqual(current.permissions, { canExport: true, canCorrect: false, canVoid: false });
+    assert.deepEqual(current.items, before.items);
+    assert.equal((await getOfficialAwardImportPreview(draft.actor, draft.batchId)).version, body.expectedBatchVersion);
+    const file = await exportOfficialAwards(roster.actor, competition, { format: 'csv', view: 'award' });
+    assert.ok(file.body.includes('SYNTHETIC-A'));
+    process.env.OFFICIAL_AWARDS_WRITES_ENABLED = 'invalid';
+    await assert.rejects(draft.persist(), denied);
+    process.env.OFFICIAL_AWARDS_WRITES_ENABLED = 'true';
+    assert.equal((await commitOfficialAwards(draft.actor, draft.batchId, randomUUID(), body)).createdAwardIds.length, 1);
+  } finally {
+    if (original === undefined) delete process.env.OFFICIAL_AWARDS_WRITES_ENABLED;
+    else process.env.OFFICIAL_AWARDS_WRITES_ENABLED = original;
+  }
+});
 
 test('official roster: filter totals distinguish awards, student occurrences, verified people and unknown identities; pagination is stable', async () => {
   const f = await officialAwardRosterFixture();

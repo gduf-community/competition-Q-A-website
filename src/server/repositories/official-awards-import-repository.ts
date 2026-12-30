@@ -5,7 +5,7 @@ import { officialAwardImportBatches as batches, officialAwardImportRows as rows,
 import { authorizeAwardActor, awardMatcher, effectiveOfficialAward, previewAwardResolution } from "./official-awards-repository";
 import type { SessionUser } from "@/lib/auth/session";
 import { awardBatchPreview, OfficialAwardError, type AwardImportInput } from "@/lib/contracts/official-awards";
-import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { assertCanManageOfficialAwards, assertOfficialAwardWritesEnabled } from "@/server/permissions/official-awards-permissions";
 import { encryptAwardSource } from "@/lib/security/official-awards";
 
 export async function getAwardImportCompetition(batchId: string) {
@@ -21,6 +21,7 @@ export async function isOfficialAwardSourceReferenced(key: string) {
 export async function createOfficialAwardImport(args: { actor: SessionUser; input: AwardImportInput; idempotencyKey: string; sourceSha256: string; requestSha256: string; sourceKey: string; importRows: { rowNo: number; groupKey: string | null; rawCiphertext: string; parsedJson: object }[] }) {
   const { actor, input } = args;
   assertCanManageOfficialAwards(actor, input.competitionId);
+  assertOfficialAwardWritesEnabled();
   const id = randomUUID();
   return getDb().transaction(async tx => {
       await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);

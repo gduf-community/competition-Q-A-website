@@ -12,7 +12,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { encryptAwardSource } from "@/lib/security/official-awards";
 import { deleteOfficialAwardSource, saveOfficialAwardSource } from "@/lib/storage/official-awards";
 import { createOfficialAwardImport, isOfficialAwardSourceReferenced } from "@/server/repositories/official-awards-import-repository";
-import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { assertCanManageOfficialAwards, assertOfficialAwardWritesEnabled } from "@/server/permissions/official-awards-permissions";
 
 export type ImportRow = { rowNo: number; raw: string; fields: AwardDraft; groupKey: string | null; errors: string[]; warnings: string[] };
 const invalid = (code = "INVALID_FORMAT", status: 413 | 422 = 422): never => { throw new OfficialAwardError(code, status, status === 413 ? "导入超出处理限额。" : "导入格式不合法，请核对文件和映射。"); };
@@ -303,6 +303,7 @@ export { redactedAwardFields } from "@/lib/server/official-awards-resolution";
 
 export async function persistOfficialAwardImport(args: { actor: SessionUser; input: AwardImportInput; idempotencyKey: string; sourceSha256: string; requestSha256: string; sourceBytes: Buffer; importRows: ImportRow[] }) {
   assertCanManageOfficialAwards(args.actor, args.input.competitionId);
+  assertOfficialAwardWritesEnabled();
   const importRows = args.importRows.map(row => ({ rowNo: row.rowNo, groupKey: row.groupKey, rawCiphertext: encryptAwardSource(row.raw), parsedJson: { fields: redactedAwardFields(row.fields), fieldsCiphertext: encryptAwardSource(JSON.stringify(row.fields)), errors: row.errors, warnings: row.warnings } }));
   let sourceKey: string | undefined;
   try {
