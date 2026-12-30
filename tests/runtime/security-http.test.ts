@@ -3885,11 +3885,29 @@ test("official award imports enforce scope before parsing and advertise only cur
     const denied = await apiRequest(route, { method: "POST", headers: { ...headers, cookie: actor.cookie }, body: "{broken" });
     assert.equal(denied.status, 403); assertSecurity(denied, true); assert.ok(!(await denied.text()).includes(f.marker));
     const session = await apiRequest('/api/me/session', { headers: { cookie: actor.cookie } });
-    assert.equal((await session.json()).user.capabilities.officialAwardsCompetitionIds.includes(f.a), false);
+    const scope = (await session.json()).user.capabilities;
+    assert.equal(scope.officialAwardsCompetitionIds.includes(f.a), false);
+    const selector = await apiRequest("/api/admin/competitions?projection=official-awards", { headers: { cookie: actor.cookie } });
+    if (scope.canReadOfficialAwards) {
+      assert.equal(selector.status, 200);
+      assert.ok((await selector.json()).competitions.every((item: { id: string }) => item.id !== f.a));
+    } else {
+      assert.equal(selector.status, 403);
+    }
   }
   const allowed = await piiOperator([{ role: "business_admin", competitionId: f.a }]);
   const capability = (await (await apiRequest('/api/me/session', { headers: { cookie: allowed.cookie } })).json()).user.capabilities;
   assert.equal(capability.canReadOfficialAwards, true); assert.deepEqual(capability.officialAwardsCompetitionIds, [f.a]);
+  assert.equal(capability.canAccessDashboard, true);
+  assert.equal(capability.canReadRegistrationPII, true);
+  assert.equal(capability.canReadBusinessManagement, false);
+  const options = await apiRequest("/api/admin/competitions?projection=official-awards", { headers: { cookie: allowed.cookie } });
+  assert.equal(options.status, 200); assertSecurity(options, true);
+  assert.deepEqual((await options.json()).competitions.map((item: { id: string }) => item.id), [f.a]);
+  for (const suffix of ["", "?projection=options"]) {
+    assert.equal((await apiRequest("/api/admin/competitions" + suffix, { headers: { cookie: allowed.cookie } })).status, 403);
+  }
+  assert.equal((await apiRequest("/api/admin/competitions?projection=official-awards&ids=all", { headers: { cookie: allowed.cookie } })).status, 400);
   const malformed = await apiRequest(route, { method: "POST", headers: { ...headers, cookie: allowed.cookie }, body: "{broken" });
   assert.equal(malformed.status, 400); assert.equal((await malformed.json()).code, 'INVALID_INPUT');
   for (const changed of [{ origin: 'https://foreign.invalid' }, { 'x-csrf-token': 'wrong' }]) {

@@ -34,6 +34,18 @@ test("registration PII uses raw, current capability/scope pairs and deny-by-defa
   }
   assert.doesNotThrow(() => assertCanExportRegistrationPII(actor([grant("business_admin"), grant("analytics_viewer")]), "B"));
   const scopedBusiness = actor([grant("business_admin", "competition", "A")]);
+  const capabilities = getSessionCapabilities({ ...scopedBusiness, role: "student_user" });
+  assert.equal(capabilities.canReadRegistrationPII, true);
+  assert.equal(capabilities.canExportRegistrationPII, true);
+  assert.equal(capabilities.canAccessDashboard, true);
+  assert.equal(capabilities.canReadBusinessManagement, false);
+  assert.equal(capabilities.canManageCompetitions, false);
+  assert.deepEqual(capabilities.officialAwardsCompetitionIds, ["A"]);
+  assert.equal(getSessionCapabilities({ ...actor([grant("content_editor")]), role: "business_admin" }).canReadRegistrationPII, false);
+  const teacher = grant("teacher_user");
+  assert.deepEqual(getRegistrationDataScope(actor([teacher, grant("super_admin")])).grants, []);
+  assert.equal(getRegistrationDataScope(actor([{ ...teacher, revokedAt: new Date() }, grant("super_admin")])).grants.length, 1);
+  assert.equal(getRegistrationDataScope(actor([{ ...teacher, expiresAt: new Date(0) }, grant("super_admin")])).grants.length, 1);
   assert.doesNotThrow(() => assertCanExportRegistrationPII(scopedBusiness, "A"));
   assert.throws(() => assertCanExportRegistrationPII(scopedBusiness, "B"));
   const now = new Date();

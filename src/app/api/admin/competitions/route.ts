@@ -7,6 +7,7 @@ import { reportEvent } from "@/lib/server/observability";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { jsonWithPrivateNoStore } from "@/lib/security/response-headers";
 import { assertCanManageCompetitions } from "@/server/permissions/competition-permissions";
+import { getSessionCapabilities } from "@/lib/auth/session-capabilities";
 import { listAdminCompetitionPage, listCompetitionOptions } from "@/server/repositories/competition-repository";
 import { parseSearchQuery, searchParameter, SearchQueryError } from "@/lib/search";
 import { createCompetitionService } from "@/server/services/competition-status-service";
@@ -45,6 +46,17 @@ function mapCreateCompetitionError(error: unknown) {
 }
 
 export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  if (params.get("projection") === "official-awards") {
+    if (params.size !== 1) return jsonWithPrivateNoStore({ message: "获奖赛事选项不接受其他参数。" }, { status: 400 });
+    return withApiGuard(request, {
+      scope: "api:admin:competitions:official-awards", auth: true, requireCurrentAuthorization: true, redactErrorDetails: true,
+    }, async ({ sessionUser }) => {
+      const scope = getSessionCapabilities(sessionUser);
+      if (!scope.canReadOfficialAwards) return jsonWithPrivateNoStore({ message: "Forbidden." }, { status: 403 });
+      return jsonWithPrivateNoStore({ competitions: await listCompetitionOptions(scope.officialAwardsCompetitionIds) });
+    });
+  }
   const sessionUser = await getSessionUser();
   if (!canAccessDashboard(sessionUser)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
@@ -52,7 +64,6 @@ export async function GET(request: Request) {
 
   const ids = hasGlobalDashboardScope(sessionUser) ? null : sessionUser.scopedCompetitionIds;
   try {
-    const params = new URL(request.url).searchParams;
     if ([...params.keys()].some(key => !["q", "keyword", "mode", "page", "pageSize", "projection"].includes(key))) throw new SearchQueryError("INVALID_QUERY", "比赛列表参数不合法。");
     const projection = searchParameter(params, "projection");
     if (projection === "options") return jsonWithPrivateNoStore({ competitions: await listCompetitionOptions(ids) });

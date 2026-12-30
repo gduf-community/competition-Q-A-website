@@ -289,6 +289,7 @@ test("teacher migration only converts untouched registrations and teacher grants
   assert.deepEqual(actor.roles, ["teacher_user"]);
   assert.equal(getSessionCapabilities(actor).canAccessDashboard, false);
   assert.equal(getSessionCapabilities(actor).canReadOfficialAwards, false);
+  await assert.rejects(readOfficialAwardReport(actor, "summary", { dimension: "college" }), { code: "AWARD_SCOPE_DENIED" });
 });
 
 test("application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering", async () => {
@@ -2333,6 +2334,20 @@ async function officialAwardFixture() {
   };
   return { f, actor, input, persist };
 }
+
+test("editing a scoped or legacy account never promotes a limited grant to global business admin", async () => {
+  const { f, actor } = await officialAwardFixture();
+  const userId = f.applicantUserId!;
+  const { updateAdminUser, getAdminUserById } = await import("@/server/repositories/user-repository");
+  const edit = () => updateAdminUser({ userId, status: "disabled", assignments: [{ role: "business_admin" }, { role: "supervisor" }] });
+  assert.equal((await getAdminUserById(userId))?.canReplaceRoles, false);
+  await assert.rejects(edit(), /权限组/);
+  await updateAdminUser({ userId, profile: { nickname: "仅资料" } });
+  assert.deepEqual((await resolveCurrentSessionUser(userId))?.registrationGrants, actor.registrationGrants);
+  await query("UPDATE role_assignment SET role='content_editor',scope_type='global',competition_id=null WHERE user_id=$1 AND role='business_admin'", [userId]);
+  await assert.rejects(edit(), /权限组/);
+  assert.equal(getSessionCapabilities((await resolveCurrentSessionUser(userId))!).canReadOfficialAwards, false);
+});
 
 test('official custom mappings reload exact encrypted fields and immutable versioned replay options', async () => {
   const { f, actor } = await officialAwardFixture();
