@@ -53,6 +53,7 @@ const secret = "http-regression-synthetic-secret-32-characters";
 const serviceToken = "c".repeat(64);
 const cookieName = "__Secure-authjs.session-token";
 const csrf = "synthetic-csrf-token";
+const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
 let child: ChildProcess | undefined;
 let databaseCreated = false;
 let storageRoot: string | undefined;
@@ -196,7 +197,6 @@ before(async () => {
   }
   await pool.query('INSERT INTO "user" (id,name,email) VALUES ($1,$2,$3),($4,$5,$6)', [adminId, "HTTP管理员", `${adminId}@example.invalid`, studentId, "HTTP学生", `${studentId}@example.invalid`]);
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [adminId]);
-  const cookieFor = async (uid: string) => `${cookieName}=${await encode({ token: { uid }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
   adminCookie = await cookieFor(adminId);
   studentCookie = await cookieFor(studentId);
   storageRoot = await mkdtemp(path.join(tmpdir(), "competition-http-storage-"));
@@ -667,8 +667,6 @@ test("hall of fame 190 portraits stay private until the current consented refere
     await pool.query('INSERT INTO "user"(id,name,email) VALUES($1,$2,$3)', [user, "合成成员", `${user}@example.invalid`]);
   }
   await pool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES($1,'supervisor','global'),($2,'temporary_admin','global')", [supervisor, reviewer]);
-  const cookieFor = async (user: string) =>
-    `${cookieName}=${await encode({ token: { uid: user }, secret, salt: cookieName })}; competition_csrf_token=${csrf}`;
   const ownerCookie = await cookieFor(uid);
   const supervisorCookie = await cookieFor(supervisor);
   const reviewerCookie = await cookieFor(reviewer);
@@ -2060,6 +2058,25 @@ test("public DTOs keep privacy switches, hidden competitions and club review fie
     assert.doesNotMatch(html, /隐藏学院|隐藏头衔/);
   }
   const profile=await apiRequest(`/api/profiles/${userId}`); const value=(await profile.json()).profile; assert.equal(value.hallOfFame.college,null); assert.equal(value.hallOfFame.userImage,null);
+  assert.equal(entry.bio, "合成公开简介");
+  assert.equal(value.hallOfFame.bio, entry.bio);
+  await pool.query("UPDATE hall_of_fame_entry SET admin_bio='仅管理员记录' WHERE id=$1", [hofId]);
+  const directory = await apiRequest("/api/hall-of-fame");
+  const homepage = await apiRequest("/api/homepage");
+  const detail = await apiRequest(`/api/profiles/${userId}`);
+  const own = await apiRequest("/api/me/hall-of-fame", { headers: { cookie: await cookieFor(userId) } });
+  for (const response of [directory, homepage, detail, own]) assert.equal(response.status, 200);
+  assert.doesNotMatch(await homepage.text(), /仅管理员记录|合成公开简介|adminBio/);
+  const listed = (await directory.json()).entries.find((item: { userId: string }) => item.userId === userId);
+  const published = (await detail.json()).profile.hallOfFame;
+  const mine = (await own.json()).entry;
+  assert.doesNotMatch(JSON.stringify([listed, published, mine]), /仅管理员记录|adminBio/);
+  assert.equal(listed.bio, "");
+  assert.equal(published.bio, "");
+  assert.equal(mine.bio, "合成公开简介");
+  for (const q of ["仅管理员记录", "合成公开简介"]) {
+    assert.ok(!(await searchHall(q)).items.some((hit: { item: { userId: string } }) => hit.item.userId === userId));
+  }
   const competitionId=randomUUID(); await pool.query("INSERT INTO competition(id,slug,title,category,status,summary,department,registration_mode,max_team_size) VALUES($1::uuid,$1::text,'不可公开比赛','数学','archived','摘要','学院','individual',1)",[competitionId]);
   assert.equal((await apiRequest(`/api/portal/competitions/${competitionId}`)).status,404);
   assert.equal((await apiRequest(`/api/competitions/${competitionId}/showcase`)).status,404);
@@ -3885,11 +3902,29 @@ test("official award imports enforce scope before parsing and advertise only cur
     const denied = await apiRequest(route, { method: "POST", headers: { ...headers, cookie: actor.cookie }, body: "{broken" });
     assert.equal(denied.status, 403); assertSecurity(denied, true); assert.ok(!(await denied.text()).includes(f.marker));
     const session = await apiRequest('/api/me/session', { headers: { cookie: actor.cookie } });
-    assert.equal((await session.json()).user.capabilities.officialAwardsCompetitionIds.includes(f.a), false);
+    const scope = (await session.json()).user.capabilities;
+    assert.equal(scope.officialAwardsCompetitionIds.includes(f.a), false);
+    const selector = await apiRequest("/api/admin/competitions?projection=official-awards", { headers: { cookie: actor.cookie } });
+    if (scope.canReadOfficialAwards) {
+      assert.equal(selector.status, 200);
+      assert.ok((await selector.json()).competitions.every((item: { id: string }) => item.id !== f.a));
+    } else {
+      assert.equal(selector.status, 403);
+    }
   }
   const allowed = await piiOperator([{ role: "business_admin", competitionId: f.a }]);
   const capability = (await (await apiRequest('/api/me/session', { headers: { cookie: allowed.cookie } })).json()).user.capabilities;
   assert.equal(capability.canReadOfficialAwards, true); assert.deepEqual(capability.officialAwardsCompetitionIds, [f.a]);
+  assert.equal(capability.canAccessDashboard, true);
+  assert.equal(capability.canReadRegistrationPII, true);
+  assert.equal(capability.canReadBusinessManagement, false);
+  const options = await apiRequest("/api/admin/competitions?projection=official-awards", { headers: { cookie: allowed.cookie } });
+  assert.equal(options.status, 200); assertSecurity(options, true);
+  assert.deepEqual((await options.json()).competitions.map((item: { id: string }) => item.id), [f.a]);
+  for (const suffix of ["", "?projection=options"]) {
+    assert.equal((await apiRequest("/api/admin/competitions" + suffix, { headers: { cookie: allowed.cookie } })).status, 403);
+  }
+  assert.equal((await apiRequest("/api/admin/competitions?projection=official-awards&ids=all", { headers: { cookie: allowed.cookie } })).status, 400);
   const malformed = await apiRequest(route, { method: "POST", headers: { ...headers, cookie: allowed.cookie }, body: "{broken" });
   assert.equal(malformed.status, 400); assert.equal((await malformed.json()).code, 'INVALID_INPUT');
   for (const changed of [{ origin: 'https://foreign.invalid' }, { 'x-csrf-token': 'wrong' }]) {

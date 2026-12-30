@@ -28,7 +28,9 @@ export async function getCachedPublicPortalResource<T>(resource: PublicResource,
   const namespace = createHash("sha256").update(assertDatabaseUrl()).digest("hex");
   for (let attempt=0; attempt<2; attempt++) {
     const generation=await getPublicPortalGeneration(resource);
-    const data=await unstable_cache(load, ["public-api-v4", namespace, resource, generation, JSON.stringify(query)], {revalidate:60})();
+    // The old homepage and directory caches may contain administrator-only text.
+    const version = resource === "homepage" || resource === "hall-of-fame" ? "public-api-v5" : "public-api-v4";
+    const data=await unstable_cache(load, [version, namespace, resource, generation, JSON.stringify(query)], {revalidate:60})();
     // 读取期间也可能发生隐藏或隐私设置变更，返回前再确认内容版本。
     if (generation === await getPublicPortalGeneration(resource)) return data;
   }

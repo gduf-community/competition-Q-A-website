@@ -47,6 +47,8 @@ test("public DTO cache isolates database namespaces even when publication counte
   generation = "8:";
   await read();
   assert.equal(loads, 3);
+  await service.getCachedPublicPortalResource("homepage", {}, async () => ({}));
+  assert.ok(keys.every(parts => parts[0] !== "public-api-v4"));
   assert.ok(keys.every(parts => !JSON.stringify(parts).includes("synthetic-password")));
 });
 

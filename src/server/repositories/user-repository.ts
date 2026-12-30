@@ -55,6 +55,7 @@ export interface AdminUserRecord {
   college: string;
   status: PlatformUser["status"];
   primaryRole: UserRole;
+  canReplaceRoles?: boolean;
   roleAssignments: AdminRoleAssignmentRecord[];
 }
 
@@ -244,7 +245,11 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
   }
 
   const assignmentMap = new Map<string, AdminRoleAssignmentRecord[]>();
+  const fixedRoles = new Set<string>();
   for (const row of roleRows) {
+    // The editor only represents global roles and scoped competition_admin grants.
+    if (row.role === "content_editor" || row.role === "teacher_user" ||
+        (row.scopeType === "competition" && row.role !== "competition_admin")) fixedRoles.add(row.userId);
     const list = assignmentMap.get(row.userId) ?? [];
     const normalizedRole = row.scopeType === "club" ? row.role : normalizeUserRole(row.role);
     list.push({
@@ -312,6 +317,7 @@ export async function listAdminUsers(options: ListAdminUsersOptions = {}, reader
       college: item.raw.college ?? "-",
       status: item.raw.status,
       primaryRole: pickPrimaryRole(item.roleList.map((role) => role.role)),
+      canReplaceRoles: !fixedRoles.has(item.raw.id),
       roleAssignments: item.roleList,
     }));
 }
@@ -471,7 +477,13 @@ export async function updateAdminUser(input: Omit<ReplaceUserRoleAssignmentsInpu
     if (normalizedAssignments && (before?.primaryRole === "teacher_user" || normalizedAssignments.some(item => item.role === "teacher_user"))) {
       throw new ClubValidationError("教师权限由教师注册入口授予，不能与其他权限互换或叠加。");
     }
+    if (normalizedAssignments && before?.canReplaceRoles === false) {
+      throw new ClubValidationError("当前权限组包含限定赛事或旧版赋权，不能整组替换。");
+    }
     for (const assignment of normalizedAssignments ?? []) {
+      if (assignment.role !== "competition_admin" && assignment.competitionId) {
+        throw new ClubValidationError("只有比赛管理员可通过此入口指定比赛作用域。");
+      }
       if (assignment.role === "competition_admin") {
         if (!assignment.competitionId) {
           throw new Error("比赛管理员必须指定比赛作用域");

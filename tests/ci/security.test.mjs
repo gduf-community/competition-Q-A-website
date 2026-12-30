@@ -63,6 +63,14 @@ test("gallery security evidence follows current SQL and rejects bypassed final q
   assert.ok(checkInheritance(changed, policy, policy.baseline, "api").some(message => message.startsWith(route + ": new/affected")));
 });
 const waiver = "not-applicable: This isolated read-only synthetic fixture has no business data or state to mutate.";
+test("own hall biography evidence requires the session-scoped reader", () => {
+  const files = workingFiles(process.cwd()), route = "src/app/api/me/hall-of-fame/route.ts";
+  const ref = "src/server/services/hall-of-fame-enrollment-service.ts#getMyHallOfFame";
+  assert.ok(sourceGraph(files).witnesses(route, "GET").get(ref)?.has("sensitiveData"));
+  files.set(route, files.get(route).replace("await getMyHallOfFame(sessionUser.id!)", "null"));
+  assert.ok(!sourceGraph(files).witnesses(route, "GET").get(ref)?.has("sensitiveData"));
+});
+
 test("user update evidence requires a reachable transaction and invalidates bypassed commands", () => {
   const files = workingFiles(process.cwd()), route = "src/app/api/admin/users/[id]/route.ts";
   const ref = "src/server/repositories/user-repository.ts#updateAdminUser";
