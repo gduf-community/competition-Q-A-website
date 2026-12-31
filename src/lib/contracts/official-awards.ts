@@ -96,7 +96,7 @@ export const awardCandidatesResult = z.strictObject({
   sourceRecipientIndex: z.number().int().min(0).max(99).nullable(),
   rowStatus: z.enum(["suggested", "ambiguous", "unmatched", "conflict"]), official: awardRecipientPreview.nullable(), corrected: awardRecipientPreview,
   selectedCandidate: awardPointerDto.nullable(), verificationMethod: z.enum(["account", "student_no"]).nullable(),
-  candidates: z.array(awardPointerDto.extend({ name: shortText(100), school: shortText(200).nullable(), college: shortText(120).nullable(), major: shortText(120).nullable(), grade: shortText(64).nullable(), conflicts: z.array(z.string()), studentNoMasked: shortText(64).nullable() })).max(100),
+  candidates: z.array(awardPointerDto.extend({ name: shortText(100), subTrack: z.string().nullable(), school: shortText(200).nullable(), college: shortText(120).nullable(), major: shortText(120).nullable(), grade: shortText(64).nullable(), conflicts: z.array(z.string()), studentNoMasked: shortText(64).nullable() })).max(100),
   advisorCandidates: z.array(z.strictObject({ registrationId: awardUuid, revisionNo: z.number().int().positive(), memberPosition: z.number().int().nonnegative(), name: shortText(100), college: shortText(120).nullable(), major: shortText(120).nullable() })).max(20),
   advisorSelections: z.array(z.union([awardAdvisorDecision.options[0], z.strictObject({ decision: z.literal("choose_candidate"), sourceAdvisorIndex, candidate: awardPointerDto })])).max(20),
 });
@@ -129,7 +129,21 @@ export const awardDraftPreview = awardDraftInput.omit({ studentNo: true, recipie
   studentNoMasked: shortText(64).optional(),
   recipients: z.array(awardRecipientInput.omit({ studentNo: true }).extend({ studentNoMasked: shortText(64).optional() })).min(1).max(100).optional(),
 });
-export const awardRowPreview = z.strictObject({ rowId: awardUuid, rowNo: z.number().int().positive(), version: z.number().int().positive(), rowStatus: awardRowStatus, groupKey: z.string().nullable(), fields: awardDraftPreview, errors: z.array(z.string()), warnings: z.array(z.string()) });
+const awardMappedRow = z.strictObject({ rowNo: z.number().int().positive(), fields: awardDraftPreview, errors: z.array(z.string()), warnings: z.array(z.string()) });
+export const awardSourcePreview = z.strictObject({
+  sheets: z.array(z.string()), sheet: z.string().nullable(), columns: z.array(z.string()),
+  columnMapping: awardImportInput.shape.columnMapping.unwrap(), total: z.number().int().nonnegative(),
+  rows: z.array(awardMappedRow).max(OFFICIAL_AWARD_LIMITS.pageSize), nextCursor: z.number().int().nullable(), duplicateBatchIds: z.array(awardUuid),
+});
+export const awardRowPreview = awardMappedRow.extend({
+  rowId: awardUuid, version: z.number().int().positive(), rowStatus: awardRowStatus, groupKey: z.string().nullable(),
+  originalFields: awardDraftPreview, advisorSelections: awardCandidatesResult.shape.advisorSelections,
+  matchStatuses: z.array(awardCandidatesResult.shape.rowStatus).max(100).optional(),
+  recipientSelections: z.array(z.strictObject({
+    recipientIndex: awardCandidatesResult.shape.recipientIndex, sourceRecipientIndex: awardCandidatesResult.shape.sourceRecipientIndex,
+    selectedCandidate: awardCandidatesResult.shape.selectedCandidate, verificationMethod: awardCandidatesResult.shape.verificationMethod,
+  })).max(100),
+});
 export const awardBatchPreview = z.strictObject({ batchId: awardUuid, competitionId: awardUuid, version: z.number().int().positive(), sourceKind: awardSourceKind, sourceLabel: z.string(), rowLayout: awardRowLayout, status: z.enum(["draft", "partially_confirmed", "confirmed", "voided"]), counts: z.record(z.string(), z.number().int().min(0)), rows: z.array(awardRowPreview), nextCursor: z.number().int().nullable(), duplicateBatchIds: z.array(awardUuid) });
 export const officialAwardMemberDto = awardRecipientInput.omit({ studentNo: true }).extend({
   memberId: awardUuid, personId: awardUuid.nullable(), displayName: shortText(100), studentNoMasked: shortText(64).nullable(),
@@ -156,6 +170,7 @@ export class OfficialAwardError extends Error {
   constructor(readonly code: string, readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 503, message: string) { super(message); }
 }
 export const OFFICIAL_AWARD_HTTP = [
+  ["GET", "/api/admin/official-awards/competitions"], ["POST", "/api/admin/official-awards/imports/preview"],
   ["POST", "/api/admin/official-awards/imports"], ["GET", "/api/admin/official-awards/imports/{batchId}"],
   ["GET", "/api/admin/official-awards/imports/{batchId}/rows/{rowId}/candidates"], ["PATCH", "/api/admin/official-awards/imports/{batchId}/rows/{rowId}"], ["POST", "/api/admin/official-awards/imports/{batchId}/commit"],
   ["GET", "/api/admin/official-awards/competitions/{competitionId}"], ["GET", "/api/admin/official-awards/competitions/{competitionId}/export"],

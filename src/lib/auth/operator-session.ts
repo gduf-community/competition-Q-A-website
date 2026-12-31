@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
 import type { SessionUser } from "@/lib/auth/session";
-import { pickPrimaryRole } from "@/lib/auth/role-utils";
+import { currentAssignments, pickPrimaryRole } from "@/lib/auth/role-utils";
 import { clubsData } from "@/lib/data/clubs";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured, isDemoDataEnabled } from "@/lib/db/config";
@@ -33,8 +33,7 @@ export async function resolveCurrentSessionUsers(userIds: readonly string[], rea
     if (row.assignment) group.records.push(row.assignment);
   }
   for (const { user, records: joinedRecords } of grouped.values()) {
-    // A pool/lock wait can cross an expiry after the SQL parameters were constructed.
-    const records = joinedRecords.filter(item => !item.revokedAt && (!item.expiresAt || item.expiresAt.getTime() > Date.now()));
+    const records = currentAssignments(joinedRecords);
     const validAssignments = records.filter((item) =>
       (item.scopeType === "global" && item.role !== "club_admin" && item.role !== "competition_admin") ||
       (item.scopeType === "competition" && item.role === "competition_admin" && item.competitionId) ||

@@ -1,4 +1,5 @@
 import type { SessionUser } from "@/lib/auth/session";
+import { currentAssignments } from "@/lib/auth/role-utils";
 
 export const REGISTRATION_DATA_POLICY_VERSION = "registration-pii-v1";
 
@@ -11,8 +12,8 @@ export class RegistrationDataError extends Error {
 /** Keep capability and scope on the same raw grant; never normalize legacy roles. */
 export function getRegistrationDataScope(actor: Pick<SessionUser, "id" | "source" | "registrationGrants">, now = new Date()) {
   const grants = actor.id && actor.source === "authjs"
-    ? (actor.registrationGrants ?? []).filter(grant => {
-        if (grant.revokedAt || (grant.expiresAt && grant.expiresAt <= now) || grant.clubSlug) return false;
+    ? currentAssignments(actor.registrationGrants ?? [], now).filter(grant => {
+        if (grant.clubSlug) return false;
         if (grant.scopeType === "global" && grant.competitionId === null) {
           return grant.role === "super_admin" || grant.role === "business_admin";
         }

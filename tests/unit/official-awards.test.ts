@@ -8,7 +8,7 @@ import type { SessionUser, RegistrationDataGrant } from "@/lib/auth/session";
 import { awardImportInput, awardDate, awardMemberChangeInput, awardPatchInput, awardPageQuery, escapeOfficialAwardLike, OFFICIAL_AWARD_HTTP } from "@/lib/contracts/official-awards";
 import { assertCanReadOfficialAwards, assertCanManageOfficialAwards, getOfficialAwardsCapabilities } from "@/server/permissions/official-awards-permissions";
 import { awardStudentNoHmac, encryptAwardSource, decryptAwardSource } from "@/lib/security/official-awards";
-import { inspectAwardArchive, parseAwardDelimited, parseOfficialAwardImport, redactedAwardFields, validateAwardFile } from "@/server/services/official-awards-import-service";
+import { inspectAwardArchive, parseAwardDelimited, parseOfficialAwardImport, previewOfficialAwardImport, redactedAwardFields, validateAwardFile } from "@/server/services/official-awards-import-service";
 import { awardCandidateConflicts, awardRevisionCandidates, awardSnapshot, normalizeAwardMatch, validateAwardGroups } from "@/lib/server/official-awards-resolution";
 
 const competitionId = randomUUID();
@@ -104,6 +104,24 @@ test("TSV Chinese aliases and explicit columns are mapped without guessing team 
   assert.equal(rows[0].fields.awardKind, undefined);
   const mapped = await parseOfficialAwardImport(input({ text: "00123\t张甲", hasHeader: false, columnMapping: [{ column: 1, field: "official_name" }, { column: 0, field: "student_no" }] }));
   assert.equal(mapped[0].fields.studentNo, "00123");
+});
+
+test("preview requires an explicit choice of duplicate columns and pages masked rows by source line", async () => {
+  const text = ["姓名\t姓名\t学号", ...Array.from({ length: 101 }, (_, i) => `忽略\t合成${i}\t001234567`)].join("\n");
+  const mapping = await previewOfficialAwardImport(input({ text }), undefined, 0);
+  assert.deepEqual(mapping.columns, ["姓名", "姓名", "学号"]);
+  assert.deepEqual(mapping.columnMapping, [{ column: 2, field: "student_no" }]);
+  assert.deepEqual(mapping.rows, []);
+  const selected = input({ text, columnMapping: [{ column: 1, field: "official_name" }, ...mapping.columnMapping] });
+  const first = await previewOfficialAwardImport(selected, undefined, 0);
+  assert.equal(first.total, 101);
+  assert.equal(first.rows.length, 100);
+  assert.equal(first.nextCursor, 101);
+  assert.ok(!JSON.stringify(first).includes("001234567"));
+  const last = await previewOfficialAwardImport(selected, undefined, first.nextCursor);
+  assert.equal(last.nextCursor, null);
+  assert.deepEqual(last.rows.map(row => [row.rowNo, row.fields.officialName]), [[102, "合成100"]]);
+  assert.match(last.rows[0].fields.studentNoMasked!, /\*/);
 });
 
 test("duplicate/unknown headers and malformed encoding fail explicitly", async () => {

@@ -8,7 +8,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { awardCandidateQuery, awardCandidatesResult, awardCommitInput, awardDraftInput, awardPatchInput, awardRowPatchInput, awardVoidInput, awardUuid, awardListQuery, awardExportQuery, escapeOfficialAwardLike, officialAwardListDto, OFFICIAL_AWARD_LIMITS, OfficialAwardError } from "@/lib/contracts/official-awards";
 import { decryptAwardSource, encryptAwardSource, awardStudentNoHmac } from "@/lib/security/official-awards";
 import { hashStudentNoLookup, maskStudentNo } from "@/lib/security/personal-data";
-import { assertCanManageOfficialAwards } from "@/server/permissions/official-awards-permissions";
+import { assertCanManageOfficialAwards, assertOfficialAwardWritesEnabled, officialAwardWritesEnabled } from "@/server/permissions/official-awards-permissions";
 import { awardCandidateConflicts, awardRecipients, awardRevisionCandidates, awardSnapshot, normalizeAwardMatch, validateAwardGroups, redactedAwardFields, type AwardFields, type AwardPointer, type AwardStudentCandidate } from "@/lib/server/official-awards-resolution";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -32,7 +32,7 @@ const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringi
 const pointerDto = (value: AwardPointer) => ({ registrationId: value.registrationId, revisionNo: value.revisionNo, memberKind: value.memberKind, memberPosition: value.memberPosition, historical: value.historical });
 
 /** Hold current user/grant rows until COMMIT; JWT roles and browser identity never participate. */
-async function authorize(tx: Tx, actor: SessionUser, competitionId: string) {
+export async function authorizeAwardActor(tx: Tx, actor: SessionUser, competitionId: string) {
   assertCanManageOfficialAwards(actor, competitionId);
   const [user] = await tx.select({ status: users.status }).from(users).where(eq(users.id, actor.id!)).for("share");
   const grants = await tx.select().from(roleAssignments).where(eq(roleAssignments.userId, actor.id!)).orderBy(asc(roleAssignments.id)).for("share");
@@ -57,7 +57,8 @@ async function transaction<T>(work: (tx: Tx) => Promise<T>, isolationLevel: "rea
 async function batchFor(tx: Tx, actor: SessionUser, batchId: string, write: boolean) {
   const [batch] = await tx.select().from(batches).where(eq(batches.id, batchId)).for(write ? "update" : "share");
   if (!batch) fail("BATCH_NOT_FOUND", 404, "批次不存在。");
-  const current = await authorize(tx, actor, batch.competitionId);
+  const current = await authorizeAwardActor(tx, actor, batch.competitionId);
+  if (write) assertOfficialAwardWritesEnabled();
   if (batch.status === "voided") fail("BATCH_VOIDED", 409, "批次已撤销。");
   return { batch, current };
 }
@@ -66,7 +67,7 @@ async function rowFor(tx: Tx, batchId: string, rowId: string) {
   if (!row) fail("ROW_SCOPE_DENIED", 403, "该行不属于本批次。");
   return row;
 }
-function originalFields(row: Row): AwardFields {
+function originalFields(row: Pick<Row, "parsedJson" | "rawCiphertext">): AwardFields {
   const parsed = row.parsedJson as Parsed;
   if (parsed.fieldsCiphertext) return awardDraftInput.parse(JSON.parse(decryptAwardSource(parsed.fieldsCiphertext)));
   // Old manual drafts can be recovered exactly. Other old masked imports need a fresh import.
@@ -78,9 +79,27 @@ function originalFields(row: Row): AwardFields {
   if (parsed.fields.studentNo || "studentNoMasked" in parsed.fields || parsed.fields.recipients?.some(v => v.studentNo || "studentNoMasked" in v)) fail("SOURCE_REIMPORT_REQUIRED", 409, "旧草稿缺少结构化加密身份，请保留来源并重新导入核对。");
   return awardDraftInput.parse(parsed.fields);
 }
-function resolutionFor(row: Row): Resolution | undefined {
+function resolutionFor(row: Pick<Row, "parsedJson">): Resolution | undefined {
   const encrypted = (row.parsedJson as Parsed).resolutionCiphertext;
   return encrypted ? JSON.parse(decryptAwardSource(encrypted)) as Resolution : undefined;
+}
+function advisorSelections(resolution?: Resolution) {
+  return (resolution?.advisors ?? []).map(value => value.decision === "manual" ? value : {
+    decision: value.decision, sourceAdvisorIndex: value.sourceAdvisorIndex, candidate: pointerDto(value.candidate),
+  });
+}
+/** Keep the original and the last decision distinct. Never return reasons, school codes or complete identifiers. */
+export function previewAwardResolution(row: Row, match?: Awaited<ReturnType<typeof awardMatcher>>) {
+  const resolution = resolutionFor(row), original = originalFields(row);
+  const fields = resolution?.fields ?? original;
+  return {
+    originalFields: redactedAwardFields(original), advisorSelections: advisorSelections(resolution),
+    matchStatuses: row.rowStatus === "pending" && match ? awardRecipients(fields).map(recipient => candidateStatus(match(recipient, fields.subTrack))) : undefined,
+    recipientSelections: (resolution?.recipients ?? []).map(choice => ({
+      recipientIndex: choice.recipientIndex, sourceRecipientIndex: choice.sourceRecipientIndex ?? null,
+      selectedCandidate: choice.candidate ? pointerDto(choice.candidate) : null, verificationMethod: choice.verification?.method ?? null,
+    })),
+  };
 }
 // Only an unchanged complete list can retain its original positions without an explicit mapping.
 function recipientSource(originals: ReturnType<typeof awardRecipients>, recipients: ReturnType<typeof awardRecipients>, choice: Resolution["recipients"][number]) {
@@ -102,6 +121,38 @@ async function revisionFor(tx: Tx, competitionId: string, fields: AwardFields, p
   return { registration, revision, ...awardRevisionCandidates(registration, revision) };
 }
 
+function candidateStatus(relevant: { conflicts: string[] }[]) {
+  return relevant.length === 0 ? "unmatched" : relevant.some(c => c.conflicts.length) ? "conflict" : relevant.length === 1 ? "suggested" : "ambiguous";
+}
+
+// One bounded registration read per page. Index only in this authorized transaction, never in a shared cache.
+export async function awardMatcher(tx: Tx, competitionId: string, subTrack?: string | null) {
+  const snapshots = await tx.select({
+    registration: { id: registrations.id, applicantUserId: registrations.applicantUserId },
+    revision: { revisionNo: registrationRevisions.revisionNo, applicantSnapshotJson: registrationRevisions.applicantSnapshotJson,
+      teamSnapshotJson: registrationRevisions.teamSnapshotJson, payloadSnapshotJson: registrationRevisions.payloadSnapshotJson },
+  }).from(registrations).innerJoin(registrationRevisions, and(eq(registrationRevisions.registrationId, registrations.id), eq(registrationRevisions.revisionNo, registrations.revisionNo)))
+    .where(and(eq(registrations.competitionId, competitionId), inArray(registrations.status, ["submitted", "approved"]),
+      subTrack ? sql`${registrationRevisions.payloadSnapshotJson}->>'selectedSubTrack' = ${subTrack}` : undefined)).orderBy(asc(registrations.id)).limit(1001);
+  if (snapshots.length > 1000) return undefined;
+  const index = new Map<string, AwardStudentCandidate[]>();
+  for (const { registration, revision } of snapshots) {
+    for (const student of awardRevisionCandidates(registration, revision).students) {
+      for (const key of ["name:" + normalizeAwardMatch(student.name), student.studentNo && "number:" + normalizeAwardMatch(student.studentNo)]) {
+        if (!key) continue;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key)!.push(student);
+      }
+    }
+  }
+  return (recipient: ReturnType<typeof awardRecipients>[number], track?: string | null) => {
+    const matches = new Set(index.get("name:" + normalizeAwardMatch(recipient.officialName)));
+    if (recipient.studentNo) for (const student of index.get("number:" + normalizeAwardMatch(recipient.studentNo)) ?? []) matches.add(student);
+    return [...matches].filter(student => !track || student.subTrack === track)
+      .map(student => ({ ...student, conflicts: awardCandidateConflicts(recipient, student) }));
+  };
+}
+
 export async function getOfficialAwardCandidates(actor: SessionUser, batchId: string, rowId: string, rawQuery: unknown) {
   const query = awardCandidateQuery.parse(rawQuery);
   return transaction(async tx => {
@@ -120,17 +171,13 @@ export async function getOfficialAwardCandidates(actor: SessionUser, batchId: st
       // A query alone cannot turn an unrelated team's teachers into candidates.
       if (resolution?.recipients.some(v => v.candidate?.registrationId === registration.id && v.candidate.revisionNo === snapshot.revision.revisionNo)) advisorCandidates = snapshot.advisors.map(v => ({ ...v, registrationId: registration.id, revisionNo: snapshot.revision.revisionNo }));
     } else {
-      const currentRegistrations = await tx.select({ registration: registrations, revision: registrationRevisions }).from(registrations).innerJoin(registrationRevisions, and(eq(registrationRevisions.registrationId, registrations.id), eq(registrationRevisions.revisionNo, registrations.revisionNo))).where(and(eq(registrations.competitionId, batch.competitionId), inArray(registrations.status, ["submitted", "approved"]), fields.subTrack ? sql`${registrations.payloadJson}->>'selectedSubTrack' = ${fields.subTrack}` : undefined)).orderBy(asc(registrations.id)).limit(1001);
-      if (currentRegistrations.length > 1000) throw new OfficialAwardError("CANDIDATE_LIMIT", 413, "报名过多，请明确选择报名 UUID 后查询。");
-      for (const { registration, revision } of currentRegistrations) {
-        for (const candidate of awardRevisionCandidates(registration, revision).students) {
-          if (normalizeAwardMatch(candidate.name) === normalizeAwardMatch(recipient.officialName) || (recipient.studentNo && candidate.studentNo && normalizeAwardMatch(candidate.studentNo) === normalizeAwardMatch(recipient.studentNo))) candidates.push({ ...candidate, conflicts: awardCandidateConflicts(recipient, candidate) });
-        }
-      }
+      const match = await awardMatcher(tx, batch.competitionId, fields.subTrack);
+      if (!match) throw new OfficialAwardError("CANDIDATE_LIMIT", 413, "报名过多，请明确选择报名 UUID 后查询。");
+      candidates.push(...match(recipient, fields.subTrack));
     }
     if (candidates.length > 100) throw new OfficialAwardError("CANDIDATE_LIMIT", 413, "候选过多，请明确选择报名 UUID 后查询。");
     const relevant = candidates.filter(c => normalizeAwardMatch(c.name) === normalizeAwardMatch(recipient.officialName) || (recipient.studentNo && c.studentNo && normalizeAwardMatch(recipient.studentNo) === normalizeAwardMatch(c.studentNo)));
-    const rowStatus = relevant.length === 0 ? "unmatched" : relevant.some(c => c.conflicts.length) ? "conflict" : relevant.length === 1 ? "suggested" : "ambiguous";
+    const rowStatus = candidateStatus(relevant);
     const grant = assertCanManageOfficialAwards(current, batch.competitionId);
     await tx.insert(eventLogs).values({ userId: actor.id!, eventType: "admin.official_awards.candidates", targetType: "competition", targetId: batch.competitionId, sourcePage: "/api/admin/official-awards/imports/[batchId]/rows/[rowId]/candidates", metadataJson: { grantId: grant.id, batchId, rowId, recipientIndex: query.recipientIndex, candidateCount: candidates.length, requestId: randomUUID() } });
     const selected = resolution?.recipients.find(v => v.recipientIndex === query.recipientIndex);
@@ -141,8 +188,8 @@ export async function getOfficialAwardCandidates(actor: SessionUser, batchId: st
       rowId, rowVersion: row.version, batchVersion: batch.version, recipientIndex: query.recipientIndex, sourceRecipientIndex: sourceIndex ?? null, rowStatus,
       official: original ? redactedAwardFields({ recipients: [original] }).recipients![0] : null,
       corrected: redactedAwardFields({ recipients: [recipient] }).recipients![0], selectedCandidate: selected?.candidate ? pointerDto(selected.candidate) : null, verificationMethod: selected?.verification?.method ?? null,
-      candidates: candidates.map(candidate => ({ ...pointerDto(candidate), name: candidate.name, college: candidate.college, major: candidate.major, grade: candidate.grade, school: candidate.school, conflicts: candidate.conflicts, studentNoMasked: candidate.studentNo ? maskStudentNo(candidate.studentNo) : null })), advisorCandidates,
-      advisorSelections: (resolution?.advisors ?? []).map(value => value.decision === "manual" ? value : { decision: "choose_candidate", sourceAdvisorIndex: value.sourceAdvisorIndex, candidate: pointerDto(value.candidate) }),
+      candidates: candidates.map(candidate => ({ ...pointerDto(candidate), name: candidate.name, subTrack: candidate.subTrack, college: candidate.college, major: candidate.major, grade: candidate.grade, school: candidate.school, conflicts: candidate.conflicts, studentNoMasked: candidate.studentNo ? maskStudentNo(candidate.studentNo) : null })), advisorCandidates,
+      advisorSelections: advisorSelections(resolution),
     });
   });
 }
@@ -209,11 +256,24 @@ export async function patchOfficialAwardRow(actor: SessionUser, batchId: string,
     const { batch, current } = await batchFor(tx, actor, batchId, true), row = await rowFor(tx, batchId, rowId);
     if (row.version !== input.expectedVersion || row.awardId || row.rowStatus === "confirmed") fail("ROW_VERSION_CONFLICT", 409, "该行已改变或已确认，请刷新核对。");
     const parsed = row.parsedJson as Parsed;
-    const fields = awardDraftInput.parse({ ...(resolutionFor(row)?.fields ?? originalFields(row)), ...input.fields });
+    const prior = resolutionFor(row), original = originalFields(row);
+    const originals = awardRecipients(original);
+    const fields = awardDraftInput.parse({ ...(prior?.fields ?? original), ...input.fields });
+    // A masked value is display-only. Carry an omitted number by explicit original identity, never by array order.
+    if (input.decision === "resolve" && input.fields?.recipients) {
+      const previous = prior && awardRecipients(prior.fields);
+      for (const { recipientIndex, sourceRecipientIndex: source } of input.recipients!) {
+        const recipient = fields.recipients?.[recipientIndex];
+        if (!recipient || recipient.studentNo !== undefined || source == null) continue;
+        const saved = prior?.recipients.find(choice => choice.sourceRecipientIndex === source);
+        const owner = saved ? previous?.[saved.recipientIndex] : originals[source];
+        if (owner?.studentNo !== undefined) recipient.studentNo = owner.studentNo;
+      }
+    }
+    if (input.sourceRecipientIndex === null && !fields.recipients && input.fields?.studentNo === undefined) delete fields.studentNo;
     const recipients = awardRecipients(fields);
     const choices = input.decision === "resolve" ? input.recipients! : input.decision === "choose_candidate" ? [{ recipientIndex: 0, sourceRecipientIndex: input.sourceRecipientIndex, decision: "choose_candidate" as const, candidate: input.candidate }] : recipients.map((_, recipientIndex) => ({ recipientIndex, sourceRecipientIndex: input.sourceRecipientIndex, decision: "manual" as const }));
-    const teacherChoices = input.advisors ?? (input.fields?.advisorNames === undefined ? resolutionFor(row)?.advisors : undefined);
-    const originals = awardRecipients(originalFields(row));
+    const teacherChoices = input.advisors ?? (input.fields?.advisorNames === undefined ? prior?.advisors : undefined);
     const resolution: Resolution = { fields, recipients: choices.map(choice => ({ ...choice, sourceRecipientIndex: recipientSource(originals, recipients, choice) })), advisors: teacherChoices };
     let rowStatus = input.decision === "ignore" ? "ignored" : "pending";
     if (!["ignore", "clear"].includes(input.decision)) {
@@ -343,7 +403,8 @@ export async function changeOfficialAward(actor: SessionUser, awardId: string, o
   return transaction(async tx => {
     const [award] = await tx.select().from(awards).where(eq(awards.id, awardId)).for("update");
     if (!award) fail("AWARD_NOT_FOUND", 404, "奖项不存在。");
-    const current = await authorize(tx, actor, award.competitionId);
+    const current = await authorizeAwardActor(tx, actor, award.competitionId);
+    assertOfficialAwardWritesEnabled();
     if (award.version !== input.expectedVersion || award.status !== "confirmed") fail("AWARD_VERSION_CONFLICT", 409, "奖项已改变或已撤销，请刷新核对。");
     const beforeMembers = await tx.select().from(members).where(eq(members.awardId, awardId)).orderBy(asc(members.sortOrder));
     const beforeAdvisors = await tx.select().from(advisors).where(eq(advisors.awardId, awardId)).orderBy(asc(advisors.sortOrder));
@@ -418,7 +479,8 @@ function officialAwardFilter(tx: Tx, competitionId: string, query: AwardReadQuer
   const where = and(eq(awards.competitionId, competitionId), effectiveOfficialAward,
     year !== undefined ? eq(awards.awardYear, year) : undefined, level ? eq(awards.levelCode, level) : undefined,
     query.subTrack !== undefined ? eq(awards.subTrack, query.subTrack) : undefined,
-    pattern ? or(ilike(awards.awardTitleRaw, pattern), ilike(awards.levelRaw, pattern), ilike(awards.teamName, pattern), ilike(awards.externalAwardNo, pattern),
+    pattern ? or(awardUuid.safeParse(query.q).success ? eq(awards.id, query.q!) : undefined,
+      ilike(awards.awardTitleRaw, pattern), ilike(awards.levelRaw, pattern), ilike(awards.teamName, pattern), ilike(awards.externalAwardNo, pattern),
       exists(tx.select({ one: sql`1` }).from(searchMember).where(and(eq(searchMember.awardId, awards.id), or(ilike(searchMember.officialName, pattern), ilike(searchMember.displayName, pattern))))),
       exists(tx.select({ one: sql`1` }).from(searchAdvisor).where(and(eq(searchAdvisor.awardId, awards.id), or(ilike(searchAdvisor.officialName, pattern), ilike(searchAdvisor.displayName, pattern)))))) : undefined)!;
   return { where, hash: fingerprint({ competitionId, year: year ?? null, level: level ?? null, subTrack: query.subTrack ?? null, q: query.q ?? "", sort: query.sort }) };
@@ -428,7 +490,7 @@ function officialAwardFilter(tx: Tx, competitionId: string, query: AwardReadQuer
 export async function readOfficialAwards<T>(actor: SessionUser, competitionId: string, rawQuery: unknown, mode: "list" | "export", render: (data: OfficialAwardReadData, requestId: string) => T | Promise<T>): Promise<T> {
   const query = mode === "export" ? awardExportQuery.parse(rawQuery) : awardListQuery.parse(rawQuery);
   return transaction(async tx => {
-    const current = await authorize(tx, actor, competitionId);
+    const current = await authorizeAwardActor(tx, actor, competitionId);
     if (!(await tx.select({ id: competitions.id }).from(competitions).where(eq(competitions.id, competitionId)).for("key share")).length) fail("COMPETITION_NOT_FOUND", 404, "比赛不存在。");
     const filter = officialAwardFilter(tx, competitionId, query);
     const [summary] = await tx.select({ awardCount: countDistinct(awards.id), memberCount: count(members.id), verifiedPersonCount: countDistinct(members.personId), unverifiedMemberCount: sql<number>`count(${members.id}) FILTER (WHERE ${members.personId} IS NULL)`.mapWith(Number) }).from(awards).leftJoin(members, eq(members.awardId, awards.id)).where(filter.where);
@@ -465,10 +527,10 @@ export async function readOfficialAwards<T>(actor: SessionUser, competitionId: s
 }
 
 export async function listOfficialAwards(actor: SessionUser, competitionId: string, query: unknown) {
+  const writable = officialAwardWritesEnabled();
   return readOfficialAwards(actor, competitionId, query, "list", data => officialAwardListDto.parse({
     competitionId, rowCount: data.awards.length, summary: data.summary, hasMore: data.hasMore, nextCursor: data.nextCursor,
-    // Current policy uses the same current raw manage grant for named reads, exports and corrections.
-    permissions: { canExport: true, canCorrect: true, canVoid: true },
+    permissions: { canExport: true, canCorrect: writable, canVoid: writable },
     items: data.awards.map(award => ({
       awardId: award.id, competitionId, originBatchId: award.originBatchId, version: award.version, confirmedAt: award.confirmedAt.toISOString(), updatedAt: award.updatedAt.toISOString(),
       awardKind: award.awardKind, awardTitleRaw: award.awardTitleRaw, levelRaw: award.levelRaw, levelCode: award.levelCode, awardYear: award.awardYear, awardDate: award.awardDate, teamName: award.teamName, subTrack: award.subTrack, externalAwardNo: award.externalAwardNo, status: award.status,

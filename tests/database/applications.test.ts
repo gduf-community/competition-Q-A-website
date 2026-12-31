@@ -7,6 +7,7 @@ import { generateDrizzleJson } from "drizzle-kit/api";
 import * as awardSchema from "@/lib/db/schema/official-awards";
 import { awardImportInput } from "@/lib/contracts/official-awards";
 import { decryptAwardSource } from "@/lib/security/official-awards";
+import { getOfficialAwardsCapabilities } from "@/server/permissions/official-awards-permissions";
 import { parseOfficialAwardImport, persistOfficialAwardImport, awardSourceHash } from "@/server/services/official-awards-import-service";
 import { getOfficialAwardImportPreview } from "@/server/repositories/official-awards-import-repository";
 import { getOfficialAwardCandidates, patchOfficialAwardRow, commitOfficialAwards, changeOfficialAward, effectiveOfficialAward, listOfficialAwards, readOfficialAwards } from "@/server/repositories/official-awards-repository";
@@ -267,6 +268,28 @@ test("application list and export share literal keyword filters without widening
   assert.equal((await listApplicationsForExport(filters)).length,1);
   assert.deepEqual(await listApplicationsWithFilters({...filters,keyword:"%_!none"}),[]);
   assert.deepEqual(await listApplicationsForExport({...filters,allowedCompetitionIds:[]}),[]);
+});
+
+test("teacher migration only converts untouched registrations and teacher grants cannot inherit admin access", async () => {
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [index, id] of ids.entries()) {
+    await testPool.query(`INSERT INTO "user"(id,name,email,analytics_student_kind) VALUES($1,'测试老师',$2,$3)`,
+      [id, id + "@example.invalid", index === 1 ? "student" : "teacher"]);
+    await testPool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'student_user','global')", [id]);
+  }
+  await testPool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'business_admin','global')", [ids[2]]);
+  const migration = await readFile(new URL("../../src/lib/db/migrations/0062_teacher_registrations.sql", import.meta.url), "utf8");
+  await testPool.query(migration);
+  await testPool.query(migration);
+  assert.deepEqual((await resolveCurrentSessionUser(ids[0]))?.roles, ["teacher_user"]);
+  assert.deepEqual((await resolveCurrentSessionUser(ids[1]))?.roles, ["student_user"]);
+  assert.equal((await resolveCurrentSessionUser(ids[2]))?.role, "business_admin");
+  await testPool.query("INSERT INTO role_assignment(user_id,role,scope_type) VALUES ($1,'super_admin','global')", [ids[0]]);
+  const actor = (await resolveCurrentSessionUser(ids[0]))!;
+  assert.deepEqual(actor.roles, ["teacher_user"]);
+  assert.equal(getSessionCapabilities(actor).canAccessDashboard, false);
+  assert.equal(getSessionCapabilities(actor).canReadOfficialAwards, false);
+  await assert.rejects(readOfficialAwardReport(actor, "summary", { dimension: "college" }), { code: "AWARD_SCOPE_DENIED" });
 });
 
 test("application read model preserves owner precedence, team email compatibility, DTO fields and grouped ordering", async () => {
@@ -2312,6 +2335,20 @@ async function officialAwardFixture() {
   return { f, actor, input, persist };
 }
 
+test("editing a scoped or legacy account never promotes a limited grant to global business admin", async () => {
+  const { f, actor } = await officialAwardFixture();
+  const userId = f.applicantUserId!;
+  const { updateAdminUser, getAdminUserById } = await import("@/server/repositories/user-repository");
+  const edit = () => updateAdminUser({ userId, status: "disabled", assignments: [{ role: "business_admin" }, { role: "supervisor" }] });
+  assert.equal((await getAdminUserById(userId))?.canReplaceRoles, false);
+  await assert.rejects(edit(), /权限组/);
+  await updateAdminUser({ userId, profile: { nickname: "仅资料" } });
+  assert.deepEqual((await resolveCurrentSessionUser(userId))?.registrationGrants, actor.registrationGrants);
+  await query("UPDATE role_assignment SET role='content_editor',scope_type='global',competition_id=null WHERE user_id=$1 AND role='business_admin'", [userId]);
+  await assert.rejects(edit(), /权限组/);
+  assert.equal(getSessionCapabilities((await resolveCurrentSessionUser(userId))!).canReadOfficialAwards, false);
+});
+
 test('official custom mappings reload exact encrypted fields and immutable versioned replay options', async () => {
   const { f, actor } = await officialAwardFixture();
   const input = awardImportInput.parse({ competitionId: f.competitionId, sourceKind: 'csv', sourceLabel: '合成自定义列', rowLayout: 'award_per_row',
@@ -2553,6 +2590,30 @@ test('official resolution maps student originals explicitly after deleting, reor
   }
 });
 
+test('official resolution reloads masked choices, preserves corrected numbers by original index and isolates new recipients', async () => {
+  const originals = [{ officialName: "同名", studentNo: "10000001" }, { officialName: "同名", studentNo: "20000002" }];
+  const f = await awardResolutionFixture([{ awardKind: "team", recipients: originals, levelRaw: "金奖" }]);
+  const rowId = f.preview.rows[0].rowId;
+  const save = (expectedVersion: number, order: (number | null)[], numbers: (string | undefined)[]) =>
+    patchOfficialAwardRow(f.actor, f.batchId, rowId, {
+      decision: "resolve", note: "仅审计可见的核对原因", expectedVersion,
+      recipients: order.map((sourceRecipientIndex, recipientIndex) => ({ decision: "manual", recipientIndex, sourceRecipientIndex })),
+      fields: { recipients: order.map((_, i) => ({ officialName: "同名", studentNo: numbers[i] })) },
+      advisors: [{ decision: "manual", displayName: "合成导师" }],
+    });
+  await save(1, [1, 0], ["30000003"]);
+  await save(2, [0, null, 1], []);
+  const row = (await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0];
+  assert.deepEqual(row.originalFields.recipients?.map(v => v.studentNoMasked), ["10****01", "20****02"]);
+  assert.deepEqual(row.fields.recipients?.map(v => v.studentNoMasked), ["10****01", undefined, "30****03"]);
+  assert.deepEqual(row.recipientSelections.map(v => v.sourceRecipientIndex), [0, null, 1]);
+  assert.deepEqual(row.advisorSelections, [{ decision: "manual", displayName: "合成导师" }]);
+  assert.doesNotMatch(JSON.stringify(row), /10000001|20000002|30000003|核对原因|Ciphertext/);
+  await save(3, [1], [""]);
+  await save(4, [1], []);
+  assert.equal((await getOfficialAwardImportPreview(f.actor, f.batchId)).rows[0].fields.recipients?.[0].studentNoMasked, undefined);
+});
+
 test('official resolution never borrows a student original for a new manual recipient', async () => {
   const f = await awardResolutionFixture([{ officialName: '原始学生', college: '共同学院', awardKind: 'individual', levelRaw: '二等奖' }]);
   const rowId = f.preview.rows[0].rowId;
@@ -2744,6 +2805,39 @@ async function officialAwardRosterFixture() {
   const committed = await commitOfficialAwards(f.actor, f.batchId, randomUUID(), { expectedBatchVersion: 4, selectedRowIds: f.preview.rows.map(r => r.rowId), grouping: f.preview.rows.map(row => ({ kind: row.fields.awardKind, rowIds: [row.rowId], levelRaw: row.fields.levelRaw })) });
   return { ...f, ids: committed.createdAwardIds };
 }
+
+test('official awards write switch blocks all mutations while preserving audited reads, files and history', async () => {
+  const roster = await officialAwardRosterFixture();
+  const draft = await awardResolutionFixture();
+  const body = await draft.ready();
+  const id = roster.ids[0], competition = roster.f.competitionId;
+  const before = await listOfficialAwards(roster.actor, competition, {});
+  const original = process.env.OFFICIAL_AWARDS_WRITES_ENABLED;
+  try {
+    process.env.OFFICIAL_AWARDS_WRITES_ENABLED = 'false';
+    const denied = { status: 503, code: 'AWARD_READ_ONLY' };
+    assert.equal(getOfficialAwardsCapabilities(roster.actor).canManageOfficialAwards, false);
+    assert.equal(getOfficialAwardsCapabilities(roster.actor).canReadOfficialAwards, true);
+    await assert.rejects(draft.persist(), denied);
+    await assert.rejects(patchOfficialAwardRow(draft.actor, draft.batchId, body.selectedRowIds[0], { expectedVersion: 2, decision: 'ignore', note: '合成排除验证' }), denied);
+    await assert.rejects(commitOfficialAwards(draft.actor, draft.batchId, randomUUID(), body), denied);
+    await assert.rejects(changeOfficialAward(roster.actor, id, 'patch', { expectedVersion: 1, reason: '合成更正', fields: { teamName: '合成更正' } }), denied);
+    await assert.rejects(changeOfficialAward(roster.actor, id, 'void', { expectedVersion: 1, reason: '合成撤销' }), denied);
+    const current = await listOfficialAwards(roster.actor, competition, {});
+    assert.deepEqual(current.permissions, { canExport: true, canCorrect: false, canVoid: false });
+    assert.deepEqual(current.items, before.items);
+    assert.equal((await getOfficialAwardImportPreview(draft.actor, draft.batchId)).version, body.expectedBatchVersion);
+    const file = await exportOfficialAwards(roster.actor, competition, { format: 'csv', view: 'award' });
+    assert.ok(file.body.includes('SYNTHETIC-A'));
+    process.env.OFFICIAL_AWARDS_WRITES_ENABLED = 'invalid';
+    await assert.rejects(draft.persist(), denied);
+    process.env.OFFICIAL_AWARDS_WRITES_ENABLED = 'true';
+    assert.equal((await commitOfficialAwards(draft.actor, draft.batchId, randomUUID(), body)).createdAwardIds.length, 1);
+  } finally {
+    if (original === undefined) delete process.env.OFFICIAL_AWARDS_WRITES_ENABLED;
+    else process.env.OFFICIAL_AWARDS_WRITES_ENABLED = original;
+  }
+});
 
 test('official roster: filter totals distinguish awards, student occurrences, verified people and unknown identities; pagination is stable', async () => {
   const f = await officialAwardRosterFixture();

@@ -15,7 +15,7 @@ import {
   withdrawHallOfFameApplication,
 } from "@/server/repositories/hall-of-fame-repository";
 import { getHallOfFameEntries } from "@/server/repositories/profile-repository";
-import { HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
+import { getMyHallOfFame, HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
 import { addHallOfFameMilestone, changeHallInvitation, editHallOfFameAdmin, getHallOfFameAdmin, listHallOfFameAdmin, withdrawUnpublishedHallEntry } from "@/server/services/hall-of-fame-management-service";
 
 // 与既有 DB harness 一样，只接受 loopback 的可丢弃 *_test 库。
@@ -257,10 +257,11 @@ test("invitation correction, withdrawal and reissue are scoped, atomic and versi
     VALUES ($1,$2,'old.jpg','approved',1), ($1,$2,'pending.jpg','pending',1)`, [id, userId]);
   await withdrawUnpublishedHallEntry({ id, expectedRevision: 1 }, admin);
   assert.equal((await read())?.canReinvite, true);
-  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status <> 'withdrawn'", [id])).rowCount, 0);
+  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status IN ('pending', 'approved')", [id])).rowCount, 0);
   assert.equal((await listHallOfFameAdmin({ status: "hidden" })).find(e => e.id === id)?.canReinvite, true);
   await assert.rejects(changeHallInvitation(id, admin, { ...correct, expectedRevision: 2 }), /仅可纠正/);
   await assert.rejects(changeHallInvitation(id, admin, { ...reissue, invitation: { ...invitation, userId: admin } }), /原有效账号/);
+  await query("INSERT INTO hall_of_fame_photo_request (entry_id,applicant_id,photo_key,status,expected_revision,review_comment,reviewed_at) VALUES ($1,$2,'rejected.jpg','rejected',1,'previous round',now())", [id, userId]);
   const results = await Promise.allSettled([changeHallInvitation(id, admin, reissue), changeHallInvitation(id, admin, reissue)]);
   assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
   const sent = await read();
@@ -269,11 +270,25 @@ test("invitation correction, withdrawal and reissue are scoped, atomic and versi
   assert.equal(sent?.memberStatus, "honorary");
   assert.equal(sent?.publicConsentAt, null);
   assert.equal(sent?.photoReviewStatus, "unsubmitted");
+  assert.equal((await listHallOfFameAdmin({ status: "invited" })).find(e => e.id === id)?.photoReviewStatus, "unsubmitted");
+  const mine = await getMyHallOfFame(userId);
+  assert.equal(mine?.photoReviewStatus, "unsubmitted");
+  assert.equal(mine?.photoReviewComment, null);
+  assert.equal(mine?.photoReviewedAt, null);
+  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status='rejected' AND review_comment='previous round' AND reviewed_at IS NOT NULL", [id])).rowCount, 1);
   assert.equal(sent?.revision, 3);
   assert.deepEqual(sent?.milestones?.map(m => m.reason), ["重新入选"]);
-  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status <> 'withdrawn'", [id])).rowCount, 0);
+  assert.equal((await query("SELECT id FROM hall_of_fame_photo_request WHERE entry_id=$1 AND status IN ('pending', 'approved')", [id])).rowCount, 0);
   assert.equal((await query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1 AND action IN ('correct_level','reinvite')", [id])).rowCount, 2);
-  await withdrawUnpublishedHallEntry({ userId }, userId);
+  const readWithdrawalEvidence = async () => ({
+    photos: (await query("SELECT * FROM hall_of_fame_photo_request WHERE entry_id=$1 ORDER BY id", [id])).rows,
+    audit: (await query("SELECT * FROM hall_of_fame_audit_log WHERE entry_id=$1 ORDER BY id", [id])).rows,
+  });
+  const beforeStaleWithdrawal = await readWithdrawalEvidence();
+  await assert.rejects(withdrawUnpublishedHallEntry({ userId, expectedRevision: 0 }, userId), { code: "VERSION_CONFLICT" });
+  assert.deepEqual(await readWithdrawalEvidence(), beforeStaleWithdrawal);
+  assert.deepEqual(await read(), sent);
+  await withdrawUnpublishedHallEntry({ userId, expectedRevision: 3 }, userId);
   assert.equal((await read())?.canReinvite, false);
   await assert.rejects(changeHallInvitation(id, admin, { ...reissue, expectedRevision: 4 }), /原有效账号/);
 });

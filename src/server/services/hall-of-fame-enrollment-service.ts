@@ -1,5 +1,5 @@
 import { readBoundedBody } from "@/lib/security/bounded-body";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import type {
   AdminHallOfFameEntry,
@@ -53,9 +53,22 @@ export async function readEnrollmentJson(request: Request): Promise<unknown> {
   }
 }
 
+/** A photo request belongs to the invitation revision at which it was opened. */
+export function currentHallPhotoRequest() {
+  const audit = hallOfFameAuditLogs;
+  const photo = hallOfFamePhotoRequests;
+  return sql`${photo.expectedRevision} >= coalesce((
+    select max((${audit.after}->>'revision')::integer)
+    from ${audit}
+    where ${audit.entryId} = ${photo.entryId} and ${audit.action} = 'reinvite'
+  ), 0)`;
+}
+
 export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry | null> {
   const db = getDb();
-  const row = await db.query.hallOfFameEntries.findFirst({ where: eq(hallOfFameEntries.userId, userId) });
+  const row = await db.query.hallOfFameEntries.findFirst({
+    where: eq(hallOfFameEntries.userId, userId), columns: { adminBio: false },
+  });
   if (!row || row.status === "hidden") return null;
   const [inducted, latestPhotoRequest] = await Promise.all([
     db.query.hallOfFameMilestones.findFirst({
@@ -63,15 +76,15 @@ export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry
       columns: { achievementYear: true, eventYear: true, reason: true },
       orderBy: [desc(hallOfFameMilestones.createdAt), desc(hallOfFameMilestones.id)],
     }),
-    db.query.hallOfFamePhotoRequests.findFirst({
-      where: eq(hallOfFamePhotoRequests.entryId, row.id),
-      orderBy: [desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id)],
-    }),
+    db.select().from(hallOfFamePhotoRequests)
+      .where(and(eq(hallOfFamePhotoRequests.entryId, row.id), currentHallPhotoRequest()))
+      .orderBy(desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id))
+      .limit(1).then(([request]) => request),
   ]);
   const preview = (key: string | null) => key ? buildUploadPublicUrlFromKey(key) : null;
   return {
     id: row.id, status: row.status, tag: row.tag,
-    bio: row.status === "active" ? row.adminBio ?? row.bio : row.bio,
+    bio: row.bio,
     level: row.level === 1 || row.level === 2 || row.level === 3 ? row.level : null,
     memberStatus: row.memberStatus, displayName: row.displayName, displayGrade: row.displayGrade,
     displayCollege: row.displayCollege, displayMajor: row.displayMajor,

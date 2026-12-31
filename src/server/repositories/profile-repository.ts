@@ -25,12 +25,14 @@ function mockHofToPublic(e: HallOfFameEntry): PublicHallOfFameEntry {
     userImage: normalizeUploadPublicUrl(e.userImage),
     college: e.college,
     tag: e.tag,
-    bio: e.bio,
+    bio: e.adminBio == null ? e.bio : "",
     displayOrder: e.displayOrder,
   };
 }
 
 const publicHallMember = and(eq(hallOfFameEntries.status, "active"), eq(users.status, "active"));
+// A legacy override may have hidden the original. Neither text is cleared for publication.
+const publicHallBio = sql<string>`CASE WHEN ${hallOfFameEntries.adminBio} IS NULL THEN ${hallOfFameEntries.bio} ELSE '' END`;
 const publicHallName = sql<string>`case when ${hallOfFameEntries.publicConsentAt} is not null
   then coalesce(btrim(${hallOfFameEntries.displayName}), '')
   else coalesce(nullif(btrim(${hallOfFameEntries.displayName}), ''), ${users.name}) end`;
@@ -86,7 +88,7 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
       )`,
       photo: hallOfFameEntries.portraitKey, photoThumb: hallOfFameEntries.portraitThumbKey,
       consent: hallOfFameEntries.publicConsentAt,
-      bio: hallOfFameEntries.bio, adminBio: hallOfFameEntries.adminBio,
+      bio: publicHallBio,
       displayOrder: hallOfFameEntries.displayOrder,
       publicShowAvatar: userProfiles.publicShowAvatar,
       publicShowCollegeMajor: userProfiles.publicShowCollegeMajor,
@@ -102,7 +104,7 @@ export async function getHallOfFameEntries(): Promise<PublicHallOfFameEntry[]> {
       portraitThumbUrl: row.consent && row.publicShowAvatar !== false ? normalizeUploadPublicUrl(row.photoThumb) : null,
       college: row.publicShowCollegeMajor === false ? null : row.consent ? row.displayCollege : row.college,
       tag: row.publicShowTitles === false ? "" : row.tag,
-      bio: row.adminBio ?? row.bio, displayOrder: row.displayOrder,
+      bio: row.bio, displayOrder: row.displayOrder,
       level: row.level === 1 || row.level === 2 || row.level === 3 ? row.level : null,
       memberStatus: row.memberStatus,
       displayGrade: row.displayGrade,
@@ -191,7 +193,15 @@ export async function getPublicProfile(
     if (!isUuid) return null;
     const db = getDb();
     const [row] = await db.select({
-      entry: hallOfFameEntries, name: users.name, displayName: publicHallName,
+      entry: {
+        id: hallOfFameEntries.id, publicConsentAt: hallOfFameEntries.publicConsentAt,
+        portraitKey: hallOfFameEntries.portraitKey, portraitThumbKey: hallOfFameEntries.portraitThumbKey,
+        displayCollege: hallOfFameEntries.displayCollege, displayGrade: hallOfFameEntries.displayGrade,
+        displayMajor: hallOfFameEntries.displayMajor, displayOrder: hallOfFameEntries.displayOrder,
+        tag: hallOfFameEntries.tag, bio: publicHallBio, level: hallOfFameEntries.level,
+        memberStatus: hallOfFameEntries.memberStatus, awardProject: hallOfFameEntries.awardProject,
+      },
+      displayName: publicHallName,
       college: users.college, image: users.image,
       showCollege: userProfiles.publicShowCollegeMajor,
       showAvatar: userProfiles.publicShowAvatar, showTitles: userProfiles.publicShowTitles,
@@ -218,7 +228,7 @@ export async function getPublicProfile(
       hallOfFame: {
         id: entry.id, userId, userName: row.displayName, userImage: image, college,
         displayOrder: entry.displayOrder, tag: row.showTitles === false ? "" : entry.tag,
-        bio: entry.adminBio ?? entry.bio, level: toLevel(entry.level), memberStatus: entry.memberStatus,
+        bio: entry.bio, level: toLevel(entry.level), memberStatus: entry.memberStatus,
         displayName: row.displayName, displayGrade: grade, displayCollege: college, displayMajor: major,
         awardProject: consent ? entry.awardProject : null,
         portraitUrl: consent ? image : null, portraitThumbUrl: consent && showAvatar ? entry.portraitThumbKey : null,
@@ -286,7 +296,7 @@ export async function searchPublicHallOfFame(query: SearchQuery) {
       tag: sql<string>`CASE WHEN ${userProfiles.publicShowTitles} IS FALSE THEN '' ELSE ${hallOfFameEntries.tag} END`,
       college: sql<string | null>`CASE WHEN ${userProfiles.publicShowCollegeMajor} IS FALSE THEN NULL
         WHEN ${hallOfFameEntries.publicConsentAt} IS NOT NULL THEN ${hallOfFameEntries.displayCollege} ELSE ${users.college} END`,
-      bio: sql<string>`CASE WHEN ${hallOfFameEntries.adminBio} IS NULL THEN ${hallOfFameEntries.bio} ELSE '' END`,
+      bio: publicHallBio,
     }).from(hallOfFameEntries).innerJoin(users, eq(users.id, hallOfFameEntries.userId))
       .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
       .where(and(publicHallMember, sql`btrim(${publicHallName}) <> ''`))

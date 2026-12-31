@@ -507,3 +507,6 @@ c749b24b5aa03e4676f61b4f5d58652343cb1407:docs/assets/web-read-overhead-20261210.
 c749b24b5aa03e4676f61b4f5d58652343cb1407:docs/assets/web-read-overhead-20261210.json:generic-api-key:27876
 c749b24b5aa03e4676f61b4f5d58652343cb1407:docs/assets/web-read-overhead-20261210.json:generic-api-key:27884
 c749b24b5aa03e4676f61b4f5d58652343cb1407:docs/assets/web-read-overhead-20261210.json:generic-api-key:27892
+# API #294 used a synthetic password for a disposable, randomly named example.invalid account.
+# Only the original fixture line is exempt. The current test generates a fresh password per run.
+db851db9b382635283a39ddd0fafdb9e427ffece:tests/runtime/security-http.test.ts:generic-api-key:437

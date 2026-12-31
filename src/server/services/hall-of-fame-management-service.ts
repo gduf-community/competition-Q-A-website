@@ -12,7 +12,7 @@ import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, hallOfFam
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { deleteUploadedFile } from "@/lib/storage/upload-deletion";
-import { activateHallOfFame, HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
+import { activateHallOfFame, currentHallPhotoRequest, HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
 
 type Entry = typeof hallOfFameEntries.$inferSelect;
 type History = typeof hallOfFameMilestones.$inferSelect;
@@ -174,7 +174,7 @@ export async function listHallOfFameAdmin(filters: AdminFilters) {
   const approvedByEntry = new Map<string, PhotoRequestRow>();
   if (ids.length) {
     const requestRows = await db.select().from(hallOfFamePhotoRequests)
-      .where(inArray(hallOfFamePhotoRequests.entryId, ids))
+      .where(and(inArray(hallOfFamePhotoRequests.entryId, ids), currentHallPhotoRequest()))
       .orderBy(desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id));
     for (const request of requestRows) {
       if (!latestByEntry.has(request.entryId)) latestByEntry.set(request.entryId, request);
@@ -200,7 +200,7 @@ export async function getHallOfFameAdmin(id: string, canManage: boolean) {
   const history = await db.select().from(hallOfFameMilestones).where(eq(hallOfFameMilestones.entryId, id))
     .orderBy(asc(hallOfFameMilestones.eventYear), asc(hallOfFameMilestones.createdAt), asc(hallOfFameMilestones.id));
   const photoRows = await db.select().from(hallOfFamePhotoRequests)
-    .where(eq(hallOfFamePhotoRequests.entryId, id))
+    .where(and(eq(hallOfFamePhotoRequests.entryId, id), currentHallPhotoRequest()))
     .orderBy(desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id));
   const latest = photoRows[0];
   const approved = photoRows.find((request) => request.status === "approved");
@@ -270,13 +270,13 @@ export async function editHallOfFameAdmin(id: string, actorId: string, input: Ed
   });
 }
 
-export async function withdrawUnpublishedHallEntry(target: { id: string; expectedRevision: number } | { userId: string }, actorId: string) {
+export async function withdrawUnpublishedHallEntry(target: { id: string; expectedRevision: number } | { userId: string; expectedRevision: number }, actorId: string) {
   const byAdmin = "id" in target;
   const where = byAdmin ? eq(hallOfFameEntries.id, target.id) : eq(hallOfFameEntries.userId, target.userId);
   const { pendingKeys, result } = await getDb().transaction(async (tx) => {
     const [entry] = await tx.select().from(hallOfFameEntries).where(where).for("update");
     if (!entry) throw new HallEnrollmentError("NOT_FOUND", "条目不存在。");
-    if (byAdmin && target.expectedRevision !== entry.revision) throw conflict();
+    if (target.expectedRevision !== entry.revision) throw conflict();
     if (entry.status === "hidden") throw blocked("该条目已撤回，不能再次撤回。");
     if (entry.status === "active" || entry.portraitKey) {
       throw blocked("该成员已公开，请使用隐藏或归档流程。");

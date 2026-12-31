@@ -161,6 +161,9 @@ const mechanismControls = new Map([
   ["src/server/services/participation-service.ts#participationRequest", ["authorization", "currentPermissions", "responseLimit", "sensitiveData"]],
   ["src/lib/admin/participation-query.ts#parseParticipationQuery", ["schema"]],
   ["src/lib/contracts/hall-of-fame.ts#hallInvitationChangeSchema", ["schema"]],
+  ["src/app/api/me/hall-of-fame/route.ts#meHallOfFameWithdrawSchema", ["schema"]],
+  ["src/lib/contracts/hall-of-fame.ts#adminHallOfFameDeleteRequestSchema", ["schema"]],
+  ["src/server/services/hall-of-fame-management-service.ts#withdrawUnpublishedHallEntry", ["stateMachine", "audit"]],
   ["src/server/services/hall-of-fame-enrollment-service.ts#readEnrollmentJson", ["bodyLimit"]],
   ["src/server/services/hall-of-fame-management-service.ts#changeHallInvitation", ["stateMachine", "audit"]],
   // Team commands parse strict inputs, check the locked object, and append their action in the same transaction.
@@ -293,6 +296,7 @@ const mechanismControls = new Map([
   ["src/app/api/competitions/calendar/route.ts#calendarMonth", ["schema"]],
   ["src/server/repositories/competition-repository.ts#listPublicCalendar", ["responseLimit", "sensitiveData"]],
   ["src/server/repositories/profile-repository.ts#listSiteTeamMembers", ["responseLimit", "sensitiveData"]],
+  ["src/server/services/hall-of-fame-enrollment-service.ts#getMyHallOfFame", ["sensitiveData"]],
 ]);
 const code = /\.(?:[cm]?[jt]sx?)$/;
 const sha256 = value => createHash("sha256").update(value).digest("hex");

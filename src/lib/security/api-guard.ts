@@ -11,6 +11,7 @@ import {
 } from "@/lib/security/rate-limit";
 import { resolveClientIp } from "@/lib/security/security-event";
 import { assertSameOrigin } from "@/lib/security/origin-guard";
+import { requiresCsrfProtection } from "@/lib/security/csrf-shared";
 import { secureResponse } from "@/lib/security/response-headers";
 
 interface ApiGuardRateLimitOption {
@@ -139,6 +140,10 @@ async function runApiGuard(
       },
     });
     return NextResponse.json({ code: "AUTH_REQUIRED", message: "请先登录。" }, { status: 401 });
+  }
+
+  if (sessionUser.roles.includes("teacher_user") && requiresCsrfProtection(request.method)) {
+    return NextResponse.json({ code: "FORBIDDEN", message: "教师账号仅可浏览公开内容。" }, { status: 403 });
   }
 
   if (options.rateLimit) {

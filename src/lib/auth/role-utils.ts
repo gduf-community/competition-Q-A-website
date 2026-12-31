@@ -1,4 +1,12 @@
 import type { UserRole } from "@/lib/types";
+import type { RegistrationDataGrant } from "@/lib/auth/session";
+
+// Recheck expiry after waits. A teacher account stays read-only even with conflicting legacy rows.
+export function currentAssignments<T extends RegistrationDataGrant>(records: T[], now = new Date()) {
+  const active = records.filter(item => !item.revokedAt && (!item.expiresAt || item.expiresAt > now));
+  const teacher = active.find(item => item.scopeType === "global" && item.role === "teacher_user");
+  return teacher ? [teacher] : active;
+}
 
 export type AssignableUserRole = Exclude<
   UserRole,
@@ -24,10 +32,12 @@ export const roleLabelMap: Record<AssignableUserRole, string> = {
   security_admin: "安全权限",
   temporary_admin: "临时管理员",
   supervisor: "督导",
+  teacher_user: "教师用户",
   student_user: "学生用户",
 };
 
 const primaryRoleOrder: AssignableUserRole[] = [
+  "teacher_user",
   "super_admin",
   "temporary_admin",
   "business_admin",

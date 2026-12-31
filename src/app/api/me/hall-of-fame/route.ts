@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   HALL_OF_FAME_ERROR_STATUS,
+  hallOfFameRevisionSchema,
   meHallOfFameActiveUpdateSchema,
   meHallOfFameFirstSubmissionSchema,
 } from "@/lib/contracts/hall-of-fame";
@@ -17,6 +18,8 @@ import {
   submitHallOfFame,
 } from "@/server/services/hall-of-fame-enrollment-service";
 import { HallPortraitError } from "@/server/services/hall-of-fame-portrait-service";
+
+const meHallOfFameWithdrawSchema = z.strictObject({ expectedRevision: hallOfFameRevisionSchema });
 
 const activeUpdateSchema = meHallOfFameActiveUpdateSchema.extend({
   bio: meHallOfFameActiveUpdateSchema.shape.bio.default(""),
@@ -157,12 +160,13 @@ export async function DELETE(request: Request) {
         );
       },
     },
-    async ({ sessionUser }) => {
+    async ({ request: guardedRequest, sessionUser }) => {
       if (!isDatabaseConfigured()) {
         return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
       }
 
-      await withdrawUnpublishedHallEntry({ userId: sessionUser.id! }, sessionUser.id!);
+      const { expectedRevision } = meHallOfFameWithdrawSchema.parse(await readEnrollmentJson(guardedRequest));
+      await withdrawUnpublishedHallEntry({ userId: sessionUser.id!, expectedRevision }, sessionUser.id!);
       return NextResponse.json({ success: true });
     },
   );

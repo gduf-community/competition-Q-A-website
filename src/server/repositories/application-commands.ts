@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { confirmedRosterSchema, VerifiedTeamRegistrationError } from "@/lib/contracts/applications";
 import { assertTeamEnrollmentEnabled, assertTeamWindow, teamScopeKey, TEAM_POLICY_VERSION } from "@/lib/team-policy";
 import { ensureCompetitionFormVersion, type RegistrationTransaction as DbTx } from "./application-form-repository";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { ApplicationSubmission } from "@/lib/contracts/applications";
 import { assertCanReviewApplications } from "@/server/permissions/competition-permissions";
 import type { ApplicationStatus, UserRole } from "@/lib/types";
@@ -11,9 +11,9 @@ import { getDb } from "@/lib/db/client";
 import { isSessionExpired, resolveCurrentSessionUser } from "@/lib/auth/operator-session";
 import { assertCanReadRegistrationPII } from "@/server/permissions/registration-data-permissions";
 import { isDemoDataEnabled } from "@/lib/db/config";
-import { competitions, registrationAuditLogs, registrations, registrationTeamMembers, registrationRevisions, users, competitionTeams, teamMemberships, teamActionLogs, registrationCommandReceipts } from "@/lib/db/schema";
+import { competitions, registrationAuditLogs, registrations, registrationTeamMembers, registrationRevisions, roleAssignments, users, competitionTeams, teamMemberships, teamActionLogs, registrationCommandReceipts } from "@/lib/db/schema";
 import { ACTIVE_REGISTRATION_STATUSES, normalizeSelectedSubTrackKey, assertRegistrationTransition, assertCompetitionRegistrationWindow, assertApplicationInputForCompetition, toNextStatus, type ReviewAction } from "@/lib/registration-policy";
-import { buildProtectedSnapshotFields, buildProtectedTeamMemberFields,
+import { buildProtectedSnapshotFields, buildProtectedTeamMemberFields, hashEmailLookup,
   resolveStoredEmail, resolveStoredPhone, resolveStoredStudentNo, resolveSnapshotEmail, resolveSnapshotPhone, resolveSnapshotStudentNo } from "@/lib/security/personal-data";
 
 type RegistrationStatus = ApplicationStatus;
@@ -292,10 +292,22 @@ async function insertApplicationMembers(tx: DbTx, registrationId: string, input:
   }
 
   if (input.advisors && input.advisors.length > 0) {
+    // Resolve the account on the server. Keep manually entered snapshots for external advisors.
+    const emails = input.advisors.map(advisor => advisor.email.trim().toLowerCase());
+    const teachers = await tx.select({ id: users.id, emailHash: users.emailHash, email: users.email })
+      .from(users).innerJoin(roleAssignments, eq(roleAssignments.userId, users.id))
+      .where(and(
+        eq(users.status, "active"), eq(roleAssignments.role, "teacher_user"),
+        eq(roleAssignments.scopeType, "global"), isNull(roleAssignments.revokedAt),
+        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
+        or(inArray(users.emailHash, emails.map(hashEmailLookup)), and(isNull(users.emailHash), inArray(users.email, emails))),
+      )).for("share");
+    const teacherByEmail = new Map(teachers.map(row => [row.emailHash ?? hashEmailLookup(row.email), row.id]));
     const baseSortOrder = input.mode === "team" ? (input.teamMembers?.length ?? 0) + 1 : 0;
     await tx.insert(registrationTeamMembers).values(
       input.advisors.map((advisor, index) => ({
         registrationId: registrationId,
+        memberUserId: teacherByEmail.get(hashEmailLookup(advisor.email)) ?? null,
         sortOrder: baseSortOrder + index,
         isLeader: false,
         memberRole: "advisor",
