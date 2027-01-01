@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import {
   HALL_OF_FAME_ERROR_STATUS,
+  hallOfFameRevisionSchema,
   meHallOfFameActiveUpdateSchema,
+  meHallOfFameCandidateUpdateSchema,
   meHallOfFameFirstSubmissionSchema,
 } from "@/lib/contracts/hall-of-fame";
 import { isDatabaseConfigured } from "@/lib/db/config";
@@ -18,9 +20,7 @@ import {
 } from "@/server/services/hall-of-fame-enrollment-service";
 import { HallPortraitError } from "@/server/services/hall-of-fame-portrait-service";
 
-const activeUpdateSchema = meHallOfFameActiveUpdateSchema.extend({
-  bio: meHallOfFameActiveUpdateSchema.shape.bio.default(""),
-});
+const meHallOfFameWithdrawSchema = z.strictObject({ expectedRevision: hallOfFameRevisionSchema });
 
 const inviteOnlyMessage = "仅受超级管理员邀请的用户可填写名人堂资料。";
 
@@ -46,20 +46,15 @@ function collectZodMessages(error: z.ZodError): string[] {
   return messages;
 }
 
-function looksLikeActiveUpdate(raw: unknown) {
-  if (!raw || typeof raw !== "object") return false;
-  const record = raw as Record<string, unknown>;
-  const firstSubmissionFields = [
-    "displayName",
-    "displayGrade",
-    "displayCollege",
-    "displayMajor",
-    "photoKey",
-    "photoThumbKey",
-    "publicConsent",
-  ];
-  if (firstSubmissionFields.some((field) => field in record)) return false;
-  return "tag" in record || "bio" in record;
+function parseProfileUpdate(raw: unknown) {
+  // 只解析明确选择的操作，避免缺少照片的请求降级为另一种写入。
+  if (raw && typeof raw === "object") {
+    if ("keepPhotoRequestId" in raw) return meHallOfFameCandidateUpdateSchema.parse(raw);
+    if ("displayName" in raw || "publicConsent" in raw || "photoKey" in raw) {
+      return meHallOfFameFirstSubmissionSchema.parse(raw);
+    }
+  }
+  return meHallOfFameActiveUpdateSchema.parse(raw);
 }
 
 function mapHallOfFameSelfServiceError(
@@ -121,16 +116,8 @@ export async function PUT(request: Request) {
         return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
       }
 
-      const raw = await readEnrollmentJson(guardedRequest);
-      const firstSubmission = meHallOfFameFirstSubmissionSchema.safeParse(raw);
-      if (firstSubmission.success) {
-        return NextResponse.json(await submitHallOfFame(sessionUser.id!, firstSubmission.data));
-      }
-      const activeUpdate = activeUpdateSchema.safeParse(raw);
-      if (activeUpdate.success) {
-        return NextResponse.json(await submitHallOfFame(sessionUser.id!, activeUpdate.data));
-      }
-      throw looksLikeActiveUpdate(raw) ? activeUpdate.error : firstSubmission.error;
+      const update = parseProfileUpdate(await readEnrollmentJson(guardedRequest));
+      return NextResponse.json(await submitHallOfFame(sessionUser.id!, update));
     },
   );
 }
@@ -157,12 +144,13 @@ export async function DELETE(request: Request) {
         );
       },
     },
-    async ({ sessionUser }) => {
+    async ({ request: guardedRequest, sessionUser }) => {
       if (!isDatabaseConfigured()) {
         return NextResponse.json({ message: "数据库未配置。" }, { status: 503 });
       }
 
-      await withdrawUnpublishedHallEntry({ userId: sessionUser.id! }, sessionUser.id!);
+      const { expectedRevision } = meHallOfFameWithdrawSchema.parse(await readEnrollmentJson(guardedRequest));
+      await withdrawUnpublishedHallEntry({ userId: sessionUser.id!, expectedRevision }, sessionUser.id!);
       return NextResponse.json({ success: true });
     },
   );

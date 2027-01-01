@@ -7,11 +7,12 @@ import {
   HALL_OF_FAME_ERROR_STATUS,
   hallOfFameAdminUpdateRequestSchema,
   hallOfFameRevisionSchema,
+  hallInvitationChangeSchema,
 } from "@/lib/contracts/hall-of-fame";
 import { isMissingRelationError } from "@/lib/db/errors";
 import { withApiGuard } from "@/lib/security/api-guard";
 import { HallEnrollmentError, readEnrollmentJson } from "@/server/services/hall-of-fame-enrollment-service";
-import { editHallOfFameAdmin, getHallOfFameAdmin, withdrawUnpublishedHallEntry } from "@/server/services/hall-of-fame-management-service";
+import { changeHallInvitation, editHallOfFameAdmin, getHallOfFameAdmin, withdrawUnpublishedHallEntry } from "@/server/services/hall-of-fame-management-service";
 import { HallPortraitError } from "@/server/services/hall-of-fame-portrait-service";
 
 const legacyUpdateSchema = z.strictObject({
@@ -107,7 +108,13 @@ export async function PUT(request: Request, ctx: RouteContext) {
     },
     async ({ request: guardedRequest, sessionUser }) => {
       const id = z.string().uuid().parse((await ctx.params).id);
-      const { expectedRevision, ...edit } = updateSchema.parse(await readEnrollmentJson(guardedRequest));
+      const body = await readEnrollmentJson(guardedRequest);
+      if (body && typeof body === "object" && "action" in body) {
+        const change = hallInvitationChangeSchema.parse(body);
+        await changeHallInvitation(id, sessionUser.id!, change);
+        return NextResponse.json({ success: true });
+      }
+      const { expectedRevision, ...edit } = updateSchema.parse(body);
       if (edit.displayOrder !== undefined && (edit.displayOrder < -2147483648 || edit.displayOrder > 2147483647)) {
         return NextResponse.json({ code: "INVALID_INPUT", message: "排序值超出范围。" }, { status: 400 });
       }

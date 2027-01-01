@@ -305,7 +305,23 @@ export type HallOfFameMilestoneCreateRequest = z.infer<
 // 管理端 DTO
 // ---------------------------------------------------------------------------
 
+export const hallInvitationChangeSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("correctLevel"),
+    expectedRevision: hallOfFameRevisionSchema,
+    toLevel: hallOfFameLevelSchema,
+  }),
+  z.strictObject({
+    action: z.literal("reinvite"),
+    expectedRevision: hallOfFameRevisionSchema,
+    invitation: hallOfFameInviteRequestSchema.refine(value => z.uuid().safeParse(value.userId).success, { message: "邀请对象无效。" }),
+  }),
+]);
+export type HallInvitationChange = z.infer<typeof hallInvitationChangeSchema>;
+
 const adminHallOfFameEntryBaseSchema = z.strictObject({
+  canReinvite: z.boolean().optional(),
+  canCorrectLevel: z.boolean().optional(),
   id: z.string(),
   userId: z.string(),
   userName: z.string(),
@@ -442,6 +458,8 @@ export const meHallOfFameEntrySchema = z.strictObject({
   portraitUrl: z.string().nullable().optional(),
   portraitThumbUrl: z.string().nullable().optional(),
   pendingPortraitPreviewUrl: z.string().nullable().optional(),
+  /** 仅本人可见。可沿用的本轮首次照片申请，不能用文件路径替代。 */
+  currentPhotoRequestId: z.uuid().optional(),
   hasPortrait: z.boolean().optional(),
   publicConsentAt: z.string().nullable().optional(),
   revision: hallOfFameRevisionSchema.optional(),
@@ -462,11 +480,16 @@ export const meHallOfFameFirstSubmissionSchema = z.strictObject({
   publicConsent: z.literal(true, {
     error: "请勾选同意公开展示你的名人堂资料与照片",
   }),
-  expectedRevision: hallOfFameRevisionSchema.optional(),
+  expectedRevision: hallOfFameRevisionSchema,
 });
 export type MeHallOfFameFirstSubmission = z.infer<
   typeof meHallOfFameFirstSubmissionSchema
 >;
+
+/** 仅修改候选资料时明确绑定本人核对的已有照片，禁止同时传新图。 */
+export const meHallOfFameCandidateUpdateSchema = meHallOfFameFirstSubmissionSchema
+  .omit({ photoKey: true, photoThumbKey: true })
+  .extend({ keepPhotoRequestId: z.uuid() });
 
 /** active 成员只允许改 tag/bio；level、照片、status 只能走管理流程或照片申请。 */
 export const meHallOfFameActiveUpdateSchema = z.strictObject({
@@ -480,8 +503,10 @@ export type MeHallOfFameActiveUpdate = z.infer<
 
 export const meHallOfFameUpdateRequestSchema = z.union([
   meHallOfFameFirstSubmissionSchema,
+  meHallOfFameCandidateUpdateSchema,
   meHallOfFameActiveUpdateSchema,
 ]);
+export type MeHallOfFameUpdateRequest = z.infer<typeof meHallOfFameUpdateRequestSchema>;
 
 export const meHallOfFameResponseSchema = z.strictObject({
   entry: meHallOfFameEntrySchema.nullable(),
