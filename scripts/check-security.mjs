@@ -162,6 +162,8 @@ const mechanismControls = new Map([
   ["src/lib/admin/participation-query.ts#parseParticipationQuery", ["schema"]],
   ["src/lib/contracts/hall-of-fame.ts#hallInvitationChangeSchema", ["schema"]],
   ["src/app/api/me/hall-of-fame/route.ts#meHallOfFameWithdrawSchema", ["schema"]],
+  ["src/app/api/me/hall-of-fame/route.ts#parseProfileUpdate", ["schema"]],
+  ["src/server/services/hall-of-fame-enrollment-service.ts#submitHallOfFame", ["authorization", "stateMachine", "audit"]],
   ["src/lib/contracts/hall-of-fame.ts#adminHallOfFameDeleteRequestSchema", ["schema"]],
   ["src/server/services/hall-of-fame-management-service.ts#withdrawUnpublishedHallEntry", ["stateMachine", "audit"]],
   ["src/server/services/hall-of-fame-enrollment-service.ts#readEnrollmentJson", ["bodyLimit"]],

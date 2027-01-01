@@ -10,7 +10,7 @@ import type {
 import { getDb } from "@/lib/db/client";
 import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFamePhotoRequests, userProfiles, users } from "@/lib/db/schema";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
-import { HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
+import { HallEnrollmentError, matchesCandidatePhoto } from "@/server/services/hall-of-fame-enrollment-service";
 import { HallPortraitError, verifyHallPortrait } from "@/server/services/hall-of-fame-portrait-service";
 import { resolvePublicAssetUrls } from "@/server/services/public-asset-service";
 import { readPrivateUploadService } from "@/server/services/upload-download-service";
@@ -147,11 +147,6 @@ export async function listHallPhotoReviews(status: PhotoRequest["status"] | unde
   };
 }
 
-function matchesInitialSubmission(member: Member, request: PhotoRequest) {
-  return member.status === "candidate" && member.publicConsentAt && request.requestKind === "initial" &&
-    member.pendingPortraitKey === request.photoKey && member.pendingPortraitThumbKey === request.photoThumbKey;
-}
-
 async function getPendingPhoto(id: string) {
   const [row] = await getDb().select({ request: requests, member: hallOfFameEntries }).from(requests)
     .innerJoin(hallOfFameEntries, and(eq(hallOfFameEntries.id, requests.entryId), eq(hallOfFameEntries.userId, requests.applicantId)))
@@ -159,7 +154,7 @@ async function getPendingPhoto(id: string) {
     .where(and(eq(requests.id, id), eq(requests.status, "pending"),
       inArray(hallOfFameEntries.status, ["invited", "candidate", "active"]),
       eq(users.status, "active")));
-  if (!row || (row.member.status !== "active" && !matchesInitialSubmission(row.member, row.request))) throw notFound();
+  if (!row || (row.member.status !== "active" && !matchesCandidatePhoto(row.member, row.request))) throw notFound();
   return row.request;
 }
 
@@ -223,6 +218,7 @@ export async function reviewHallPhotoRequest(id: string, actorId: string, input:
           updatedAt: new Date(),
         }).where(eq(hallOfFameEntries.id, member.id));
       } else {
+        if (!matchesCandidatePhoto(member, request)) throw conflict();
         // 首次照片：恢复 entry 的 pending 引用，成员管理/照片申请继续按待审处理。
         await tx.update(hallOfFameEntries).set({
           pendingPortraitKey: request.photoKey,
@@ -264,7 +260,7 @@ export async function reviewHallPhotoRequest(id: string, actorId: string, input:
           portraitKey: request.photoKey, portraitThumbKey: request.photoThumbKey, revision, updatedAt: new Date(),
         }).where(eq(hallOfFameEntries.id, member.id));
       } else {
-        if (input.expectedRevision !== request.expectedRevision || !matchesInitialSubmission(member, request)) throw conflict();
+        if (input.expectedRevision !== request.expectedRevision || !matchesCandidatePhoto(member, request)) throw conflict();
         // 首次照片通过后清掉 entry 的 pending 引用；撤销时再从申请恢复。
         await tx.update(hallOfFameEntries).set({
           pendingPortraitKey: null, pendingPortraitThumbKey: null, updatedAt: new Date(),

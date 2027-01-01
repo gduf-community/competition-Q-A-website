@@ -331,6 +331,30 @@ test("stale promotion and correction preserve both year pairs and do not duplica
   ]);
 });
 
+test("reinvitation after promotion keeps the first public year and the current invitation separate", async () => {
+  const admin = await createUser("履历管理员");
+  const userId = await createUser("跨年重邀成员");
+  const invitation = { userId, level: 3, memberStatus: "serving", achievementYear: 2023, eventYear: 2024,
+    inductionReason: "第一次入选" } as const;
+  const { id } = await createHallOfFameEntry(invitation, admin);
+  await addHallOfFameMilestone(id, admin, {
+    eventType: "promoted", fromLevel: 3, toLevel: 2, achievementYear: 2024, eventYear: 2025,
+    reason: "第二次获奖", expectedRevision: 0,
+  });
+  await withdrawUnpublishedHallEntry({ id, expectedRevision: 1 }, admin);
+  await changeHallInvitation(id, admin, { action: "reinvite", expectedRevision: 2, invitation: {
+    ...invitation, level: 1, achievementYear: 2025, eventYear: 2026, inductionReason: "本轮入选",
+  } });
+  const mine = await getMyHallOfFame(userId);
+  assert.deepEqual([mine?.eventYear, mine?.achievementYear, mine?.inductionReason], [2026, 2025, "本轮入选"]);
+  const detail = await getHallOfFameAdmin(id, true);
+  assert.deepEqual(detail?.milestones?.map(m => [m.eventType, m.eventYear, m.reason]), [
+    ["inducted", 2024, "第一次入选"], ["promoted", 2025, "第二次获奖"], ["inducted", 2026, "本轮入选"],
+  ]);
+  await query("UPDATE hall_of_fame_entry SET status='active', public_consent_at=now() WHERE id=$1", [id]);
+  assert.equal((await getHallOfFameEntries()).find(row => row.id === id)?.inductionYear, 2024);
+});
+
 async function entryIdForUser(userId: string) {
   const { rows } = await query("SELECT id FROM hall_of_fame_entry WHERE user_id = $1", [userId]);
   return rows[0].id as string;

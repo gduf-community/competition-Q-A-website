@@ -829,7 +829,7 @@ test("hall of fame 191 candidate submission and activation keep photo, consent a
     ["invite", "photo_request", "submit", "photo_approve", "activate", "edit_own_bio"].map(action => [action, member.id]));
 });
 
-async function submittedHallPhotoFixture() {
+async function submittedHallPhotoFixture(reviewerCookie = adminCookie) {
   const member = await piiOperator([]);
   const admin = "/api/admin/hall-of-fame";
   const me = "/api/me/hall-of-fame";
@@ -849,12 +849,12 @@ async function submittedHallPhotoFixture() {
   };
   const invitation = { userId: member.id, level: 1, memberStatus: "serving",
     achievementYear: 2024, eventYear: 2025, inductionReason: "合成邀请" };
-  const invited = await call(admin, adminCookie, "POST", invitation);
+  const invited = await call(admin, reviewerCookie, "POST", invitation);
   assert.equal(invited.status, 201);
   const { id } = (await invited.json()).data;
   const path = `${admin}/${id}`;
-  assert.equal((await call(path, adminCookie, "DELETE", { expectedRevision: 0 })).status, 200);
-  assert.equal((await call(path, adminCookie, "PUT", { action: "reinvite", expectedRevision: 1, invitation })).status, 200);
+  assert.equal((await call(path, reviewerCookie, "DELETE", { expectedRevision: 0 })).status, 200);
+  assert.equal((await call(path, reviewerCookie, "PUT", { action: "reinvite", expectedRevision: 1, invitation })).status, 200);
   const a = await upload("blue");
   const profile = { displayName: "合成展示", displayGrade: "2025", displayCollege: "合成学院", displayMajor: "合成专业",
     tag: "合成标签", bio: "合成介绍", publicConsent: true, expectedRevision: 2, photoKey: a.photoKey, photoThumbKey: a.photoThumbKey };
@@ -863,6 +863,85 @@ async function submittedHallPhotoFixture() {
   assert.equal(submitted.status, 200, await submitted.clone().text());
   return { member, admin, me, call, schema, upload, id, path, a, submit };
 }
+
+test("hall of fame candidate edits keep one current photo across review and publication", async () => {
+  const reviewer = await piiOperator([{ role: "super_admin" }]);
+  const { member, admin, me, call, schema, id, path, a } = await submittedHallPhotoFixture(reviewer.cookie);
+  const read = async () => schema.meHallOfFameResponseSchema.parse(await (await call(me, member.cookie)).json()).entry!;
+  const candidate = await read();
+  const keepPhotoRequestId = candidate.currentPhotoRequestId;
+  assert.ok(keepPhotoRequestId);
+  const profile = {
+    displayName: "合成展示", displayGrade: "2025", displayCollege: "合成学院", displayMajor: "合成专业",
+    tag: "新标签", bio: "待审期间修改", publicConsent: true, expectedRevision: 3, keepPhotoRequestId,
+  };
+  const edit = (changes: object) => call(me, member.cookie, "PUT", { ...profile, ...changes });
+  for (const invalid of [
+    { publicConsent: false }, { expectedRevision: undefined }, { keepPhotoRequestId: undefined },
+    { photoKey: a.photoKey }, { photoThumbKey: a.photoThumbKey }, { level: 2 },
+  ]) assert.equal((await edit(invalid)).status, 400);
+  const other = await submittedHallPhotoFixture(reviewer.cookie);
+  const otherPhoto = (await (await call(me, other.member.cookie)).json()).entry.currentPhotoRequestId;
+  assert.ok(otherPhoto && otherPhoto !== keepPhotoRequestId);
+  assert.equal((await edit({ keepPhotoRequestId: otherPhoto })).status, 409);
+  const results = await Promise.all([edit({}), edit({})]);
+  assert.deepEqual(results.map(res => res.status).sort(), [200, 409]);
+  const updated = await read();
+  assert.deepEqual([updated.bio, updated.revision, updated.currentPhotoRequestId, updated.photoReviewStatus,
+    updated.pendingPortraitPreviewUrl], [profile.bio, 4, keepPhotoRequestId, "pending", a.previewUrl]);
+  const reviewPath = admin + "/photo-requests/" + keepPhotoRequestId + "/review";
+  const approved = await call(reviewPath, reviewer.cookie, "POST", { action: "approve", expectedRevision: 3 });
+  assert.equal(approved.status, 200, await approved.clone().text());
+  const ready = await read();
+  assert.deepEqual([ready.currentPhotoRequestId, ready.pendingPortraitPreviewUrl, ready.photoReviewStatus],
+    [keepPhotoRequestId, a.previewUrl, "approved"]);
+  assert.equal((await edit({ expectedRevision: 4, bio: "发布前修改" })).status, 200);
+  const photos = await pool.query(
+    "SELECT id,status,expected_revision,photo_key,photo_thumb_key FROM hall_of_fame_photo_request WHERE entry_id=$1", [id]);
+  assert.deepEqual(photos.rows, [{ id: keepPhotoRequestId, status: "approved", expected_revision: 3,
+    photo_key: a.photoKey, photo_thumb_key: a.photoThumbKey }]);
+  assert.equal((await pool.query(
+    "SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1 AND action='edit_candidate' AND photo_request_id=$2",
+    [id, keepPhotoRequestId])).rowCount, 2);
+  assert.equal(await getPublicAssetVersion(a.photoKey), null);
+  assert.equal((await call(reviewPath, reviewer.cookie, "POST", { action: "undo_approve" })).status, 200);
+  assert.equal((await read()).photoReviewStatus, "pending");
+  assert.equal((await call(path, reviewer.cookie, "PUT", { status: "active", expectedRevision: 5 })).status, 409);
+  assert.equal((await call(reviewPath, reviewer.cookie, "POST", { action: "approve", expectedRevision: 3 })).status, 200);
+  assert.equal((await call(path, reviewer.cookie, "PUT", { status: "active", expectedRevision: 4 })).status, 409);
+  assert.equal((await call(path, reviewer.cookie, "PUT", { status: "active", expectedRevision: 5 })).status, 200);
+  const published = await read();
+  assert.deepEqual([published.bio, published.status, published.currentPhotoRequestId], ["发布前修改", "active", undefined]);
+  assert.ok(await getPublicAssetVersion(a.photoKey));
+  assert.equal((await edit({ expectedRevision: 6 })).status, 400);
+});
+
+test("hall of fame candidate edits reject a stale photo even at the same member revision", async () => {
+  const reviewer = await piiOperator([{ role: "super_admin" }]);
+  const { member, admin, me, call, schema, id, upload, submit } = await submittedHallPhotoFixture(reviewer.cookie);
+  const read = async () => schema.meHallOfFameResponseSchema.parse(await (await call(me, member.cookie)).json()).entry!;
+  const { currentPhotoRequestId, revision } = await read();
+  assert.ok(currentPhotoRequestId);
+  const review = await call(admin + "/photo-requests/" + currentPhotoRequestId + "/review", reviewer.cookie,
+    "POST", { action: "reject", expectedRevision: revision, reason: "请换一张清晰的照片" });
+  assert.equal(review.status, 200, await review.clone().text());
+  const rejected = await read();
+  assert.deepEqual([rejected.currentPhotoRequestId, rejected.revision, rejected.photoReviewStatus],
+    [undefined, revision, "rejected"]);
+  const edit = (expectedRevision: number) => call(me, member.cookie, "PUT", {
+    displayName: "合成展示", displayGrade: "2025", displayCollege: "合成学院", displayMajor: "合成专业",
+    tag: "新标签", bio: "失效修改", publicConsent: true, expectedRevision, keepPhotoRequestId: currentPhotoRequestId,
+  });
+  assert.equal((await edit(3)).status, 409);
+  const b = await upload("green");
+  assert.equal((await submit({ expectedRevision: 3, photoKey: b.photoKey, photoThumbKey: b.photoThumbKey })).status, 200);
+  assert.equal((await edit(4)).status, 409);
+  const replaced = await read();
+  assert.equal(replaced.pendingPortraitPreviewUrl, b.previewUrl);
+  assert.notEqual(replaced.currentPhotoRequestId, currentPhotoRequestId);
+  assert.equal((await pool.query("SELECT id FROM hall_of_fame_audit_log WHERE entry_id=$1 AND action='edit_candidate'",
+    [id])).rowCount, 0);
+});
 
 test("hall of fame staged photos cannot replace the consented pair after reinvitation", async () => {
   const { member, admin, me, call, schema, upload, id, path, a, submit } = await submittedHallPhotoFixture();
