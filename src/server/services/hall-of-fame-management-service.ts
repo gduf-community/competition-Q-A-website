@@ -7,12 +7,12 @@ import type {
   HallOfFameMilestoneCreateRequest,
 } from "@/lib/contracts/hall-of-fame";
 import { getAllowedPromotionTargets } from "@/lib/constants/hall-of-fame";
-import { getDb, type Database } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, hallOfFamePhotoRequests, users } from "@/lib/db/schema";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
 import { deleteUploadedFile } from "@/lib/storage/upload-deletion";
-import { activateHallOfFame, currentHallPhotoRequest, HallEnrollmentError } from "@/server/services/hall-of-fame-enrollment-service";
+import { activateHallOfFame, currentHallPhotoRequest, HallEnrollmentError, retireInvitationPhotos } from "@/server/services/hall-of-fame-enrollment-service";
 
 type Entry = typeof hallOfFameEntries.$inferSelect;
 type History = typeof hallOfFameMilestones.$inferSelect;
@@ -92,12 +92,6 @@ const invitationActions = {
       from ${milestone} where ${milestone.entryId} = ${entry.id}
       order by ${milestone.createdAt} desc, ${milestone.id} desc limit 1), false)`,
 };
-
-async function retireInvitationPhotos(tx: Pick<Database, "update">, id: string) {
-  await tx.update(hallOfFamePhotoRequests).set({ status: "withdrawn" }).where(and(
-    eq(hallOfFamePhotoRequests.entryId, id), inArray(hallOfFamePhotoRequests.status, ["pending", "approved"]),
-  ));
-}
 
 export async function changeHallInvitation(id: string, actorId: string, change: HallInvitationChange) {
   return getDb().transaction(async tx => {

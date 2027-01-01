@@ -1,5 +1,5 @@
 import { readBoundedBody } from "@/lib/security/bounded-body";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import type {
   AdminHallOfFameEntry,
@@ -8,7 +8,7 @@ import type {
   MeHallOfFameEntry,
   MeHallOfFameFirstSubmission,
 } from "@/lib/contracts/hall-of-fame";
-import { getDb } from "@/lib/db/client";
+import { getDb, type Database } from "@/lib/db/client";
 import { hallOfFameAuditLogs, hallOfFameEntries, hallOfFameMilestones, hallOfFamePhotoRequests, users } from "@/lib/db/schema";
 import { sanitizePlainText } from "@/lib/security/text-sanitize";
 import { buildUploadPublicUrlFromKey } from "@/lib/storage/public-url";
@@ -106,6 +106,12 @@ export async function getMyHallOfFame(userId: string): Promise<MeHallOfFameEntry
   };
 }
 
+export async function retireInvitationPhotos(tx: Pick<Database, "update">, id: string) {
+  await tx.update(hallOfFamePhotoRequests).set({ status: "withdrawn" }).where(and(
+    eq(hallOfFamePhotoRequests.entryId, id), inArray(hallOfFamePhotoRequests.status, ["pending", "approved"]),
+  ));
+}
+
 export async function submitHallOfFame(
   userId: string,
   input: MeHallOfFameFirstSubmission | MeHallOfFameActiveUpdate,
@@ -137,15 +143,16 @@ export async function submitHallOfFame(
       .returning();
     if (!entry) throw conflict();
     if (first) {
-      // 首次填报会改变条目 revision；同步刷新 pending 照片申请的版本与照片引用。
-      await tx.update(hallOfFamePhotoRequests).set({
-        photoKey: input.photoKey,
-        photoThumbKey: input.photoThumbKey ?? null,
-        expectedRevision: entry.revision,
-      }).where(and(
-        eq(hallOfFamePhotoRequests.entryId, entry.id),
-        eq(hallOfFamePhotoRequests.status, "pending"),
-      ));
+      // 只有本人确认且成员版本更新成功后才送审。新提交使用新申请，旧预览不能批准新照片。
+      await retireInvitationPhotos(tx, entry.id);
+      const [request] = await tx.insert(hallOfFamePhotoRequests).values({
+        entryId: entry.id, applicantId: userId, requestKind: "initial", status: "pending",
+        photoKey: input.photoKey, photoThumbKey: input.photoThumbKey ?? null, expectedRevision: entry.revision,
+      }).returning({ id: hallOfFamePhotoRequests.id });
+      await tx.insert(hallOfFameAuditLogs).values({
+        entryId: entry.id, entryUserId: userId, actorId: userId, photoRequestId: request.id,
+        action: "photo_request", after: { status: "pending", revision: entry.revision },
+      });
     }
     await tx.insert(hallOfFameAuditLogs).values({
       entryId: entry.id, entryUserId: userId, actorId: userId,
@@ -182,14 +189,9 @@ export async function activateHallOfFame(
     where: eq(hallOfFamePhotoRequests.entryId, id),
     orderBy: [desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id)],
   });
-  const approvedPhoto = await db.query.hallOfFamePhotoRequests.findFirst({
-    where: and(
-      eq(hallOfFamePhotoRequests.entryId, id),
-      eq(hallOfFamePhotoRequests.status, "approved"),
-    ),
-    orderBy: [desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id)],
-  });
-  if (latestAnyRequest && !approvedPhoto) {
+  const approvedPhoto = latestAnyRequest?.status === "approved" ? latestAnyRequest : null;
+  if (latestAnyRequest && (!approvedPhoto || approvedPhoto.applicantId !== existing.userId ||
+      approvedPhoto.requestKind !== "initial" || existing.pendingPortraitKey || existing.pendingPortraitThumbKey)) {
     throw new HallEnrollmentError("INVALID_STATE", "请先在照片申请中通过成员照片后再发布。");
   }
   const photoKey = approvedPhoto?.photoKey ?? existing.pendingPortraitKey;
@@ -212,13 +214,14 @@ export async function activateHallOfFame(
     const [current] = await tx.select().from(hallOfFameEntries).where(eq(hallOfFameEntries.id, id)).for("update");
     if (!current || current.revision !== expectedRevision || current.status !== "candidate" ||
         !current.publicConsentAt || !requiredProfile(current) || !(edits.tag ?? current.tag).trim()) throw conflict();
-    const [latestApproved] = await tx.select().from(hallOfFamePhotoRequests).where(and(
-      eq(hallOfFamePhotoRequests.entryId, id),
-      eq(hallOfFamePhotoRequests.status, "approved"),
-    )).orderBy(desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id)).limit(1);
+    const [latest] = await tx.select().from(hallOfFamePhotoRequests)
+      .where(eq(hallOfFamePhotoRequests.entryId, id))
+      .orderBy(desc(hallOfFamePhotoRequests.createdAt), desc(hallOfFamePhotoRequests.id)).limit(1);
     if (approvedPhoto) {
-      if (!latestApproved || latestApproved.id !== approvedPhoto.id) throw conflict();
-    } else if (current.pendingPortraitKey !== photoKey || current.pendingPortraitThumbKey !== photoThumbKey) {
+      if (latest?.id !== approvedPhoto.id || latest.status !== "approved" ||
+          latest.photoKey !== photoKey || latest.photoThumbKey !== photoThumbKey ||
+          current.pendingPortraitKey || current.pendingPortraitThumbKey) throw conflict();
+    } else if (latest || current.pendingPortraitKey !== photoKey || current.pendingPortraitThumbKey !== photoThumbKey) {
       throw conflict();
     }
     const [entry] = await tx.update(hallOfFameEntries).set({

@@ -24,7 +24,7 @@ import { assertCanEditCompetitionContent } from "@/server/permissions/competitio
 import { uploadFilesService } from "@/server/services/upload-service";
 import { readPrivateUploadService } from "@/server/services/upload-download-service";
 import { getPublicAssetVersion } from "@/server/services/public-asset-service";
-import { enqueueHallPortraitPhotoRequest, HallPortraitError, uploadHallPortrait } from "@/server/services/hall-of-fame-portrait-service";
+import { HallPortraitError, uploadHallPortrait } from "@/server/services/hall-of-fame-portrait-service";
 import { getShowcaseInvitationForUser } from "@/server/repositories/hall-of-fame-repository";
 import { MAX_HALL_PORTRAIT_BYTES } from "@/lib/storage/upload-policy";
 
@@ -360,7 +360,6 @@ async function postUpload(request: Request) {
           const [file] = files;
           if (file.size > MAX_HALL_PORTRAIT_BYTES) throw new HallPortraitError(413, "照片大小不能超过 5 MiB。");
           const uploaded = await uploadHallPortrait(file, currentUser.id, signal);
-          await enqueueHallPortraitPhotoRequest(currentUser.id, uploaded);
           return NextResponse.json({ files: [uploaded] }, { status: 201 });
         }
 

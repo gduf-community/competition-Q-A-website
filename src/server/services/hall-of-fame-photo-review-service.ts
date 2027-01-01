@@ -82,7 +82,7 @@ export async function submitHallPhotoRequest(userId: string, input: MeHallOfFame
     if (account?.status !== "active") throw new HallEnrollmentError("FORBIDDEN", "该账号当前不能提交申请。");
     const [member] = await tx.select().from(hallOfFameEntries).where(filter).for("update");
     if (member?.status !== "active" || !member.publicConsentAt || member.revision !== input.expectedRevision) throw conflict();
-    // 上传接口已经自动创建/刷新 pending 申请；同一对照片的 POST 应幂等返回。
+    // 同一对照片的重复提交应幂等返回，单独上传不能替换待审照片。
     const [pending] = await tx.select().from(requests).where(and(
       eq(requests.entryId, member.id), eq(requests.status, "pending"),
     )).for("update");
@@ -147,14 +147,19 @@ export async function listHallPhotoReviews(status: PhotoRequest["status"] | unde
   };
 }
 
+function matchesInitialSubmission(member: Member, request: PhotoRequest) {
+  return member.status === "candidate" && member.publicConsentAt && request.requestKind === "initial" &&
+    member.pendingPortraitKey === request.photoKey && member.pendingPortraitThumbKey === request.photoThumbKey;
+}
+
 async function getPendingPhoto(id: string) {
-  const [row] = await getDb().select({ request: requests }).from(requests)
+  const [row] = await getDb().select({ request: requests, member: hallOfFameEntries }).from(requests)
     .innerJoin(hallOfFameEntries, and(eq(hallOfFameEntries.id, requests.entryId), eq(hallOfFameEntries.userId, requests.applicantId)))
     .innerJoin(users, eq(users.id, requests.applicantId))
     .where(and(eq(requests.id, id), eq(requests.status, "pending"),
       inArray(hallOfFameEntries.status, ["invited", "candidate", "active"]),
       eq(users.status, "active")));
-  if (!row) throw notFound();
+  if (!row || (row.member.status !== "active" && !matchesInitialSubmission(row.member, row.request))) throw notFound();
   return row.request;
 }
 
@@ -259,6 +264,7 @@ export async function reviewHallPhotoRequest(id: string, actorId: string, input:
           portraitKey: request.photoKey, portraitThumbKey: request.photoThumbKey, revision, updatedAt: new Date(),
         }).where(eq(hallOfFameEntries.id, member.id));
       } else {
+        if (input.expectedRevision !== request.expectedRevision || !matchesInitialSubmission(member, request)) throw conflict();
         // 首次照片通过后清掉 entry 的 pending 引用；撤销时再从申请恢复。
         await tx.update(hallOfFameEntries).set({
           pendingPortraitKey: null, pendingPortraitThumbKey: null, updatedAt: new Date(),
